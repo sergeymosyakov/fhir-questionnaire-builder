@@ -29,7 +29,7 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.65.1",
-    "@supabase/supabase-js": "^2.119.0",
+    "@supabase/supabase-js": "^2.119.2",
     "@vitest/coverage-v8": "^5.1.1",
     "buffer": "^6.0.3",
     "cql-exec-fhir": "^2.2.0",
