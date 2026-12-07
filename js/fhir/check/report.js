@@ -17,7 +17,7 @@ export function answerLines(byId, answers) {
   return Object.entries(answers).map(([id, v]) => `${name(id)} = ${label(id, v)}`);
 }
 
-export function buildReport({ tree, result, title, questionnaire = null }) {
+export function buildReport({ tree, result, title, questionnaire = null, source = null }) {
   const byId = indexById(tree);
   const name = (id) => byId.get(id)?.title || id;
 
@@ -34,5 +34,5 @@ export function buildReport({ tree, result, title, questionnaire = null }) {
     results: result.calcs.map((c) => t.results[c.id] ?? null), // in the order of `calcs`
     qr: t.qr ?? null,
   }));
-  return { title: title || 'Questionnaire', when: new Date().toISOString(), questionnaire, scenarios: result.scenarios, truncated: !!result.truncated, unshown: result.unshown ?? [], calcs, trials };
+  return { title: title || 'Questionnaire', when: new Date().toISOString(), questionnaire, source, scenarios: result.scenarios, truncated: !!result.truncated, unshown: result.unshown ?? [], calcs, trials };
 }

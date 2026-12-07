@@ -120,8 +120,7 @@ function expectedExtList(list, item) {
     list.some(o => o.url === FHIR.unitOption && sameUnit(o, e))));
   // The internal export keeps the R5-only fields native; the versioned save moves them back into these extensions.
   let exts = raw.filter(e => e.url !== ITEM_ANSWER_CONSTRAINT_EXTENSION_URL && e.url !== ITEM_DISABLED_DISPLAY_EXTENSION_URL).map(e => expectedExt(e, item));
-  // Dropped on purpose: displayCategory on display items and minOccurs on non-required / non-repeating items (R4 invariants).
-  if (item.type === 'display') exts = exts.filter(e => e.url !== FHIR.displayCategory);
+  // Dropped on purpose: minOccurs on non-required / non-repeating items (R4 invariant). The version rules (formats/rules) drop displayCategory and the slider step per version.
   if (!(item.required && item.repeats)) exts = exts.filter(e => e.url !== FHIR.minOccurs);
   // questionnaire-unit + identical questionnaire-unitOption collapse into one unitOption.
   const seen = new Set();
@@ -398,9 +397,9 @@ describe('exporter normalises these extensions to a fixed form', () => {
     expect(find(out, FHIR.fhirType)).toEqual([{ url: FHIR.fhirType, valueString: 'Patient' }]);
   });
 
-  it.each([[0.4, 1], [2.6, 3], [4, 4]])('slider step %s exports as valueInteger %s', (step, expected) => {
+  it.each([[0.4, 'valueDecimal'], [2.6, 'valueDecimal'], [4, 'valueInteger']])('slider step %s is exported as set, as %s (the version rules round it)', (step, key) => {
     const out = exts('decimal', [{ url: FHIR.sliderStepValue, [Number.isInteger(step) ? 'valueInteger' : 'valueDecimal']: step }]);
-    expect(find(out, FHIR.sliderStepValue)).toEqual([{ url: FHIR.sliderStepValue, valueInteger: expected }]);
+    expect(find(out, FHIR.sliderStepValue)).toEqual([{ url: FHIR.sliderStepValue, [key]: step }]);
   });
 
   it('itemControl coding keeps only system + code (display is intentionally not exported)', () => {

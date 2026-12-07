@@ -69,7 +69,7 @@ class NumericSection extends AnswerTypeSection {
     sliderChkLbl.className        = 'at-modal-slider-lbl';
     sliderChkLbl.textContent      = 'Render as slider';
     sliderChkLbl.dataset.tipTitle = 'Slider';
-    sliderChkLbl.dataset.tipBody  = 'Renders the numeric input as a range slider. The step value sets the slider increment. Exported as questionnaire-sliderStepValue (valueInteger in R4; decimal step values are rounded to integer and flagged by the local validator).';
+    sliderChkLbl.dataset.tipBody  = 'Renders the numeric input as a range slider. The step value sets the slider increment. Exported as questionnaire-sliderStepValue, always a whole number: a decimal step is rounded. R4 and R4B allow it only on an integer item and omit it elsewhere; R5 keeps it on any item. The local validator flags both.';
     sliderChkLbl.dataset.tipFhir  = 'item.extension[questionnaire-sliderStepValue].valueInteger';
     sliderChkLbl.dataset.tipSpec  = 'R4';
 

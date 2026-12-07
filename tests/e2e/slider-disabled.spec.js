@@ -235,7 +235,7 @@ test.describe('sliderStepValue — R4 decimal constraint', () => {
     await expect(page.locator('[data-testid="answerTypeModal"]')).not.toBeVisible();
   }
 
-  test('decimal slider step is rounded to valueInteger on export', async ({ page }) => {
+  test('decimal slider step is omitted from the R4 export (R4 allows it only on an integer item)', async ({ page }) => {
     await buildDecimalSlider(page);
     await openDropdownItem(page, 'export-btn', 'export-quest-item');
     await expect(page.locator('[data-testid="saveFormatModal"]')).toBeVisible();
@@ -254,17 +254,16 @@ test.describe('sliderStepValue — R4 decimal constraint', () => {
     const ext = (q.item[0].item[0].extension || []).find(
       e => e.url === FHIR.sliderStepValue
     );
-    expect(ext?.valueInteger).toBe(1); // 0.5 rounded to 1
-    expect(ext?.valueDecimal).toBeUndefined();
+    expect(ext).toBeUndefined();
   });
 
-  test('decimal slider step triggers validator warning', async ({ page }) => {
+  test('decimal slider step on a decimal item triggers the omission warning', async ({ page }) => {
     await buildDecimalSlider(page);
     await openDropdownItem(page, 'tools-btn', 'validate-item');
     await expect(page.locator('[data-testid="validateModal"]')).toBeVisible();
     const body = page.locator('[data-testid="validateModalBody"]');
-    await expect(body).toContainText('decimal');
-    await expect(body).toContainText('valueInteger');
+    await expect(body).toContainText('allowed only on an integer item'); // R4 omits the step from a decimal item, so there is nothing to round
+    await expect(body).not.toContainText('is a decimal');
     await page.keyboard.press('Escape');
   });
 });

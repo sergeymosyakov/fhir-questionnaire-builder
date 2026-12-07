@@ -2,6 +2,8 @@
 // data-testid registry: check-report-reset-btn, compare-summary, compare-calc (data-status), compare-example, compare-formula-note, compare-drift, compare-questions, compare-broken, compare-truncated
 import { AppEvents } from '../events.js';
 import { el } from './el.js';
+import { ReportTabs } from './report-tabs.js';
+import { renderStructureChanges } from './structure-report.js';
 
 const STATUS = {
   same: (c) => `Unchanged on all ${c.total} answer sets`,
@@ -69,8 +71,6 @@ export function renderComparison(report) {
   const actions = el('div', 'check-report-actions qdoc-no-print');
   actions.append(reset);
   const out = [
-    actions,
-    el('h2', 'check-report-form', `Comparison: ${report.title}`),
     el('p', 'check-report-summary', summary, 'compare-summary'),
   ];
   if (report.truncated) out.push(el('p', 'check-report-note', 'A very large form: not every generated answer combination was tried.', 'compare-truncated'));
@@ -79,6 +79,9 @@ export function renderComparison(report) {
   const questions = renderQuestions(report);
   const order = { changed: 0, removed: 1, added: 2, same: 3 };
   [...report.calcs].sort((a, b) => order[a.status] - order[b.status]).forEach((c) => out.push(renderCalc(c)));
-  if (questions) out.splice(3, 0, questions);
-  return out;
+  const firstCalc = out.findIndex((n) => n.dataset.testid === 'compare-calc');
+  if (questions) out.splice(firstCalc < 0 ? out.length : firstCalc, 0, questions);
+  const tabs = [{ id: 'behaviour', label: 'Behaviour', nodes: out }];
+  if (report.structure) tabs.push({ id: 'structure', label: 'Structure', nodes: renderStructureChanges(report.structure) });
+  return [actions, el('h2', 'check-report-form', `Comparison: ${report.title}`), new ReportTabs(tabs).el];
 }

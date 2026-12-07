@@ -9,6 +9,7 @@
       "linkId": "medications",
       "text": "Current Medications (repeating gtable)",
       "type": "group",
+      "required": true,
       "repeats": true,
       "extension": [
         {
@@ -78,6 +79,7 @@
       "linkId": "appointments",
       "text": "Appointments (gtable with stacked group in one cell)",
       "type": "group",
+      "required": true,
       "repeats": true,
       "extension": [
         {
@@ -119,6 +121,7 @@
       "linkId": "lab-results",
       "text": "Lab Results (gtable with nested gtable in one cell)",
       "type": "group",
+      "required": true,
       "repeats": true,
       "extension": [
         {
