@@ -1,7 +1,6 @@
 // What each FHIR version does with display category and slider step: the registered item rules, on the exported item and as a warning for the author.
 import { describe, it, expect } from 'vitest';
-import { itemRules } from '../js/fhir/formats/item-rule.js';
-import '../js/fhir/formats/rules/index.js';
+import { itemExtensions as itemRules } from '../js/fhir/item-extensions/index.js';
 import { validateTree } from '../js/fhir/validate.js';
 import { FHIR } from '../js/fhir/urls/fhir.js';
 

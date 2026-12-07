@@ -4,6 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { loadFhirpath } from './helpers/fhirpath-node.js';
 
+vi.setConfig({ testTimeout: 30_000 }); // each test loads and runs several forms: slow when the whole suite runs in parallel
+
 const _listeners = {};
 globalThis.document = {
   dispatchEvent(e) { (_listeners[e.type] || []).forEach((fn) => fn(e)); },

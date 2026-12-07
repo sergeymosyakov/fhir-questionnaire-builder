@@ -1,102 +1,9 @@
 // ── FHIR import: pure helper functions ───────────────────────────────────────
 // No side-effects, no state imports. Used by import-item.js and import.js.
-import { ITLH_KEY_GROUP_OR } from '../utils.js';
-import {
-  ITEM_ANSWER_CONSTRAINT_EXTENSION_URL,
-  ITEM_DISABLED_DISPLAY_EXTENSION_URL,
-} from './format-registry.js';
-import { FHIR } from './urls/fhir.js';
+import { itemExtensions } from './item-extensions/index.js';
 import { flattenExpansion } from './expansion.js';
-// ── Known extension URLs — any item.extension[] entry NOT in this set is
-// collected into node._unknownExtensions for pass-through round-tripping.
-export const KNOWN_ITEM_EXTENSION_URLS = new Set([
-  FHIR.enableWhenExpression,
-  FHIR.constraint,
-  FHIR.itemControl,
-  FHIR.referenceResource,
-  FHIR.unit,
-  FHIR.unitValueSet,
-  FHIR.calculatedExpression,
-  FHIR.initialExpression,
-  FHIR.minLength,
-  FHIR.entryFormatSdc,
-  FHIR.entryFormat,
-  FHIR.choiceOrientation,
-  FHIR.displayCategory,
-  FHIR.minValue,
-  FHIR.maxValue,
-  FHIR.minOccurs,
-  FHIR.maxOccurs,
-  FHIR.sliderStepValue,
-  FHIR.supportLink,
-  FHIR.hiddenSdc,
-  FHIR.hidden,
-  FHIR.observationExtract,
-  FHIR.collapsible,
-  FHIR.openLabel,
-  FHIR.isSubject,
-  FHIR.columnCount,
-  ITEM_DISABLED_DISPLAY_EXTENSION_URL,
-  ITEM_ANSWER_CONSTRAINT_EXTENSION_URL,
-  FHIR.maxSize,
-  FHIR.mimeType,
-  FHIR.designNote,
-  FHIR.answerExpression,
-  FHIR.candidateExpression,
-  FHIR.preferredTerminologyServer,
-  FHIR.preferredTerminologyServerSdc,
-  FHIR.choiceColumn,
-  FHIR.unitOption,
-  FHIR.regex,
-  FHIR.usageMode,
-  FHIR.referenceFilter,
-  FHIR.referenceProfile,
-  FHIR.signatureRequired,
-  FHIR.itemMedia,
-  FHIR.itemWeight,
-  FHIR.baseType,
-  FHIR.fhirType,
-  FHIR.shortText,
-  FHIR.maxDecimalPlaces,
-]);
-
-// Item type → the only value[x] key a min/max bound may use for it; import and export both rely on this.
-export const TEMPORAL_BOUND_KEY = { date: 'valueDate', dateTime: 'valueDateTime', time: 'valueTime' };
-
-export const isNumericBound = e => e.valueDecimal !== undefined || e.valueInteger !== undefined;
-export const isTemporalBound = (e, item) => {
-  const k = TEMPORAL_BOUND_KEY[item?.type];
-  return !!k && e[k] !== undefined;
-};
-// Keeps the exact FHIR value[x] key so date bounds re-export with their original type.
-export const pickBoundValue = (e, item) => {
-  const k = TEMPORAL_BOUND_KEY[item?.type];
-  return { [k]: e[k] };
-};
-
-// Known URLs whose importer only parses some value shapes; other shapes stay in pass-through.
-const PARSED_VALUE = {
-  [FHIR.minValue]:         (e, item) => isNumericBound(e) || isTemporalBound(e, item),
-  [FHIR.maxValue]:         (e, item) => isNumericBound(e) || isTemporalBound(e, item),
-  [FHIR.shortText]:        e => !!e.valueString,
-  [FHIR.maxDecimalPlaces]: e => e.valueInteger !== undefined,
-};
-
-// ── SDC answer-source expressions ─────────────────────────────────────────────
-// FHIRPath expressions that resolve to a list of answer options at render time.
-// answerExpression → the permitted answer set; candidateExpression → suggested
-// candidate answers. Both are mutually exclusive with a static answerOption[]
-// source and share the same import (ext → prop), export (prop → ext), render and
-// validation handling. Shared by import-item.js and export.js.
-export const ANSWER_SOURCE_EXPR_EXTS = [
-  { url: FHIR.answerExpression,    prop: '_answerExpression',    langProp: '_answerExpressionLanguage' },
-  { url: FHIR.candidateExpression, prop: '_candidateExpression', langProp: '_candidateExpressionLanguage' },
-];
-
 export function _collectUnknownExtensions(fhirItem) {
-  const unknown = (fhirItem.extension || []).filter(
-    e => !KNOWN_ITEM_EXTENSION_URLS.has(e.url) || (PARSED_VALUE[e.url] && !PARSED_VALUE[e.url](e, fhirItem))
-  );
+  const unknown = (fhirItem.extension || []).filter(e => itemExtensions.isPassThrough(e, fhirItem)); // what no extension class takes stays as written
   return unknown.length ? unknown.map(e => JSON.parse(JSON.stringify(e))) : null;
 }
 
@@ -191,7 +98,7 @@ export function humanEnableWhen(enableWhen, enableBehavior, linkIdMap) {
 // Operator names older converters wrote; FHIR R4 defines only the symbols
 const LEGACY_OPERATORS = { equal: '=', 'not-equal': '!=', 'greater-than': '>', 'less-than': '<', 'greater-or-equal': '>=', 'less-or-equal': '<=' };
 
-// Apply enableWhen, enableBehavior, enableWhenExpression to a node from a FHIR item
+// Apply enableWhen and enableBehavior to a node from a FHIR item (the enableWhenExpression extension is read with the other extensions)
 export function applyVisibility(node, fhirItem, linkIdMap) {
   // Standard enableWhen[] → stored structurally
   if (fhirItem.enableWhen && fhirItem.enableWhen.length) {
@@ -199,33 +106,6 @@ export function applyVisibility(node, fhirItem, linkIdMap) {
     node.enableBehavior = fhirItem.enableBehavior === 'any' ? 'any' : 'all';
     node._enableWhenText = humanEnableWhen(node.enableWhen, fhirItem.enableBehavior, linkIdMap);
   }
-  // SDC enableWhenExpression → FHIRPath condition
-  const eweExt = (fhirItem.extension || []).find(
-    e => e.url === FHIR.enableWhenExpression
-  );
-  if (eweExt && eweExt.valueExpression) {
-    node.enableWhenExpression = eweExt.valueExpression.expression || '';
-  }
-}
-
-// Import FHIR questionnaire-constraint[] into node.constraint[]
-// Returns true if the system OR-group key was detected (logicWithParent should be set to 'OR').
-export function applyConstraints(node, fhirItem) {
-  const constraints = (fhirItem.extension || []).filter(
-    e => e.url === FHIR.constraint
-  );
-  if (!constraints.length) return false;
-  let hasOrGroup = false;
-  node.constraint = constraints.map(ext => ({
-    key:        ext.extension?.find(e => e.url === 'key')?.valueId || '',
-    expression: ext.extension?.find(e => e.url === 'expression')?.valueString || '',
-    human:      ext.extension?.find(e => e.url === 'human')?.valueString || '',
-    severity:   ext.extension?.find(e => e.url === 'severity')?.valueCode || 'error',
-  })).filter(c => {
-    if (c.key === ITLH_KEY_GROUP_OR) { hasOrGroup = true; return false; }
-    return c.expression;
-  });
-  return hasOrGroup;
 }
 
 // Options of a contained[] ValueSet referenced by '#id', plus the parts that cannot be expanded locally.

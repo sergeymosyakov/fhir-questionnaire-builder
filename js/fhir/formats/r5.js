@@ -1,6 +1,5 @@
 import { formatRegistry, setBuilderVersion } from '../format-registry.js';
-import { itemRules } from './item-rule.js';
-import './rules/index.js';
+import { itemExtensions } from '../item-extensions/index.js';
 
 /**
  * Recursively convert choice/open-choice items to the R5 native type.
@@ -32,7 +31,7 @@ formatRegistry.register({
   build(baseQ) {
     const q = JSON.parse(JSON.stringify(baseQ));
     if (q.item) _convertItems(q.item);
-    itemRules.enforce(q, 'R5');
+    itemExtensions.enforce(q, 'R5');
     q.meta = q.meta ?? { lastUpdated: new Date().toISOString() };
     setBuilderVersion(q, '5.0.0');
     return q;

@@ -5,8 +5,8 @@
 import { buildDepGraph, detectCycles } from './dep-graph.js';
 import { emitsAnswerOptions } from './import-helpers.js';
 import { splitCodes } from './checklist-codec.js';
-import { itemRules } from './formats/item-rule.js';
-import './formats/rules/index.js';
+import { itemExtensions } from './item-extensions/index.js';
+import { itemInvariants } from './invariants/index.js';
 
 const ENABLE_WHEN_OPERATORS = new Set(['exists', '=', '!=', '>', '<', '>=', '<=']);
 const ENABLE_WHEN_ANSWER_KEYS = ['answerBoolean', 'answerDecimal', 'answerInteger', 'answerDate', 'answerDateTime', 'answerTime', 'answerString', 'answerCoding', 'answerQuantity', 'answerReference'];
@@ -62,15 +62,6 @@ function _checkFhirPath(expr, fp) {
   }
 }
 
-// Types allowed to have answerValueSet per R4 que-5
-const _ANSWER_VS_ALLOWED_TYPES = new Set([
-  'select', 'radio', 'checklist', 'open-choice', // choice, open-choice
-  'decimal', 'integer', 'number',                // decimal, integer
-  'text',                                        // string/text
-  'date', 'dateTime', 'time',                    // date/time variants
-  'quantity',                                    // quantity
-]);
-
 /** @param {{ fp?: object }} [opts] the FHIRPath engine for the syntax checks; defaults to the page's, and without one they are skipped */
 export function validateTree(tree, _values = {}, questMeta = null, { fp = typeof window !== 'undefined' ? window.fhirpath : undefined } = {}) {
   const issues = [];
@@ -119,11 +110,6 @@ export function validateTree(tree, _values = {}, questMeta = null, { fp = typeof
     }
     if (node._answerValueSet && node._containedVsUnsupported?.length) {
       issues.push({ severity: 'warning', nodeId: id, message: `The contained value set ${node._answerValueSet} ${node._containedVsUnsupported.join(' and ')}, which the builder cannot expand itself — only the other listed concepts are offered as options.` });
-    }
-
-    // que-5: answerValueSet only valid for choice/open-choice/decimal/integer/date/dateTime/time/string/quantity
-    if (node._answerValueSet && node.type === 'item' && !_ANSWER_VS_ALLOWED_TYPES.has(node.itemType)) {
-      issues.push({ severity: 'error', nodeId: id, message: `answerValueSet is not valid for item type "${node.itemType}" — R4 invariant que-5 only allows it on choice, open-choice, decimal, integer, date, dateTime, time, string, and quantity items. It will be omitted from the export.` });
     }
 
     // FHIRPath expression errors
@@ -203,11 +189,6 @@ export function validateTree(tree, _values = {}, questMeta = null, { fp = typeof
       issues.push({ severity: 'warning', nodeId: id, message: `Item has ${node._initialValues.length} initial values but repeats is not set — only the first initial value will be used.` });
     }
 
-    // minOccurs without required=true — R4 context invariant (que-minoccurs-1): extension is only valid when required=true
-    if (node.repeats && node._minOccurs !== undefined && node.mandatory !== true) {
-      issues.push({ severity: 'warning', nodeId: id, message: 'Min answers (questionnaire-minOccurs) is set but the item is not marked required — R4 context invariant requires required=true. The extension will be omitted from the export.' });
-    }
-
     // que-11: initial[x] must be absent when answerOption[] is present
     // Exception: _initialValue derived solely from answerOption[].initialSelected is NOT a violation —
     // it IS the correct R4 pattern. Only warn when _initialValue comes from item.initial[].
@@ -220,19 +201,6 @@ export function validateTree(tree, _values = {}, questMeta = null, { fp = typeof
       issues.push({ severity: 'warning', nodeId: id, message: 'Initial value is set but the item has answer options — R4 invariant que-11 forbids initial[x] when answerOption[] is present. Use the answer option\'s "Initially selected" setting instead. The initial value will be omitted from the export.' });
     }
 
-    // que-3: display items cannot have code[] (R4 invariant)
-    if (node.itemType === 'display' && node._codes && node._codes.length) {
-      issues.push({ severity: 'warning', nodeId: id, message: 'Display items cannot have item.code[] — R4 invariant que-3. The codes will be omitted from the export.' });
-    }
-
-    // que-6: display items cannot have required or repeats (R4 invariant)
-    if (node.itemType === 'display' && node.mandatory === true) {
-      issues.push({ severity: 'warning', nodeId: id, message: 'Display items cannot be required — R4 invariant que-6. The required flag will be omitted from the export.' });
-    }
-    if (node.itemType === 'display' && node.repeats) {
-      issues.push({ severity: 'warning', nodeId: id, message: 'Display items cannot have repeats — R4 invariant que-6. The repeats flag will be omitted from the export.' });
-    }
-
     // que-7: enableWhen operator 'exists' must have a boolean answer (R4 invariant)
     if (Array.isArray(node.enableWhen)) {
       for (const ew of node.enableWhen) {
@@ -242,25 +210,11 @@ export function validateTree(tree, _values = {}, questMeta = null, { fp = typeof
       }
     }
 
-    // que-9: display items cannot have readOnly (R4 invariant)
-    if (node.itemType === 'display' && node._readOnly === true) {
-      issues.push({ severity: 'warning', nodeId: id, message: 'Display items cannot have readOnly — R4 invariant que-9. The readOnly flag will be omitted from the export.' });
-    }
+    // The R4 rules the export enforces (que-1, 3, 5, 6, 9, 10): what the export leaves out, said before it happens
+    for (const { severity, message } of itemInvariants.issues(node)) issues.push({ severity, nodeId: id, message });
 
-    // que-10: maxLength only valid for boolean/decimal/integer/string/text/url/open-choice (R4 invariant)
-    const _maxLengthAllowed = new Set(['checkbox', 'decimal', 'integer', 'number', 'text', 'url', 'open-choice']);
-    if (node._maxLength !== undefined && node.type === 'item' && !_maxLengthAllowed.has(node.itemType)) {
-      issues.push({ severity: 'warning', nodeId: id, message: `maxLength is not valid for item type "${node.itemType}" — R4 invariant que-10 only allows it on boolean/decimal/integer/string/text/url/open-choice. The maxLength will be omitted from the export.` });
-    }
-
-    // What the chosen FHIR version will omit or change (slider step, display category, ...)
-    for (const message of itemRules.warnings(node, target)) issues.push({ severity: 'warning', nodeId: id, message });
-
-    // _helpText synthesizes a nested display+itemControl=help item — que-1 forbids
-    // display items from having their own nested items, so it never applies to one.
-    if (node._helpText && node.itemType === 'display') {
-      issues.push({ severity: 'warning', nodeId: id, message: 'Help text is not valid on a display item (FHIR que-1 forbids nested items on display items) and will be omitted from the export.' });
-    }
+    // What the chosen FHIR version will omit or change (slider step, display category, minOccurs, ...)
+    for (const message of itemExtensions.warnings(node, target)) issues.push({ severity: 'warning', nodeId: id, message });
 
     // ── Warnings ──────────────────────────────────────────────────────────────
     if (node.type !== 'group' && (!node.title || !node.title.trim())) {
