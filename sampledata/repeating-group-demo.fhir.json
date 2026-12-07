@@ -19,6 +19,7 @@
       "linkId": "meds",
       "text": "Medications",
       "type": "group",
+      "required": true,
       "repeats": true,
       "extension": [
         { "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-minOccurs", "valueInteger": 1 },
@@ -57,6 +58,7 @@
           "linkId": "schedule",
           "text": "Dose schedule",
           "type": "group",
+          "required": true,
           "repeats": true,
           "extension": [
             { "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-minOccurs", "valueInteger": 1 },

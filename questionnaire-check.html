@@ -106,11 +106,11 @@
       <p>Form Check tests what a questionnaire <strong>calculates</strong> (scores, severity bands, totals) without anyone filling it in by hand. It tries many combinations of answers and shows what each calculation gives. It runs in your browser: nothing is uploaded and the questionnaire is not changed.</p>
       <dl>
         <dt>Check a questionnaire</dt>
-        <dd>Drop a Questionnaire <code>.json</code> file. For every calculation you see the results it can give, the results it can never give (for example a severity band whose threshold was mistyped), the questions whose Show When rule is never met, and every answer combination that was tried (as a table, and as a CSV).</dd>
+        <dd>Drop a Questionnaire <code>.json</code> file. For every calculation you see the results it can give, the results it can never give (for example a severity band whose threshold was mistyped), the questions whose Show When rule is never met, and every answer combination that was tried (as a table, and as a CSV). A second tab, Structure, shows what the builder would lose or change when it saves the questionnaire.</dd>
         <dt>Save reference file</dt>
         <dd>After a check, save the questionnaire together with all the answers that were tried and what the form calculated for them, as one file. It is a snapshot of “this is how the form should calculate today”.</dd>
         <dt>Compare with a saved reference</dt>
-        <dd>When someone has edited the questionnaire, give the edited form and the reference file. The same answers are run through both versions, and you see which calculations changed (with the answers and “was → now”), which questions were removed or lost an answer option, and which formulas were edited.</dd>
+        <dd>When someone has edited the questionnaire, give the edited form and the reference file. The same answers are run through both versions, and you see which calculations changed (with the answers and “was → now”), which questions were removed or lost an answer option, and which formulas were edited. The Structure tab lists what changed in the questionnaire itself.</dd>
       </dl>
       <p class="check-intro-note">Choose what to do above. Or <a href="index.html" target="_parent" data-testid="check-intro-builder-link">open the builder</a>: first open the questionnaire there (load a file or pick one from the library), then use Settings &#x25BE; &rarr; Check my form&hellip;. Its report opens here.</p>
     </div>

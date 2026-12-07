@@ -306,7 +306,7 @@ test.describe('displayCategory — help toggle interaction', () => {
   });
 });
 
-// ── 5. R4 export suppression on display items ─────────────────────────────────
+// ── 5. R4 does not allow a display category on display items ─────────────────────────────────
 // Fixture has display items (dc-instructions etc.) with displayCategory set.
 // R4 only allows displayCategory on group items — export must suppress it on display items.
 // Fixture also has dc-group-instructions (group) — extension must be present in export.
@@ -346,7 +346,7 @@ async function exportAndDownload(page) {
   return download;
 }
 
-test.describe('displayCategory — R4 export suppression on display items', () => {
+test.describe('displayCategory — R4 does not allow it on display items', () => {
   test('displayCategory is NOT exported for display-type items', async ({ page }) => {
     await loadFixture(page);
     const download = await exportAndDownload(page);
@@ -373,8 +373,7 @@ test.describe('displayCategory — R4 export suppression on display items', () =
     await openDropdownItem(page, 'tools-btn', 'validate-item');
     await expect(page.locator('[data-testid="validateModal"]')).toBeVisible();
     const body = page.locator('[data-testid="validateModalBody"]');
-    await expect(body).toContainText('displayCategory');
-    await expect(body).toContainText('group');
+    await expect(body).toContainText('questionnaire-displayCategory is not allowed on a display item in R4');
     await page.keyboard.press('Escape');
   });
 });

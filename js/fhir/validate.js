@@ -5,6 +5,8 @@
 import { buildDepGraph, detectCycles } from './dep-graph.js';
 import { emitsAnswerOptions } from './import-helpers.js';
 import { splitCodes } from './checklist-codec.js';
+import { itemRules } from './formats/item-rule.js';
+import './formats/rules/index.js';
 
 const ENABLE_WHEN_OPERATORS = new Set(['exists', '=', '!=', '>', '<', '>=', '<=']);
 const ENABLE_WHEN_ANSWER_KEYS = ['answerBoolean', 'answerDecimal', 'answerInteger', 'answerDate', 'answerDateTime', 'answerTime', 'answerString', 'answerCoding', 'answerQuantity', 'answerReference'];
@@ -72,6 +74,7 @@ const _ANSWER_VS_ALLOWED_TYPES = new Set([
 /** @param {{ fp?: object }} [opts] the FHIRPath engine for the syntax checks; defaults to the page's, and without one they are skipped */
 export function validateTree(tree, _values = {}, questMeta = null, { fp = typeof window !== 'undefined' ? window.fhirpath : undefined } = {}) {
   const issues = [];
+  const target = questMeta?.fhirTarget ?? 'R4';
 
   // ── que-0: Questionnaire.name format (root-level, warning only) ───────────
   if (questMeta?.name && !/^[A-Z][A-Za-z0-9_]{0,254}$/.test(questMeta.name)) {
@@ -250,17 +253,8 @@ export function validateTree(tree, _values = {}, questMeta = null, { fp = typeof
       issues.push({ severity: 'warning', nodeId: id, message: `maxLength is not valid for item type "${node.itemType}" — R4 invariant que-10 only allows it on boolean/decimal/integer/string/text/url/open-choice. The maxLength will be omitted from the export.` });
     }
 
-    // questionnaire-sliderStepValue: R4 only allows valueInteger
-    // decimal step values require R5/R4B; warn and note the export will round
-    if (node._sliderStep !== undefined && !Number.isInteger(node._sliderStep)) {
-      issues.push({ severity: 'warning', nodeId: id, message: `Slider step value ${node._sliderStep} is a decimal — questionnaire-sliderStepValue only allows valueInteger in R4. The step will be rounded to ${Math.max(1, Math.round(node._sliderStep))} on export. Use R5/R4B for decimal step values.` });
-    }
-
-    // questionnaire-displayCategory: in R4 this extension is only valid on group items
-    // On display items it is R5-only; the export suppresses it in R4 mode
-    if (node._displayCategory && node.itemType === 'display') {
-      issues.push({ severity: 'warning', nodeId: id, message: `questionnaire-displayCategory is only valid on group items in R4. On display items it is R5-only and will be omitted from the export.` });
-    }
+    // What the chosen FHIR version will omit or change (slider step, display category, ...)
+    for (const message of itemRules.warnings(node, target)) issues.push({ severity: 'warning', nodeId: id, message });
 
     // _helpText synthesizes a nested display+itemControl=help item — que-1 forbids
     // display items from having their own nested items, so it never applies to one.

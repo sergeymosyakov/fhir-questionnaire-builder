@@ -118,6 +118,7 @@ class SaveFormatModal extends Modal {
   _exportWithFormat(fmt) {
     const { fileName, tree, values } = this._deps;
     const baseQ     = buildFHIRObject();
+    const reportQ   = fmt.isBuilderVersion ? fmt.build(baseQ) : baseQ; // the report judges the file as written, so it knows the version
     const suggested = (fileName || '').trim() || 'questionnaire';
 
     fmt.onBeforeReport?.();
@@ -126,7 +127,7 @@ class SaveFormatModal extends Modal {
       fmt.reportTitle ?? 'Export \u2014 Validation Report',
       'export',
       {
-        questJson: baseQ,
+        questJson: reportQ,
         tree,
         values,
         validatorFilter: fmt.validatorFilter ?? null,

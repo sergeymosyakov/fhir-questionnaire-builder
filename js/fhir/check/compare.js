@@ -7,6 +7,8 @@ import { readReference } from './reference.js';
 import { createRunner } from './scenario-runner.js';
 import { rawOptsToPairs } from '../../utils.js';
 import { splitCodes } from '../checklist-codec.js';
+import { roundTrip } from './round-trip.js';
+import { compareStructure } from './structure.js';
 
 const EXAMPLES = 8; // answer sets shown per changed calculation
 const TOLERANCE = 1e-9;
@@ -23,6 +25,13 @@ export const sameValue = (a, b) => {
 };
 const normalise = (expr) => String(expr ?? '').replace(/\s+/g, ' ').trim();
 const titleOf = (byId, id) => byId.get(id)?.title || id;
+const written = (questionnaire) => { // the time of writing, the date and the generated narrative are stamped or made from the content, not content themselves
+  const { exported } = roundTrip(questionnaire);
+  if (exported.meta) delete exported.meta.lastUpdated;
+  delete exported.date;
+  delete exported.text;
+  return exported;
+};
 
 // The answer sets the reference saved: the inputs (calculated values are not answers) and what it recorded for each calculation.
 function savedScenarios(reference, calcs, tree) {
@@ -44,7 +53,7 @@ function savedScenarios(reference, calcs, tree) {
 /**
  * @param {{ reference: string|object, current: string|object, fp: object, onProgress?: Function, tryGenerated?: boolean }} args
  * tryGenerated: besides the answer sets in the file, run the ones the check would try on each version
- * @returns {Promise<object>} comparison model: { scenarios, fromReference, unrunnable, drift, calcs, removedQuestions, invalidAnswers, showWhen }
+ * @returns {Promise<object>} comparison model: { scenarios, fromReference, unrunnable, drift, calcs, removedQuestions, invalidAnswers, showWhen, structure }
  */
 export async function compareToReference({ reference, current, fp, onProgress, tryGenerated = false }) {
   if (!fp) throw new Error('the FHIRPath engine is not loaded');
@@ -143,5 +152,6 @@ export async function compareToReference({ reference, current, fp, onProgress, t
     removedQuestions: named(removedQuestions, oldRun.byId),
     invalidAnswers: [...invalidAnswers].map(([id, codes]) => ({ id, title: titleOf(newRun.byId, id), codes: [...codes] })),
     showWhen: { noLongerAsked: named(noLongerAsked, newRun.byId), nowAsked: named(nowAsked, newRun.byId) },
+    structure: compareStructure(written(ref.questionnaire), written(current)), // both written back by the builder first: only differences in content remain
   };
 }

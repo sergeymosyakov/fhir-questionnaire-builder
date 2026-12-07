@@ -639,11 +639,10 @@ describe('buildFHIRObject — choiceColumn', () => {
 describe('buildFHIRObject — displayCategory', () => {
   const DC_URL = FHIR.displayCategory;
 
-  it('suppresses displayCategory on display-type items (R4 only allows it on groups)', () => {
+  it('keeps displayCategory on display-type items (the version rules drop it where it is not allowed)', () => {
     const q = build([{ id: 'd1', type: 'item', title: 'Info', itemType: 'display', _displayCategory: 'instructions' }]);
-    const ext = q.item[0].extension || [];
-    const dc = ext.find(e => e.url === DC_URL);
-    expect(dc).toBeUndefined();
+    const dc = (q.item[0].extension || []).find(e => e.url === DC_URL);
+    expect(dc?.valueCodeableConcept?.coding?.[0]?.code).toBe('instructions');
   });
 
   it('exports _displayCategory=instructions on group items as valueCodeableConcept', () => {

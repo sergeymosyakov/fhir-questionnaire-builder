@@ -457,8 +457,8 @@ export function nodeToFHIRItem(node) {
     ext.push({ url: FHIR.itemMedia, valueAttachment: node._itemMedia });
   }
 
-  // questionnaire-displayCategory — R4: only valid on group items; suppressed on display items
-  if (node._displayCategory && node.itemType !== 'display') {
+  // questionnaire-displayCategory — written as set; each version's item rules drop it where it is not allowed
+  if (node._displayCategory) {
     ext.push({
       url: FHIR.displayCategory,
       valueCodeableConcept: { coding: [{ system: FHIR.displayCategoryCS, code: node._displayCategory }] },
@@ -498,11 +498,10 @@ export function nodeToFHIRItem(node) {
   if (node._maxDecimalPlaces !== undefined) {
     ext.push({ url: FHIR.maxDecimalPlaces, valueInteger: node._maxDecimalPlaces });
   }
-  // questionnaire-sliderStepValue — R4 only allows valueInteger; decimal step rounded
+  // questionnaire-sliderStepValue — written as set; each version's item rules round or drop it
   if (node._sliderStep !== undefined) {
-    const isInt = Number.isInteger(node._sliderStep);
-    const stepVal = isInt ? node._sliderStep : Math.max(1, Math.round(node._sliderStep));
-    ext.push({ url: FHIR.sliderStepValue, valueInteger: stepVal });
+    const key = Number.isInteger(node._sliderStep) ? 'valueInteger' : 'valueDecimal';
+    ext.push({ url: FHIR.sliderStepValue, [key]: node._sliderStep });
   }
   // Pass-through: unknown extensions collected on import or added via Props modal
   if (node._unknownExtensions && node._unknownExtensions.length) {

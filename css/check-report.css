@@ -96,3 +96,14 @@
 .check-intro-note { margin-top: 16px; font-size: 0.9rem; color: var(--c-text-2); }
 .check-intro-note a { color: var(--c-primary); font-weight: 600; text-decoration: none; }
 .check-intro-note a:hover { text-decoration: underline; }
+
+/* ── Tabs over a report ── */
+.report-tabs-list { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 12px; border-bottom: 1px solid var(--c-border); }
+.report-tab { padding: 8px 14px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--c-text-2); font: inherit; font-weight: 600; cursor: pointer; }
+.report-tab:hover { color: var(--c-primary-dk); }
+.report-tab[aria-selected="true"] { border-bottom-color: var(--c-primary); color: var(--c-primary-dk); }
+.report-tab:focus-visible { outline: 2px solid var(--c-primary); outline-offset: -2px; }
+.report-panel[hidden] { display: none; }
+.check-report-calc--note { border-left-color: var(--c-amber, #d68910); }
+.check-report-calc code { overflow-wrap: anywhere; }
+@media print { .report-tabs-list { display: none; } }

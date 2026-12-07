@@ -18,12 +18,20 @@
   "status": "draft",
   "copyrightLabel": "All rights reserved",
   "date": "2025-01-01",
-  "description": "Demonstrates FHIR R5 native fields: answerConstraint (replacing open-choice), disabledDisplay, versionAlgorithm and copyrightLabel. Load this questionnaire and the version selector will automatically switch to R5.",
+  "description": "Demonstrates FHIR R5 native fields: answerConstraint (replacing open-choice), disabledDisplay, versionAlgorithm and copyrightLabel, and a display category on a display item (R4 does not allow it there). Load this questionnaire and the version selector will automatically switch to R5.",
   "item": [
     {
       "linkId": "intro",
       "type": "display",
-      "text": "This questionnaire uses FHIR R5 features. The builder automatically detected the target version R5."
+      "text": "This questionnaire uses FHIR R5 features. The builder automatically detected the target version R5.",
+      "extension": [
+        {
+          "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-displayCategory",
+          "valueCodeableConcept": {
+            "coding": [{ "system": "http://hl7.org/fhir/questionnaire-display-category", "code": "instructions" }]
+          }
+        }
+      ]
     },
     {
       "linkId": "preferred-drink",

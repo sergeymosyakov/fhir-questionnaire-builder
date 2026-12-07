@@ -9,12 +9,6 @@
       "item": [
         {
           "linkId": "asq-intro",
-          "code": [
-            {
-              "system": "http://loinc.org",
-              "code": "115565-4"
-            }
-          ],
           "type": "display",
           "text": "Ask the patient:"
         },

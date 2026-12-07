@@ -170,7 +170,7 @@
         "label": "FHIR R5 Demo",
         "file": "r5-demo.fhir.json",
         "type": "questionnaire",
-        "note": "Demonstrates FHIR R5 native fields: answerConstraint (replaces open-choice) and disabledDisplay. Loading auto-switches the builder to R5 mode."
+        "note": "Demonstrates FHIR R5 native fields: answerConstraint (replaces open-choice) and disabledDisplay, plus a display category on a display item (R4 does not allow it there). Loading auto-switches the builder to R5 mode."
       }
     ]
   },

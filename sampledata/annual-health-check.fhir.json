@@ -499,19 +499,6 @@
               "operator": "=",
               "answerBoolean": true
             }
-          ],
-          "extension": [
-            {
-              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-displayCategory",
-              "valueCodeableConcept": {
-                "coding": [
-                  {
-                    "system": "http://hl7.org/fhir/questionnaire-display-category",
-                    "code": "instructions"
-                  }
-                ]
-              }
-            }
           ]
         }
       ]

@@ -3,6 +3,7 @@
 
 import { Validator } from './base.js';
 import { validateTree } from '../validate.js';
+import { formatRegistry } from '../format-registry.js';
 
 export class LocalValidator extends Validator {
   constructor({ name = 'Built-in' } = {}) {
@@ -18,7 +19,7 @@ export class LocalValidator extends Validator {
     // Pass questMeta-like object from questJson root for root-level checks
     // (que-0 name check + modifierExtension warning).
     const questMeta = questJson
-      ? { name: questJson.name, _rawModifierExtension: questJson.modifierExtension }
+      ? { name: questJson.name, _rawModifierExtension: questJson.modifierExtension, fhirTarget: formatRegistry.detectVersion(questJson) }
       : null;
     return validateTree(tree, values, questMeta);
   }

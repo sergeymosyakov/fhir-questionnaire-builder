@@ -10,6 +10,9 @@ import { CheckUpload } from './ui/check-upload.js';
 import { CompareUpload } from './ui/compare-upload.js';
 import { CheckModeSwitch } from './ui/check-mode-switch.js';
 import { renderComparison } from './ui/comparison-report.js';
+import { ReportTabs } from './ui/report-tabs.js';
+import { renderRoundTrip } from './ui/structure-report.js';
+import { roundTrip } from './fhir/check/round-trip.js';
 import { compareToReference } from './fhir/check/compare.js';
 import { el } from './ui/el.js';
 
@@ -132,15 +135,24 @@ function render(report) {
     actions.append(exp);
   }
   actions.append(resetButton());
-  root.append(actions);
-  root.append(
-    el('h2', 'check-report-form', report.title),
+  root.append(actions, el('h2', 'check-report-form', report.title));
+  const behaviour = [
     el('p', 'check-report-summary', `${report.calcs.length} calculations, ${report.scenarios} answer combinations tried${report.truncated ? ' (a very large form, so not all were)' : ''}; ${bad ? `${bad} need attention (calculations and questions that are never shown)` : 'no problems found'}. ${new Date(report.when).toLocaleString()}`, 'check-report-summary'),
-  );
-  if (report.questionnaire) root.append(renderSource(report.questionnaire));
-  if (report.unshown?.length) root.append(renderUnshown(report.unshown));
-  report.calcs.forEach((c) => root.append(renderCalc(c)));
-  root.append(renderTrials(report));
+  ];
+  if (report.questionnaire) behaviour.push(renderSource(report.questionnaire));
+  if (report.unshown?.length) behaviour.push(renderUnshown(report.unshown));
+  report.calcs.forEach((c) => behaviour.push(renderCalc(c)));
+  behaviour.push(renderTrials(report));
+  const tabs = [{ id: 'behaviour', label: 'Behaviour', nodes: behaviour }];
+  if (report.source) tabs.push({ id: 'structure', label: 'Structure', nodes: structureNodes(report.source) });
+  root.append(new ReportTabs(tabs).el);
+}
+
+// What the builder would lose or change when it writes this questionnaire back (computed when the page shows the report, not stored with it).
+function structureNodes(questionnaire) {
+  try {
+    return renderRoundTrip(roundTrip(questionnaire));
+  } catch (err) { return [el('p', 'check-report-note', `The structure could not be read: ${err.message}`, 'structure-summary')]; }
 }
 
 // A text cell starting with = + - @ would run as a formula in a spreadsheet: a leading ' keeps it text (numbers stay numbers).
@@ -163,8 +175,16 @@ function downloadCsv(report) {
 
 // Print always lists the questions each calculation reads: open the lists for printing, then put them back.
 const readLists = () => [...document.querySelectorAll('details.check-report-reads')];
-window.addEventListener('beforeprint', () => readLists().forEach((d) => { d.dataset.wasOpen = d.open ? '1' : ''; d.open = true; }));
-window.addEventListener('afterprint', () => readLists().forEach((d) => { d.open = d.dataset.wasOpen === '1'; delete d.dataset.wasOpen; }));
+// Both tabs print, whichever is showing.
+const panels = () => [...document.querySelectorAll('.report-panel')];
+window.addEventListener('beforeprint', () => {
+  readLists().forEach((d) => { d.dataset.wasOpen = d.open ? '1' : ''; d.open = true; });
+  panels().forEach((p) => { p.dataset.wasHidden = p.hidden ? '1' : ''; p.hidden = false; });
+});
+window.addEventListener('afterprint', () => {
+  readLists().forEach((d) => { d.open = d.dataset.wasOpen === '1'; delete d.dataset.wasOpen; });
+  panels().forEach((p) => { p.hidden = p.dataset.wasHidden === '1'; delete p.dataset.wasHidden; });
+});
 
 document.querySelector('[data-testid="check-report-print-btn"]').addEventListener('click', () => window.print());
 

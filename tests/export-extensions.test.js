@@ -180,18 +180,11 @@ describe('buildFHIRObject — _sliderStep', () => {
     expect(sliderExt?.valueDecimal).toBeUndefined();
   });
 
-  it('rounds decimal slider step to valueInteger (R4 constraint)', () => {
+  it('keeps a decimal slider step as set (the version rules round it)', () => {
     const q = build([{ id: 'q1', type: 'item', title: 'Q', itemType: 'decimal', _sliderStep: 0.5 }]);
-    const ext = q.item[0].extension || [];
-    const sliderExt = ext.find(e => e.url === SLIDER_URL);
-    expect(sliderExt?.valueInteger).toBe(1); // 0.5 rounds to 1
-    expect(sliderExt?.valueDecimal).toBeUndefined();
-  });
-
-  it.each([[0.1, 1], [0.4, 1], [2.6, 3]])('decimal step %s exports as %s, never a zero step', (step, expected) => {
-    const q = build([{ id: 'q1', type: 'item', title: 'Q', itemType: 'decimal', _sliderStep: step }]);
     const sliderExt = (q.item[0].extension || []).find(e => e.url === SLIDER_URL);
-    expect(sliderExt?.valueInteger).toBe(expected);
+    expect(sliderExt?.valueDecimal).toBe(0.5);
+    expect(sliderExt?.valueInteger).toBeUndefined();
   });
 });
 

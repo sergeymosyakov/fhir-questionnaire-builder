@@ -24,8 +24,24 @@ const compare = (current, opts = {}) => compareToReference({ reference, current,
 const calc = (r, id) => r.calcs.find((c) => c.id === id);
 
 describe('compare with a reference file', () => {
-  it('an unchanged form changes nothing', async () => {
+  it('a reference saved on another day does not differ by its date stamp', async () => {
+    const dateless = JSON.parse(phq9);
+    delete dateless.date;
+    const saved = buildReferenceBundle(await runCheck(JSON.stringify(dateless), { fp }));
+    saved.entry[0].resource.date = '2020-01-01'; // the day the reference was saved
+    const r = await compareToReference({ reference: saved, current: JSON.stringify(dateless), fp });
+    expect(r.structure.changed).toEqual([]);
+  });
+
+  it('an edited question text shows in the structure with its path', async () => {
+    const edited = phq9.replace('Little interest or pleasure in doing things', 'Little interest in doing things');
+    const r = await compare(edited);
+    expect(r.structure.changed.map((e) => e.path)).toEqual([expect.stringMatching(/item\[linkId=.*\]\.text$/)]);
+  });
+
+  it('an unchanged form changes nothing, in its structure too', async () => {
     const r = await compare(phq9);
+    expect([...r.structure.removed, ...r.structure.added, ...r.structure.changed]).toEqual([]);
     expect(r.calcs.map((c) => c.status)).toEqual(['same', 'same']);
     expect(r.calcs.every((c) => c.changed === 0 && !c.formulaChanged)).toBe(true);
     expect(r.fromReference).toBeGreaterThan(10);
