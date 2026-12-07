@@ -47,6 +47,7 @@ vi.mock('../js/state.js', () => ({
 vi.mock('../js/builder/index.js', () => ({ renderTree: vi.fn() }));
 
 const { buildLinkIdMap } = await import('../js/fhir/import-helpers.js');
+const { itemExtensions } = await import('../js/fhir/item-extensions/index.js');
 const { fhirTypeToItemType, fhirOptsToStr, hasNonCodingOpts, humanEnableWhen, applyVisibility, importFHIR } = await import('../js/fhir/import.js');
 const { AppEvents, EventState } = await import('../js/events.js');
 EventState._set(AppEvents.APP_CONTEXT_READY, { questDoc: _questDoc });
@@ -361,15 +362,14 @@ describe('applyVisibility', () => {
     expect(ew.question).toBe('q1'); // original not mutated
   });
 
-  it('reads enableWhenExpression from SDC extension', () => {
+  it('reads enableWhenExpression from SDC extension (with the other item extensions)', () => {
     const node = makeNode();
-    applyVisibility(node, {
-      enableWhen: [],
+    itemExtensions.read({
       extension: [{
         url: FHIR.enableWhenExpression,
         valueExpression: { language: 'text/fhirpath', expression: '%age > 18' }
       }]
-    }, {});
+    }, node);
     expect(node.enableWhenExpression).toBe('%age > 18');
   });
 

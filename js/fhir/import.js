@@ -6,7 +6,7 @@ import { normaliseSTU3, normaliseCodingTypes } from './stu3-shim.js';
 import { destroyTree, isUnsafeKey } from '../utils.js';
 import { resetSeq } from '../id.js';
 import { FHIR } from './urls/fhir.js';
-import { APP_URL } from './urls/app.js';
+import { STRING_TABLES } from './translation-tables.js';
 
 import {
   buildLinkIdMap,
@@ -279,44 +279,18 @@ function _importTranslations(q, tree, translations) {
   }
   walk(q.item);
 
-  // Read custom ui-translations extension from questionnaire root
-  const UI_TRANS_URL = APP_URL.uiTranslations;
-  for (const ext of (q.extension || []).filter(e => e.url === UI_TRANS_URL)) {
-    const lang    = (ext.extension || []).find(s => s.url === 'lang')?.valueCode;
-    const strings = (ext.extension || []).find(s => s.url === 'strings')?.valueString;
-    if (!_isSafeLang(lang) || !strings) continue;
-    try {
-      const parsed = JSON.parse(strings);
-      _ensureLang(translations, lang);
-      _mergeStrings(translations[lang].ui, parsed);
-    } catch { /* ignore malformed */ }
-  }
-
-  // Read custom xhtml-translations extension from questionnaire root
-  const XHTML_TRANS_URL = APP_URL.xhtmlTranslations;
-  for (const ext of (q.extension || []).filter(e => e.url === XHTML_TRANS_URL)) {
-    const lang    = (ext.extension || []).find(s => s.url === 'lang')?.valueCode;
-    const strings = (ext.extension || []).find(s => s.url === 'strings')?.valueString;
-    if (!_isSafeLang(lang) || !strings) continue;
-    try {
-      const parsed = JSON.parse(strings);
-      _ensureLang(translations, lang);
-      if (!translations[lang].xhtml) translations[lang].xhtml = {};
-      _mergeStrings(translations[lang].xhtml, parsed);
-    } catch { /* ignore malformed */ }
-  }
-
-  // Read custom markdown-translations extension from questionnaire root
-  const MD_TRANS_URL = APP_URL.markdownTranslations;
-  for (const ext of (q.extension || []).filter(e => e.url === MD_TRANS_URL)) {
-    const lang    = (ext.extension || []).find(s => s.url === 'lang')?.valueCode;
-    const strings = (ext.extension || []).find(s => s.url === 'strings')?.valueString;
-    if (!_isSafeLang(lang) || !strings) continue;
-    try {
-      const parsed = JSON.parse(strings);
-      _ensureLang(translations, lang);
-      _mergeStrings(translations[lang].markdown, parsed);
-    } catch { /* ignore malformed */ }
+  // The string tables (UI, XHTML, Markdown) of each language, one extension each on the questionnaire root
+  for (const { field, url } of STRING_TABLES) {
+    for (const ext of (q.extension || []).filter(e => e.url === url)) {
+      const lang    = (ext.extension || []).find(s => s.url === 'lang')?.valueCode;
+      const strings = (ext.extension || []).find(s => s.url === 'strings')?.valueString;
+      if (!_isSafeLang(lang) || !strings) continue;
+      try {
+        const parsed = JSON.parse(strings);
+        _ensureLang(translations, lang);
+        _mergeStrings(translations[lang][field], parsed);
+      } catch { /* ignore malformed */ }
+    }
   }
 }
 

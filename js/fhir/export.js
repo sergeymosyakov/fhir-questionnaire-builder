@@ -1,7 +1,9 @@
 // ── FHIR R4 Questionnaire export ──────────────────────────────────────────────
-import { ITLH_KEY_GROUP_OR } from '../utils.js';
 import { formatRegistry } from './format-registry.js';
-import { ANSWER_SOURCE_EXPR_EXTS, TEMPORAL_BOUND_KEY, emitsAnswerOptions } from './import-helpers.js';
+import { emitsAnswerOptions } from './import-helpers.js';
+import { itemExtensions, optionExtensions } from './item-extensions/index.js';
+import { STRING_TABLES } from './translation-tables.js';
+import { itemInvariants } from './invariants/index.js';
 import './formats/r4.js';
 import './formats/r4b.js';
 import './formats/r5.js';
@@ -11,8 +13,6 @@ import { AppEvents, EventState } from '../events.js';
 import { downloadJSON } from './download.js';
 import { FHIR } from './urls/fhir.js';
 import { joinCodes, splitCodes } from './checklist-codec.js';
-import { APP_URL } from './urls/app.js';
-import { UCUM_URL } from './urls/ucum.js';
 import { W3C_URL } from './urls/w3c.js';
 
 // Escape text for embedding in XHTML
@@ -80,22 +80,6 @@ export function itemTypeToFHIRType(t) {
   return 'string';
 }
 
-// Build questionnaire-constraint extensions from node.constraint[]
-function buildConstraintExtensions(constraint) {
-  if (!constraint || !constraint.length) return [];
-  return constraint
-    .filter(c => c.expression)
-    .map(c => ({
-      url: FHIR.constraint,
-      extension: [
-        ...(c.key        ? [{ url: 'key',        valueId:     c.key }]      : []),
-        ...(c.severity   ? [{ url: 'severity',   valueCode:   c.severity }] : []),
-        { url: 'expression', valueString: c.expression },
-        ...(c.human      ? [{ url: 'human',      valueString: c.human }]    : []),
-      ]
-    }));
-}
-
 export function nodeToFHIRItem(node) {
   const fhirItem = {
     linkId: node.id,
@@ -108,18 +92,10 @@ export function nodeToFHIRItem(node) {
 
   if (node._prefix) fhirItem.prefix = node._prefix;
   if (node._definition) fhirItem.definition = node._definition;
-  if (node._baseType) {
-    fhirItem.extension = fhirItem.extension || [];
-    fhirItem.extension.push({ url: FHIR.baseType, valueCode: node._baseType });
-  }
-  if (node._fhirType) {
-    fhirItem.extension = fhirItem.extension || [];
-    fhirItem.extension.push({ url: FHIR.fhirType, valueString: node._fhirType });
-  }
   // que-3: display items cannot have code[] (R4 invariant)
-  if (node._codes && node._codes.length && node.itemType !== 'display') fhirItem.code = node._codes;
+  if (node._codes?.length && !itemInvariants.forbids(node, 'code')) fhirItem.code = node._codes;
   // que-6: display items cannot have required or repeats (R4 invariant)
-  if (node.mandatory === true && node.itemType !== 'display') fhirItem.required = true;
+  if (node.mandatory === true && !itemInvariants.forbids(node, 'required')) fhirItem.required = true;
 
   // item.initial[] — multi-value for repeating items; single value otherwise
   // que-11: must be absent when answerOption[] is emitted (use answerOption[].initialSelected instead)
@@ -173,92 +149,9 @@ export function nodeToFHIRItem(node) {
     }
   }
 
-  // ── SDC extensions ────────────────────────────────────────────────────────
-  const ext = fhirItem.extension || [];
-
-  // enableWhenExpression (SDC FHIRPath condition)
-  if (node.enableWhenExpression) {
-    ext.push({
-      url: FHIR.enableWhenExpression,
-      valueExpression: { language: 'text/fhirpath', expression: node.enableWhenExpression }
-    });
-  }
-  // questionnaire-constraint[] — user rules (strip any stale system key first)
-  const userConstraints = (node.constraint || []).filter(c => c.key !== ITLH_KEY_GROUP_OR);
-  ext.push(...buildConstraintExtensions(userConstraints));
-
-  // OR-group: auto-generate constraint so round-trip restores logicWithParent
-  if (node.type === 'group' && node.logicWithParent === 'OR' && node.children.length > 0) {
-    const fp = node.children
-      .map(c => `%resource.repeat(item).where(linkId='${c.id.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}').answer.exists()`)
-      .join(' or ');
-    ext.push({
-      url: FHIR.constraint,
-      extension: [
-        { url: 'key',        valueId:     ITLH_KEY_GROUP_OR },
-        { url: 'severity',   valueCode:   'error' },
-        { url: 'human',      valueString: 'At least one item in this group must be completed' },
-        { url: 'expression', valueString: fp },
-      ]
-    });
-  }
-
-  // reference resource type
-  if (node.itemType === 'reference' && node.referenceResource)
-    ext.push({ url: FHIR.referenceResource, valueCode: node.referenceResource });
-  // questionnaire-referenceFilter
-  if (node.itemType === 'reference' && node._referenceFilter)
-    ext.push({ url: FHIR.referenceFilter, valueString: node._referenceFilter });
-  // questionnaire-referenceProfile (0..*)
-  if (node.itemType === 'reference' && node._referenceProfiles?.length) {
-    for (const url of node._referenceProfiles) {
-      ext.push({ url: FHIR.referenceProfile, valueCanonical: url });
-    }
-  }
-  // questionnaire-unit — only valid on integer and decimal (R4 invariant: type='integer' or type='decimal')
-  if ((node.itemType === 'integer' || node.itemType === 'decimal') && node.quantityUnit)
-    ext.push({ url: FHIR.unit, valueCoding: { system: UCUM_URL.system, code: node.quantityUnit } });
-  // For quantity type: a single quantityUnit is exported as questionnaire-unitOption (R4 requires unitOption/unitValueSet for quantity)
-  if (node.itemType === 'quantity' && node.quantityUnit && !node._unitOptions?.length)
-    ext.push({ url: FHIR.unitOption, valueCoding: { system: UCUM_URL.system, code: node.quantityUnit } });
-  // questionnaire-unitValueSet
-  if (node.itemType === 'quantity' && node._unitValueSet)
-    ext.push({ url: FHIR.unitValueSet, valueCanonical: node._unitValueSet });
-  // questionnaire-unitOption (0..* selectable units)
-  if (node.itemType === 'quantity' && node._unitOptions && node._unitOptions.length) {
-    for (const u of node._unitOptions) {
-      const coding = {};
-      if (u.system)  coding.system  = u.system;
-      if (u.code)    coding.code    = u.code;
-      if (u.display) coding.display = u.display;
-      ext.push({ url: FHIR.unitOption, valueCoding: coding });
-    }
-  }
-  // calculatedExpression
-  if (node._calculatedExpr)
-    ext.push({ url: FHIR.calculatedExpression, valueExpression: { language: node._calculatedExprLanguage || 'text/fhirpath', expression: node._calculatedExpr } });
-  // initialExpression
-  if (node._initialExpr)
-    ext.push({ url: FHIR.initialExpression, valueExpression: { language: node._initialExprLanguage || 'text/fhirpath', expression: node._initialExpr } });
-  // answer-source expressions (SDC) — dynamic answer options (answerExpression / candidateExpression)
-  for (const { url, prop, langProp } of ANSWER_SOURCE_EXPR_EXTS) {
-    if (node[prop])
-      ext.push({ url, valueExpression: { language: node[langProp] || 'text/fhirpath', expression: node[prop] } });
-  }
-  // questionnaire-itemControl
-  if (node.itemType === 'radio')
-    ext.push({ url: FHIR.itemControl, valueCodeableConcept: { coding: [{ system: FHIR.itemControlCS, code: node._itemControl === 'atable' ? 'atable' : 'radio-button' }] } });
-  else if (node.itemType === 'checklist')
-    ext.push({ url: FHIR.itemControl, valueCodeableConcept: { coding: [{ system: FHIR.itemControlCS, code: node._itemControl === 'atable' ? 'atable' : 'check-box' }] } });
-  else if (node._itemControl)
-    ext.push({ url: FHIR.itemControl, valueCodeableConcept: { coding: [{ system: FHIR.itemControlCS, code: node._itemControl }] } });
-
-  // _renderStyle / _renderXhtml / _renderMarkdown → _text.extension[]
-  const _textExts = [];
-  if (node._renderStyle)    _textExts.push({ url: FHIR.renderingStyle,    valueString:   node._renderStyle });
-  if (node._renderXhtml)    _textExts.push({ url: FHIR.renderingXhtml,    valueString:   node._renderXhtml });
-  if (node._renderMarkdown) _textExts.push({ url: FHIR.renderingMarkdown, valueMarkdown: node._renderMarkdown });
-  if (_textExts.length) fhirItem._text = { extension: _textExts };
+  // ── Extensions: each class in js/fhir/item-extensions/ writes its own ─────
+  const written = itemExtensions.write(node);
+  if (written._text.length) fhirItem._text = { extension: written._text };
 
   if (node.type === 'group') {
     const children = node.children.map(nodeToFHIRItem);
@@ -288,30 +181,8 @@ export function nodeToFHIRItem(node) {
     fhirItem.answerOption = node._rawAnswerOptions.map(opt => {
       const key = keyOf(opt);
       const optOut = { ...opt };
-      const MANAGED_OPT_EXTS = new Set([
-        FHIR.ordinalValue,
-        FHIR.optionPrefix,
-        FHIR.optionExclusive,
-        FHIR.itemWeight,
-        FHIR.answerMedia,
-        FHIR.answerMediaLegacy,
-      ]);
-      const optExts = (opt.extension || []).filter(e => !MANAGED_OPT_EXTS.has(e.url));
-      if (node._optionOrdinals?.[key] !== undefined) {
-        optExts.push({ url: FHIR.ordinalValue, valueDecimal: node._optionOrdinals[key] });
-      }
-      if (node._optionPrefixes?.[key]) {
-        optExts.push({ url: FHIR.optionPrefix, valueString: node._optionPrefixes[key] });
-      }
-      if (node._optionExclusives?.[key]) {
-        optExts.push({ url: FHIR.optionExclusive, valueBoolean: true });
-      }
-      if (node._optionWeights?.[key] !== undefined) {
-        optExts.push({ url: FHIR.itemWeight, valueDecimal: node._optionWeights[key] });
-      }
-      if (node._answerMedias?.[key]) {
-        optExts.push({ url: FHIR.answerMedia, valueAttachment: node._answerMedias[key] });
-      }
+      // what the option extension classes manage is rewritten from the node's maps; any other extension stays as it was
+      const optExts = [...(opt.extension || []).filter(e => !optionExtensions.manages(e.url)), ...optionExtensions.write(node, key)];
       if (optExts.length) optOut.extension = optExts;
       if (selChanged) {
         delete optOut.initialSelected;
@@ -322,9 +193,7 @@ export function nodeToFHIRItem(node) {
   }
 
   // maxLength — que-10: only valid for boolean/decimal/integer/string/text/url/open-choice
-  const _maxLengthAllowed = new Set(['checkbox', 'decimal', 'integer', 'number', 'text', 'url', 'open-choice']);
-  const _openChoiceList = node._fhirOpenChoice && (node.itemType === 'radio' || node.itemType === 'checklist');
-  if (node._maxLength !== undefined && node._maxLength !== null && (_maxLengthAllowed.has(node.itemType) || _openChoiceList)) fhirItem.maxLength = node._maxLength;
+  if (node._maxLength !== undefined && node._maxLength !== null && !itemInvariants.forbids(node, 'maxLength')) fhirItem.maxLength = node._maxLength;
 
   // Non-group item with nested sub-items (FHIR R4 allows this).
   // que-1 invariant: display items cannot have their own nested items, so
@@ -338,175 +207,16 @@ export function nodeToFHIRItem(node) {
   // answerConstraint (R5 native; downgraded to a cross-version extension for R4/R4B)
   if (node._answerConstraint) fhirItem.answerConstraint = node._answerConstraint;
 
-  // minLength (SDC extension)
-  if (node._minLength !== undefined && node._minLength !== null) {
-    ext.push({ url: FHIR.minLength, valueInteger: node._minLength });
-  }
-
-  // regex validation pattern
-  if (node._regex) {
-    ext.push({ url: FHIR.regex, valueString: node._regex });
-  }
-
-  // maxSize (attachment items only — maximum file size in MB)
-  if (node._maxFileSizeMB !== undefined && node._maxFileSizeMB !== null) {
-    ext.push({ url: FHIR.maxSize, valueDecimal: node._maxFileSizeMB });
-  }
-
-  // mimeType (attachment items only — 0..* allowed MIME types)
-  if (node._mimeTypes && node._mimeTypes.length) {
-    for (const mime of node._mimeTypes) {
-      if (mime) ext.push({ url: FHIR.mimeType, valueCode: mime });
-    }
-  }
-
-  // entryFormat (core extension)
-  if (node._entryFormat) {
-    ext.push({ url: FHIR.entryFormat, valueString: node._entryFormat });
-  }
-
-  // questionnaire-choiceOrientation
-  if (node._choiceOrientation) {
-    ext.push({ url: FHIR.choiceOrientation, valueCode: node._choiceOrientation });
-  }
-
-  // sdc-questionnaire-columnCount (multi-column layout of a choice question's options; positiveInt)
-  if (Number.isInteger(node._columnCount) && node._columnCount > 1) {
-    ext.push({ url: FHIR.columnCount, valuePositiveInt: node._columnCount });
-  }
-
-  // sdc-questionnaire-choiceColumn (0..* multi-column choice display)
-  if (node._choiceColumns && node._choiceColumns.length) {
-    for (const col of node._choiceColumns) {
-      const sub = [];
-      if (col.path)  sub.push({ url: 'path',  valueString: col.path });
-      if (col.label) sub.push({ url: 'label', valueString: col.label });
-      if (col.width) sub.push({ url: 'width', valueQuantity: col.width });
-      if (col.forDisplay !== undefined) sub.push({ url: 'forDisplay', valueBoolean: col.forDisplay });
-      ext.push({ url: FHIR.choiceColumn, extension: sub });
-    }
-  }
-
-  // questionnaire-supportLink (0..* URI)
-  if (node._supportLinks && node._supportLinks.length) {
-    for (const uri of node._supportLinks) {
-      if (uri) ext.push({ url: FHIR.supportLink, valueUri: uri });
-    }
-  }
-
-  // questionnaire-hidden (core extension)
-  if (node._hidden) {
-    ext.push({ url: FHIR.hidden, valueBoolean: true });
-  }
-
-  // sdc-questionnaire-isSubject (item whose answer identifies the QR subject)
-  if (node._isSubject && node.type === 'item' && node.itemType !== 'display') {
-    ext.push({ url: FHIR.isSubject, valueBoolean: true });
-  }
-
-  // sdc-questionnaire-observationExtract — mark item/group for Observation-based extraction
-  if (node._observationExtract != null && node.itemType !== 'display') {
-    // a relationship code (component/member/derived/independent) is kept as written; otherwise the boolean flag
-    ext.push(node._observationExtract === true && node._observationExtractCode
-      ? { url: FHIR.observationExtract, valueCode: node._observationExtractCode }
-      : { url: FHIR.observationExtract, valueBoolean: node._observationExtract !== false });
-  }
-
-  // sdc-questionnaire-collapsible (groups only)
-  if (node.type === 'group' && node._collapsible) {
-    ext.push({ url: FHIR.collapsible, valueCode: node._collapsible });
-  }
-
-  // sdc-questionnaire-openLabel (open-choice items only)
-  if (node.itemType === 'open-choice' && node._openLabel) {
-    ext.push({ url: FHIR.openLabel, valueString: node._openLabel });
-  }
-
-  // sdc-questionnaire-preferredTerminologyServer — per-item terminology server override
-  if (node._preferredTermServer) {
-    ext.push({ url: FHIR.preferredTerminologyServer, valueUrl: node._preferredTermServer });
-  }
-
-  // sdc-questionnaire-shortText — abbreviated label for summary views
-  if (node._shortText) {
-    ext.push({ url: FHIR.shortText, valueString: node._shortText });
-  }
-
-  // designNote — author-facing internal note (not shown to end users)
-  if (node._designNote) {
-    ext.push({ url: FHIR.designNote, valueMarkdown: node._designNote });
-  }
-
-  // questionnaire-usageMode
-  if (node._usageMode) {
-    ext.push({ url: FHIR.usageMode, valueCode: node._usageMode });
-  }
-
-  // questionnaire-signatureRequired (0..* valueCodeableConcept)
-  if (node._signatureRequired?.length) {
-    for (const sig of node._signatureRequired) {
-      ext.push({
-        url: FHIR.signatureRequired,
-        valueCodeableConcept: { coding: [{ system: sig.system, code: sig.code, display: sig.display }] },
-      });
-    }
-  }
-
-  // sdc-questionnaire-itemMedia
-  if (node._itemMedia) {
-    ext.push({ url: FHIR.itemMedia, valueAttachment: node._itemMedia });
-  }
-
-  // questionnaire-displayCategory — written as set; each version's item rules drop it where it is not allowed
-  if (node._displayCategory) {
-    ext.push({
-      url: FHIR.displayCategory,
-      valueCodeableConcept: { coding: [{ system: FHIR.displayCategoryCS, code: node._displayCategory }] },
-    });
-  }
-
-  // questionnaire-minValue / questionnaire-maxValue
-  for (const [url, val, valType, raw] of [
-    [FHIR.minValue, node._minValue, node._minValueType, node._minValueRaw],
-    [FHIR.maxValue, node._maxValue, node._maxValueType, node._maxValueRaw],
-  ]) {
-    if (val !== undefined) {
-      const key = Number.isInteger(val) && valType !== 'valueDecimal' ? 'valueInteger' : 'valueDecimal';
-      ext.push({ url, [key]: val });
-    } else if (raw && raw[TEMPORAL_BOUND_KEY[node.itemType]] !== undefined) {
-      ext.push({ url, [TEMPORAL_BOUND_KEY[node.itemType]]: raw[TEMPORAL_BOUND_KEY[node.itemType]] });
-    }
-  }
   // que-5: answerValueSet only valid for choice/open-choice/decimal/integer/date/dateTime/time/string/quantity
-  const _answerVsAllowed = new Set(['select','radio','checklist','open-choice','decimal','integer','number','text','date','dateTime','time','quantity']);
-  if (node.type === 'item' && node._answerValueSet && _answerVsAllowed.has(node.itemType)) fhirItem.answerValueSet = node._answerValueSet;
+  if (node.type === 'item' && node._answerValueSet && !itemInvariants.forbids(node, 'answerValueSet')) fhirItem.answerValueSet = node._answerValueSet;
 
   // que-9: display items cannot have readOnly (R4 invariant)
-  if (node._readOnly && node.itemType !== 'display') fhirItem.readOnly = true;
+  if (node._readOnly && !itemInvariants.forbids(node, 'readOnly')) fhirItem.readOnly = true;
   if (node._disabledDisplay) fhirItem.disabledDisplay = node._disabledDisplay;
   // que-6: display items cannot have repeats (R4 invariant)
-  if ((node.repeats || node.itemType === 'checklist') && node.itemType !== 'display') fhirItem.repeats = true;
-  // minOccurs / maxOccurs cardinality extensions
-  // R4 invariant: type!='display' and (required=true or valueInteger=0)
-  // minOccurs: only valid when item is required=true (R4 context invariant: que-minoccurs-1)
-  if (node.repeats && node._minOccurs !== undefined && node.itemType !== 'display'
-      && node.mandatory === true)
-    ext.push({ url: FHIR.minOccurs, valueInteger: node._minOccurs });
-  if (node.repeats && node._maxOccurs !== undefined)
-    ext.push({ url: FHIR.maxOccurs, valueInteger: node._maxOccurs });
-  // maxDecimalPlaces
-  if (node._maxDecimalPlaces !== undefined) {
-    ext.push({ url: FHIR.maxDecimalPlaces, valueInteger: node._maxDecimalPlaces });
-  }
-  // questionnaire-sliderStepValue — written as set; each version's item rules round or drop it
-  if (node._sliderStep !== undefined) {
-    const key = Number.isInteger(node._sliderStep) ? 'valueInteger' : 'valueDecimal';
-    ext.push({ url: FHIR.sliderStepValue, [key]: node._sliderStep });
-  }
+  if ((node.repeats || node.itemType === 'checklist') && !itemInvariants.forbids(node, 'repeats')) fhirItem.repeats = true;
   // Pass-through: unknown extensions collected on import or added via Props modal
-  if (node._unknownExtensions && node._unknownExtensions.length) {
-    ext.push(...node._unknownExtensions.map(e => JSON.parse(JSON.stringify(e))));
-  }
+  const ext = [...written.extension, ...(node._unknownExtensions || []).map(e => JSON.parse(JSON.stringify(e)))];
   if (ext.length) fhirItem.extension = ext;
 
   return fhirItem;
@@ -689,51 +399,21 @@ function _exportTranslations(q, translations) {
   }
   walkItems(q.item);
 
-  // Write ui-translations custom extension for each language that has ui strings
-  const UI_TRANS_URL = APP_URL.uiTranslations;
-  // Remove stale ui-translation extensions first
-  q.extension = (q.extension || []).filter(e => e.url !== UI_TRANS_URL);
-  for (const lang of langs) {
-    const ui = translations[lang].ui;
-    if (!ui || !Object.keys(ui).length) continue;
-    q.extension.push({
-      url: UI_TRANS_URL,
-      extension: [
-        { url: 'lang',    valueCode:   lang },
-        { url: 'strings', valueString: JSON.stringify(ui) },
-      ],
-    });
-  }
-  if (!q.extension.length) delete q.extension;
-
-  // Write xhtml-translations custom extension for each language that has XHTML translations
-  const XHTML_TRANS_URL = APP_URL.xhtmlTranslations;
-  q.extension = (q.extension || []).filter(e => e.url !== XHTML_TRANS_URL);
-  for (const lang of langs) {
-    const xhtml = translations[lang].xhtml;
-    if (!xhtml || !Object.keys(xhtml).length) continue;
-    q.extension.push({
-      url: XHTML_TRANS_URL,
-      extension: [
-        { url: 'lang',    valueCode:   lang },
-        { url: 'strings', valueString: JSON.stringify(xhtml) },
-      ],
-    });
-  }
-
-  // Write markdown-translations custom extension for each language that has Markdown translations
-  const MD_TRANS_URL = APP_URL.markdownTranslations;
-  q.extension = (q.extension || []).filter(e => e.url !== MD_TRANS_URL);
-  for (const lang of langs) {
-    const markdown = translations[lang].markdown;
-    if (!markdown || !Object.keys(markdown).length) continue;
-    q.extension.push({
-      url: MD_TRANS_URL,
-      extension: [
-        { url: 'lang',    valueCode:   lang },
-        { url: 'strings', valueString: JSON.stringify(markdown) },
-      ],
-    });
+  // One extension per language and string table; a stale one from the raw pass-through is replaced
+  q.extension = q.extension || [];
+  for (const { field, url } of STRING_TABLES) {
+    q.extension = q.extension.filter(e => e.url !== url);
+    for (const lang of langs) {
+      const strings = translations[lang][field];
+      if (!strings || !Object.keys(strings).length) continue;
+      q.extension.push({
+        url,
+        extension: [
+          { url: 'lang',    valueCode:   lang },
+          { url: 'strings', valueString: JSON.stringify(strings) },
+        ],
+      });
+    }
   }
   if (!q.extension.length) delete q.extension;
 }

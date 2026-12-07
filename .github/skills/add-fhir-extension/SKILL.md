@@ -13,14 +13,12 @@ invent a URL or cardinality.
 - Find the canonical extension URL and value type in the HL7 R4 or HL7 SDC definitions.
 - Determine cardinality (0..1 vs 0..*), the value[x] type (`valueBoolean`, `positiveInt`, `Expression`, etc.), and which item types it is allowed on.
 
-## 2. Import
-- Register the known extension URL in `js/fhir/import-helpers.js`.
-- Read it into the node model in `js/fhir/import-item.js` (map FHIR → node property).
-
-## 3. Export
-- Emit the extension back to FHIR in `js/fhir/export.js`. Note: export receives plain
-  objects in unit tests — gate on concrete properties (`node.itemType === '...'`),
-  not on methods that only exist on live node instances.
+## 2. Import and 3. Export — one file
+- An item extension is one class in `js/fhir/item-extensions/<name>.js` (extend `ItemExtension`, or `ExpressionExtension` / `BoundExtension`): `urls`, `read(matches, node, fhirItem)` (FHIR → node property), `write(node)` (node → extension entries), `canRead` / `canWrite` where it applies, `consumed` when only some value shapes are taken. It registers itself; add `import './<name>.js'` to `js/fhir/item-extensions/index.js` **in the order it should be written**. Import, export and the pass-through of unknown extensions all derive from the registry — do not edit `import-item.js`, `export.js` or a list of known URLs. A test fails if a file is not in `index.js`.
+- An extension on an answer option (ordinal value, prefix, …) is a class in `js/fhir/item-extensions/options/` (`OptionExtension`).
+- Where a FHIR version differs (R4 / R4B / R5), put it in the same class: `warning(node, version)` (said to the author) and `enforce(item, version)` (repairs the exported item). The base export (`buildFHIRObject`) stays lossless; the version's `build()` applies `enforce`.
+- An R4 invariant about a field (que-3, que-5, …) is a class in `js/fhir/invariants/` (`ItemInvariant`): the export and the validator both ask it.
+- Export receives plain objects in unit tests — gate on concrete properties (`node.itemType === '...'`), not on methods that only exist on live node instances.
 
 ## 4. Preview render
 - Render/apply the feature in the relevant node class under `js/nodes/*.js`.
@@ -29,7 +27,7 @@ invent a URL or cardinality.
 
 ## 5. Validation
 - If the field constrains the questionnaire, add checks in the relevant validator
-  under `js/fhir/validators/`.
+  under `js/fhir/validators/`, or — for a rule the export enforces — an `ItemInvariant` / the extension's `warning()` (see steps 2–3).
 
 ## 6. Builder UI
 - Add the editing control to the correct modal section (e.g. an

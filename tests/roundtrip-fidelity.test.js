@@ -120,7 +120,7 @@ function expectedExtList(list, item) {
     list.some(o => o.url === FHIR.unitOption && sameUnit(o, e))));
   // The internal export keeps the R5-only fields native; the versioned save moves them back into these extensions.
   let exts = raw.filter(e => e.url !== ITEM_ANSWER_CONSTRAINT_EXTENSION_URL && e.url !== ITEM_DISABLED_DISPLAY_EXTENSION_URL).map(e => expectedExt(e, item));
-  // Dropped on purpose: minOccurs on non-required / non-repeating items (R4 invariant). The version rules (formats/rules) drop displayCategory and the slider step per version.
+  // Dropped on purpose: minOccurs on non-required / non-repeating items (R4 invariant). The version rules (js/fhir/item-extensions) drop displayCategory and the slider step per version.
   if (!(item.required && item.repeats)) exts = exts.filter(e => e.url !== FHIR.minOccurs);
   // questionnaire-unit + identical questionnaire-unitOption collapse into one unitOption.
   const seen = new Set();
