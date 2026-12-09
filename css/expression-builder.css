@@ -161,6 +161,7 @@
   background: #fafafa;
 }
 .eb-group-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.eb-group-head > .eb-chip { order: 99; margin-left: auto; } /* the result of a group sits at the right edge, like the result of a condition row */
 .eb-children {
   display: flex;
   flex-direction: column;
@@ -378,3 +379,8 @@
 .eb-calc { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; max-width: 100%; }
 .eb-calc-text { font-size: 13px; color: #1f2937; overflow-wrap: anywhere; }
 .eb-qlist { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; max-width: 100%; }
+
+/* The "elements where…" leaf: a select keeps room for its label instead of shrinking to nothing on a narrow screen,
+   and the text box takes what is left of the row. */
+.eb-elements .sc-trigger--sm { min-width: 4.5rem; }
+.eb-elements .eb-leaf-custom .eb-val-inp { flex: 1 1 8rem; min-width: 0; }

@@ -9,6 +9,7 @@ import { defaultBus } from '../core/events/bus.js';
 import { compareValue } from '../eval.js';
 import { isDescendant, isUnsafeKey } from '../utils.js';
 import { parseRenderStyle } from '../fhir/render-style.js';
+import { describeExpression } from '../fhir/expr-builder/describe-expression.js';
 // Structured enableWhen breakdown: each condition with expected/actual + pass.
 // Shared by the tooltip audit string and the click-to-explain modal.
 export function buildEnableWhenRows(enableWhen, enableBehavior, getAll) {
@@ -219,7 +220,7 @@ export class BaseNode {
     const hint = document.createElement('span');
     hint.className = 'preview-condition-hint preview-condition-waiting';
     hint.dataset.testid = 'preview-condition-hint';
-    const dimText = this._enableWhenText || this.enableWhenExpression || 'condition not met';
+    const dimText = this._ruleText(rc) || 'condition not met';
     hint.textContent = '\uD83D\uDD12 ' + dimText;
     if (this.enableWhenExpression) {
       hint.dataset.tipTitle = 'Visibility condition';
@@ -517,10 +518,17 @@ export class BaseNode {
     }
   }
 
+  // The Show When rule in words: the text made from enableWhen, else the expression put in plain words, else the expression as written.
+  _ruleText(rc) {
+    if (this._enableWhenText) return this._enableWhenText;
+    if (!this.enableWhenExpression) return '';
+    return describeExpression(this.enableWhenExpression, rc.lastCtx?.fp, rc.lastCtx?.titles) ?? this.enableWhenExpression;
+  }
+
   // Shared visibility-condition hint. Used by both GroupNode and ItemNode.
   _buildVisHint(row, rc) {
     const isPatient = rc.previewMode === 'patient';
-    const visText = this._enableWhenText || this.enableWhenExpression;
+    const visText = this._ruleText(rc);
     if (!isPatient && visText) {
       const hint = document.createElement('span');
       hint.className = 'preview-condition-hint';

@@ -9,7 +9,7 @@ libraries, one file per kind; importing a file registers it (`js/registry.js` ke
   `label`, `block`, `solo`, `available(ctx)`, `fromBlock(block, ctx)`); each operand in a chain is an instance holding its own state
   and implementing `render(host)` and `toBlock()`. `ctx.createChain()` makes a nested operand chain (a branch).
 - `leaves/` — kinds of condition leaf in the condition tree: subclasses of `LeafKind` (`leaf-kind.js`).
-  `any-answered.js`, `is-yes.js`, `repeat.js` (a `repeat(item)` pipeline, optionally compared with a value; imported before `value-compare.js`), `value-compare.js`, `value-exists.js`. Statics: `id`, `switchLabel`, `available(ctx)`, `create(items, from, ctx)`, `fromBlock(block, items, ctx)` (`ctx.createChain` is present when the host can nest value chains);
+  `any-answered.js`, `is-yes.js`, `repeat.js` (a `repeat(item)` pipeline, optionally compared with a value; imported before `value-compare.js`), `elements.js` (any / no / how many elements of the response meet a condition; its condition is a tree whose rows live in `../expr-elements/`), `value-compare.js`, `value-exists.js`. Statics: `id`, `switchLabel`, `available(ctx)`, `create(items, from, ctx)`, `fromBlock(block, items, ctx)` (`ctx.createChain` is present when the host can nest value chains);
   instances implement `render(host, { notify, rerender })` and `toBlock()`. Set `switchLabel` and `create` to let
   the author start a leaf of that kind, and `backLabel` + `firstItem()` to offer the way back.
 - `question-select.js` — the question picker every editor shares.

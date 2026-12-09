@@ -1,7 +1,7 @@
 // Runs one answer set through a form's calculations: Show When and calculations settle together, as when a person fills the form in.
 import { buildCalcCache, buildVarEnv, evalCalcNodes } from '../calc.js';
 import { buildDepGraph, topoOrder } from '../dep-graph.js';
-import { buildQR } from '../qr-builder.js';
+import { buildQR, dropItemText } from '../qr-builder.js';
 import { hasCondition, enabledState } from './enabled.js';
 
 export function walk(nodes, fn) {
@@ -30,7 +30,7 @@ export function createRunner({ tree, base, fp, variables = [] }) {
     try {
       for (let round = 0; round < 3; round++) {
         const values = Object.fromEntries(Object.entries(answers).map(([id, v]) => [id, [v]])); // the answer store keeps a list per question
-        qr = buildQR(base, values);
+        qr = buildQR(base, values, undefined, { itemText: true });
         results = {};
         envVars = buildVarEnv(variables, qr, fp);
         for (let pass = 0; pass < passes; pass++) { // results are written back into the response, so a later calculation reads an earlier one
@@ -51,7 +51,7 @@ export function createRunner({ tree, base, fp, variables = [] }) {
       const v = [results[c.id]].flat()[0];
       gave[c.id] = v === undefined || v === null || v === '' ? null : String(v);
     }
-    return { answers, gave, qr, on };
+    return { answers, gave, qr: dropItemText(qr), on }; // the question text was only for evaluating; the response kept (and saved in a reference file) is the usual one
   }
 
   return { byId, calcs, conditional, run };

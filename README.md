@@ -106,6 +106,7 @@ All samples live in `sampledata/` and are listed in `sampledata/library.json`. L
 | `annual-health-check.fhir.json` | Full-feature reference: prefix, LOINC codes, sliders, ordinalValue, repeats, rendering-style, BMI calc, constraint. |
 | `valueset-demo.fhir.json` | Contained ValueSets, local `#vs-id` refs, external URL, rendering-style. |
 | `sdc-variables-demo.fhir.json` | SDC questionnaire-level variables + `calculatedExpression`. |
+| `expression-builder-showcase.fhir.json` | Calculations and Show When built from many kinds of expression-builder blocks (open a calculated field → Build…), including "elements where…". |
 | `patient-scenario-*.fhir.json` | Load + select a patient preset + Re-init to test `initialExpression` / `enableWhenExpression`. |
 | `redcap-clinical-demo.fhir.json` | Converted from a REDCap Data Dictionary, including branching logic and calculations. |
 | `sd-demo-patient.json` | A FHIR **StructureDefinition** (not a Questionnaire) — pick "Generate draft" to build a Questionnaire from it. |

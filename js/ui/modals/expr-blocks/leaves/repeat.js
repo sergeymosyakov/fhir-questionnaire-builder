@@ -6,17 +6,9 @@ import { createCustomSelect } from '../../../custom-select.js';
 import { createPipelineEditor, isNumericAccessor } from '../../expr-pipeline/pipeline-editor.js';
 import { compare, literal, pipeline, BlockKind } from '../../../../fhir/expr-builder/model.js';
 import { valueAccessor } from '../../../../fhir/expr-builder/value-paths.js';
+import { OP_LABEL, COMPARE_OPS as OPS, isNumber, fitValue } from '../value-text.js';
 
-const OP_LABEL = { '=': '=', '!=': '≠', '>': '>', '<': '<', '>=': '≥', '<=': '≤' };
 const NO_COMPARE = '';
-const OPS = Object.keys(OP_LABEL);
-const isNumber = (v) => /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(String(v).trim()) && Number.isFinite(Number(v)); // decimal notation only: not '', ' ', 0x10, Infinity, 1e999
-// A typed value kept when it still fits the new type, else true (yes/no) or empty.
-const fitValue = (value, type) => {
-  if (type === 'boolean') return value === 'true' || value === 'false' ? value : 'true';
-  if (type === 'number') return isNumber(value) ? value : '';
-  return value === 'true' || value === 'false' ? '' : value;
-};
 const knows = (items, pipe) => items.some((it) => it.id === pipe.source.linkId);
 
 export class RepeatLeaf extends LeafKind {

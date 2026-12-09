@@ -6,8 +6,8 @@ import { renderCalc } from './calc-view.js';
 import { createCustomSelect } from '../../../custom-select.js';
 import { compare, literal, itemRef, BlockKind, COMPARE_OPS } from '../../../../fhir/expr-builder/model.js';
 import { valueAccessor } from '../../../../fhir/expr-builder/value-paths.js';
+import { OP_LABEL } from '../value-text.js';
 
-const OP_LABEL = { '=': '=', '!=': '≠', '>': '>', '<': '<', '>=': '≥', '<=': '≤' };
 // The calculation's edits must reach the leaf (so the condition text is refreshed), not just the outer editor:
 // the chain is made first, so its callback is bound to the leaf late.
 function withChain(ctx, make) {

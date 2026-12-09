@@ -66,6 +66,12 @@ describe('condition leaf library', () => {
     expect(emit(row.toBlock())).toBe(ref('a'));
     expect(leafFromBlock(parseExpression("%resource.item.where(linkId='g').item.where(linkId='n').answer.valueInteger", fp), items)).toBeNull();
   });
+
+  it('offers the way to the ordinary row, where the question is compared with Yes or No', () => {
+    const row = leafFromBlock(parseExpression(ref('a'), fp), items);
+    expect(row.backLabel).toBe('compare with a value');
+    expect(row.firstItem()).toBe(row.item);
+  });
 });
 
 describe('operand library', () => {

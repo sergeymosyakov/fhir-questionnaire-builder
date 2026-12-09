@@ -8,6 +8,7 @@ import { evaluateNode } from './eval.js';
 import { buildQR } from './fhir/qr-builder.js';
 import { evalCalcNodes, buildVarEnv, evalInitialExprNodes, buildCalcCache } from './fhir/calc.js';
 import { buildFHIRObject } from './fhir/export.js';
+import { titlesOf } from './fhir/expr-builder/describe-expression.js';
 import { calcFormOk, isMandatory, evalConstraints, hasEnforceableRule, showsCheckIcon } from './fhir/form-checks.js';
 import { importQRAnswers } from './fhir/qr-import.js';
 import { populateFromServer } from './fhir/sdc-populate.js';
@@ -258,7 +259,7 @@ export class PreviewForm {
     // snapshot, so an enableWhenExpression/calculatedExpression evaluated against it
     // during the upcoming render would miss values initialExpression just wrote
     // (notably a CQL-computed value driving a downstream enableWhenExpression).
-    this._preQR = buildQR(questJson, this._answerStore.toValueMap(), this._answerStore.codingResolver(this._tree));
+    this._preQR = buildQR(questJson, this._answerStore.toValueMap(), this._answerStore.codingResolver(this._tree), { itemText: true });
     this._preEnvVars = envVars;
     if (!silent) progress.show('Refreshing preview\u2026');
     await _yield();
@@ -310,7 +311,7 @@ export class PreviewForm {
         qr = this._preQR; envVars = this._preEnvVars;
         this._preQR = null; this._preEnvVars = null;
       } else {
-        qr = buildQR(base, this._answerStore.toValueMap(), this._answerStore.codingResolver(this._tree));
+        qr = buildQR(base, this._answerStore.toValueMap(), this._answerStore.codingResolver(this._tree), { itemText: true });
         envVars = buildVarEnv(this._questVariables, qr, fhirpath);
       }
       const calcMap = this._answerStore.toValueMap();
@@ -321,7 +322,7 @@ export class PreviewForm {
       evalCalcNodes(this._tree, qr, fhirpath, calcMap, envVars, base, this._calcCache, this._answerStore.codingResolver(this._tree));
       this._answerStore.merge(calcMap);
       const env = { resource: qr, ...envVars };
-      this._lastCtx.fp = fhirpath; this._lastCtx.qr = qr; this._lastCtx.env = env;
+      this._lastCtx.fp = fhirpath; this._lastCtx.qr = qr; this._lastCtx.env = env; this._lastCtx.titles = titlesOf(this._tree);
       this._bus.dispatch(AppEvents.FHIRPATH_CTX_UPDATED, { fp: fhirpath, qr, env });
       this._bus.dispatch(AppEvents.REFRESH_EXPR_ICONS);
       // Keeps calc badges/controls current even on the fast render path below,

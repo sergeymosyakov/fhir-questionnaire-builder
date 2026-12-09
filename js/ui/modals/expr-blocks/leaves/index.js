@@ -3,6 +3,7 @@
 import './any-answered.js';
 import './is-yes.js';
 import './repeat.js'; // before value-compare.js: it would otherwise claim a number compared with a repeat
+import './elements.js';
 import './value-compare.js';
 import './value-exists.js';
 

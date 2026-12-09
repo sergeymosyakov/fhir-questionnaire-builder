@@ -1,0 +1,655 @@
+{
+  "resourceType": "Questionnaire",
+  "id": "expression-builder-showcase",
+  "title": "Expression Builder Showcase",
+  "status": "draft",
+  "experimental": true,
+  "copyright": "© 2026 Sergey Mosyakov",
+  "subjectType": [
+    "Patient"
+  ],
+  "date": "2026-12-09",
+  "description": "A health check-in whose calculations and Show When rules are built from every kind of block the expression builder offers. Open any calculated field (✎ Expression → Build…) or the Show When of the follow-up note to see it as controls.",
+  "item": [
+    {
+      "linkId": "intro",
+      "type": "display",
+      "text": "Fill in the questions; the grey fields calculate. Each calculated field has a design note saying what it shows in the expression builder (✎ Expression → Build…)."
+    },
+    {
+      "linkId": "body",
+      "type": "group",
+      "text": "Body measurements",
+      "item": [
+        {
+          "linkId": "weight-kg",
+          "text": "Weight (kg)",
+          "type": "decimal",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/minValue",
+              "valueDecimal": 20
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxValue",
+              "valueDecimal": 300
+            }
+          ]
+        },
+        {
+          "linkId": "height-cm",
+          "text": "Height (cm)",
+          "type": "decimal",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/minValue",
+              "valueDecimal": 50
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxValue",
+              "valueDecimal": 250
+            }
+          ]
+        },
+        {
+          "linkId": "goal-weight-kg",
+          "text": "Goal weight (kg)",
+          "type": "decimal"
+        },
+        {
+          "linkId": "bmi",
+          "text": "BMI",
+          "type": "decimal",
+          "readOnly": true,
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "(%resource.item.where(linkId='body').item.where(linkId='weight-kg').answer.valueDecimal / (%resource.item.where(linkId='body').item.where(linkId='height-cm').answer.valueDecimal / 100).power(2)).round(1)"
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "Number → Round of (Weight ÷ (Height ÷ 100) to the power of 2) to 1 decimal place: a division, a power and a rounding built as blocks."
+            }
+          ]
+        },
+        {
+          "linkId": "bmi-band",
+          "text": "Weight category",
+          "type": "string",
+          "readOnly": true,
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "iif(%resource.item.where(linkId='body').item.where(linkId='bmi').answer.valueDecimal.exists(), iif(%resource.item.where(linkId='body').item.where(linkId='bmi').answer.valueDecimal < 18.5, 'Underweight', iif(%resource.item.where(linkId='body').item.where(linkId='bmi').answer.valueDecimal < 25, 'Healthy weight', iif(%resource.item.where(linkId='body').item.where(linkId='bmi').answer.valueDecimal < 30, 'Overweight', 'Obese'))), {})"
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "Conditional value: \"If BMI has an answer\" then bands \"Otherwise if\" BMI < 18.5 / < 25 / < 30, else a text; \"No value\" while BMI is empty."
+            }
+          ]
+        },
+        {
+          "linkId": "bmi-note",
+          "text": "Nutrition note",
+          "type": "string",
+          "readOnly": true,
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "iif((%resource.item.where(linkId='body').item.where(linkId='weight-kg').answer.valueDecimal / (%resource.item.where(linkId='body').item.where(linkId='height-cm').answer.valueDecimal / 100).power(2)) < 18.5, 'Below the healthy range: ask about nutrition', {})"
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "A condition on a calculation: \"Weight ÷ (Height ÷ 100)² < 18.5\" is shown as a short formula with an edit button that opens its blocks."
+            }
+          ]
+        },
+        {
+          "linkId": "to-lose-kg",
+          "text": "Kilograms above the goal",
+          "type": "decimal",
+          "readOnly": true,
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "(%resource.item.where(linkId='body').item.where(linkId='weight-kg').answer.valueDecimal - %resource.item.where(linkId='body').item.where(linkId='goal-weight-kg').answer.valueDecimal).where($this >= 0)"
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "Keep only if: the difference (weight − goal) is kept only if it is at least 0, so a negative result leaves the field empty."
+            }
+          ]
+        },
+        {
+          "linkId": "summary",
+          "text": "BMI as text",
+          "type": "string",
+          "readOnly": true,
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%resource.item.where(linkId='body').item.where(linkId='bmi').answer.valueDecimal.toString()"
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "Text conversion: \"text of\" turns the BMI number into text."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "linkId": "mood",
+      "type": "group",
+      "text": "Mood: over the last two weeks",
+      "item": [
+        {
+          "linkId": "mood-1",
+          "text": "Little interest or pleasure in doing things",
+          "type": "choice",
+          "required": true,
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "system": "http://loinc.org",
+                "code": "LA6568-5",
+                "display": "Not at all"
+              },
+              "extension": [
+                {
+                  "url": "http://hl7.org/fhir/StructureDefinition/ordinalValue",
+                  "valueDecimal": 0
+                }
+              ]
+            },
+            {
+              "valueCoding": {
+                "system": "http://loinc.org",
+                "code": "LA6569-3",
+                "display": "Several days"
+              },
+              "extension": [
+                {
+                  "url": "http://hl7.org/fhir/StructureDefinition/ordinalValue",
+                  "valueDecimal": 1
+                }
+              ]
+            },
+            {
+              "valueCoding": {
+                "system": "http://loinc.org",
+                "code": "LA6570-1",
+                "display": "More than half the days"
+              },
+              "extension": [
+                {
+                  "url": "http://hl7.org/fhir/StructureDefinition/ordinalValue",
+                  "valueDecimal": 2
+                }
+              ]
+            },
+            {
+              "valueCoding": {
+                "system": "http://loinc.org",
+                "code": "LA6571-9",
+                "display": "Nearly every day"
+              },
+              "extension": [
+                {
+                  "url": "http://hl7.org/fhir/StructureDefinition/ordinalValue",
+                  "valueDecimal": 3
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "linkId": "mood-2",
+          "text": "Feeling down, depressed or hopeless",
+          "type": "choice",
+          "required": true,
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "system": "http://loinc.org",
+                "code": "LA6568-5",
+                "display": "Not at all"
+              },
+              "extension": [
+                {
+                  "url": "http://hl7.org/fhir/StructureDefinition/ordinalValue",
+                  "valueDecimal": 0
+                }
+              ]
+            },
+            {
+              "valueCoding": {
+                "system": "http://loinc.org",
+                "code": "LA6569-3",
+                "display": "Several days"
+              },
+              "extension": [
+                {
+                  "url": "http://hl7.org/fhir/StructureDefinition/ordinalValue",
+                  "valueDecimal": 1
+                }
+              ]
+            },
+            {
+              "valueCoding": {
+                "system": "http://loinc.org",
+                "code": "LA6570-1",
+                "display": "More than half the days"
+              },
+              "extension": [
+                {
+                  "url": "http://hl7.org/fhir/StructureDefinition/ordinalValue",
+                  "valueDecimal": 2
+                }
+              ]
+            },
+            {
+              "valueCoding": {
+                "system": "http://loinc.org",
+                "code": "LA6571-9",
+                "display": "Nearly every day"
+              },
+              "extension": [
+                {
+                  "url": "http://hl7.org/fhir/StructureDefinition/ordinalValue",
+                  "valueDecimal": 3
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "linkId": "mood-3",
+          "text": "Trouble falling or staying asleep",
+          "type": "choice",
+          "required": true,
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/questionnaire-item-control",
+                    "code": "radio-button"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "system": "http://loinc.org",
+                "code": "LA6568-5",
+                "display": "Not at all"
+              },
+              "extension": [
+                {
+                  "url": "http://hl7.org/fhir/StructureDefinition/ordinalValue",
+                  "valueDecimal": 0
+                }
+              ]
+            },
+            {
+              "valueCoding": {
+                "system": "http://loinc.org",
+                "code": "LA6569-3",
+                "display": "Several days"
+              },
+              "extension": [
+                {
+                  "url": "http://hl7.org/fhir/StructureDefinition/ordinalValue",
+                  "valueDecimal": 1
+                }
+              ]
+            },
+            {
+              "valueCoding": {
+                "system": "http://loinc.org",
+                "code": "LA6570-1",
+                "display": "More than half the days"
+              },
+              "extension": [
+                {
+                  "url": "http://hl7.org/fhir/StructureDefinition/ordinalValue",
+                  "valueDecimal": 2
+                }
+              ]
+            },
+            {
+              "valueCoding": {
+                "system": "http://loinc.org",
+                "code": "LA6571-9",
+                "display": "Nearly every day"
+              },
+              "extension": [
+                {
+                  "url": "http://hl7.org/fhir/StructureDefinition/ordinalValue",
+                  "valueDecimal": 3
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "linkId": "mood-total",
+          "text": "Mood score",
+          "type": "decimal",
+          "readOnly": true,
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "iif(%resource.repeat(item).where(linkId in ('mood-1' | 'mood-2' | 'mood-3')).answer.valueCoding.extension('http://hl7.org/fhir/StructureDefinition/ordinalValue').valueDecimal.count() = 3, %resource.repeat(item).where(linkId in ('mood-1' | 'mood-2' | 'mood-3')).answer.valueCoding.extension('http://hl7.org/fhir/StructureDefinition/ordinalValue').valueDecimal.sum(), {})"
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "Scale total (when all answered): the sum of the scores of the three questions, empty until every one is answered."
+            }
+          ]
+        },
+        {
+          "linkId": "sleep-flag",
+          "text": "Sleep",
+          "type": "string",
+          "readOnly": true,
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "iif(%resource.repeat(item).where(text.contains('asleep') and answer.where(valueCoding.code != 'LA6568-5').exists()).exists(), 'Sleep problem reported', {})"
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "elements where… on the question text: any element whose question text contains \"asleep\" and that has an answer other than \"Not at all\" (the text of each question is part of the response the form evaluates)."
+            }
+          ]
+        },
+        {
+          "linkId": "mood-severity",
+          "text": "Mood level",
+          "type": "string",
+          "readOnly": true,
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "iif(%resource.item.where(linkId='mood').item.where(linkId='mood-total').answer.valueDecimal.exists(), iif(%resource.item.where(linkId='mood').item.where(linkId='mood-total').answer.valueDecimal < 3, 'Low', iif(%resource.item.where(linkId='mood').item.where(linkId='mood-total').answer.valueDecimal < 6, 'Moderate', 'High')), {})"
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "Conditional value on a calculated question: bands by the score (\"Otherwise if\"), and a condition \"has an answer\"."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "linkId": "habits",
+      "type": "group",
+      "text": "Habits and risk",
+      "item": [
+        {
+          "linkId": "smoker",
+          "text": "Do you smoke?",
+          "type": "boolean"
+        },
+        {
+          "linkId": "alcohol-units",
+          "text": "Alcohol units per week",
+          "type": "integer"
+        },
+        {
+          "linkId": "dob",
+          "text": "Date of birth",
+          "type": "date"
+        },
+        {
+          "linkId": "age",
+          "text": "Age (years, by birth year)",
+          "type": "integer",
+          "readOnly": true,
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "today().toString().substring(0, 4).toInteger() - %resource.item.where(linkId='habits').item.where(linkId='dob').answer.valueDate.toString().substring(0, 4).toInteger()"
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "Text operands chained: the year of today and the year of the date of birth are cut out of the dates as text, read as whole numbers and subtracted (an age by birth year, not by the exact birthday)."
+            }
+          ]
+        },
+        {
+          "linkId": "symptoms",
+          "text": "Symptoms this month",
+          "type": "choice",
+          "repeats": true,
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/questionnaire-item-control",
+                    "code": "check-box"
+                  }
+                ]
+              }
+            }
+          ],
+          "answerOption": [
+            {
+              "valueCoding": {
+                "system": "http://example.org/fhir/CodeSystem/symptom",
+                "code": "headache",
+                "display": "Headache"
+              }
+            },
+            {
+              "valueCoding": {
+                "system": "http://example.org/fhir/CodeSystem/symptom",
+                "code": "fatigue",
+                "display": "Fatigue"
+              }
+            },
+            {
+              "valueCoding": {
+                "system": "http://example.org/fhir/CodeSystem/symptom",
+                "code": "dizziness",
+                "display": "Dizziness"
+              }
+            },
+            {
+              "valueCoding": {
+                "system": "http://example.org/fhir/CodeSystem/symptom",
+                "code": "none",
+                "display": "None of these"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "risk-points",
+          "text": "Risk points",
+          "type": "integer",
+          "readOnly": true,
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "(iif(%resource.item.where(linkId='habits').item.where(linkId='smoker').answer.valueBoolean, 2, 0) + iif(%resource.item.where(linkId='habits').item.where(linkId='alcohol-units').answer.valueInteger > 14, 1, 0)) + iif(%resource.item.where(linkId='habits').item.where(linkId='age').answer.valueInteger >= 65, 1, 0)"
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "A sum of conditionals: \"2 if the person smokes\" + \"1 if alcohol is above 14\" + \"1 if the age is at least 65\". A yes/no question is a condition on its own."
+            }
+          ]
+        },
+        {
+          "linkId": "symptom-list",
+          "text": "Symptoms listed",
+          "type": "string",
+          "readOnly": true,
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%resource.repeat(item).where(linkId='symptoms').answer.valueCoding.code.exclude(('none')).distinct().join(', ')"
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "Answers → value: the symptom codes without \"none\", made unique, joined with \", \" (a collection pipeline)."
+            }
+          ]
+        },
+        {
+          "linkId": "symptom-count",
+          "text": "Number of symptoms",
+          "type": "integer",
+          "readOnly": true,
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%resource.repeat(item).where(linkId='symptoms').answer.valueCoding.code.exclude(('none')).distinct().count()"
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "Answers → value: the same pipeline reduced to a count."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "linkId": "checkin",
+      "type": "group",
+      "text": "Check-in",
+      "item": [
+        {
+          "linkId": "last-visit",
+          "text": "Last visit",
+          "type": "date"
+        },
+        {
+          "linkId": "next-checkup",
+          "text": "Next check-up",
+          "type": "date",
+          "readOnly": true,
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%resource.item.where(linkId='checkin').item.where(linkId='last-visit').answer.valueDate + 6 month"
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "Date arithmetic: the last visit plus a calendar duration of 6 months."
+            }
+          ]
+        },
+        {
+          "linkId": "followup-note",
+          "text": "Follow-up note",
+          "type": "string",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-enableWhenExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%resource.repeat(item).where((linkId.startsWith('mood-') and answer.where(valueCoding.code = 'LA6571-9').exists()) or (linkId = 'alcohol-units' and answer.where(valueInteger > 14).exists())).exists() or %resource.item.where(linkId='habits').item.where(linkId='smoker').answer.valueBoolean"
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "Show When built from \"elements where…\": shown when any element of the response meets a condition (a mood answer of \"nearly every day\", or alcohol above 14), or the person smokes. The condition is an ALL/ANY tree of tests on the element itself (linkId, answer)."
+            }
+          ]
+        },
+        {
+          "linkId": "referral",
+          "text": "Recommendation",
+          "type": "string",
+          "readOnly": true,
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "iif(%resource.repeat(item).where(linkId.startsWith('mood-') and answer.where(valueCoding.code = 'LA6571-9').exists()).count() >= 2, 'Suggest a follow-up visit', {})"
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/designNote",
+              "valueMarkdown": "A condition with a count of elements: \"the number of elements that meet … ≥ 2\" (the mood questions answered \"nearly every day\"), compared with a number inside a conditional."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
