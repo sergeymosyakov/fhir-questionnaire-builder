@@ -1,7 +1,7 @@
-// ── Boolean leaf editor ───────────────────────────────────────────────────────
-// Edits a single leaf of the expression tree. If the leaf parses into a known
-// shape (item compare / exists) it shows friendly controls; otherwise the raw
-// leaf text stays editable. Reuses the block model, emit and parse.
+// ── Boolean leaf editor for a question ────────────────────────────────────────
+// Edits a single leaf of a condition tree that is about a question of the form. If the leaf parses into a known
+// shape (question compare / exists / a library kind) it shows friendly controls; otherwise the raw leaf text stays
+// editable. The shell (text mode, dirty state) is LeafEditorBase.
 import { createCustomSelect } from '../../custom-select.js';
 import { rawOptsToPairs } from '../../../utils.js';
 import { itemRef, literal, compare, exists, BlockKind } from '../../../fhir/expr-builder/model.js';
@@ -11,10 +11,10 @@ import { valueAccessor } from '../../../fhir/expr-builder/value-paths.js';
 import { findItemBySegments } from '../../../fhir/expr-builder/flatten-items.js';
 import { createQuestionSelect } from '../expr-blocks/question-select.js';
 import { leafKinds, leafFromBlock, LeafKind } from '../expr-blocks/leaves/index.js';
-import { pencilIcon } from './mode-icons.js';
+import { LeafEditorBase, mkLink } from './leaf-editor-base.js';
+import { OP_LABEL } from '../expr-blocks/value-text.js';
 
 const NUM_OPS = ['=', '!=', '>', '<', '>=', '<='];
-const OP_LABEL = { '=': '=', '!=': '\u2260', '>': '>', '<': '<', '>=': '\u2265', '<=': '\u2264' };
 const EXISTS_OPS = [{ value: 'answered', label: 'has answer' }, { value: 'empty', label: 'has no answer' }];
 
 // A recognised leaf → row state, else null (leaf stays as text).
@@ -65,110 +65,61 @@ function rowToBlock(row) {
   return compare(row.op, itemRef(seg, accessor, at), valueLiteral(row, row.item.itemType));
 }
 
-// initialRow: a half-built row to carry over when the tree is redrawn (an incomplete leaf has no text to re-read).
-export function createLeafEditor({ expr, items, fp, onChange, onApply, onDirtyChange, createChain, initialRow }) {
-  const kindCtx = { createChain };
-  const el = document.createElement('div');
-  el.className = 'eb-leaf';
-  el.dataset.testid = 'eb-leaf';
+export class QuestionLeafEditor extends LeafEditorBase {
+  constructor(opts) {
+    super(opts);
+    this.kindCtx = { createChain: opts.createChain, createTree: opts.createTree, fp: opts.fp };
+    this.start();
+  }
 
-  const initialText = expr || '';
-  let text = expr || '';
-  let row = initialRow ?? blockToRow(fp ? parseExpression(text, fp) : null, items, kindCtx);
-  // An empty leaf starts in friendly mode so it can be built from scratch.
-  if (!row && !text.trim() && items.length) row = { item: null, mode: 'compare', op: '=', value: '', existsValue: 'answered' };
-  let mode = row ? 'row' : 'text';
-  // Baseline for "dirty" in text mode — reset whenever we enter text mode.
-  let baseline = initialText;
+  parseRow(text) { return blockToRow(this.fp ? parseExpression(text, this.fp) : null, this.items, this.kindCtx); }
 
-  const notify = () => onChange && onChange();
-  // Dirty only in text mode: friendly-control edits apply live.
-  const isDirty = () => mode === 'text' && text.trim() !== baseline.trim();
-  const currentExpr = () => {
-    if (mode === 'text') return (text || '').trim();
+  rowToExpr(row) {
     const b = rowToBlock(row);
     return b ? emit(b) : '';
-  };
-
-  function render() {
-    el.innerHTML = '';
-    if (mode === 'text') { renderText(); } else { renderRow(); }
   }
 
-  function renderText() {
-    const inp = document.createElement('input');
-    inp.type = 'text';
-    inp.className = 'eb-leaf-text';
-    inp.dataset.testid = 'eb-leaf-text';
-    inp.value = text;
-    inp.placeholder = 'FHIRPath condition';
-    // Apply appears once the text changed; it commits/re-parses this leaf.
-    const applyBtn = mkLink('Apply', 'eb-leaf-apply', () => { if (onApply) onApply(); });
-    // The pencil is lit while the text is shown; it returns an unchanged recognised expression to the controls.
-    const visualBtn = mkIconBtn(pencilIcon(), 'eb-leaf-to-row', 'Edit as text', 'Show this condition as controls again.', () => {
-      if (visualBtn.getAttribute('aria-disabled') === 'true') return;
-      const asRow = blockToRow(fp ? parseExpression(text, fp) : null, items, kindCtx);
-      if (asRow) { row = asRow; mode = 'row'; render(); notify(); }
-    });
-    visualBtn.classList.add('eb-rm--on');
-    visualBtn.setAttribute('aria-pressed', 'true');
-    const update = () => {
-      const dirty = isDirty();
-      // Only an unchanged leaf can go back to the friendly row, so a leaf being typed is not re-parsed on every key.
-      const asRow = !dirty && items.length && blockToRow(fp ? parseExpression(text, fp) : null, items, kindCtx);
-      applyBtn.style.display = dirty ? '' : 'none';
-      // aria-disabled (not disabled) keeps it focusable and hoverable, so its tooltip can explain why it does nothing
-      const blocked = !(!dirty && asRow);
-      visualBtn.setAttribute('aria-disabled', String(blocked));
-      visualBtn.dataset.tipBody = blocked ? 'This text cannot be shown as controls (apply or undo your changes, or it uses something the controls do not cover).' : 'Show this condition as controls again.';
-      if (onDirtyChange) onDirtyChange();
-    };
-    inp.addEventListener('input', () => { text = inp.value; notify(); update(); });
-    el.append(visualBtn, inp, applyBtn);
-    update();
-  }
-
-  // Icons that lead the row (like the remove button), not links at its end.
-  const toTextLink = () => {
-    const b = mkIconBtn(pencilIcon(), 'eb-leaf-to-text', 'Edit as text', 'Show this condition as FHIRPath text and edit it there.', () => { text = currentExpr(); baseline = text; mode = 'text'; render(); notify(); });
-    b.setAttribute('aria-pressed', 'false');
-    return b;
-  };
+  // An empty leaf starts in friendly mode so it can be built from scratch.
+  rowAvailable() { return this.items.length > 0; }
+  blankRow() { return { item: null, mode: 'compare', op: '=', value: '', existsValue: 'answered' }; }
 
   // A row of a library kind (several questions, …) draws itself.
-  function renderCustomRow() {
+  renderCustomRow() {
+    const { row } = this;
     const host = document.createElement('span');
     host.className = 'eb-leaf-custom';
-    row.render(host, { notify, rerender: render });
-    const back = row.backLabel ? mkLink(row.backLabel, 'eb-leaf-kind-back', () => { row = { item: row.firstItem(), mode: 'compare', op: '=', value: '', existsValue: 'answered' }; render(); notify(); }) : null;
-    el.append(toTextLink(), host, ...(back ? [back] : []));
+    row.render(host, { notify: () => this.notify(), rerender: () => this.render() });
+    const back = row.backLabel ? mkLink(row.backLabel, 'eb-leaf-kind-back', () => { this.row = { item: row.firstItem(), mode: 'compare', op: '=', value: '', existsValue: 'answered' }; this.render(); this.notify(); }) : null;
+    this.el.append(this.toTextIcon(), host, ...(back ? [back] : []));
   }
 
-  function renderRow() {
-    if (row instanceof LeafKind) { renderCustomRow(); return; }
+  renderRow() {
+    if (this.row instanceof LeafKind) { this.renderCustomRow(); return; }
     const itemSel = createQuestionSelect({
-      items,
-      value: row.item?.id,
+      items: this.items,
+      value: this.row.item?.id,
       testid: 'eb-leaf-item',
       decorate: (it) => ({ title: it.label, tipBody: 'linkId: ' + it.id }),
-      onChange: (id) => { row.item = items.find((it) => it.id === id) || null; row.accessor = undefined; setItemTip(); row.mode = 'compare'; row.op = '='; row.value = ''; render(); notify(); },
+      onChange: (id) => { this.row.item = this.items.find((it) => it.id === id) || null; this.row.accessor = undefined; setItemTip(); this.row.mode = 'compare'; this.row.op = '='; this.row.value = ''; this.render(); this.notify(); },
     });
     // Titles often share a long prefix and get truncated — full title + linkId on hover.
     const idChip = document.createElement('span');
     idChip.className = 'eb-leaf-id';
     idChip.dataset.testid = 'eb-leaf-id';
     const setItemTip = () => {
-      if (row.item) { itemSel.el.dataset.tipTitle = row.item.label; itemSel.el.dataset.tipBody = 'linkId: ' + row.item.id; idChip.textContent = row.item.id; } else { delete itemSel.el.dataset.tipTitle; delete itemSel.el.dataset.tipBody; idChip.textContent = ''; }
+      const { item } = this.row;
+      if (item) { itemSel.el.dataset.tipTitle = item.label; itemSel.el.dataset.tipBody = 'linkId: ' + item.id; idChip.textContent = item.id; } else { delete itemSel.el.dataset.tipTitle; delete itemSel.el.dataset.tipBody; idChip.textContent = ''; }
     };
     setItemTip();
     const opWrap = document.createElement('span');
     const valWrap = document.createElement('span');
-    const switches = leafKinds().filter((Kind) => Kind.switchLabel && Kind.available(kindCtx)).map((Kind) => mkLink(Kind.switchLabel, 'eb-leaf-kind-' + Kind.id, () => { row = Kind.create(items, row, kindCtx); render(); notify(); }));
-    el.append(toTextLink(), itemSel.el, idChip, opWrap, valWrap, ...switches);
-    renderOpVal(opWrap, valWrap);
+    const switches = leafKinds().filter((Kind) => Kind.switchLabel && Kind.available(this.kindCtx)).map((Kind) => mkLink(Kind.switchLabel, 'eb-leaf-kind-' + Kind.id, () => { this.row = Kind.create(this.items, this.row, this.kindCtx); this.render(); this.notify(); }));
+    this.el.append(this.toTextIcon(), itemSel.el, idChip, opWrap, valWrap, ...switches);
+    this.renderOpVal(opWrap, valWrap);
   }
 
-  function renderOpVal(opWrap, valWrap) {
+  renderOpVal(opWrap, valWrap) {
+    const { row } = this;
     opWrap.innerHTML = '';
     valWrap.innerHTML = '';
     if (!row.item) return;
@@ -187,21 +138,22 @@ export function createLeafEditor({ expr, items, fp, onChange, onApply, onDirtyCh
         const before = row.mode;
         if (kind === 'ex') { row.mode = 'exists'; row.existsValue = rest; } else { row.mode = 'compare'; row.op = rest; }
         if (row.mode !== before) row.accessor = undefined; // the other mode reads a different part of the answer
-        renderOpVal(opWrap, valWrap); notify();
+        this.renderOpVal(opWrap, valWrap); this.notify();
       },
     });
     opWrap.appendChild(opSel.el);
     if (row.mode !== 'compare') return;
-    valWrap.appendChild(buildValueInput(t));
+    valWrap.appendChild(this.buildValueInput(t));
   }
 
-  function buildValueInput(t) {
+  buildValueInput(t) {
+    const { row } = this;
     if (t === 'checkbox') {
       const sel = createCustomSelect({
         items: [{ value: 'true', label: 'Yes (checked)' }, { value: 'false', label: 'No (unchecked)' }],
         value: row.value === 'false' ? 'false' : 'true',
         className: 'sc-trigger--sm', testid: 'eb-leaf-value-select',
-        onChange: (v) => { row.value = v; notify(); },
+        onChange: (v) => { row.value = v; this.notify(); },
       });
       row.value = row.value === 'false' ? 'false' : 'true';
       return sel.el;
@@ -212,7 +164,7 @@ export function createLeafEditor({ expr, items, fp, onChange, onApply, onDirtyCh
         items: opts.length ? opts : [{ value: '', label: '\u2014' }],
         value: row.value || (opts[0]?.value ?? ''),
         className: 'sc-trigger--sm', testid: 'eb-leaf-value-select',
-        onChange: (v) => { row.value = v; notify(); },
+        onChange: (v) => { row.value = v; this.notify(); },
       });
       if (!row.value) row.value = opts[0]?.value ?? '';
       return sel.el;
@@ -222,33 +174,12 @@ export function createLeafEditor({ expr, items, fp, onChange, onApply, onDirtyCh
     inp.className = 'eb-val-inp';
     inp.dataset.testid = 'eb-leaf-value-input';
     inp.value = row.value || '';
-    inp.addEventListener('input', () => { row.value = inp.value; notify(); });
+    inp.addEventListener('input', () => { row.value = inp.value; this.notify(); });
     return inp;
   }
+}
 
-  function mkIconBtn(icon, testid, title, body, onClick) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'eb-rm';
-    b.dataset.testid = testid;
-    b.dataset.tipTitle = title;
-    b.dataset.tipBody = body;
-    b.setAttribute('aria-label', title);
-    b.appendChild(icon);
-    b.addEventListener('click', onClick);
-    return b;
-  }
-
-  function mkLink(label, testid, onClick) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'eb-leaf-link';
-    b.dataset.testid = testid;
-    b.textContent = label;
-    b.addEventListener('click', onClick);
-    return b;
-  }
-
-  render();
-  return { el, getExpr: currentExpr, isDirty, getRow: () => (mode === 'row' ? row : null) };
+/** The editor of a leaf about a question: the controls or the text, whichever it can show. */
+export function createLeafEditor(opts) {
+  return new QuestionLeafEditor(opts);
 }

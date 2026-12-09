@@ -269,7 +269,19 @@ answer exists, how many, the first, …), then optionally compare the result wit
 value (the conditions of the ASQ template are built this way). The <strong>Repeat over
 answers</strong> operand is also available as a value in a calculation. When the question you
 ask about is &quot;any exists (yes/no)&quot;, the comparison is made against <strong>true</strong> or
-<strong>false</strong>, chosen from a list; a count is compared with a number. Rounding at the
+<strong>false</strong>, chosen from a list; a count is compared with a number. When the test is not
+about one question but about the answers themselves, use <strong>elements where…</strong>: it asks
+whether <em>any</em> element of the response meets a condition, whether <em>none</em> does, or <em>how
+many</em> do (compared with a number). The condition is built like any other, with <strong>all
+(AND)</strong> / <strong>any (OR)</strong> and nested groups, from tests on the element: its <em>linkId</em> or
+<em>question text</em> (is, is not, starts with, ends with, contains), whether it <em>has an
+answer</em>, or whether <em>an answer</em> (text, whole number, number, yes/no or choice code) is
+equal to, greater than, … a value (for example &quot;the linkId starts with phq <strong>and</strong> an
+answer is greater than 2&quot;); an element with several answers (a checklist) counts when
+any of its answers meets the test. The text of each question is part of the response the form evaluates (it is not
+written into the response you export), so a test on the question text works in the
+form as it does on a stored response that carries it. A test the controls do not cover
+stays as text, unchanged. Rounding at the
 bottom, <strong>Round the result</strong>, applies to the entire expression, not to one branch.</li>
 <li><strong>Answers → value</strong> (<code>calculatedExpression</code>) — a <strong>collection pipeline</strong> over a
 question&#39;s answers: pick a source question, filter the answers — keep or drop

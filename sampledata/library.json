@@ -51,6 +51,12 @@
         "type": "questionnaire"
       },
       {
+        "label": "Expression Builder Showcase",
+        "file": "expression-builder-showcase.fhir.json",
+        "type": "questionnaire",
+        "note": "Many kinds of blocks of the expression builder: arithmetic, power, rounding, conditional bands, scale total, answers pipeline, age from a date of birth, date + duration, keep-if, and a Show When and a count built from elements where… (open a calculated field → Build…)"
+      },
+      {
         "label": "Answer Expression Demo",
         "file": "answer-expression-demo.fhir.json",
         "type": "questionnaire",

@@ -20,7 +20,10 @@ export class IsYesLeaf extends LeafKind {
   constructor(items, item) {
     super(items);
     this.item = item;
+    this.backLabel = 'compare with a value'; // the ordinary row, where Yes can be changed to No
   }
+
+  firstItem() { return this.item; }
 
   toBlock() { return this.item ? itemRef(this.item.segments, 'valueBoolean', this.item.answerAt) : null; }
 

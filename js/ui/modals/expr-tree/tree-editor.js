@@ -27,8 +27,18 @@ function expandTree(node, fp) {
   return node;
 }
 
+// The tree without its empty conditions and the groups left empty: what a half-built tree means so far.
+function withoutEmpty(node) {
+  if (node.type === 'LEAF') return node.expr?.trim() ? node : null;
+  if (node.type === 'NOT') { const child = withoutEmpty(node.child); return child ? { ...node, child } : null; }
+  const children = node.children.map(withoutEmpty).filter(Boolean);
+  return children.length ? { ...node, children } : null;
+}
+
 // createChain (optional) lets leaves nest a value chain ("<calculation> < 18.5"); the host that owns the chain editor supplies it.
-export function createExprTreeEditor({ initialExpr, items, fp, onChange, createChain } = {}) {
+// createLeaf builds the editor of one leaf (default: a condition about a question); results: false for conditions that
+// cannot be evaluated against the form as a whole (they look at one element of the response), so no true/false chips.
+export function createExprTreeEditor({ initialExpr, items, fp, onChange, createChain, createLeaf = createLeafEditor, results = true } = {}) {
   const el = document.createElement('div');
   el.className = 'eb-tree';
   el.dataset.testid = 'eb-tree';
@@ -37,6 +47,7 @@ export function createExprTreeEditor({ initialExpr, items, fp, onChange, createC
   root = normalizeRoot(expandTree(root, fp));
 
   const getExpr = () => emitExprTree(root);
+  const getCompleteExpr = () => { const done = withoutEmpty(root); return done ? emitExprTree(done) : ''; };
 
   const notify = () => onChange && onChange();
 
@@ -50,7 +61,7 @@ export function createExprTreeEditor({ initialExpr, items, fp, onChange, createC
 
   // Recompute per-node results from the live QR without re-rendering.
   function refreshResults() {
-    const ctx = _rc.ctx;
+    const ctx = results ? _rc.ctx : null;
     if (ctx && ctx.fp && ctx.qr) {
       evaluateExprTree(root, ctx.fp, ctx.qr, { resource: ctx.qr, ...(ctx.envVars || {}) });
     }
@@ -104,9 +115,9 @@ export function createExprTreeEditor({ initialExpr, items, fp, onChange, createC
     });
     behavior.el.style.display = node.children.length > 1 ? '' : 'none';
 
-    node._chip = mkChip();
+    node._chip = results ? mkChip() : null; // without results there is no chip, so it takes no room
 
-    head.append(behavior.el, node._chip,
+    head.append(behavior.el, ...(node._chip ? [node._chip] : []),
       mkLink('+ condition', 'eb-add-condition', () => { node.children.push({ type: 'LEAF', expr: '' }); rebuild(); }),
       mkLink('+ group', 'eb-add-group', () => { node.children.push({ type: 'OR', children: [{ type: 'LEAF', expr: '' }] }); rebuild(); }));
     if (parentChildren) head.prepend(mkRemove(node, parentChildren));
@@ -127,8 +138,8 @@ export function createExprTreeEditor({ initialExpr, items, fp, onChange, createC
     const lbl = document.createElement('span');
     lbl.className = 'eb-not-lbl';
     lbl.textContent = 'NOT';
-    node._chip = mkChip();
-    head.append(lbl, node._chip);
+    node._chip = results ? mkChip() : null;
+    head.append(lbl, ...(node._chip ? [node._chip] : []));
     if (parentChildren) head.prepend(mkRemove(node, parentChildren));
     box.appendChild(head);
     const kids = document.createElement('div');
@@ -141,11 +152,12 @@ export function createExprTreeEditor({ initialExpr, items, fp, onChange, createC
   function renderLeaf(node, parentChildren) {
     const box = document.createElement('div');
     box.className = 'eb-node eb-leaf-row';
-    const editor = createLeafEditor({
+    const editor = createLeaf({
       expr: node.expr,
       items,
       fp,
       createChain,
+      createTree: createExprTreeEditor, // lets a leaf kind nest a tree of its own (a condition about the elements of the response)
       initialRow: node.expr.trim() ? null : node._row,
       onChange: () => { node.expr = editor.getExpr(); node._row = editor.getRow(); onLeafChange(); },
       onApply: () => reparseLeaf(node, parentChildren),
@@ -154,9 +166,9 @@ export function createExprTreeEditor({ initialExpr, items, fp, onChange, createC
     leafEditors.push(editor);
     node.expr = editor.getExpr();
     node._row = editor.getRow();
-    node._chip = mkChip();
-    box.append(editor.el, node._chip);
-    if (parentChildren && parentChildren.length > 1) box.prepend(mkRemove(node, parentChildren));
+    node._chip = results ? mkChip() : null;
+    box.append(editor.el, ...(node._chip ? [node._chip] : []));
+    if (parentChildren && (parentChildren.length > 1 || (parentChildren === root.children && node.expr.trim()))) box.prepend(mkRemove(node, parentChildren)); // the only condition of the tree can be cleared, unless it is empty already
     return box;
   }
 
@@ -178,6 +190,7 @@ export function createExprTreeEditor({ initialExpr, items, fp, onChange, createC
       onClick: () => {
         const i = parentChildren.indexOf(node);
         if (i >= 0) parentChildren.splice(i, 1);
+        if (!parentChildren.length && parentChildren === root.children) parentChildren.push({ type: 'LEAF', expr: '' }); // clearing the last condition leaves an empty one
         rebuild();
       },
     });
@@ -194,7 +207,7 @@ export function createExprTreeEditor({ initialExpr, items, fp, onChange, createC
   }
 
   rebuild();
-  return { el, getExpr, refresh: refreshResults };
+  return { el, getExpr, getCompleteExpr, refresh: refreshResults };
 }
 
 function walk(node, fn) {

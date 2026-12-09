@@ -206,7 +206,7 @@ export function evalCalcNodes(nodes, qr, fp, values, envVars = {}, base = null, 
       const fhirItem = fhirMap.get(id);
       for (const { path, scope } of entries) {
         try {
-          const own = buildQR(base, scopeValues(values, path), resolve); // rebuilt each time so it holds every value written so far
+          const own = buildQR(base, scopeValues(values, path), resolve, { itemText: true }); // rebuilt each time so it holds every value written so far
           const value = coerceResult(node, fp.evaluate(own, node._calculatedExpr, { ...env, resource: own }, fhirModel()));
           scope[id] = [value];
           if (fhirItem) {

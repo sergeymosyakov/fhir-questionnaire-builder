@@ -107,7 +107,19 @@ values instead of typing paths and accessors:
   value (the conditions of the ASQ template are built this way). The **Repeat over
   answers** operand is also available as a value in a calculation. When the question you
   ask about is "any exists (yes/no)", the comparison is made against **true** or
-  **false**, chosen from a list; a count is compared with a number. Rounding at the
+  **false**, chosen from a list; a count is compared with a number. When the test is not
+  about one question but about the answers themselves, use **elements where…**: it asks
+  whether *any* element of the response meets a condition, whether *none* does, or *how
+  many* do (compared with a number). The condition is built like any other, with **all
+  (AND)** / **any (OR)** and nested groups, from tests on the element: its *linkId* or
+  *question text* (is, is not, starts with, ends with, contains), whether it *has an
+  answer*, or whether *an answer* (text, whole number, number, yes/no or choice code) is
+  equal to, greater than, … a value (for example "the linkId starts with phq **and** an
+  answer is greater than 2"); an element with several answers (a checklist) counts when
+  any of its answers meets the test. The text of each question is part of the response the form evaluates (it is not
+  written into the response you export), so a test on the question text works in the
+  form as it does on a stored response that carries it. A test the controls do not cover
+  stays as text, unchanged. Rounding at the
   bottom, **Round the result**, applies to the entire expression, not to one branch.
 - **Answers → value** (`calculatedExpression`) — a **collection pipeline** over a
   question's answers: pick a source question, filter the answers — keep or drop

@@ -2,7 +2,7 @@
 // Both functions are pure (no state imports) — no mocking needed.
 
 import { describe, it, expect } from 'vitest';
-import { buildQR as _buildQR } from '../js/fhir/qr-builder.js';
+import { buildQR as _buildQR, dropItemText } from '../js/fhir/qr-builder.js';
 import { FHIR } from '../js/fhir/urls/fhir.js';
 
 // The store now represents answers as a tree { linkId: [rows] }. These tests were
@@ -466,5 +466,35 @@ describe('buildQR — a quantity entered in part', () => {
     const base = { resourceType: 'Questionnaire', item: [{ linkId: 'dose', type: 'quantity' }] };
     const qr = _buildQR(base, { dose: [{ incomplete: true, pending: { value: '5', unit: '' } }] });
     expect(JSON.stringify(qr)).not.toContain('valueQuantity');
+  });
+});
+
+// ── buildQR — the question text, for expressions that look at it ─────────────
+describe('buildQR — itemText option', () => {
+  const fhir = { item: [{ linkId: 'g', type: 'group', text: 'Group', item: [{ linkId: 'a', type: 'string', text: 'Question A' }, { linkId: 'n', type: 'integer' }] }] };
+  const values = { a: [['x']].flat() };
+
+  it('writes no text by default: the response to export has none', () => {
+    const qr = _buildQR(fhir, values);
+    expect(JSON.stringify(qr)).not.toContain('"text"');
+  });
+
+  it('writes the text of every item that has one when asked, groups and questions alike', () => {
+    const qr = _buildQR(fhir, values, undefined, { itemText: true });
+    expect(qr.item[0].text).toBe('Group');
+    expect(qr.item[0].item[0]).toMatchObject({ linkId: 'a', text: 'Question A' });
+    expect(qr.item[0].item[1]).not.toHaveProperty('text'); // no text, none written
+  });
+
+  it('lets an expression ask for the text', () => {
+    const qr = _buildQR(fhir, values, undefined, { itemText: true });
+    expect(JSON.stringify(qr)).toContain('Question A');
+  });
+
+  it('is taken out again with dropItemText, in groups and in answers that hold items', () => {
+    const nested = { item: [{ linkId: 'p', type: 'string', text: 'Parent', item: [{ linkId: 'c', type: 'string', text: 'Child' }] }] };
+    const qr = _buildQR(nested, { p: ['x'] }, undefined, { itemText: true });
+    expect(JSON.stringify(qr)).toContain('Child');
+    expect(JSON.stringify(dropItemText(qr))).not.toContain('"text"');
   });
 });

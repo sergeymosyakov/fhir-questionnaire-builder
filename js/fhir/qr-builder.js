@@ -85,13 +85,13 @@ export function buildAnswer(fhirItem, v, resolve) {
 }
 
 // A repeating group emits one QR item per stored instance map; everything else emits exactly one item.
-function buildQRItems(fhirItem, values, resolve) {
+function buildQRItems(fhirItem, values, resolve, opts) {
   const inst = Object.hasOwn(values, fhirItem.linkId) ? values[fhirItem.linkId] : undefined;
   if (fhirItem.type === 'group' && fhirItem.repeats && Array.isArray(inst) && inst.length
       && inst.every(i => i && typeof i === 'object' && !Array.isArray(i))) {
-    return inst.map(map => buildQRItem(fhirItem, map, resolve));
+    return inst.map(map => buildQRItem(fhirItem, map, resolve, opts));
   }
-  return [buildQRItem(fhirItem, values, resolve)];
+  return [buildQRItem(fhirItem, values, resolve, opts)];
 }
 
 const LIST_CONTROLS = new Set(['radio-button', 'check-box', 'atable']);
@@ -105,8 +105,9 @@ const isChecklistItem = fhirItem => (fhirItem.extension || []).some(e => {
   return code === 'check-box' || (code === 'atable' && !!fhirItem.repeats);
 });
 
-function buildQRItem(fhirItem, values, resolve) {
+function buildQRItem(fhirItem, values, resolve, opts) {
   const qrItem = { linkId: fhirItem.linkId };
+  if (opts?.itemText && fhirItem.text) qrItem.text = fhirItem.text;
   const children = fhirItem.item || [];
   const t = fhirItem.type || 'string';
   const rows = Object.hasOwn(values, fhirItem.linkId) ? values[fhirItem.linkId] : undefined;
@@ -121,11 +122,11 @@ function buildQRItem(fhirItem, values, resolve) {
 
   if (t === 'group') {
     if (children.length > 0) {
-      qrItem.item = children.flatMap(child => buildQRItems(child, values, resolve));
+      qrItem.item = children.flatMap(child => buildQRItems(child, values, resolve, opts));
     }
   } else if (children.length > 0) {
     const answerObj = (val !== undefined && makeAnswer(val)) || {};
-    answerObj.item = children.flatMap(child => buildQRItems(child, values, resolve));
+    answerObj.item = children.flatMap(child => buildQRItems(child, values, resolve, opts));
     qrItem.answer = [answerObj];
   } else {
     const vs = allVals();
@@ -144,11 +145,19 @@ function buildQRItem(fhirItem, values, resolve) {
   return qrItem;
 }
 
-export function buildQR(fhirJson, values, resolve) {
+/** Removes the question text that opts.itemText wrote (in place), so a response that is kept or exported is the usual one. */
+export function dropItemText(qr) {
+  const walk = (items) => (items || []).forEach((it) => { delete it.text; walk(it.item); (it.answer || []).forEach((a) => walk(a.item)); });
+  walk(qr?.item);
+  return qr;
+}
+
+// opts.itemText: also write each item's question text, for expressions that look at it (the response to export has none)
+export function buildQR(fhirJson, values, resolve, opts) {
   return {
     resourceType: 'QuestionnaireResponse',
     ...(fhirJson.url || fhirJson.id ? { questionnaire: fhirJson.url || fhirJson.id } : {}),
     status: 'in-progress',
-    item: (fhirJson.item || []).flatMap(item => buildQRItems(item, values, resolve))
+    item: (fhirJson.item || []).flatMap(item => buildQRItems(item, values, resolve, opts))
   };
 }

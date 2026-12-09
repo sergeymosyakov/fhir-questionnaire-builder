@@ -18,6 +18,17 @@ export function parseExpression(str, fp) {
   }
 }
 
+// The same, for an expression read in a scope of its own (see `scopes`): the condition inside `repeat(item).where(…)`.
+export function parseExpressionIn(scope, str, fp) {
+  const text = (str || '').trim();
+  if (!text) return null;
+  try {
+    return PARSE_CTX.within(scope, () => astToBlocks(fp.parse(text))) || raw(text);
+  } catch {
+    return raw(text);
+  }
+}
+
 // Pure CST → block. Returns null when a subtree is not modeled (caller falls to raw).
 export function astToBlocks(node) {
   const n = unwrap(node);
@@ -49,8 +60,14 @@ function unwrap(node) {
 
 const kids = (n) => n.children || [];
 
+// A block may read part of an expression in its own scope (the condition inside `repeat(item).where(…)` names the
+// element itself: `linkId`, `answer`, `text`); a hook of that scope's blocks only answers while the scope is open.
+const scopes = [];
+
 // What a registered block's parse hooks may use (they never import this module).
 const PARSE_CTX = {
+  within: (scope, fn) => { scopes.push(scope); try { return fn(); } finally { scopes.pop(); } },
+  scope: () => scopes[scopes.length - 1] ?? null,
   toBlock: (node) => astToBlocks(node), kids, identText: (node) => identText(node),
   unwrap: (node) => unwrap(node), isResourceTerm: (node) => isResourceTerm(node), identOfTerm: (node) => identOfTerm(node),
   collectStrings: (node) => collectSetStrings(node), stringLitOf: (node) => stringLitOf(node), isBareName: (node, name) => isBareName(node, name),
