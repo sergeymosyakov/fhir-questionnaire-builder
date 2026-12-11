@@ -17,6 +17,9 @@ FHIR:
 - **Branching logic** → `enableWhen` visibility conditions.
 - **Calculated fields** → FHIRPath `calculatedExpression` where the formula can be
   translated.
+- **Section headers** → groups inside the form. As in REDCap, a header sits on the
+  first field of a section and covers the fields after it until the next header.
+- **Date limits** (minimum / maximum of a date field) → date limits on the item.
 
 The file is checked as it loads, and any rows that can't be represented are
 reported so you know what to review.

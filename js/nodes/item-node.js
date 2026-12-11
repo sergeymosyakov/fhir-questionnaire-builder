@@ -257,6 +257,9 @@ export class ItemNode extends BaseNode {
     const id     = this.id;
     const rowKey = i => i === 0 ? id : id + '$$' + i;
     const n      = rc.getValue(id + '$$n') || 0;
+    // Click handlers run after render, when rc.instancePath is back to the root: pin the instance this container was built for
+    const path   = rc.instancePath ? [...rc.instancePath] : [];
+    const scoped = fn => { const saved = rc.instancePath; rc.instancePath = path; try { return fn(); } finally { rc.instancePath = saved; } };
 
     const wrap = document.createElement('div');
     wrap.className = 'repeat-wrap';
@@ -280,9 +283,11 @@ export class ItemNode extends BaseNode {
         rm.dataset.testid = 'repeat-remove-btn';
         const _i = i;
         rm.onclick = () => {
-          for (let j = _i; j < n; j++) rc.set(rowKey(j), rc.getValue(rowKey(j + 1)));
-          rc.remove(rowKey(n));
-          rc.set(id + '$$n', n - 1);
+          scoped(() => {
+            for (let j = _i; j < n; j++) rc.set(rowKey(j), rc.getValue(rowKey(j + 1)));
+            rc.remove(rowKey(n));
+            rc.set(id + '$$n', n - 1);
+          });
           BaseNode.notifyChanged(rc.bus);
         };
         rowEl.appendChild(rm);
@@ -303,7 +308,7 @@ export class ItemNode extends BaseNode {
       addBtn.disabled = true;
       addBtn.dataset.tipTitle = 'Maximum ' + maxOccurs + ' answer' + (maxOccurs === 1 ? '' : 's') + ' reached';
     }
-    addBtn.onclick = () => { if (!atMax) { rc.set(id + '$$n', n + 1); BaseNode.notifyChanged(rc.bus); } };
+    addBtn.onclick = () => { if (!atMax) { scoped(() => rc.set(id + '$$n', n + 1)); BaseNode.notifyChanged(rc.bus); } };
     wrap.appendChild(addBtn);
 
     return wrap;
