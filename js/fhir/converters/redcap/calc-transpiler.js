@@ -9,7 +9,7 @@
 //   Returns false when the formula contains constructs we cannot convert.
 //
 // Supported REDCap → FHIRPath mappings:
-//   [variable]     → %resource.repeat(item).where(linkId='variable').answer.first().valueDecimal
+//   [variable]     → %resource.repeat(item).where(linkId='variable').answer.first().select(valueDecimal | valueInteger)  (integer and slider fields answer valueInteger; other answers stay empty, never an error)
 //   x ^ n          → x.power(n)
 //   round(x, n)    → (x).round(n)
 //   roundup(x, n)  → (x).ceiling()          (n ignored — FHIRPath ceiling() is integer)
@@ -38,7 +38,7 @@ const UNSUPPORTED_RE = /\b(datediff|age-years|age|stdev|getdate)\s*\(/i;
 
 /** FHIRPath navigation to a numeric answer on a QR item by linkId. */
 function varRef(name) {
-  return `%resource.repeat(item).where(linkId='${name}').answer.first().valueDecimal`;
+  return `%resource.repeat(item).where(linkId='${name}').answer.first().select(valueDecimal | valueInteger)`;
 }
 
 /** Return position of the closing ')' matching the '(' at openPos. */
