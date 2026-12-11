@@ -12,8 +12,8 @@
 //   [variable]     → %resource.repeat(item).where(linkId='variable').answer.first().valueDecimal
 //   x ^ n          → x.power(n)
 //   round(x, n)    → (x).round(n)
-//   roundup(x, n)  → (x).ceiling()          (n ignored — FHIRPath ceiling() is integer)
-//   rounddown(x,n) → (x).floor()            (n ignored)
+//   roundup(x, n)  → ((x * 10^n).ceiling() / 10^n)
+//   rounddown(x,n) → ((x * 10^n).floor() / 10^n)
 //   sqrt(x)        → (x).sqrt()
 //   abs(x)         → (x).abs()
 //   floor(x)       → (x).floor()
@@ -23,7 +23,7 @@
 //   log10(x)       → (x).log(10)
 //   exp(x)         → (x).exp()
 //   if(c, a, b)    → iif(c, a, b)
-//   min(a, b)      → iif((a) < (b), a, b)
+//   min(a, b, …)   → nested iif((a) < (b), a, b)
 //   max(a, b)      → iif((a) > (b), a, b)
 //   mean(a,b,...)  → (a + b + ...) / n
 //   sum(a, b, ...) → (a + b + ...)
@@ -110,13 +110,26 @@ function extractRightToken(s) {
   return { right: trimmed.slice(0, i), rest: trimmed.slice(i) };
 }
 
+// roundup/rounddown(x, n): scale by 10^n, round to an integer, scale back; round(8) first so 4.35 * 100 = 434.99999999999994 floors to 435
+function roundToDigits(x, digits, rounder) {
+  if (digits === '' || digits === '0') return `(${x}).${rounder}()`;
+  const scale = `(10).power(${digits})`;
+  return `(((${x}) * ${scale}).round(8).${rounder}() / ${scale})`;
+}
+
+// min/max of any number of arguments in linear size; a union drops empty operands, as REDCap ignores blanks
+function extreme(args, op) {
+  const set = args.map((x) => `(${x})`).join(' | ');
+  return `((${set}).aggregate(iif($total.empty() or $this ${op} $total, $this, $total)))`;
+}
+
 /** Convert REDCap function name + pre-transpiled args to FHIRPath. */
 function transformFn(fn, args) {
   const a = (n) => args[n] ?? '';
   switch (fn) {
     case 'round':     return `(${a(0)}).round(${a(1) !== '' ? a(1) : 0})`;
-    case 'roundup':   return `(${a(0)}).ceiling()`;
-    case 'rounddown': return `(${a(0)}).floor()`;
+    case 'roundup':   return roundToDigits(a(0), a(1), 'ceiling');
+    case 'rounddown': return roundToDigits(a(0), a(1), 'floor');
     case 'sqrt':      return `(${a(0)}).sqrt()`;
     case 'abs':       return `(${a(0)}).abs()`;
     case 'floor':     return `(${a(0)}).floor()`;
@@ -126,8 +139,8 @@ function transformFn(fn, args) {
     case 'log10':     return `(${a(0)}).log(10)`;
     case 'exp':       return `(${a(0)}).exp()`;
     case 'if':        return `iif(${a(0)}, ${a(1)}, ${a(2)})`;
-    case 'min':       return `iif((${a(0)}) < (${a(1)}), ${a(0)}, ${a(1)})`;
-    case 'max':       return `iif((${a(0)}) > (${a(1)}), ${a(0)}, ${a(1)})`;
+    case 'min':       return args.length ? extreme(args, '<') : '0';
+    case 'max':       return args.length ? extreme(args, '>') : '0';
     case 'mean': {
       const n = args.length;
       return n === 0 ? '0' : `(${args.join(' + ')}) / ${n}`;

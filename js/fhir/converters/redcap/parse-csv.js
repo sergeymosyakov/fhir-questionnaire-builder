@@ -7,7 +7,7 @@
 //   identifier, branchingLogic, required, alignment, questionNumber,
 //   matrixGroup, matrixRanking, annotation
 //
-// Supports quoted fields (RFC 4180) and both \r\n / \n line endings.
+// Supports quoted fields (RFC 4180, including line breaks inside quotes) and both \r\n / \n line endings.
 // The header row is normalised before mapping — extra spaces, case, and
 // non-breaking spaces are stripped so minor format variations parse cleanly.
 
@@ -79,6 +79,30 @@ function normaliseHeader(h) {
     .toLowerCase();
 }
 
+// Records, not physical lines: a quoted cell may contain line breaks (multi-line labels and choices).
+// Only a quote at the start of a cell opens a multi-line cell; a stray one (5") never spans lines.
+function splitRecords(text) {
+  const records = [];
+  let cur = '', inQuotes = false, cellStart = true;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inQuotes) {
+      cur += ch;
+      if (ch === '"') {
+        if (text[i + 1] === '"') { cur += '"'; i++; } else inQuotes = false;
+      }
+    } else if (ch === '\n') {
+      records.push(cur); cur = ''; cellStart = true;
+    } else {
+      cur += ch;
+      if (ch === '"' && cellStart) inQuotes = true;
+      cellStart = ch === ',';
+    }
+  }
+  records.push(cur);
+  return inQuotes ? text.split('\n') : records; // an unterminated quote: fall back to physical lines instead of swallowing the file
+}
+
 /**
  * Parse REDCap Data Dictionary CSV text into an array of row objects.
  *
@@ -87,7 +111,7 @@ function normaliseHeader(h) {
  */
 export function parseCSV(text) {
   // Normalise line endings
-  const lines = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
+  const lines = splitRecords(text.replace(/\r\n/g, '\n').replace(/\r/g, '\n'));
 
   // Skip completely blank lines at the top
   let start = 0;
