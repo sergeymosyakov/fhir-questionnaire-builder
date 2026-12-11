@@ -48,19 +48,22 @@ export class PanelResizer {
       overlay.dataset.testid = 'resize-overlay';
       document.body.appendChild(overlay);
 
+      let width = startW, moved = false;
       const onMove = ev => {
-        const w = Math.min(this._max(), Math.max(this._min, startW + ev.clientX - startX));
-        this._panel.style.width = w + 'px';
+        moved = true;
+        width = Math.min(this._max(), Math.max(this._min, startW + ev.clientX - startX));
+        this._panel.style.width = width + 'px';
       };
       const onUp = () => {
         this._resizer.classList.remove('resizing');
         overlay.remove();
-        this._savedWidth = parseInt(this._panel.style.width);
-        this._panel.style.width = ''; // hand off to the --saved-panel-width CSS rule
-        this._panel.style.setProperty('--saved-panel-width', this._savedWidth + 'px');
-        try { storage.setItem(this._storageKey, this._savedWidth); } catch { /* ignore */ }
         document.removeEventListener('mousemove', onMove);
         document.removeEventListener('mouseup', onUp);
+        if (!moved) return; // a bare click must not pin the measured width
+        this._savedWidth = Math.round(width);
+        this._panel.style.width = ''; // hand off to the --saved-panel-width CSS rule
+        this._panel.style.setProperty('--saved-panel-width', this._savedWidth + 'px');
+        Promise.resolve().then(() => storage.setItem(this._storageKey, this._savedWidth)).catch(() => { /* ignore */ });
       };
       document.addEventListener('mousemove', onMove);
       document.addEventListener('mouseup', onUp);

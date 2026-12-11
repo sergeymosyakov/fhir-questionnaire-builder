@@ -9,7 +9,7 @@ import { itemExtensions } from './item-extensions/index.js';
 import { itemInvariants } from './invariants/index.js';
 
 const ENABLE_WHEN_OPERATORS = new Set(['exists', '=', '!=', '>', '<', '>=', '<=']);
-const ENABLE_WHEN_ANSWER_KEYS = ['answerBoolean', 'answerDecimal', 'answerInteger', 'answerDate', 'answerDateTime', 'answerTime', 'answerString', 'answerCoding', 'answerQuantity', 'answerReference'];
+export const ENABLE_WHEN_ANSWER_KEYS = ['answerBoolean', 'answerDecimal', 'answerInteger', 'answerDate', 'answerDateTime', 'answerTime', 'answerString', 'answerCoding', 'answerQuantity', 'answerReference'];
 
 // Known FHIR R4 resource types (common subset used in Questionnaire references)
 const FHIR_R4_RESOURCES = new Set([

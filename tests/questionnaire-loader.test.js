@@ -275,6 +275,14 @@ describe('QuestionnaireLoader.reset', () => {
     expect(() => loader.reset()).not.toThrow();
   });
 
+  it('clears the draft before the document is emptied (its key comes from the document)', () => {
+    const order = [];
+    const questDoc = { tree: [], meta: {}, rawFhir: null, contained: [], variables: [], reset: vi.fn(() => order.push('reset')) };
+    document.dispatchEvent.mockImplementation(e => { if (e.type === AppEvents.AUTOSAVE_CLEAR_DRAFT) order.push('clear'); return true; });
+    makeLoader({ questDoc }).reset();
+    expect(order).toEqual(['clear', 'reset']);
+  });
+
   it('dispatches AUTOSAVE_CLEAR_DRAFT on reset', () => {
     const loader = makeLoader();
     loader.reset();

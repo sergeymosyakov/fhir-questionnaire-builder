@@ -5,6 +5,7 @@
 import * as dnd from './dnd.js';
 import { AppEvents, EventState } from '../events.js';
 import { NODE_REGISTRY } from '../nodes/registry.js';
+import { collectNodeIds } from '../fhir/linkid-remap.js';
 
 const _notify = () => document.dispatchEvent(new CustomEvent(AppEvents.RESPONSE_CHANGED));
 
@@ -188,6 +189,17 @@ export function buildDropZoneAbove(node) {
   return div;
 }
 
+// First id under `prefix` not used anywhere in the tree; length+1 alone repeats an id after a delete
+export function nextChildId(prefix, siblings) {
+  const taken = new Set([
+    ...collectNodeIds(EventState.get(AppEvents.APP_CONTEXT_READY)?.questDoc?.tree ?? []),
+    ...siblings.map(c => c.id),
+  ]);
+  let n = siblings.length + 1;
+  while (taken.has(prefix + n)) n++;
+  return prefix + n;
+}
+
 /**
  * Add "Add Sub-group" and "Add Sub-item" entries to a NodeGearMenu.
  * Shared between GroupNode and ItemNode-with-children.
@@ -197,7 +209,7 @@ export function addChildGearItems(gear, node) {
     const GroupCls = NODE_REGISTRY.get('group');
     if (!GroupCls) return;
     const n = new GroupCls({ title: 'New Group' });
-    n.id = node.id + '.' + String(node.children.length + 1);
+    n.id = nextChildId(node.id + '.', node.children);
     node.children.push(n);
     // Ensure parent node is expanded in the builder so the new child is visible.
     node.constructor._collapseMap?.set(node.id, false);
@@ -217,7 +229,7 @@ export function addChildGearItems(gear, node) {
                   _rawAnswerOptions: template._rawAnswerOptions ? structuredClone(template._rawAnswerOptions) : undefined,
                   constraint: template.constraint ? template.constraint.map(c => ({ ...c })) : [] })
       : new Cls({ title: 'New Item', itemType: 'text' });
-    n.id = node.id + '.' + String(node.children.length + 1);
+    n.id = nextChildId(node.id + '.', node.children);
     node.children.push(n);
     // Ensure parent node is expanded in the builder so the new child is visible.
     node.constructor._collapseMap?.set(node.id, false);

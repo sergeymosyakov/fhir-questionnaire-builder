@@ -14,7 +14,7 @@ import { findAndRemove } from '../utils.js';
 import { deleteConfirmModal } from '../ui/modals/delete-confirm-modal.js';
 import * as progress from '../ui/progress.js';
 import { RenumberControl } from '../ui/renumber-control.js';
-import { dropStaleCards } from './builder-helpers.js';
+import { dropStaleCards, nextChildId } from './builder-helpers.js';
 
 const fhirpath = typeof window !== 'undefined' ? window.fhirpath : null;
 
@@ -101,7 +101,7 @@ export class BuilderPanel {
   addRootGroup() {
     const wasEmpty = this._tree.length === 0;
     const node = createGroupNode({ title: 'New Group' });
-    node.id = String(this._tree.length + 1);
+    node.id = nextChildId('', this._tree);
     this._tree.push(node);
     document.dispatchEvent(new CustomEvent(AppEvents.REINIT_FORM));
     if (wasEmpty) document.dispatchEvent(new CustomEvent(AppEvents.QUESTIONNAIRE_NEW));

@@ -30,13 +30,15 @@ export class AuthPanel {
       const _update = e => { AuthPanel._questDocTree = (e.detail?.questDoc ?? EventState.get(AppEvents.APP_CONTEXT_READY)?.questDoc)?.tree ?? null; };
       document.addEventListener(AppEvents.APP_CONTEXT_READY,    _update);
       document.addEventListener(AppEvents.QUESTIONNAIRE_LOADED,  _update);
-      document.addEventListener(AppEvents.QUESTIONNAIRE_CLEARED, () => { AuthPanel._questDocTree = null; });
+      document.addEventListener(AppEvents.QUESTIONNAIRE_CLEARED, _update);
+      document.addEventListener(AppEvents.QUESTIONNAIRE_NEW, _update);
     }
   }
 
   constructor() {
     this._mount     = document.querySelector('[data-mount="auth-panel"]');
     this._cloudId   = null;  // cloud row id of the currently open questionnaire
+    this._pendingCloud = null; // { id, data } of a cloud load in flight
     // Cloud menu elements exist in DOM after mountHeaderActions() which runs before new AuthPanel()
     this._cloudSaveBtn  = document.querySelector('[data-mount="auth-cloud-save-btn"]');
     this._cloudSaveSep  = document.querySelector('[data-mount="auth-cloud-save-sep"]');
@@ -126,7 +128,7 @@ export class AuthPanel {
       try {
         progress.show('Loading from cloud\u2026');
         const fhirJson = await storage.cloudLoad(id);
-        this._cloudId = id;
+        this._pendingCloud = { id, data: fhirJson };
         document.dispatchEvent(new CustomEvent(AppEvents.QUESTIONNAIRE_LOAD_REQUESTED, {
           detail: { data: fhirJson, fileName: fhirJson.title || 'Cloud questionnaire' }
         }));
@@ -142,6 +144,17 @@ export class AuthPanel {
   _subscribeEvents() {
     document.addEventListener(AppEvents.QUESTIONNAIRE_CLEARED, () => {
       this._cloudId = null;
+      this._pendingCloud = null;
+    });
+    // A load that is not the cloud picker's own drops a stale pending id (capture: runs before the loader)
+    document.addEventListener(AppEvents.QUESTIONNAIRE_LOAD_REQUESTED, e => {
+      if (this._pendingCloud && e.detail?.data !== this._pendingCloud.data) this._pendingCloud = null;
+    }, true);
+    // Any load other than the cloud picker detaches the document from its cloud row (detail-less = undo/redo, keep)
+    document.addEventListener(AppEvents.QUESTIONNAIRE_LOADED, e => {
+      if (!e.detail) return;
+      this._cloudId = this._pendingCloud?.id ?? null;
+      this._pendingCloud = null;
     });
     document.addEventListener(AppEvents.CLOUD_SAVE_REQUESTED, () => this._doCloudSave());
     document.addEventListener(AppEvents.CLOUD_LOAD_REQUESTED, () => this._doCloudLoad());
@@ -184,6 +197,7 @@ export class AuthPanel {
       if (saveBtn)  saveBtn.style.display  = 'none';
       if (saveSep)  saveSep.style.display  = 'none';
       this._cloudId = null;
+      this._pendingCloud = null;
     }
   }
 }

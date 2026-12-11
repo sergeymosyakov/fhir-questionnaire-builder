@@ -1,0 +1,45 @@
+// @vitest-environment jsdom
+// A failed storage write must not announce a save; a clear waits for the write in flight.
+import { describe, it, expect, vi } from 'vitest';
+
+const setItem = vi.fn(async () => { throw new Error('quota'); });
+const removeItem = vi.fn();
+vi.mock('../js/storage/storage.js', () => ({
+  setItem, getItem: vi.fn(async () => null), removeItem, keys: vi.fn(async () => []),
+}));
+vi.mock('../js/fhir/export.js', () => ({ buildFHIRObject: () => ({ url: 'http://x/q', title: 'T', item: [{ linkId: '1' }] }) }));
+
+const { AppEvents } = await import('../js/events.js');
+const { init, clearDraft } = await import('../js/ui/autosave.js');
+
+describe('autosave', () => {
+  it('does not dispatch AUTOSAVE_SAVED when the write rejects', async () => {
+    vi.useFakeTimers();
+    document.dispatchEvent(new CustomEvent(AppEvents.APP_CONTEXT_READY, { detail: { questDoc: { meta: { _rawIdentifier: [] } } } }));
+    const saved = vi.fn();
+    document.addEventListener(AppEvents.AUTOSAVE_SAVED, saved);
+    await init();
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(setItem).toHaveBeenCalled();
+    expect(saved).not.toHaveBeenCalled();
+    vi.useRealTimers();
+  });
+
+  it('clearDraft removes the slot only after a slow write has finished', async () => {
+    vi.useFakeTimers();
+    let release;
+    setItem.mockImplementation(() => new Promise(r => { release = r; }));
+    await init();
+    removeItem.mockClear(); // init() drops the legacy keys
+    await vi.advanceTimersByTimeAsync(15_000); // write starts and hangs
+    const cleared = clearDraft();
+    await Promise.resolve();
+    expect(removeItem).not.toHaveBeenCalled();
+    release(); // first setItem done; second one hangs again, so release it too
+    await vi.advanceTimersByTimeAsync(0);
+    release();
+    await cleared;
+    expect(removeItem).toHaveBeenCalledWith('autosave:http://x/q');
+    vi.useRealTimers();
+  });
+});
