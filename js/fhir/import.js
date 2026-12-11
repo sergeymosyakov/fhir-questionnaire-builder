@@ -63,10 +63,12 @@ function exceedsItemDepth(items, limit) {
   return limit === 0 || items.some(i => exceedsItemDepth(i?.item, limit - 1));
 }
 
-// A malformed item list is refused before anything of the open form is destroyed.
+// A malformed item list is refused before anything of the open form is destroyed (top-level shapes only: nested extension shapes can still throw mid-import).
 function hasMalformedItems(items) {
   if (items === undefined || items === null) return false;
-  return !Array.isArray(items) || items.some(i => !i || typeof i !== 'object' || Array.isArray(i) || hasMalformedItems(i.item));
+  return !Array.isArray(items) || items.some(i => !i || typeof i !== 'object' || Array.isArray(i)
+    || [i.extension, i.modifierExtension].some(x => x != null && (!Array.isArray(x) || x.some(e => !e || typeof e !== 'object'))) // read element by element mid-walk, after the form is gone
+    || hasMalformedItems(i.item));
 }
 
 export function importFHIR(fhirJson, opts = {}) {
@@ -86,7 +88,7 @@ export function importFHIR(fhirJson, opts = {}) {
     return false;
   }
   if (hasMalformedItems(q.item)) {
-    notifyError('Questionnaire "item" must be a list of objects.');
+    notifyError('Questionnaire "item" must be a list of objects, and an item\'s "extension" a list.');
     return false;
   }
   q = normaliseSTU3(q); // no-op for R4; converts STU3 fields to R4 equivalents

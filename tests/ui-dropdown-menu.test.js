@@ -79,3 +79,16 @@ describe('DropdownMenu open/close', () => {
     expect(new DropdownMenu({ menuId: 'loadMenu' })._menu.dataset.testid).toBe('load-menu');
   });
 });
+
+describe('DropdownMenu keyboard', () => {
+  it('a menu item is a tab stop and Enter / Space activate it', () => {
+    const item = new DropdownMenu({})._item('i', 'Save', 'save-item');
+    const onClick = vi.fn();
+    item.addEventListener('click', onClick);
+    expect(item.tabIndex).toBe(0);
+    item.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    item.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }));
+    item.dispatchEvent(new KeyboardEvent('keydown', { key: 'a' }));
+    expect(onClick).toHaveBeenCalledTimes(2);
+  });
+});

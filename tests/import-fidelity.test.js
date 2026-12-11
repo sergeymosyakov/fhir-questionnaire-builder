@@ -70,4 +70,29 @@ describe('import fidelity', () => {
     const out = roundTrip([{ linkId: 'q', type: 'string', text: 'Q', _text: { extension: [ext] } }]);
     expect(out.item[0].text).toBe('Q');
   });
+
+  it('item modifierExtension survives a round trip', () => {
+    const mod = [{ url: 'http://x/mod', valueBoolean: true }];
+    const out = roundTrip([
+      { linkId: 'a', type: 'string', text: 'A', modifierExtension: mod },
+      { linkId: 'g', type: 'group', text: 'G', modifierExtension: mod, item: [{ linkId: 'b', type: 'string', text: 'B' }] },
+    ]);
+    expect(out.item[0].modifierExtension).toEqual(mod);
+    expect(out.item[1].modifierExtension).toEqual(mod);
+  });
+
+  it('an item whose extension list holds a null is refused before the open form is destroyed', () => {
+    importFHIR({ resourceType: 'Questionnaire', status: 'draft', item: [{ linkId: 'keep', type: 'string', text: 'K' }] });
+    const ok = importFHIR({ resourceType: 'Questionnaire', status: 'draft', item: [{ linkId: 'a', type: 'string', extension: [null] }] });
+    expect(ok).toBe(false);
+    expect(questDoc.tree.map(n => n.id)).toEqual(['keep']);
+    expect(importFHIR({ resourceType: 'Questionnaire', status: 'draft', item: [{ linkId: 'a', type: 'string', modifierExtension: [null] }] })).toBe(false);
+  });
+
+  it('an item with a non-list extension is refused before the open form is destroyed', () => {
+    importFHIR({ resourceType: 'Questionnaire', status: 'draft', item: [{ linkId: 'keep', type: 'string', text: 'K' }] });
+    const ok = importFHIR({ resourceType: 'Questionnaire', status: 'draft', item: [{ linkId: 'a', type: 'string', extension: { url: 'x' } }] });
+    expect(ok).toBe(false);
+    expect(questDoc.tree.map(n => n.id)).toEqual(['keep']);
+  });
 });

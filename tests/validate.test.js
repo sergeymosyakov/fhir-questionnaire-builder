@@ -675,6 +675,13 @@ describe('validateTree — modifierExtension warning', () => {
     expect(issues[0].message).toMatch(/https:\/\/example\.org\/someModifier/);
   });
 
+  it('warns per item that carries a modifierExtension', () => {
+    const item = makeItem({ id: 'q1', _modifierExtensions: [{ url: 'https://example.org/m', valueBoolean: true }] });
+    const issues = validateTree([item]).filter(i => /modifierExtension/.test(i.message));
+    expect(issues).toHaveLength(1);
+    expect(issues[0].nodeId).toBe('q1');
+  });
+
   it('no warning when _rawModifierExtension is empty or absent', () => {
     expect(validateTree([], {}, { _rawModifierExtension: [] })).toHaveLength(0);
     expect(validateTree([], {}, {})).toHaveLength(0);

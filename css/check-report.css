@@ -1,4 +1,5 @@
 /* ── Form Check Report ── */
+.check-report-alert { margin: 8px 0; padding: 8px 12px; border-left: 4px solid #c0392b; background: #fdecea; color: #7a1f16; }
 .check-report-form { margin: 0 0 4px; font-size: 1.2rem; }
 .check-report-summary { margin: 0 0 16px; color: #555; }
 .check-report-calc { margin-bottom: 14px; padding: 10px 12px; border-left: 4px solid #ccc; break-inside: avoid; }
