@@ -29,18 +29,20 @@ const VALUE_LEAF = {
   valueReference: 'reference',
 };
 
+const fieldOf = (itemType) => (Object.hasOwn(VALUE_FIELD, itemType) ? VALUE_FIELD[itemType] : undefined); // not inherited names like "constructor"
+
 export function valueField(itemType) {
-  return VALUE_FIELD[itemType] || null;
+  return fieldOf(itemType) || null;
 }
 
 // `display` has no answer; everything else does.
 export function hasAnswer(itemType) {
-  return VALUE_FIELD[itemType] != null;
+  return fieldOf(itemType) != null;
 }
 
 // Accessor after `.answer.`; leaf=true drills to the comparable scalar.
 export function valueAccessor(itemType, { leaf = true } = {}) {
-  const field = VALUE_FIELD[itemType];
+  const field = fieldOf(itemType);
   if (!field) return null;
   const sub = leaf ? VALUE_LEAF[field] : null;
   return sub ? `${field}.${sub}` : field;

@@ -2,7 +2,7 @@
 // Sends a Questionnaire to a remote FHIR server's $validate operation and
 // converts the returned OperationOutcome into the common Issue[] format.
 //
-// Retries up to `retries` times on network errors before giving up.
+// Retries up to `retries` times on network errors, 5xx, 408 and 429 before giving up.
 // Requires a CORS proxy when called from the browser (reads corsProxyUrl from
 // /config.json via the shared _loadConfig helper).
 
@@ -76,7 +76,7 @@ export class ExternalValidator extends Validator {
     this.enabled  = false; // off by default; toggled via VALIDATOR_TOGGLE event
     this._name    = name;
     this._url     = url.replace(/\/$/, '');
-    this._retries = retries;
+    this._retries = Number.isFinite(retries) ? Math.max(1, retries) : 3; // 0 or NaN would mean no attempt at all
     this._getFhirTargetOverride = getFhirTarget || null;
   }
 
@@ -153,7 +153,8 @@ export class ExternalValidator extends Validator {
           const text = await resp.text().catch(() => '');
           const snippet = _outcomeMessage(text);
           const msg = `External validator returned HTTP ${resp.status} ${resp.statusText}${snippet ? ` — ${snippet}` : ''}`;
-          if (resp.status >= 400 && resp.status < 500) throw new ValidatorFatalError(msg);
+          const retryable4xx = resp.status === 408 || resp.status === 429; // timeout / rate limit: worth another try
+          if (resp.status >= 400 && resp.status < 500 && !retryable4xx) throw new ValidatorFatalError(msg);
           throw new Error(msg);
         }
 

@@ -64,7 +64,7 @@ export function describeBlock(block, linkIdMap = {}) {
     }
     case BlockKind.LOGIC: {
       const parts = block.operands.map(o => operand(o, linkIdMap));
-      return parts.some(p => p == null) ? null : parts.join(block.op === 'or' ? ' OR ' : ' AND ');
+      return parts.some(p => p == null) ? null : parts.join(block.op === 'or' ? ' OR ' : block.op === 'xor' ? ' XOR ' : ' AND ');
     }
     case BlockKind.EXISTS: {
       const custom = blockDef(block.target?.kind)?.describeExists;

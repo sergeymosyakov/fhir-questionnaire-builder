@@ -95,4 +95,9 @@ describe('import fidelity', () => {
     expect(ok).toBe(false);
     expect(questDoc.tree.map(n => n.id)).toEqual(['keep']);
   });
+
+  it('a signatureRequired coding without system or display does not gain empty strings', () => {
+    const out = roundTrip([{ linkId: 'a', type: 'string', text: 'A', extension: [{ url: FHIR.signatureRequired, valueCodeableConcept: { coding: [{ code: 'x' }] } }] }]);
+    expect(out.item[0].extension.find(e => e.url === FHIR.signatureRequired).valueCodeableConcept.coding[0]).toEqual({ code: 'x' });
+  });
 });

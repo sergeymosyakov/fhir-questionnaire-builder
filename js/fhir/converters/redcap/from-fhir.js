@@ -49,7 +49,7 @@ const HEADERS = [
 function rcExt(extensions, key) {
   if (!extensions) return undefined;
   const url = RC + key;
-  const found = extensions.find(e => e.url === url);
+  const found = extensions.find(e => e?.url === url);
   if (!found) return undefined;
   // Return first value* property
   for (const k of Object.keys(found)) {
@@ -60,7 +60,7 @@ function rcExt(extensions, key) {
 
 /** Find extension by full URL. */
 function getExt(extensions, url) {
-  return (extensions || []).find(e => e.url === url);
+  return (extensions || []).find(e => e?.url === url);
 }
 
 /** Escape a CSV cell — wrap in quotes if it contains comma, quote, or newline. */
@@ -172,7 +172,7 @@ function flattenItems(items, formName, sectionHdr, out, depth = 0) {
     }
 
     // Determine if this item has REDCap round-trip data
-    const hasRcExts = (item.extension || []).some(e => e.url.startsWith(RC));
+    const hasRcExts = (item.extension || []).some(e => e?.url?.startsWith(RC));
 
     // ── Field type ─────────────────────────────────────────────────────────
     let fieldType;
