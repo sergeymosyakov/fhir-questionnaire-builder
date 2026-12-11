@@ -108,7 +108,9 @@ async function _exchangeToken(cfg, body) {
     signal: AbortSignal.timeout(15000),
   });
   if (!res.ok) throw new Error(`Token endpoint returned HTTP ${res.status}`);
-  return res.json();
+  const data = await res.json();
+  if (!data?.access_token) throw new Error('Token endpoint response has no access_token'); // would be stored as "undefined"
+  return data;
 }
 
 /**

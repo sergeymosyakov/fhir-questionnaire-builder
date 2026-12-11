@@ -122,6 +122,28 @@ describe('translate-api provider dispatch', () => {
     expect(body).toMatchObject({ q: ['hello'], target: 'fr', format: 'text' });
   });
 
+  it('LibreTranslate: a reply with a different number of texts is an error, not a shift', async () => {
+    configure({
+      [CONFIG_KEYS.TRANSLATE_PROVIDER]: 'libre',
+      [CONFIG_KEYS.TRANSLATE_API]:       'https://libre.example.com/translate',
+      [CONFIG_KEYS.TRANSLATE_API_KEY]:  '',
+      [CONFIG_KEYS.CORS_PROXY]:          '',
+    });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ translatedText: 'one string' }) }));
+    await expect(translateBatch(['a', 'b'], 'fr')).rejects.toThrow(/different number/);
+  });
+
+  it('DeepL: a reply with fewer texts than were sent is an error, not a shift', async () => {
+    configure({
+      [CONFIG_KEYS.TRANSLATE_PROVIDER]: 'deepl',
+      [CONFIG_KEYS.TRANSLATE_API_KEY]:  'secret',
+      [CONFIG_KEYS.TRANSLATE_API]:       '',
+      [CONFIG_KEYS.CORS_PROXY]:          '',
+    });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ translations: [{ text: 'x' }] }) }));
+    await expect(translateBatch(['a', 'b'], 'es')).rejects.toThrow(/different number/);
+  });
+
   it('OpenAI: parses the JSON translations object from the completion', async () => {
     configure({
       [CONFIG_KEYS.TRANSLATE_PROVIDER]: 'openai',

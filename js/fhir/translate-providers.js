@@ -76,7 +76,9 @@ async function deeplTranslate(texts, target, source, { endpoint, apiKey, corsPro
     });
     if (!resp.ok) throw new Error(`DeepL request failed: ${resp.status}`);
     const data = await resp.json();
-    (data.translations ?? []).forEach(tr => out.push(tr.text ?? ''));
+    const got = data.translations ?? [];
+    if (got.length !== chunk.length) throw new Error('DeepL returned a different number of texts than were sent.');
+    got.forEach(tr => out.push(tr.text ?? ''));
   }
   return out;
 }
@@ -99,6 +101,8 @@ async function libreTranslate(texts, target, source, { endpoint, apiKey, corsPro
     if (!resp.ok) throw new Error(`LibreTranslate request failed: ${resp.status}`);
     const data = await resp.json();
     const t = data.translatedText;
+    // a count mismatch would shift later chunks onto the wrong items
+    if (Array.isArray(t) ? t.length !== chunk.length : chunk.length > 1) throw new Error('LibreTranslate returned a different number of texts than were sent.');
     if (Array.isArray(t)) t.forEach((x, i) => out.push(x ?? chunk[i]));
     else out.push(t ?? chunk[0]);
   }
