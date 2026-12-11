@@ -50,10 +50,10 @@ export function init() {
   _el.reinitBtn.addEventListener('click', () => {
     document.dispatchEvent(new CustomEvent(AppEvents.REINIT_FORM));
   });
-  document.addEventListener(AppEvents.APP_CONTEXT_READY, e => { _questVariables = e.detail.questDoc?.variables ?? null; });
+  document.addEventListener(AppEvents.APP_CONTEXT_READY, e => { _questVariables = (e.detail?.questDoc ?? EventState.get(AppEvents.APP_CONTEXT_READY)?.questDoc)?.variables ?? null; });
   document.addEventListener(AppEvents.QUESTIONNAIRE_LOADED, e => { _questVariables = (e.detail?.questDoc ?? EventState.get(AppEvents.APP_CONTEXT_READY)?.questDoc)?.variables ?? null; _el.card.style.display = ''; refresh(); });
-  document.addEventListener(AppEvents.QUESTIONNAIRE_NEW,    () => { _el.card.style.display = ''; });
-  document.addEventListener(AppEvents.QUESTIONNAIRE_CLEARED, () => { _questVariables = null; _el.card.style.display = 'none'; refresh(); });
+  document.addEventListener(AppEvents.QUESTIONNAIRE_NEW,    () => { _questVariables = EventState.get(AppEvents.APP_CONTEXT_READY)?.questDoc?.variables ?? null; _el.card.style.display = ''; });
+  document.addEventListener(AppEvents.QUESTIONNAIRE_CLEARED, () => { _questVariables = EventState.get(AppEvents.APP_CONTEXT_READY)?.questDoc?.variables ?? null; _el.card.style.display = 'none'; refresh(); });
   document.addEventListener(AppEvents.PATIENT_CTX_APPLIED, refresh);
   refresh();
 }

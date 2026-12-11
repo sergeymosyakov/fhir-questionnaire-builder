@@ -1,5 +1,6 @@
 ﻿// ── Action panel builders ─────────────────────────────────────────────────────
 import { rawOptsToPairs } from '../utils.js';
+import { ENABLE_WHEN_ANSWER_KEYS } from '../fhir/validate.js';
 import { getAllItems } from './_shared.js';
 import { AppEvents, EventState } from '../events.js';
 import { createCustomSelect } from '../ui/custom-select.js';
@@ -122,6 +123,11 @@ function buildQuestionSelect(allItems, selectedId, onSelect, idx) {
 }
 
 // ── Visibility panel (FHIR enableWhen) ───────────────────────────────────────
+// Drops every answer[x] on an enableWhen row except `keep`, so a type switch never leaves two behind
+function clearAnswers(ew, keep) {
+  for (const k of ENABLE_WHEN_ANSWER_KEYS) if (k !== keep) delete ew[k];
+}
+
 export function buildVisPanel(node, tree, p, visLink, setActive) {
   if (!Array.isArray(node.enableWhen)) node.enableWhen = [];
   if (!node.enableBehavior) node.enableBehavior = 'all';
@@ -169,8 +175,7 @@ export function buildVisPanel(node, tree, p, visLink, setActive) {
 
     const qWidget = buildQuestionSelect(allItems, ew.question || '', (id, it) => {
       ew.question = id;
-      delete ew.answerBoolean; delete ew.answerString; delete ew.answerCoding;
-      delete ew.answerDecimal; delete ew.answerInteger; delete ew.answerDate; delete ew.answerQuantity;
+      clearAnswers(ew);
       ew.operator = '=';
       if (it) buildOpVal(it.itemType || '', it._rawAnswerOptions);
       else opSel.setOptions([{ value: '', label: '\u2014' }]);
@@ -209,8 +214,7 @@ export function buildVisPanel(node, tree, p, visLink, setActive) {
           if (v.startsWith('exists|')) {
             ew.operator = 'exists';
             ew.answerBoolean = v.endsWith('|true');
-            delete ew.answerString; delete ew.answerCoding;
-            delete ew.answerDecimal; delete ew.answerInteger; delete ew.answerDate; delete ew.answerQuantity;
+            clearAnswers(ew, 'answerBoolean');
             valWrap.innerHTML = '';
           } else {
             const sel = v;
@@ -238,7 +242,7 @@ export function buildVisPanel(node, tree, p, visLink, setActive) {
           const [op, boolStr] = v.split('|');
           ew.operator = op;
           ew.answerBoolean = boolStr === 'true';
-          delete ew.answerString; delete ew.answerCoding; delete ew.answerDecimal; delete ew.answerInteger; delete ew.answerDate; delete ew.answerQuantity;
+          clearAnswers(ew, 'answerBoolean');
         });
       } else if (itype === 'select' || itype === 'radio' || itype === 'open-choice' || itype === 'checklist') {
         const items = [{ value: '=', label: '=' }, { value: '!=', label: '\u2260' }];

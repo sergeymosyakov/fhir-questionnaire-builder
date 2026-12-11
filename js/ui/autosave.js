@@ -45,20 +45,28 @@ function _getKey(q) {
   return value;
 }
 
+let _inflight = null; // an async adapter must not interleave two saves, and a clear waits for the write in flight
+
 function _save() {
+  if (_inflight) return _inflight;
+  _inflight = _write().finally(() => { _inflight = null; });
+  return _inflight;
+}
+
+async function _write() {
   if (!_enabled || !_questMeta) return;
   try {
     const q = buildFHIRObject();
     if (!q.item || q.item.length === 0) return;
     const key = _getKey(q);
-    storage.setItem(KEY_PREFIX  + key, JSON.stringify(q));
-    storage.setItem(META_PREFIX + key, JSON.stringify({
+    await storage.setItem(KEY_PREFIX  + key, JSON.stringify(q));
+    await storage.setItem(META_PREFIX + key, JSON.stringify({
       savedAt: new Date().toISOString(),
       title:   q.title || 'Untitled',
       key,
     }));
     document.dispatchEvent(new CustomEvent(AppEvents.AUTOSAVE_SAVED, { detail: { date: new Date() } }));
-  } catch (_) { /* storage full — fail silently */ }
+  } catch (_) { /* storage full — no AUTOSAVE_SAVED, so the UI never claims a save that failed */ }
 }
 
 /** Start autosave interval. Call once after app is ready. */
@@ -102,8 +110,11 @@ export function clearDraft() {
     const key = q.url
       || (_questMeta._rawIdentifier || []).find(i => i.system === EDITOR_SYSTEM)?.value;
     if (!key) return;
-    storage.removeItem(KEY_PREFIX  + key);
-    storage.removeItem(META_PREFIX + key);
+    const done = _inflight ?? Promise.resolve();
+    return done.then(() => {
+      storage.removeItem(KEY_PREFIX  + key);
+      storage.removeItem(META_PREFIX + key);
+    });
   } catch (_) { /* key may not exist */ }
 }
 

@@ -75,22 +75,39 @@ function parseClause(clause) {
  */
 function splitByOp(expr, op) {
   const parts = [];
-  let last = 0;
-  const upper = expr.toUpperCase();
-  const pat = new RegExp(`\\b${op}\\b`, 'g');
-  let m;
-  while ((m = pat.exec(upper)) !== null) {
-    // Count parens before this position
-    const before = expr.slice(0, m.index);
-    const depth = (before.match(/\(/g) || []).length - (before.match(/\)/g) || []).length;
-    if (depth === 0) {
-      parts.push(expr.slice(last, m.index).trim());
-      last = m.index + m[0].length;
+  const pat = new RegExp(`^${op}\\b`, 'i');
+  let last = 0, depth = 0, quote = null;
+  for (let i = 0; i < expr.length; i++) {
+    const c = expr[i];
+    if (quote) { if (c === quote) quote = null; continue; }
+    if (c === "'" || c === '"') quote = c;
+    else if (c === '(') depth++;
+    else if (c === ')') depth--;
+    else if (depth === 0 && !/\w/.test(expr[i - 1] ?? ' ') && pat.test(expr.slice(i))) {
+      parts.push(expr.slice(last, i).trim());
+      last = i + op.length;
+      i = last - 1;
     }
   }
   if (parts.length === 0) return null;
   parts.push(expr.slice(last).trim());
   return parts;
+}
+
+// "(a AND b)" -> "a AND b" when the first "(" closes at the very end (quotes ignored)
+function stripOuterParens(expr) {
+  for (;;) {
+    if (!expr.startsWith('(') || !expr.endsWith(')')) return expr;
+    let depth = 0, quote = null;
+    for (let i = 0; i < expr.length; i++) {
+      const c = expr[i];
+      if (quote) { if (c === quote) quote = null; continue; }
+      if (c === "'" || c === '"') quote = c;
+      else if (c === '(') depth++;
+      else if (c === ')' && --depth === 0 && i < expr.length - 1) return expr;
+    }
+    expr = expr.slice(1, -1).trim();
+  }
 }
 
 /**
@@ -103,7 +120,7 @@ function splitByOp(expr, op) {
 export function branchingToEnableWhen(expr) {
   if (!expr || !expr.trim()) return null;
 
-  expr = expr.trim();
+  expr = stripOuterParens(expr.trim());
 
   // Detect logical operator at top level
   const andParts = splitByOp(expr, 'AND');
@@ -130,7 +147,8 @@ export function branchingToEnableWhen(expr) {
   const enableWhen = [];
   for (let clause of clauses) {
     // Strip wrapping parens
-    clause = clause.trim().replace(/^\((.+)\)$/, '$1').trim();
+    clause = stripOuterParens(clause.trim());
+    if (splitByOp(clause, 'AND') || splitByOp(clause, 'OR')) return null; // nested logic
 
     const parsed = parseClause(clause);
     if (!parsed) return null; // unrecognised syntax

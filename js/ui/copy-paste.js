@@ -22,7 +22,7 @@ export class CopyPaste {
     document.addEventListener(AppEvents.QUESTIONNAIRE_LOADED,
       e => { if (e.detail?.questDoc) this._questDoc = e.detail.questDoc; });
     document.addEventListener(AppEvents.QUESTIONNAIRE_CLEARED,
-      () => { this._questDoc = null; });
+      () => { this._questDoc = EventState.get(AppEvents.APP_CONTEXT_READY)?.questDoc ?? null; }); // the singleton survives a clear
 
     document.addEventListener(AppEvents.NODE_COPY_REQUESTED,
       e => this.copy(e.detail?.id));

@@ -48,10 +48,10 @@ export class QuestionnaireLoader {
   /** Hard reset: destroy tree, clear all state, dispatch QUESTIONNAIRE_CLEARED. */
   reset() {
     this._importSeq++; // a ValueSet expansion still in flight belongs to the form that was cleared
+    document.dispatchEvent(new CustomEvent(AppEvents.AUTOSAVE_CLEAR_DRAFT)); // before reset: the draft key comes from the doc
     this._questDoc.reset();
     document.dispatchEvent(new CustomEvent(AppEvents.ANSWERS_CLEAR));
     document.dispatchEvent(new CustomEvent(AppEvents.BUILDER_RERENDER));
-    document.dispatchEvent(new CustomEvent(AppEvents.AUTOSAVE_CLEAR_DRAFT));
     document.dispatchEvent(new CustomEvent(AppEvents.QUESTIONNAIRE_CLEARED));
   }
 
