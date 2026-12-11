@@ -26,3 +26,34 @@ describe('history snapshots', () => {
     vi.useRealTimers();
   });
 });
+
+describe('history undo', () => {
+  it('a failing import leaves the cursor where it was', () => {
+    vi.useFakeTimers();
+    let doc = { title: 'a' };
+    let failing = false;
+    history.init({ buildFn: () => doc, importFn: () => { if (failing) throw new Error('bad snapshot'); } });
+    doc = { title: 'b' };
+    listeners[AppEvents.REINIT_FORM].forEach((fn) => fn({}));
+    vi.advanceTimersByTime(500);
+    expect(history.canUndo()).toBe(true);
+    failing = true;
+    expect(() => history.undo()).toThrow('bad snapshot');
+    expect(history.canUndo()).toBe(true); // still at the newest snapshot
+    expect(history.canRedo()).toBe(false);
+    vi.useRealTimers();
+  });
+
+  it('a refused import (returns false) does not move the cursor either', () => {
+    vi.useFakeTimers();
+    let doc = { title: 'a' };
+    history.init({ buildFn: () => doc, importFn: () => false });
+    doc = { title: 'b' };
+    listeners[AppEvents.REINIT_FORM].forEach((fn) => fn({}));
+    vi.advanceTimersByTime(500);
+    history.undo();
+    expect(history.canRedo()).toBe(false);
+    expect(history.canUndo()).toBe(true);
+    vi.useRealTimers();
+  });
+});

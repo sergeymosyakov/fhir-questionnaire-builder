@@ -39,12 +39,13 @@ export class SupabaseAdapter extends LocalStorageAdapter {
 
     if (url) {
       // Check if row with (user_id, url) already exists, then update or insert
-      const { data: existing } = await this._sb
+      const { data: existing, error: lookupErr } = await this._sb
         .from(TABLE)
         .select('id')
         .eq('user_id', user.id)
         .eq('url', url)
         .maybeSingle();
+      if (lookupErr) throw lookupErr; // not 'no row': inserting now would create a duplicate
 
       if (existing) {
         const { data, error } = await this._sb

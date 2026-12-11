@@ -112,6 +112,15 @@ describe('refreshAccessToken', () => {
     expect(getStoredToken('FHIR_BASE').refreshToken).toBe('new-refresh');
   });
 
+  it('refuses a token response without access_token instead of storing "undefined"', async () => {
+    localStorage.setItem('fhirqb.oauthToken.FHIR_BASE.refreshToken', 'r');
+    localStorage.setItem('fhirqb.oauthToken.FHIR_BASE.accessToken', 'old');
+    localStorage.setItem('fhirqb.oauthToken.FHIR_BASE.expiresAt', String(Date.now() - 1));
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve({ error: 'x' }) }));
+    await expect(refreshAccessToken('FHIR_BASE')).rejects.toThrow(/no access_token/);
+    expect(getStoredToken('FHIR_BASE')?.accessToken).not.toBe('undefined');
+  });
+
   it('sends one request when several calls renew at the same time', async () => {
     localStorage.setItem('fhirqb.oauthToken.FHIR_BASE.accessToken', 'old');
     localStorage.setItem('fhirqb.oauthToken.FHIR_BASE.expiresAt', String(Date.now() - 1));

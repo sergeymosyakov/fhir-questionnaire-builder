@@ -92,10 +92,10 @@ export function init({ buildFn, importFn, onChange }) {
 // ── Undo / Redo ───────────────────────────────────────────────────────────────
 export function undo() {
   if (!canUndo()) return;
-  _cursor--;
   _restoring = true;
   try {
-    _importFn(JSON.parse(_stack[_cursor]));
+    if (_importFn(JSON.parse(_stack[_cursor - 1])) === false) return; // refused (importFHIR reports invalid input as false): nothing was restored
+    _cursor--; // only after a successful import
     document.dispatchEvent(new CustomEvent(AppEvents.QUESTIONNAIRE_LOADED));
   } finally {
     _restoring = false;
@@ -105,10 +105,10 @@ export function undo() {
 
 export function redo() {
   if (!canRedo()) return;
-  _cursor++;
   _restoring = true;
   try {
-    _importFn(JSON.parse(_stack[_cursor]));
+    if (_importFn(JSON.parse(_stack[_cursor + 1])) === false) return;
+    _cursor++;
     document.dispatchEvent(new CustomEvent(AppEvents.QUESTIONNAIRE_LOADED));
   } finally {
     _restoring = false;
