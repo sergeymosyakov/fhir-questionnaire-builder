@@ -82,9 +82,9 @@ export function validateTree(tree, _values = {}, questMeta = null, { fp = typeof
   const allIds = all.map(n => n.id);
 
   // Pre-compute duplicate IDs
-  const idCount = {};
-  for (const id of allIds) idCount[id] = (idCount[id] || 0) + 1;
-  const dupIds = new Set(Object.keys(idCount).filter(k => idCount[k] > 1));
+  const idCount = new Map(); // not a plain object: a linkId like "constructor" must count too
+  for (const id of allIds) idCount.set(id, (idCount.get(id) || 0) + 1);
+  const dupIds = new Set([...idCount].filter(([, n]) => n > 1).map(([id]) => id));
 
   // Pre-compute items marked as subject (sdc-questionnaire-isSubject) — only one allowed
   const subjectNodes    = all.filter(n => n._isSubject);

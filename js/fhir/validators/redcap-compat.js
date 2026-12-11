@@ -36,7 +36,7 @@ function walk(items, cb, depth = 0) {
 
 /** Check if item has a round-trip redcap extension (already converted from REDCap). */
 function hasRcOrigin(item) {
-  return (item.extension || []).some(e => e.url.startsWith(RC));
+  return (item.extension || []).some(e => e?.url?.startsWith(RC));
 }
 
 export class REDCapCompatValidator extends Validator {
@@ -112,7 +112,7 @@ export class REDCapCompatValidator extends Validator {
       // ── Unsupported extensions ────────────────────────────────────────
       if (!hasRcOrigin(item)) {
         for (const e of item.extension || []) {
-          if (UNSUPPORTED_EXTS.has(e.url)) {
+          if (UNSUPPORTED_EXTS.has(e?.url)) {
             const shortName = e.url.split('/').pop();
             issues.push({
               severity: 'warning', nodeId: id,
@@ -141,7 +141,7 @@ export class REDCapCompatValidator extends Validator {
       // ── calculatedExpression (inform, not block) ──────────────────────
       if (!hasRcOrigin(item)) {
         const calcExt = (item.extension || []).find(
-          e => e.url === FHIR.calculatedExpression
+          e => e?.url === FHIR.calculatedExpression
         );
         if (calcExt) {
           issues.push({

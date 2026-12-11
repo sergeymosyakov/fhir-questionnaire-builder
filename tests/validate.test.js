@@ -662,6 +662,15 @@ describe('validateTree — que-0 Questionnaire.name format', () => {
   });
 });
 
+describe('validateTree — duplicate linkIds with built-in names', () => {
+  it('reports a duplicate whose linkId is "constructor" or "__proto__"', () => {
+    for (const id of ['constructor', '__proto__', 'toString']) {
+      const issues = validateTree([makeItem({ id }), makeItem({ id })]);
+      expect(issues.some(i => /Duplicate linkId/.test(i.message))).toBe(true);
+    }
+  });
+});
+
 // ── modifierExtension warning ─────────────────────────────────────────────────
 describe('validateTree — modifierExtension warning', () => {
   it('warns when questMeta._rawModifierExtension is non-empty', () => {

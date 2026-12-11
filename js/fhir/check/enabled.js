@@ -28,7 +28,9 @@ const OPERATOR = { exists: 'has an answer' };
 // A Show When condition as short text, for the report.
 export function describeWhen(node, name) {
   const rows = (node.enableWhen ?? []).map((ew) => {
-    const value = ew.answerBoolean ?? ew.answerString ?? ew.answerInteger ?? ew.answerDecimal ?? ew.answerCoding?.code ?? ew.answerCoding?.display ?? '';
+    const q = ew.answerQuantity;
+    const value = ew.answerBoolean ?? ew.answerString ?? ew.answerInteger ?? ew.answerDecimal ?? ew.answerDate ?? ew.answerDateTime ?? ew.answerTime
+      ?? ew.answerCoding?.code ?? ew.answerCoding?.display ?? ew.answerReference?.reference ?? (q ? [q.value, q.unit ?? q.code].filter((x) => x != null).join(' ') : '');
     return ew.operator === 'exists' ? `${name(ew.question)} ${ew.answerBoolean === false ? 'has no answer' : OPERATOR.exists}` : `${name(ew.question)} ${ew.operator} ${value}`;
   });
   return rows.join(node.enableBehavior === 'any' ? ' or ' : ' and ');
