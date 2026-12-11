@@ -126,6 +126,13 @@ export class DropdownMenu {
     if (id)     el.id = id;
     if (testid) el.dataset.testid = testid;
     _setHtml(el, html);
+    el.tabIndex = 0;
+    el.setAttribute('role', 'button');
+    el.addEventListener('keydown', e => {
+      if ((e.key !== 'Enter' && e.key !== ' ') || e.repeat) return; // holding the key must not re-fire a modal's button
+      e.preventDefault();
+      el.click();
+    });
     return el;
   }
 

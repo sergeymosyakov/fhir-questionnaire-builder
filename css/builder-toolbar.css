@@ -178,6 +178,7 @@
   text-overflow: ellipsis;
 }
 .load-menu-item:hover { background: var(--c-primary-lt); color: var(--c-primary); }
+.load-menu-item:focus-visible { outline: 2px solid var(--c-primary); outline-offset: -2px; }
 .load-menu-item:disabled,
 .load-menu-item[disabled] { color: var(--c-text-2, #bbb); cursor: default; pointer-events: none; }
 .load-menu-sep { height: 1px; background: var(--c-border); margin: 2px 0; }

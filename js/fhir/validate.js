@@ -93,6 +93,11 @@ export function validateTree(tree, _values = {}, questMeta = null, { fp = typeof
   for (const node of all) {
     const id = node.id;
 
+    if (node._modifierExtensions?.length) {
+      const urls = node._modifierExtensions.map(e => e.url || '(no url)').join(', ');
+      issues.push({ severity: 'warning', nodeId: id, message: `Item has ${node._modifierExtensions.length} modifierExtension(s) that the builder does not interpret; they are kept as written. URLs: ${urls}` });
+    }
+
     // ── Errors ────────────────────────────────────────────────────────────────
     if (!id || !id.trim()) {
       issues.push({ severity: 'error', nodeId: '(empty)', message: 'Node has an empty linkId — linkId is required in FHIR R4.' });

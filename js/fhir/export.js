@@ -218,6 +218,7 @@ export function nodeToFHIRItem(node) {
   // Pass-through: unknown extensions collected on import or added via Props modal
   const ext = [...written.extension, ...(node._unknownExtensions || []).map(e => JSON.parse(JSON.stringify(e)))];
   if (ext.length) fhirItem.extension = ext;
+  if (node._modifierExtensions?.length) fhirItem.modifierExtension = JSON.parse(JSON.stringify(node._modifierExtensions));
 
   return fhirItem;
 }

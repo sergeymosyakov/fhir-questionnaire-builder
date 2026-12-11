@@ -46,11 +46,12 @@ export function createRefSearchAutocomplete(input, options) {
     ? () => options.positionDrop(input, dropdown)
     : defaultPositionDrop;
 
-  const close = () => { dropdown.style.display = 'none'; };
-  const open  = () => { positionDrop(); dropdown.style.display = 'block'; };
-
   let debounceTimer = null;
   let searchAbort = null;
+
+  // Closing also drops the pending and in-flight search, or its result would reopen a dropdown nobody is looking at
+  const close = () => { clearTimeout(debounceTimer); searchAbort?.abort(); dropdown.style.display = 'none'; };
+  const open  = () => { positionDrop(); dropdown.style.display = 'block'; };
 
   const showResults = (results, query) => {
     dropdown.innerHTML = '';
@@ -126,7 +127,7 @@ export function createRefSearchAutocomplete(input, options) {
     });
   }
 
-  input.addEventListener('blur', () => setTimeout(close, BLUR_CLOSE_DELAY_MS));
+  input.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== input || !document.hasFocus()) close(); }, BLUR_CLOSE_DELAY_MS)); // a quick refocus keeps its search
 
   return {
     close,

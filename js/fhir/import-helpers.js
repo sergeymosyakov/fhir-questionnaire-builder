@@ -7,6 +7,12 @@ export function _collectUnknownExtensions(fhirItem) {
   return unknown.length ? unknown.map(e => JSON.parse(JSON.stringify(e))) : null;
 }
 
+// modifierExtension is never interpreted; kept verbatim so a re-export does not change the item's meaning
+export function _collectModifierExtensions(fhirItem) {
+  return Array.isArray(fhirItem.modifierExtension) && fhirItem.modifierExtension.length
+    ? JSON.parse(JSON.stringify(fhirItem.modifierExtension)) : null;
+}
+
 // FHIR item.type → our itemType
 export function fhirTypeToItemType(t) {
   if (t === 'boolean')                                  return 'checkbox';

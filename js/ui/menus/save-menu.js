@@ -4,6 +4,7 @@ import * as qrExportModal from '../modals/qr-export-modal.js';
 import * as obsExportModal from '../modals/obs-export-modal.js';
 import { saveFormatModal } from '../modals/save-format-modal.js';
 import { generateQuestionnaireDoc } from '../../fhir/doc-generator.js';
+import { showError } from '../toast.js';
 
 const DOCS_STORAGE_KEY = 'fhirqb.generatedDocs';
 
@@ -143,7 +144,10 @@ export class SaveMenu extends DropdownMenu {
     });
     try {
       sessionStorage.setItem(DOCS_STORAGE_KEY, JSON.stringify(doc));
-    } catch { /* storage unavailable — page will show its empty state */ }
+    } catch {
+      showError('The documentation page could not be prepared: browser storage is full or blocked.');
+      return; // opening it would show the previous questionnaire
+    }
     window.open('questionnaire-docs.html', '_blank');
   }
 }

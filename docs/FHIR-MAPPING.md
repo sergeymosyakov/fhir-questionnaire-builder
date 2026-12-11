@@ -576,6 +576,7 @@ A complete status listing of every FHIR R4 Questionnaire field, extension, and S
 | `contained[]` | 🔧 | Deep-copied on export; editable in the Contained panel (add/edit/remove via the contained-resource modal) |
 | `implicitRules` | ✅ | Editable in Properties → Resource Meta |
 | `modifierExtension[]` | 🔄 | Preserved in `questMeta._rawModifierExtension`; written back on export. Validator emits a warning when present — the builder does not interpret modifier semantics. |
+| `item.modifierExtension[]` | 🔄 | Preserved verbatim in `node._modifierExtensions` (questions and groups) and written back on export; the validator warns per item. Not kept on a help display item folded into its parent. |
 | Unknown root `extension[]` | 🔄 | Preserved in `_rawQuestExtensions`; written back unchanged |
 
 ---

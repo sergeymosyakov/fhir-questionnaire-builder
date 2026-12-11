@@ -201,17 +201,22 @@ function show(report) {
 csvBtn.addEventListener('click', () => current && downloadCsv(current));
 async function openInBuilder(report) {
   const tab = window.open('', '_blank'); // opened at once, while the click still counts; pointed at the builder once the questionnaire is stored
-  if (!tab) { fail('The browser blocked the new tab. Allow pop-ups for this page and try again.'); return; }
+  handoffAlert.hidden = true;
+  if (!tab) { handoffFailed('The browser blocked the new tab. Allow pop-ups for this page and try again.'); return; }
   const id = await putHandoff(report.questionnaire);
-  if (!id) { tab.close(); fail('The questionnaire is too large to hand over to the builder from this tab.'); return; }
+  if (!id) { tab.close(); handoffFailed('The questionnaire could not be handed over to the builder (too large, or browser storage is unavailable).'); return; }
   tab.location.href = `./?handoff=${id}`;
 }
 
+// The upload box is hidden once a report is shown, so a handoff failure needs its own visible line
+const handoffAlert = document.querySelector('[data-testid="check-report-alert"]');
+const handoffFailed = (message) => { handoffAlert.textContent = message; handoffAlert.hidden = false; };
 const fail = (message) => document.dispatchEvent(new CustomEvent(AppEvents.CHECK_FAILED, { detail: { message } }));
 
 document.addEventListener(AppEvents.CHECK_RESET, () => {
   current = null;
   csvBtn.hidden = true;
+  handoffAlert.hidden = true;
   reportRoot.replaceChildren(emptyState);
   clearReport();
 });

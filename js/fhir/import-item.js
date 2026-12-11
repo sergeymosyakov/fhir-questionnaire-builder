@@ -8,6 +8,7 @@ import {
   applyVisibility,
   analyseContainedValueSet,
   _collectUnknownExtensions,
+  _collectModifierExtensions,
 } from './import-helpers.js';
 
 // Build our item node from a FHIR leaf question
@@ -153,6 +154,8 @@ function fhirQuestionToItem(fhirItem, linkIdMap, contained) {
   // Preserve any unrecognised extensions for round-trip pass-through
   const unknownExts = _collectUnknownExtensions(fhirItem);
   if (unknownExts) node._unknownExtensions = unknownExts;
+  const modExts = _collectModifierExtensions(fhirItem);
+  if (modExts) node._modifierExtensions = modExts;
   return node;
 }
 
@@ -176,6 +179,8 @@ export function fhirItemToNode(fhirItem, linkIdMap, contained) {
     // Preserve any unrecognised extensions for round-trip pass-through
     const groupUnknown = _collectUnknownExtensions(fhirItem);
     if (groupUnknown) node._unknownExtensions = groupUnknown;
+    const groupMod = _collectModifierExtensions(fhirItem);
+    if (groupMod) node._modifierExtensions = groupMod;
     _importChildren(fhirItem, node, linkIdMap, contained);
     return node;
   }
