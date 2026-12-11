@@ -66,7 +66,7 @@ describe('REDCap CSV quote handling', () => {
   });
 
   it('keeps CRLF and escaped quotes inside a multi-line cell', () => {
-    const rows = parseCSV(H.replace('\n', '\r\n') + 'a,f,,text,"say ""hi""\r\nbye"\r\nb,f,,text,B\r\n');
+    const rows = parseCSV(H.replaceAll('\n', '\r\n') + 'a,f,,text,"say ""hi""\r\nbye"\r\nb,f,,text,B\r\n');
     expect(rows.map((r) => r.variable)).toEqual(['a', 'b']);
     expect(rows[0].fieldLabel).toBe('say "hi"\nbye');
   });
