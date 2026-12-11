@@ -46,7 +46,7 @@ describe('Show When explain click inside a repeating group', () => {
     const rc = {
       showExplain: true,
       instancePath: [{ g: 'g', index: 1 }],
-      getAll: (id) => { seen.push(JSON.stringify(rc.instancePath)); return []; },
+      getAll: () => { seen.push(JSON.stringify(rc.instancePath)); return []; },
     };
     const node = new ItemNode({ title: 'x', itemType: 'text' });
     node.enableWhen = [{ question: 'q', operator: '=', answerString: 'a' }];
