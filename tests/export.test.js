@@ -158,6 +158,20 @@ describe('buildFHIRObject — enableWhen', () => {
     expect(q.item[0].enableWhen[0].answerBoolean).toBe(true);
   });
 
+  it('drops a condition row with no question', () => {
+    const q = build([{
+      id: 'q1', type: 'item', title: 'Q', itemType: 'text',
+      enableWhen: [{ question: '', operator: '=', answerBoolean: true }, { question: 'a', operator: '=', answerBoolean: true }],
+    }]);
+    expect(q.item[0].enableWhen).toEqual([{ question: 'a', operator: '=', answerBoolean: true }]);
+    expect(q.item[0].enableBehavior).toBeUndefined();
+  });
+
+  it('omits enableWhen when every row is empty', () => {
+    const q = build([{ id: 'q1', type: 'item', title: 'Q', itemType: 'text', enableWhen: [{ question: '', operator: '=' }] }]);
+    expect(q.item[0].enableWhen).toBeUndefined();
+  });
+
   it('sets enableBehavior:any when node.enableBehavior is any', () => {
     const q = build([{
       id: 'q1', type: 'item', title: 'Q', itemType: 'text',

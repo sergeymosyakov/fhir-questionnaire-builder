@@ -335,3 +335,17 @@ describe('hasEnforceableRule — attachment/reference limits; showsCheckIcon —
     expect(hasEnforceableRule({ itemType: 'reference', referenceResource: 'Patient' })).toBe(true);
   });
 });
+
+describe('calcFormOk — repeating item', () => {
+  const rep = node({ itemType: 'integer', repeats: true, _maxValue: 10 });
+  it('fails when a later row breaks a rule', () => {
+    expect(calcFormOk(rep, store({ q: 5, q$$n: 2, q$$1: 3, q$$2: 99 }))).toBe(false);
+  });
+  it('fails when a later required row is empty', () => {
+    const req = node({ itemType: 'text', repeats: true, mandatory: true });
+    expect(calcFormOk(req, store({ q: 'a', q$$n: 1 }))).toBe(false);
+  });
+  it('passes when every row is valid', () => {
+    expect(calcFormOk(rep, store({ q: 5, q$$n: 2, q$$1: 3, q$$2: 10 }))).toBe(true);
+  });
+});

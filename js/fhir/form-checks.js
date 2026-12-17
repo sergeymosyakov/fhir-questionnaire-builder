@@ -92,6 +92,15 @@ export function calcFormOk(node, store, path) {
     const base = store;                                    // scope all reads to the instance
     store = { get: id => base.get(id, path) };
   }
+  const extra = node.repeats ? Number(store.get(node.id + '$$n')) || 0 : 0;
+  for (let i = 1; i <= extra; i++) {                       // rows 1..n; row 0 is checked below
+    const rowStore = { get: id => store.get(id === node.id ? node.id + '$$' + i : id) };
+    if (!rowOk(node, rowStore)) return false;
+  }
+  return rowOk(node, store);
+}
+
+function rowOk(node, store) {
   if (node._calculatedExpr && node._readOnly) {
     if (node.itemType !== 'checkbox') return true;
     return store.get(node.id) === true;
