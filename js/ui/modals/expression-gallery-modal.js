@@ -303,6 +303,7 @@ class ExpressionGalleryModal extends Modal {
       removeBtn.type = 'button';
       removeBtn.className = 'eg-repeat-remove';
       removeBtn.textContent = '\u2715';
+      removeBtn.setAttribute('aria-label', 'Remove item');
       removeBtn.dataset.tipTitle = 'Remove item';
       removeBtn.dataset.testid = 'eg-slot-remove-' + slot.key + '-' + index;
       removeBtn.addEventListener('click', () => {

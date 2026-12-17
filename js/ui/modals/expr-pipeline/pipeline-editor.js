@@ -239,6 +239,7 @@ class PipelineEditor {
       x.type = 'button';
       x.className = 'eb-pipe-chip-rm';
       x.textContent = '\u2715';
+      x.setAttribute('aria-label', 'Remove');
       x.dataset.testid = 'eb-pipe-set-chip-rm';
       x.addEventListener('click', () => { f.members.splice(i, 1); this._renderFilters(); this._onChange(); });
       chip.appendChild(x);

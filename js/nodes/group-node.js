@@ -232,6 +232,7 @@ export class GroupNode extends BaseNode {
         rm.type = 'button';
         rm.className = 'repeat-remove-btn rg-del';
         rm.textContent = '\u00D7';
+        rm.setAttribute('aria-label', 'Remove this entry');
         rm.dataset.testid = 'rg-remove-btn';
         rm.dataset.tipTitle = 'Remove this entry';
         const _i = i;

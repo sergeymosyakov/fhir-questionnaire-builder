@@ -113,6 +113,7 @@ class CloudModal extends Modal {
     delBtn.type = 'button';
     delBtn.className = 'modal-btn cloud-list-del-btn';
     delBtn.textContent = '\u00D7';
+    delBtn.setAttribute('aria-label', 'Delete from cloud');
     delBtn.dataset.tipTitle = 'Delete from cloud';
     delBtn.dataset.testid = 'cloud-delete-' + row.id;
     delBtn.addEventListener('click', async () => {

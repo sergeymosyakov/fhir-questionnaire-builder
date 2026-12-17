@@ -124,6 +124,7 @@ class ContainedPanel extends Panel {
       edit.className = 'fhir-res-mini';
       edit.dataset.testid = `contained-edit-${index}`;
       edit.textContent = '\u270E';
+      edit.setAttribute('aria-label', 'Edit contained resource');
       edit.dataset.tipTitle = 'Edit';
       edit.dataset.tipBody  = 'Edit this contained resource JSON.';
       edit.addEventListener('click', () => this._openEditor(index));
@@ -133,6 +134,7 @@ class ContainedPanel extends Panel {
       rm.className = 'fhir-res-mini fhir-res-mini--rm';
       rm.dataset.testid = `contained-remove-${index}`;
       rm.textContent = '\u2715';
+      rm.setAttribute('aria-label', 'Remove contained resource');
       rm.dataset.tipTitle = 'Remove';
       rm.dataset.tipBody  = 'Remove this contained resource.';
       rm.addEventListener('click', () => this._remove(index));

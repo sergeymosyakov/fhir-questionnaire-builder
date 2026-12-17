@@ -134,6 +134,7 @@ function _buildRow(cols, idx, pending, rerender) {
   delBtn.type = 'button';
   delBtn.className = 'cc-del-btn';
   delBtn.textContent = '\u00D7';
+  delBtn.setAttribute('aria-label', 'Remove column');
   delBtn.dataset.testid = 'cc-del-btn';
   delBtn.onclick = () => {
     pending.draftChoiceColumns.splice(idx, 1);

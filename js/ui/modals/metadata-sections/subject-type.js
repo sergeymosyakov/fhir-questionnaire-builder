@@ -86,6 +86,7 @@ class SubjectTypeSection extends Section {
               rm.className = 'subtype-chip-remove';
               rm.dataset.testid = `subject-type-remove-${idx}`;
               rm.textContent = '\u00D7';
+              rm.setAttribute('aria-label', 'Remove ' + type);
               rm.setAttribute('data-tip-title', 'Remove ' + type);
               rm.setAttribute('data-tip-body', 'Click to remove this resource type.');
               rm.onclick = () => { pending.subjectType.splice(idx, 1); render(); setLabel(); };
