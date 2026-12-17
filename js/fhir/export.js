@@ -141,10 +141,11 @@ export function nodeToFHIRItem(node) {
   }
 
   // ── Standard R4 enableWhen[] ──────────────────────────────────────────────
-  if (node.enableWhen && node.enableWhen.length) {
-    fhirItem.enableWhen = node.enableWhen.map(ew => ({ ...ew }));
+  const conditions = (node.enableWhen || []).filter(ew => ew.question); // a row with no question is not exportable
+  if (conditions.length) {
+    fhirItem.enableWhen = conditions.map(ew => ({ ...ew }));
     // que-12: enableBehavior is required when enableWhen.count() > 1
-    if (node.enableWhen.length > 1 || node.enableBehavior === 'any') {
+    if (conditions.length > 1 || node.enableBehavior === 'any') {
       fhirItem.enableBehavior = node.enableBehavior === 'any' ? 'any' : 'all';
     }
   }
