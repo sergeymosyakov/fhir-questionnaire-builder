@@ -647,6 +647,8 @@ export class BaseNode {
     toggle.className = 'preview-collapse-toggle';
     toggle.setAttribute('role', 'button');
     toggle.setAttribute('tabindex', '0');
+    toggle.setAttribute('aria-label', 'Collapse or expand section');
+    toggle.setAttribute('aria-expanded', String(!collapsed));
     if (!collapsed) toggle.classList.add('preview-collapse-toggle--open');
     toggle.dataset.tipTitle = collapsed ? 'Expand section' : 'Collapse section';
     const node = this;
@@ -722,6 +724,8 @@ export class BaseNode {
     btn.type = 'button';
     btn.className = 'node-collapse-btn';
     btn.dataset.testid = 'group-collapse-btn';
+    btn.setAttribute('aria-label', 'Collapse or expand');
+    btn.setAttribute('aria-expanded', String(!collapsed));
     btn.textContent = collapsed ? '\u25B6' : '\u25BC';
     btn.dataset.tipTitle = collapsed ? 'Expand' : 'Collapse';
     btn.onclick = e => {
@@ -730,6 +734,7 @@ export class BaseNode {
       BaseNode._collapseMap.set(this.id, isNowCollapsed);
       btn.textContent = isNowCollapsed ? '\u25B6' : '\u25BC';
       btn.dataset.tipTitle = isNowCollapsed ? 'Expand' : 'Collapse';
+      btn.setAttribute('aria-expanded', String(!isNowCollapsed));
       const body = div.querySelector('.node-body');
       if (body) body.style.display = isNowCollapsed ? 'none' : '';
     };
