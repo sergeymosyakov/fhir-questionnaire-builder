@@ -25,7 +25,7 @@ class OptionExtensionRegistry {
   /** Gives the node what the item's answer options carry. */
   read(fhirItem, node) {
     for (const ext of this.#list) {
-      const map = {};
+      const map = Object.create(null); // a code like "__proto__" must be an own key
       for (const opt of fhirItem.answerOption || []) {
         if (!opt.valueCoding) continue;
         const code = codeOf(opt);
@@ -44,7 +44,8 @@ class OptionExtensionRegistry {
   /** @returns {object[]} the extension entries the node writes on the option with this key */
   write(node, key) {
     return this.#list.flatMap((ext) => {
-      const value = node[ext.prop]?.[key];
+      const map = node[ext.prop];
+      const value = map && Object.hasOwn(map, key) ? map[key] : undefined; // a code named "constructor" is not an inherited property
       return ext.has(value) ? [ext.entry(value)] : [];
     });
   }

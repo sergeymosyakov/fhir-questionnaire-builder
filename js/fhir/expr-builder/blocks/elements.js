@@ -18,7 +18,7 @@ registerBlock({
     if (!isResourceTerm(head) || steps.length !== 3 || steps.some((s) => s.kind !== 'func')) return null;
     const [repeat, where, reduce] = steps;
     if (repeat.name !== 'repeat' || repeat.args.length !== 1 || !isBareName(repeat.args[0], 'item')) return null;
-    if (where.name !== 'where' || where.args.length !== 1 || !ELEMENTS_REDUCE[reduce.name] || reduce.args.length) return null;
+    if (where.name !== 'where' || where.args.length !== 1 || !Object.hasOwn(ELEMENTS_REDUCE, reduce.name) || reduce.args.length) return null;
     const condition = within(ELEMENT_SCOPE, () => toBlock(where.args[0]));
     return condition ? elements(condition, reduce.name) : null;
   },

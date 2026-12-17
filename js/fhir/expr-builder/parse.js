@@ -425,7 +425,7 @@ export function expandAggregateOverSet(expr, fp) {
   if (!isResourceTerm(head)) return null;
 
   const last = steps[steps.length - 1];
-  if (!(last && last.kind === 'func' && last.args.length === 0 && SET_OP[last.name])) return null;
+  if (!(last && last.kind === 'func' && last.args.length === 0 && Object.hasOwn(SET_OP, last.name))) return null;
   return expandBody(steps.slice(0, -1), SET_OP[last.name]);
 }
 

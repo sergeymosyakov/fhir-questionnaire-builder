@@ -13,7 +13,7 @@ class SignatureRequired extends ItemExtension {
     });
   }
   write(node) {
-    return node._signatureRequired.map((sig) => ({ url: FHIR.signatureRequired, valueCodeableConcept: { coding: [{ system: sig.system, code: sig.code, display: sig.display }] } }));
+    return node._signatureRequired.map((sig) => ({ url: FHIR.signatureRequired, valueCodeableConcept: { coding: [Object.fromEntries(Object.entries({ system: sig.system, code: sig.code, display: sig.display }).filter(([, v]) => v))] } }));
   }
 }
 
