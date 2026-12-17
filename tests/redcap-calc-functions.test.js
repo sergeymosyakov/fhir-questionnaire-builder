@@ -30,7 +30,8 @@ describe('REDCap calc functions', () => {
 
   it('stays small for many arguments', () => {
     const args = Array.from({ length: 20 }, (_, i) => `[a] + ${i}`).join(', ');
-    expect(transpileCalc(`min(${args})`).length).toBeLessThan(2000);
+    const size = n => transpileCalc(`min(${Array.from({ length: n }, (_, i) => `[a] + ${i}`).join(', ')})`).length;
+    expect(size(40)).toBeLessThan(size(20) * 2.2); // linear in the argument count, not exponential
     expect(run(`min(${args})`)).toBe(3);
   });
 
