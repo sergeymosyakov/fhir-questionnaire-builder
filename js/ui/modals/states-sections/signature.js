@@ -59,10 +59,15 @@ class SignatureSection extends StatesSection {
         const rm = document.createElement('span');
         rm.className = 'subtype-chip-rm';
         rm.textContent = '\u00D7';
-        rm.addEventListener('click', () => {
+        rm.setAttribute('role', 'button');
+        rm.setAttribute('tabindex', '0');
+        rm.setAttribute('aria-label', 'Remove ' + (sig.display || sig.code));
+        const removeSig = () => {
           pending.draftSignatures = pending.draftSignatures.filter(s => s.code !== sig.code);
           _refresh();
-        });
+        };
+        rm.addEventListener('click', removeSig);
+        rm.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); removeSig(); } });
         chip.appendChild(rm);
         chipWrap.appendChild(chip);
       }

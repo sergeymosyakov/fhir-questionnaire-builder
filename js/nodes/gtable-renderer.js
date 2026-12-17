@@ -148,6 +148,7 @@ export class GTableRenderer {
         rm.type           = 'button';
         rm.className      = 'repeat-remove-btn gtable-rm-btn';
         rm.textContent    = '×';
+        rm.setAttribute('aria-label', 'Remove this row');
         rm.dataset.testid = 'gtable-remove-btn';
         rm.dataset.tipTitle = 'Remove this row';
         const _i = i;

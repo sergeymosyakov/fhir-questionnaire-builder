@@ -74,6 +74,7 @@ export function renderCodesEditor(draft, container, prefix = 'code', label = 'co
     removeBtn.type             = 'button';
     removeBtn.className        = 'codes-remove-btn';
     removeBtn.textContent      = '\u00D7';
+    removeBtn.setAttribute('aria-label', 'Remove');
     removeBtn.dataset.tipTitle = 'Remove';
     removeBtn.dataset.testid   = `${prefix}-remove-${idx}`;
     removeBtn.onclick = () => {

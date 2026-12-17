@@ -7,7 +7,7 @@ const files = (dir) => readdirSync(dir).flatMap(n => {
   const p = join(dir, n);
   return statSync(p).isDirectory() ? files(p) : p.endsWith('.js') ? [p] : [];
 });
-const GLYPH = /(\w+)\.textContent = ['"](\\u[0-9A-Fa-f]{4}|[✕×✎⚙+−▶▼▲⋮↑↓⧉⎘])['"]/;
+const GLYPH = /(\w+)\.textContent\s*=\s*['"](\\u[0-9A-Fa-f]{4}|[✕×✎⚙+−▶▼▲⋮↑↓↗↘‹›⠿⧉⎘])['"]/;
 
 describe('icon-only buttons', () => {
   it('every glyph-only <button> has an aria-label', () => {
