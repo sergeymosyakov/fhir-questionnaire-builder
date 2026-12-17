@@ -89,6 +89,13 @@ describe('worker redirects and errors', () => {
       expect((await call('https://tx.example/fhir/Patient')).status).toBe(502);
     }
   });
+  it('does not resend a request body to another host on 307', async () => {
+    const fetchMock = vi.fn(async () => redirect(307, 'https://other.example/fhir/Patient'));
+    vi.stubGlobal('fetch', fetchMock);
+    const r = await call('https://tx.example/fhir/Patient', { method: 'POST', body: '{"a":1}' });
+    expect(r.status).toBe(502);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
   it('gives up on a redirect loop', async () => {
     const fetchMock = vi.fn(async () => redirect(302, 'https://tx.example/fhir/Patient'));
     vi.stubGlobal('fetch', fetchMock);

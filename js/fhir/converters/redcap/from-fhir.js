@@ -266,7 +266,7 @@ function flattenItems(items, formName, sectionHdr, out, depth = 0, checkboxIds =
 export function fromFHIR(questJson) {
   const rows = [];
   const checkboxIds = new Set();
-  const walk = items => { for (const it of items || []) { if (it.type === 'choice' && it.repeats) checkboxIds.add(it.linkId); walk(it.item); } };
+  const walk = items => { for (const it of items || []) { if (fhirTypeToRedcap(it) === 'checkbox') checkboxIds.add(it.linkId); walk(it.item); } };
   walk(questJson.item);
   flattenItems(questJson.item || [], 'my_form', '', rows, 0, checkboxIds);
 

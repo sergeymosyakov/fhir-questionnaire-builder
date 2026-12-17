@@ -81,7 +81,10 @@ export default {
         if (hop >= MAX_REDIRECTS || next.protocol !== 'https:' || !isAllowedTarget(next)) {
           return new Response('Redirect not allowed', { status: 502, headers: corsHeaders(origin) });
         }
-        if (next.host !== hopUrl.host) authHeader = null;
+        if (next.host !== hopUrl.host) {
+          authHeader = null;
+          if (hopBody && upstream.status >= 307) return new Response('Redirect not allowed', { status: 502, headers: corsHeaders(origin) }); // 307/308 would resend the body to another host
+        }
         if (upstream.status === 303 || ((upstream.status === 301 || upstream.status === 302) && method === 'POST')) {
           method = 'GET'; hopBody = undefined;
         }
