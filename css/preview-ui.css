@@ -93,6 +93,7 @@
 .lform-item:has(.preview-nav-btn) { padding-left: 28px; }
 .lform-item:hover .preview-nav-btn       { opacity: 0.7; }
 .lform-item:hover .preview-nav-btn:hover { opacity: 1; background: #e8f0fe; }
+.preview-nav-btn:focus-visible { opacity: 1; outline: 2px solid var(--c-primary); outline-offset: -2px; }
 .preview-label--dim   { color: #aaa; }
 
 /* ======================================================================
