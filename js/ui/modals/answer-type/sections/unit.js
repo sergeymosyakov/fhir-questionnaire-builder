@@ -154,6 +154,7 @@ function _buildUoRow(opts, idx, pending, rerender) {
   delBtn.type = 'button';
   delBtn.className = 'cc-del-btn';
   delBtn.textContent = '\u00D7';
+  delBtn.setAttribute('aria-label', 'Remove unit');
   delBtn.dataset.testid = 'uo-del-btn';
   delBtn.onclick = () => {
     pending.draftUnitOptions.splice(idx, 1);

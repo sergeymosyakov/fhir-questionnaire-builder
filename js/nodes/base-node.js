@@ -304,7 +304,12 @@ export class BaseNode {
       navBtn.textContent = '\u2197';
       navBtn.dataset.tipTitle = 'Go to builder node';
       navBtn.dataset.tipBody  = 'Scroll and highlight the corresponding node in the builder panel.';
-      navBtn.addEventListener('click', e => { e.stopPropagation(); rc.bus.dispatch(AppEvents.BUILDER_NAVIGATE_TO, { nodeId: this.id }); });
+      navBtn.setAttribute('role', 'button');
+      navBtn.setAttribute('tabindex', '0');
+      navBtn.setAttribute('aria-label', 'Go to builder node');
+      const goToBuilder = e => { e.stopPropagation(); rc.bus.dispatch(AppEvents.BUILDER_NAVIGATE_TO, { nodeId: this.id }); };
+      navBtn.addEventListener('click', goToBuilder);
+      navBtn.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); goToBuilder(e); } });
       row.appendChild(navBtn);
     }
 

@@ -157,9 +157,9 @@ export class QuestionnaireRenderer {
       input.autocomplete = 'off';
       input.setAttribute('data-testid', 'preview-search-input');
       const prevBtn = document.createElement('button');
-      prevBtn.type = 'button'; prevBtn.className = 'search-nav-btn'; prevBtn.textContent = '\u2191';
+      prevBtn.type = 'button'; prevBtn.className = 'search-nav-btn'; prevBtn.textContent = '\u2191'; prevBtn.setAttribute('aria-label', 'Previous match');
       const nextBtn = document.createElement('button');
-      nextBtn.type = 'button'; nextBtn.className = 'search-nav-btn'; nextBtn.textContent = '\u2193';
+      nextBtn.type = 'button'; nextBtn.className = 'search-nav-btn'; nextBtn.textContent = '\u2193'; nextBtn.setAttribute('aria-label', 'Next match');
       const counter = document.createElement('span');
       counter.className = 'search-counter';
       searchWrap.append(input, prevBtn, nextBtn, counter);

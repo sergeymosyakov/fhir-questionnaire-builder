@@ -137,6 +137,7 @@ function _buildRow(lc, idx, pending, render, setLabel) {
   rm.type            = 'button';
   rm.className       = 'codes-remove-btn';
   rm.textContent     = '\u00D7';
+  rm.setAttribute('aria-label', 'Remove launch context');
   rm.dataset.testid  = `meta-lc-remove-${idx}`;
   rm.onclick = () => { pending.launchContexts.splice(idx, 1); render(); setLabel(); };
 

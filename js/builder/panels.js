@@ -192,6 +192,7 @@ export function buildVisPanel(node, tree, p, visLink, setActive) {
     rmBtn.className = 'vis-cond-rm';
     rmBtn.dataset.testid = 'vis-cond-rm-' + idx;
     rmBtn.textContent = '\u2715';
+    rmBtn.setAttribute('aria-label', 'Remove condition');
     rmBtn.onclick = () => {
       node.enableWhen.splice(idx, 1);
       condList.innerHTML = '';

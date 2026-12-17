@@ -54,6 +54,7 @@ class IdentifiersSection extends Section {
             rm.type           = 'button';
             rm.className      = 'codes-remove-btn';
             rm.textContent    = '\u00D7';
+            rm.setAttribute('aria-label', 'Remove identifier');
             rm.dataset.testid = `meta-identifier-remove-${idx}`;
             rm.onclick = () => { pending.identifiers.splice(idx, 1); render(); setLabel(); };
 

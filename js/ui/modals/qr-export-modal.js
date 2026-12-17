@@ -210,6 +210,7 @@ function _profileSection(s) {
       rm.type           = 'button';
       rm.className      = 'codes-remove-btn';
       rm.textContent    = '\u00D7';
+      rm.setAttribute('aria-label', 'Remove profile');
       rm.dataset.testid = `qr-export-profile-remove-${idx}`;
       rm.onclick = () => { s.metaProfile.splice(idx, 1); render(); };
       row.append(inp, rm);

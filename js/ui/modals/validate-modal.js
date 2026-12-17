@@ -260,6 +260,7 @@ class ValidateModal extends Modal {
       navBtn.dataset.testid = 'validate-nav-btn';
       navBtn.dataset.tipTitle = 'Go to node in builder';
       navBtn.textContent = '↗';
+      navBtn.setAttribute('aria-label', 'Go to node in builder');
       navBtn.addEventListener('click', () => {
         this.close();
         document.dispatchEvent(new CustomEvent(AppEvents.BUILDER_NAVIGATE_TO, { detail: { nodeId: issue.nodeId } }));

@@ -129,6 +129,7 @@ export class StatusBadge {
     closeBtn.dataset.testid = 'status-dropdown-close';
     closeBtn.dataset.tipTitle = 'Close';
     closeBtn.textContent = '\u2715';
+    closeBtn.setAttribute('aria-label', 'Close');
     closeBtn.addEventListener('click', e => { e.stopPropagation(); this._close(); });
     this._dropdown.appendChild(closeBtn);
 
