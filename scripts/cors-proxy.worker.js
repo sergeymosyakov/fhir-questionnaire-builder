@@ -16,6 +16,8 @@
 
 import { isAllowedTarget, MAX_BODY_BYTES, isAllowedOrigin } from './cors-proxy-rules.js';
 
+const MAX_REDIRECTS = 3;
+
 export default {
   async fetch(request) {
     const origin = request.headers.get('Origin');
@@ -55,18 +57,36 @@ export default {
       if (body0 && body0.byteLength > MAX_BODY_BYTES) {
         return new Response('Request body too large', { status: 413, headers: corsHeaders(origin) });
       }
-      const authHeader = request.headers.get('Authorization');
-      const upstream = await fetch(targetUrl.toString(), {
-        method:  request.method,
-        headers: {
-          Accept: 'application/fhir+json',
-          ...(authHeader ? { Authorization: authHeader } : {}),
-          ...(isBodyMethod
-            ? { 'Content-Type': request.headers.get('Content-Type') || 'application/fhir+json' }
-            : {}),
-        },
-        body: body0,
-      });
+      let authHeader = request.headers.get('Authorization');
+      let hopUrl = targetUrl;
+      let method = request.method;
+      let hopBody = body0;
+      let upstream;
+      for (let hop = 0; ; hop++) {
+        upstream = await fetch(hopUrl.toString(), {
+          method,
+          redirect: 'manual',
+          headers: {
+            Accept: 'application/fhir+json',
+            ...(authHeader ? { Authorization: authHeader } : {}),
+            ...(hopBody ? { 'Content-Type': request.headers.get('Content-Type') || 'application/fhir+json' } : {}),
+          },
+          body: hopBody,
+        });
+        const location = upstream.status >= 300 && upstream.status < 400 ? upstream.headers.get('Location') : null;
+        if (!location) break;
+        // Each hop must pass the same rules; credentials never leave the original host.
+        let next;
+        try { next = new URL(location, hopUrl); } catch { return new Response('Bad redirect', { status: 502, headers: corsHeaders(origin) }); }
+        if (hop >= MAX_REDIRECTS || next.protocol !== 'https:' || !isAllowedTarget(next)) {
+          return new Response('Redirect not allowed', { status: 502, headers: corsHeaders(origin) });
+        }
+        if (next.host !== hopUrl.host) authHeader = null;
+        if (upstream.status === 303 || ((upstream.status === 301 || upstream.status === 302) && method === 'POST')) {
+          method = 'GET'; hopBody = undefined;
+        }
+        hopUrl = next;
+      }
 
       const body        = await upstream.arrayBuffer();
       const contentType = upstream.headers.get('Content-Type') || 'application/fhir+json';
@@ -76,7 +96,7 @@ export default {
         headers: { ...corsHeaders(origin), 'Content-Type': contentType },
       });
     } catch (err) {
-      return new Response('Upstream error: ' + err.message, { status: 502, headers: corsHeaders(origin) });
+      return new Response('Upstream error', { status: 502, headers: corsHeaders(origin) });
     }
   },
 };

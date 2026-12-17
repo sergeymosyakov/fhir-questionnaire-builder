@@ -60,3 +60,45 @@ describe('worker requests', () => {
     expect(isAllowedOrigin('https://fhirbuilder.com.evil.example')).toBe(false);
   });
 });
+
+describe('worker redirects and errors', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const redirect = (status, location) => new Response(null, { status, headers: { Location: location } });
+
+  it('follows an allowed redirect but drops Authorization on another host', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(redirect(302, 'https://other.example/fhir/Patient'))
+      .mockResolvedValueOnce(new Response('{}'));
+    vi.stubGlobal('fetch', fetchMock);
+    const r = await call('https://tx.example/fhir/Patient', { headers: { Authorization: 'Bearer t' } });
+    expect(r.status).toBe(200);
+    expect(fetchMock.mock.calls[1][0]).toBe('https://other.example/fhir/Patient');
+    expect(fetchMock.mock.calls[1][1].headers.Authorization).toBeUndefined();
+  });
+  it('keeps Authorization on a same-host redirect', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(redirect(301, '/fhir/Patient/p1'))
+      .mockResolvedValueOnce(new Response('{}'));
+    vi.stubGlobal('fetch', fetchMock);
+    await call('https://tx.example/fhir/Patient', { headers: { Authorization: 'Bearer t' } });
+    expect(fetchMock.mock.calls[1][1].headers.Authorization).toBe('Bearer t');
+  });
+  it('refuses a redirect to a path or scheme off the allow-list', async () => {
+    for (const loc of ['https://tx.example/admin', 'http://tx.example/fhir/Patient']) {
+      vi.stubGlobal('fetch', vi.fn(async () => redirect(302, loc)));
+      expect((await call('https://tx.example/fhir/Patient')).status).toBe(502);
+    }
+  });
+  it('gives up on a redirect loop', async () => {
+    const fetchMock = vi.fn(async () => redirect(302, 'https://tx.example/fhir/Patient'));
+    vi.stubGlobal('fetch', fetchMock);
+    expect((await call('https://tx.example/fhir/Patient')).status).toBe(502);
+    expect(fetchMock.mock.calls.length).toBe(4);
+  });
+  it('does not leak the upstream error message', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('connect ECONNREFUSED 10.0.0.5:443'); }));
+    const r = await call('https://tx.example/fhir/Patient');
+    expect(r.status).toBe(502);
+    expect(await r.text()).not.toContain('10.0.0.5');
+  });
+});
