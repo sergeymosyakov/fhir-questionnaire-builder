@@ -10,6 +10,7 @@
 //   [variable] <= 2            →  <=
 //   expr AND expr              →  all (enableBehavior='all')
 //   expr OR  expr              →  any (enableBehavior='any')
+//   [checkbox(3)] = '1'        →  = answerCoding 3 on the checkbox (choice, repeats) item
 //   (expr)                     →  grouping — only one nesting level
 //
 // Mixed AND/OR at the same level returns null (too complex → store as extension).
@@ -60,6 +61,13 @@ function parseClause(clause) {
     // Numeric
     const num = Number(rawVal.trim());
     value = isNaN(num) ? rawVal.trim() : num;
+  }
+
+  // [field(3)] addresses one checkbox option: only "ticked" has an enableWhen equivalent
+  const box = variable.match(/^(\w+)\((\w+)\)$/);
+  if (box) {
+    const ticked = (operator === '=' && String(value) === '1') || (operator === '!=' && String(value) === '0');
+    return ticked ? { question: box[1], operator: '=', value: box[2], isString: true } : null;
   }
 
   return { question: variable, operator, value };
@@ -155,7 +163,7 @@ export function branchingToEnableWhen(expr) {
 
     const ew = { question: parsed.question, operator: parsed.operator };
 
-    if (typeof parsed.value === 'number') {
+    if (typeof parsed.value === 'number' && !parsed.isString) {
       ew.answerDecimal = parsed.value;
     } else {
       ew.answerCoding = { code: String(parsed.value) };
@@ -174,14 +182,17 @@ export function branchingToEnableWhen(expr) {
  * @param {'all'|'any'} enableBehavior
  * @returns {string}
  */
-export function enableWhenToBranching(enableWhen, enableBehavior) {
+export function enableWhenToBranching(enableWhen, enableBehavior, checkboxIds = new Set()) {
   if (!enableWhen || enableWhen.length === 0) return '';
 
   const op = enableBehavior === 'any' ? ' OR ' : ' AND ';
 
   const parts = enableWhen.map(ew => {
-    const question = `[${ew.question}]`;
     const fhirOp = ew.operator || '=';
+    if (checkboxIds.has(ew.question) && fhirOp === '=' && ew.answerCoding?.code !== undefined) {
+      return `[${ew.question}(${ew.answerCoding.code})] = '1'`;
+    }
+    const question = `[${ew.question}]`;
     const redcapOp = FHIR_OP_TO_REDCAP[fhirOp] ?? '=';
 
     let val;

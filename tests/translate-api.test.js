@@ -39,6 +39,20 @@ describe('translate-api endpoint configuration', () => {
     expect(fetchMock.mock.calls[0][0]).toContain('tl=es');
   });
 
+  it('splits a long batch so no request URL gets too long', async () => {
+    const fetchMock = vi.fn(async url => {
+      const q = decodeURIComponent(new URL(url).searchParams.get('q'));
+      const n = q.split('\uE000QBSEP\uE000').length;
+      return gtxResponse(Array.from({ length: n }, (_, i) => 'x' + i).join('\n\uE000QBSEP\uE000\n'));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const texts = Array.from({ length: 30 }, () => 'a'.repeat(1500));
+    const out = await translateBatch(texts, 'es');
+    expect(out).toHaveLength(30);
+    expect(fetchMock.mock.calls.length).toBeGreaterThan(1);
+    for (const [url] of fetchMock.mock.calls) expect(url.length).toBeLessThan(8000);
+  });
+
   it('uses the configured endpoint URL when set in serverConfig', async () => {
     const custom = 'https://my-proxy.example.com/translate';
     const provider = new MapProvider();

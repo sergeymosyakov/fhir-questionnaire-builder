@@ -31,11 +31,25 @@ function _chunks(arr, n) {
   return out;
 }
 
+// GET carries the text in the URL: split on encoded length too, not only on count.
+const MAX_QUERY = 6000;
+function _urlChunks(texts) {
+  const out = [];
+  let cur = [], len = 0;
+  for (const t of texts) {
+    const n = enc(t + SEPARATOR).length;
+    if (cur.length && (cur.length >= BATCH || len + n > MAX_QUERY)) { out.push(cur); cur = []; len = 0; }
+    cur.push(t); len += n;
+  }
+  if (cur.length) out.push(cur);
+  return out;
+}
+
 // ── Google Translate (unofficial gtx endpoint) ────────────────────────────────
 async function gtxTranslate(texts, target, source, { endpoint }) {
   const base = endpoint || DEFAULT_GTX;
   const out = [];
-  for (const chunk of _chunks(texts, BATCH)) {
+  for (const chunk of _urlChunks(texts)) {
     const joined = chunk.join(SEPARATOR);
     const url = base
       + `?client=gtx&sl=${enc(source)}&tl=${enc(target)}&dt=t&q=${enc(joined)}`;

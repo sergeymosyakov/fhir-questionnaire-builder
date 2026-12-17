@@ -150,7 +150,7 @@ function numExt(extensions, url) {
  * @param {Array}  out         Accumulator.
  * @param {number} depth       Nesting depth (0 = root call).
  */
-function flattenItems(items, formName, sectionHdr, out, depth = 0) {
+function flattenItems(items, formName, sectionHdr, out, depth = 0, checkboxIds = new Set()) {
   let hdr = sectionHdr; // REDCap puts a section header on the first field of the section only
   for (const item of items || []) {
     if (item.type === 'group') {
@@ -161,14 +161,14 @@ function flattenItems(items, formName, sectionHdr, out, depth = 0) {
       const rcSectionHdr = rcExt(item.extension, 'section-header') || '';
 
       if (depth === 0) {
-        flattenItems(item.item, rcFormName, '', out, depth + 1);
+        flattenItems(item.item, rcFormName, '', out, depth + 1, checkboxIds);
       } else if (depth === 1) {
         const newSection = rcSectionHdr || (rcFormName !== formName ? item.text : '');
-        flattenItems(item.item, formName, newSection, out, depth + 1);
+        flattenItems(item.item, formName, newSection, out, depth + 1, checkboxIds);
       } else {
         // Deep nesting — flatten without creating a new form/section
         const before = out.length;
-        flattenItems(item.item, formName, hdr, out, depth + 1);
+        flattenItems(item.item, formName, hdr, out, depth + 1, checkboxIds);
         if (out.length > before) hdr = '';
       }
       continue;
@@ -215,7 +215,7 @@ function flattenItems(items, formName, sectionHdr, out, depth = 0) {
     if (hasRcExts) {
       branchingLogic = rcExt(item.extension, 'branching-logic') || '';
     } else if (item.enableWhen && item.enableWhen.length > 0) {
-      branchingLogic = enableWhenToBranching(item.enableWhen, item.enableBehavior || 'all');
+      branchingLogic = enableWhenToBranching(item.enableWhen, item.enableBehavior || 'all', checkboxIds);
     }
 
     // ── Text validation ────────────────────────────────────────────────────
@@ -265,7 +265,10 @@ function flattenItems(items, formName, sectionHdr, out, depth = 0) {
  */
 export function fromFHIR(questJson) {
   const rows = [];
-  flattenItems(questJson.item || [], 'my_form', '', rows, 0);
+  const checkboxIds = new Set();
+  const walk = items => { for (const it of items || []) { if (fhirTypeToRedcap(it) === 'checkbox') checkboxIds.add(it.linkId); walk(it.item); } };
+  walk(questJson.item);
+  flattenItems(questJson.item || [], 'my_form', '', rows, 0, checkboxIds);
 
   const lines = [HEADERS.map(csvCell).join(',')];
   for (const row of rows) lines.push(rowToLine(row));
