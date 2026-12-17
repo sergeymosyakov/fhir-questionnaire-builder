@@ -8,9 +8,8 @@ export default defineConfig({
   retries: process.env.CI ? 2 : 0,
   workers: 2,
 
-  // Always generate HTML report (open: never so it doesn't auto-launch).
-  // Add list reporter for readable CI logs.
-  reporter: [['html', { open: 'never' }], ['list']],
+  // CI shards emit blob reports, merged into the HTML report by the e2e job.
+  reporter: process.env.CI ? [['blob'], ['list']] : [['html', { open: 'never' }], ['list']],
 
 
   // Start the static server before tests; reuse an already-running one locally.
