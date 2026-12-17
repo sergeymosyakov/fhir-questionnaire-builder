@@ -256,9 +256,13 @@ export class BaseNode {
   _attachEnableWhenAudit(hint, rc) {
     if (!rc.showExplain || !this.enableWhen?.length) return;
     hint.classList.add('preview-condition-hint--explain');
+    const path = rc.instancePath ? [...rc.instancePath] : []; // the click runs after render, when the path is back at the root
     hint.addEventListener('click', e => {
       e.stopPropagation();
-      const data = buildEnableWhenRows(this.enableWhen, this.enableBehavior, rc.getAll);
+      const saved = rc.instancePath;
+      rc.instancePath = path;
+      let data;
+      try { data = buildEnableWhenRows(this.enableWhen, this.enableBehavior, rc.getAll); } finally { rc.instancePath = saved; }
       if (data) explainModal.showAudit('Visibility condition', data);
     });
   }

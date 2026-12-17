@@ -519,7 +519,7 @@
                   "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression",
                   "valueExpression": {
                     "language": "text/fhirpath",
-                    "expression": "(%resource.repeat(item).where(linkId='weight_kg').answer.first().valueDecimal / (%resource.repeat(item).where(linkId='height_cm').answer.first().valueDecimal / 100).power(2)).round(1)"
+                    "expression": "(%resource.repeat(item).where(linkId='weight_kg').answer.first().select(valueDecimal | valueInteger) / (%resource.repeat(item).where(linkId='height_cm').answer.first().select(valueDecimal | valueInteger) / 100).power(2)).round(1)"
                   }
                 },
                 {

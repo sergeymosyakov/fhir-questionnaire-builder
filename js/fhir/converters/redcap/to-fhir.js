@@ -44,6 +44,14 @@ const MIN_VALUE_URL    = FHIR.minValue;
 const MAX_VALUE_URL    = FHIR.maxValue;
 const CALC_EXPR_URL    = FHIR.calculatedExpression;
 
+// base, base-2, base-3 … so two groups never share a linkId
+function uniqueId(base, used) {
+  let id = base;
+  for (let n = 2; used.has(id); n++) id = `${base}-${n}`;
+  used.add(id);
+  return id;
+}
+
 /** Build an extension object. */
 function ext(url, type, value) {
   return { url, [`value${type}`]: value };
@@ -172,20 +180,20 @@ function buildItem(row) {
   }
 
   // ── Min / Max values ─────────────────────────────────────────────────────
-  if (row.textValidationMin && row.textValidationMin.trim()) {
-    const minNum = Number(row.textValidationMin);
-    if (!isNaN(minNum)) {
-      const vtype = (fhirType === 'integer') ? 'Integer' : 'Decimal';
-      extensions.push(ext(MIN_VALUE_URL, vtype, minNum));
+  // A date field's limits are dates ("1900-01-01"), not numbers
+  const limit = (raw, url) => {
+    const text = (raw || '').trim();
+    if (!text) return;
+    if (fhirType === 'date' || fhirType === 'dateTime') {
+      const m = fhirType === 'date' ? text.match(/^\d{4}-\d{2}-\d{2}$/) : text.match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}(?::\d{2})?)$/); // REDCap writes "2020-01-01 10:00"
+      if (m) extensions.push(ext(url, fhirType === 'date' ? 'Date' : 'DateTime', fhirType === 'date' ? text : `${m[1]}T${m[2]}`));
+      return;
     }
-  }
-  if (row.textValidationMax && row.textValidationMax.trim()) {
-    const maxNum = Number(row.textValidationMax);
-    if (!isNaN(maxNum)) {
-      const vtype = (fhirType === 'integer') ? 'Integer' : 'Decimal';
-      extensions.push(ext(MAX_VALUE_URL, vtype, maxNum));
-    }
-  }
+    const num = Number(text);
+    if (!isNaN(num)) extensions.push(ext(url, fhirType === 'integer' ? 'Integer' : 'Decimal', num));
+  };
+  limit(row.textValidationMin, MIN_VALUE_URL);
+  limit(row.textValidationMax, MAX_VALUE_URL);
 
   // ── Round-trip extensions ────────────────────────────────────────────────
   if (row.branchingLogic.trim()) {
@@ -279,22 +287,19 @@ export function toFHIR(rows, opts = {}) {
     const { rows: formRows } = formMap.get(formName);
 
     // Build section sub-groups within the form
-    const sectionOrder = [];
-    const sectionMap = new Map(); // sectionHeader → Row[]
+    // A header sits on the first field of its section; the section runs until the next header
     const NO_SECTION = '\x00';
-
+    const sections = []; // { header, rows } in file order
     for (const row of formRows) {
-      const header = row.sectionHeader.trim() || NO_SECTION;
-      if (!sectionMap.has(header)) {
-        sectionMap.set(header, []);
-        sectionOrder.push(header);
-      }
-      sectionMap.get(header).push(row);
+      const own = row.sectionHeader.trim();
+      const last = sections[sections.length - 1];
+      if (!last || (own && own !== last.header)) sections.push({ header: own || NO_SECTION, rows: [] });
+      sections[sections.length - 1].rows.push(row);
     }
 
     const formChildren = [];
-    for (const header of sectionOrder) {
-      const sectionRows = sectionMap.get(header);
+    const usedIds = new Set(formRows.map((r) => r.variable)); // a variable may be named like a section id
+    for (const { header, rows: sectionRows } of sections) {
       const items = sectionRows.map(buildItem);
 
       if (header === NO_SECTION) {
@@ -302,7 +307,7 @@ export function toFHIR(rows, opts = {}) {
       } else {
         // Section header → nested group
         const sectionGroup = {
-          linkId: `${formRows[0].form}__section__${header.replace(/\s+/g, '_').toLowerCase()}`,
+          linkId: uniqueId(`${formRows[0].form}__section__${header.replace(/\s+/g, '_').toLowerCase()}`, usedIds), // the same header can come back later in the form
           text:   header,
           type:   'group',
           item:   items,

@@ -1,9 +1,11 @@
 // ── Tests: REDCap calc → FHIRPath transpiler ──────────────────────────────────
 import { describe, test, expect } from 'vitest';
 import { transpileCalc, canTranspile } from '../js/fhir/converters/redcap/calc-transpiler.js';
+import { loadFhirpath } from './helpers/fhirpath-node.js';
+import { fhirModel } from '../js/fhir/fhir-model.js';
 
 const V = name =>
-  `%resource.repeat(item).where(linkId='${name}').answer.first().valueDecimal`;
+  `%resource.repeat(item).where(linkId='${name}').answer.first().select(valueDecimal | valueInteger)`;
 
 describe('transpileCalc — basic', () => {
   test('null returns null', () => expect(transpileCalc(null)).toBeNull());
@@ -187,5 +189,20 @@ describe('canTranspile', () => {
 
   test('empty → false', () => {
     expect(canTranspile('')).toBe(false);
+  });
+});
+
+describe('transpileCalc — evaluated against a response', () => {
+  const fp = loadFhirpath();
+  const qr = (answers) => ({ resourceType: 'QuestionnaireResponse', item: Object.entries(answers).map(([linkId, a]) => ({ linkId, answer: [a] })) });
+  const run = (formula, answers) => (r => fp.evaluate(r, transpileCalc(formula), { resource: r }, fhirModel())[0])(qr(answers));
+
+  test('a non-numeric answer gives an empty result, not an error', () => {
+    expect(run('[a] + 1', { a: { valueBoolean: true } })).toBeUndefined();
+    expect(run('[a] + 1', { a: { valueCoding: { code: 'x' } } })).toBeUndefined();
+  });
+
+  test('reads integer (valueInteger) and decimal (valueDecimal) answers alike', () => {
+    expect(run('[a] + [b]', { a: { valueInteger: 5 }, b: { valueDecimal: 1.5 } })).toBe(6.5);
   });
 });

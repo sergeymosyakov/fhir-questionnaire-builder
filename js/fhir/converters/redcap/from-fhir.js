@@ -151,6 +151,7 @@ function numExt(extensions, url) {
  * @param {number} depth       Nesting depth (0 = root call).
  */
 function flattenItems(items, formName, sectionHdr, out, depth = 0) {
+  let hdr = sectionHdr; // REDCap puts a section header on the first field of the section only
   for (const item of items || []) {
     if (item.type === 'group') {
       // Top-level group → form name
@@ -166,7 +167,9 @@ function flattenItems(items, formName, sectionHdr, out, depth = 0) {
         flattenItems(item.item, formName, newSection, out, depth + 1);
       } else {
         // Deep nesting — flatten without creating a new form/section
-        flattenItems(item.item, formName, sectionHdr, out, depth + 1);
+        const before = out.length;
+        flattenItems(item.item, formName, hdr, out, depth + 1);
+        if (out.length > before) hdr = '';
       }
       continue;
     }
@@ -216,7 +219,8 @@ function flattenItems(items, formName, sectionHdr, out, depth = 0) {
     }
 
     // ── Text validation ────────────────────────────────────────────────────
-    const textValidation = hasRcExts ? '' : fhirTypeToValidation(item);
+    // From the type even with REDCap extensions; text rows only (slider: "show number", calc: unused)
+    const textValidation = fieldType === 'text' ? fhirTypeToValidation(item) : '';
     const validationMin  = numExt(item.extension, MIN_VAL);
     const validationMax  = numExt(item.extension, MAX_VAL);
 
@@ -232,7 +236,7 @@ function flattenItems(items, formName, sectionHdr, out, depth = 0) {
     out.push({
       'Variable / Field Name':    item.linkId,
       'Form Name':                formName,
-      'Section Header':           sectionHdr,
+      'Section Header':           hdr,
       'Field Type':               fieldType,
       'Field Label':              item.text || item.linkId,
       'Choices, Calculations, OR Slider Labels': choices,
@@ -249,6 +253,7 @@ function flattenItems(items, formName, sectionHdr, out, depth = 0) {
       'Matrix Ranking?':          matrixRanking ? 'y' : '',
       'Field Annotation':         annotation,
     });
+    hdr = '';
   }
 }
 

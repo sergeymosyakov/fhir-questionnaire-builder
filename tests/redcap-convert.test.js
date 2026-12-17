@@ -289,3 +289,91 @@ describe('round-trip: CSV → FHIR → CSV', () => {
     expect(backCsv).toContain(branch);
   });
 });
+
+describe('REDCap validation and limits', () => {
+  it('a date field keeps its min/max as date limits', () => {
+    const q = make([mkrow('dob', 'f', 'text', 'DOB', '', { valid: 'date_ymd', vmin: '1900-01-01', vmax: '2026-12-31' })]);
+    const item = q.item[0].item?.[0] ?? q.item[0];
+    const exts = item.extension || [];
+    expect(exts.find(e => e.url === FHIR.minValue)?.valueDate).toBe('1900-01-01');
+    expect(exts.find(e => e.url === FHIR.maxValue)?.valueDate).toBe('2026-12-31');
+  });
+
+  it('an integer field with a branching extension still exports its validation', () => {
+    const q = make([
+      mkrow('x', 'f', 'text', 'X'),
+      mkrow('age', 'f', 'text', 'Age', '', { valid: 'integer', branch: "[x] = '1'" }),
+    ]);
+    const csv = fromFHIR(q);
+    const ageLine = csv.split('\r\n').find((l) => l.startsWith('age,'));
+    expect(ageLine.split(',')).toContain('integer');
+  });
+});
+
+describe('REDCap section headers', () => {
+  const rows = [
+    mkrow('f1', 'f', 'text', 'One'),
+    mkrow('f2', 'f', 'text', 'Two', '', { sec: 'Sec A' }),
+    mkrow('f3', 'f', 'text', 'Three'),
+    mkrow('f4', 'f', 'text', 'Four'),
+  ];
+
+  it('a header covers the following fields until the next header, in file order', () => {
+    const form = make(rows).item[0];
+    expect(form.item.map((i) => i.linkId.startsWith('f__section') ? i.item.map((c) => c.linkId) : i.linkId)).toEqual(['f1', ['f2', 'f3', 'f4']]);
+  });
+
+  it('exports the header on the first field of the section only', () => {
+    const csv = fromFHIR(make(rows));
+    const cells = csv.split('\r\n').filter((l) => /^f\d,/.test(l)).map((l) => l.split(',')[2]);
+    expect(cells).toEqual(['', 'Sec A', '', '']);
+  });
+});
+
+describe('REDCap sections and limits: edge cases', () => {
+  it('the same header coming back later gets its own group id', () => {
+    const q = make([
+      mkrow('a', 'f', 'text', 'A', '', { sec: 'S1' }),
+      mkrow('b', 'f', 'text', 'B', '', { sec: 'S2' }),
+      mkrow('c', 'f', 'text', 'C', '', { sec: 'S1' }),
+    ]);
+    const ids = q.item[0].item.map((i) => i.linkId);
+    expect(ids).toHaveLength(3);
+    expect(new Set(ids).size).toBe(3);
+  });
+
+  it('a REDCap datetime limit becomes a FHIR dateTime, and junk is ignored', () => {
+    const q = make([
+      mkrow('t', 'f', 'text', 'T', '', { valid: 'datetime_ymd', vmin: '2020-01-01 10:00', vmax: 'soon' }),
+    ]);
+    const exts = (q.item[0].item[0].extension || []);
+    expect(exts.find((e) => e.url === FHIR.minValue)?.valueDateTime).toBe('2020-01-01T10:00');
+    expect(exts.find((e) => e.url === FHIR.maxValue)).toBeUndefined();
+  });
+
+  it('calc and slider rows export no text validation', () => {
+    const q = make([
+      mkrow('w', 'f', 'text', 'W', '', { valid: 'number' }),
+      mkrow('bmi', 'f', 'calc', 'BMI', '[w] * 2', {}),
+      mkrow('pain', 'f', 'slider', 'Pain', '0 | 5 | 10', { valid: '' }),
+    ]);
+    const lines = fromFHIR(q).split('\r\n');
+    const cell = (name) => lines.find((l) => l.startsWith(name + ',')).split(',')[7];
+    expect(cell('bmi')).toBe('');
+    expect(cell('pain')).toBe('');
+    expect(cell('w')).toBe('number');
+  });
+});
+
+describe('REDCap section ids vs variable names', () => {
+  it('a variable named like a section id does not collide with the section group', () => {
+    const q = make([
+      mkrow('f__section__s1', 'f', 'text', 'A', '', { sec: 'S1' }),
+      mkrow('b', 'f', 'text', 'B', '', { sec: 'S2' }),
+    ]);
+    const all = [];
+    const walk = (items) => items.forEach((i) => { all.push(i.linkId); walk(i.item || []); });
+    walk(q.item);
+    expect(new Set(all).size).toBe(all.length);
+  });
+});
