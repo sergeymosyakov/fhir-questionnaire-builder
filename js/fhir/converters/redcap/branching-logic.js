@@ -32,7 +32,6 @@ const FHIR_OP_TO_REDCAP = {
   '!=': '<>',
   'equal': '=',
   'not-equal': '<>',
-  'exists':    null,   // can't represent cleanly
   '>':  '>',  '>=': '>=', '<': '<', '<=': '<=',
 };
 

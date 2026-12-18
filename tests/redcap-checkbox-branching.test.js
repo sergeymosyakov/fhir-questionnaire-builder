@@ -52,6 +52,14 @@ describe('answered / not answered branching', () => {
     expect(enableWhenToBranching([{ question: 'q', operator: 'exists', answerBoolean: true }], 'all')).toBe("[q] <> ''");
     expect(enableWhenToBranching([{ question: 'q', operator: 'exists', answerBoolean: false }], 'all')).toBe("[q] = ''");
   });
+  it('accepts double quotes, no spaces and !=', () => {
+    expect(branchingToEnableWhen('[q] = ""').enableWhen[0].answerBoolean).toBe(false);
+    expect(branchingToEnableWhen("[q]<>''").enableWhen[0].answerBoolean).toBe(true);
+    expect(branchingToEnableWhen("[q] != ''").enableWhen[0].answerBoolean).toBe(true);
+  });
+  it('an empty-value test on a checkbox option has no enableWhen form', () => {
+    expect(branchingToEnableWhen("[sym(3)] = ''")).toBeNull();
+  });
   it('mixes with other clauses', () => {
     const r = branchingToEnableWhen("[a] <> '' AND [b] = '2'");
     expect(r.enableWhen.map(e => e.operator)).toEqual(['exists', '=']);
