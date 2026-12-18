@@ -63,12 +63,19 @@ function exceedsItemDepth(items, limit) {
   return limit === 0 || items.some(i => exceedsItemDepth(i?.item, limit - 1));
 }
 
-// A malformed item list is refused before anything of the open form is destroyed (top-level shapes only: nested extension shapes can still throw mid-import).
+// A malformed item list is refused before anything of the open form is destroyed (top-level shapes; deeper ones are caught by the trial build in importFHIR).
 function hasMalformedItems(items) {
   if (items === undefined || items === null) return false;
   return !Array.isArray(items) || items.some(i => !i || typeof i !== 'object' || Array.isArray(i)
     || [i.extension, i.modifierExtension].some(x => x != null && (!Array.isArray(x) || x.some(e => !e || typeof e !== 'object'))) // read element by element mid-walk, after the form is gone
     || hasMalformedItems(i.item));
+}
+
+// Questionnaire-level extensions (and their one level of sub-extensions, e.g. launchContext) are read after the open form is gone, so their shape is checked first
+function hasMalformedQuestionnaireExtensions(q) {
+  const bad = x => x != null && (!Array.isArray(x) || x.some(e => !e || typeof e !== 'object'));
+  if ([q.extension, q.modifierExtension, q._title?.extension].some(bad)) return true;
+  return (q.extension || []).some(e => bad(e.extension));
 }
 
 export function importFHIR(fhirJson, opts = {}) {
@@ -91,8 +98,24 @@ export function importFHIR(fhirJson, opts = {}) {
     notifyError('Questionnaire "item" must be a list of objects, and an item\'s "extension" a list.');
     return false;
   }
-  q = normaliseSTU3(q); // no-op for R4; converts STU3 fields to R4 equivalents
-  q = normaliseCodingTypes(q);
+  if (hasMalformedQuestionnaireExtensions(q)) {
+    notifyError('The Questionnaire\'s "extension" must be a list of objects (and so must any nested "extension").');
+    return false;
+  }
+  // Trial build into a throwaway tree: a shape the checks above miss fails here, with the open form still intact
+  const trial = [];
+  try {
+    q = normaliseSTU3(q); // no-op for R4; converts STU3 fields to R4 equivalents
+    q = normaliseCodingTypes(q);
+    const trialMap = buildLinkIdMap(q.item);
+    for (const item of q.item || []) { const n = fhirItemToNode(item, trialMap, q.contained); if (n) trial.push(n); }
+    _importTranslations(q, trial, {});
+    destroyTree(trial);
+  } catch (e) {
+    destroyTree(trial); // nodes built before the failure must not keep their listeners
+    notifyError('The Questionnaire could not be imported (malformed content): ' + e.message);
+    return false;
+  }
   destroyTree(tree);
   bus.dispatch(AppEvents.ANSWERS_CLEAR);
   questDoc.rawFhir = q;
