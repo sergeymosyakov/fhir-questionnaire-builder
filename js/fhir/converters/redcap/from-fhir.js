@@ -254,6 +254,7 @@ function flattenItems(items, formName, sectionHdr, out, depth = 0, checkboxIds =
       'Field Annotation':         annotation,
     });
     hdr = '';
+    if (item.item?.length) flattenItems(item.item, formName, '', out, depth + 1, checkboxIds);
   }
 }
 
