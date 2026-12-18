@@ -25,6 +25,30 @@ const bad = {
   'a _text extension that is not a list': { linkId: 'a', type: 'string', _text: { extension: 5 } },
 };
 
+const badMeta = {
+  'a launchContext whose extension is not a list': { extension: [{ url: 'http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-launchContext', extension: 5 }] },
+  'a launchContext with a null sub-extension': { extension: [{ url: 'http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-launchContext', extension: [null] }] },
+  'extension that is not a list': { extension: 5 },
+  'a null extension entry': { extension: [null] },
+  'a _title whose extension is not a list': { _title: { extension: 5 } },
+};
+
+describe('import of malformed questionnaire-level extensions', () => {
+  it.each(Object.entries(badMeta))('%s: refused, the open form stays', (_name, extra) => {
+    const sentinel = { id: 'keep', children: [], destroy: vi.fn() };
+    questDoc.tree.length = 0;
+    questDoc.tree.push(sentinel);
+    notify.mockClear();
+    const result = importFHIR({ resourceType: 'Questionnaire', status: 'draft', title: 'New', item: [], ...extra });
+    expect(result).toBe(false);
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(questDoc.tree).toEqual([sentinel]);
+    expect(sentinel.destroy).not.toHaveBeenCalled();
+    expect(questDoc.meta.title).toBe('Open form');
+    expect(questDoc.rawFhir).toEqual({ marker: 1 });
+  });
+});
+
 describe('import of content that throws while building', () => {
   it.each(Object.entries(bad))('%s: refused, the open form stays', (_name, item) => {
     const destroyed = vi.fn();
