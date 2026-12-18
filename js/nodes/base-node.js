@@ -206,11 +206,11 @@ export class BaseNode {
     const msg = rc?.lastCtx?.exprErrors?.get(this.id);
     if (!msg && !this._exprMarked) return;
     const rows = allRows
-      ? [...document.querySelectorAll('[data-preview-id]')].filter(r => r.dataset.previewId === this.id)
+      ? document.querySelectorAll(`[data-preview-id="${this.id.replace(/["\\]/g, '\\$&')}"]`)
       : [this._previewEl].filter(Boolean);
     for (const row of rows) {
       let mark = row.querySelector(':scope > .expr-error');
-      const plain = !/\b(lform-waiting|lform-disabled|gtable-cell-item)\b/.test(row.className); // dimmed, disabled and cell rows stay silent
+      const plain = !['lform-waiting', 'lform-disabled', 'gtable-cell-item'].some(c => row.classList.contains(c)); // dimmed, disabled and cell rows stay silent
       if (!msg || !plain) { mark?.remove(); row.classList.remove('lform-item--expr-error'); continue; }
       if (!mark) {
         mark = document.createElement('div');
@@ -220,7 +220,8 @@ export class BaseNode {
         row.appendChild(mark);
       }
       row.classList.add('lform-item--expr-error');
-      mark.textContent = '\u26A0 Expression failed: ' + msg;
+      const text = '\u26A0 Expression failed: ' + msg;
+      if (mark.textContent !== text) mark.textContent = text; // rewriting identical text would re-announce the alert
     }
     this._exprMarked = !!msg;
   }
