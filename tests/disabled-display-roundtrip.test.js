@@ -32,7 +32,12 @@ describe('R5 disabledDisplay through an R4 / R4B file', () => {
     importFHIR({ resourceType: 'Questionnaire', status: 'draft', item: [
       { linkId: 'g', type: 'group', text: 'G', disabledDisplay: 'hidden', item: [{ linkId: 'c', type: 'string', text: 'C' }] },
     ] });
-    importFHIR(buildFHIRObjectVersioned(version));
+    const exported = buildFHIRObjectVersioned(version);
+    const group = exported.item[0];
+    expect(group.disabledDisplay).toBeUndefined(); // R4/R4B has no native field
+    expect(group.extension.filter(e => e.url.endsWith('item-disabledDisplay'))).toHaveLength(1);
+    importFHIR(exported);
     expect(questDoc.tree[0]._disabledDisplay).toBe('hidden');
+    expect(questDoc.tree[0]._unknownExtensions).toBeUndefined();
   });
 });
