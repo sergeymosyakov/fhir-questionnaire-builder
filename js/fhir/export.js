@@ -22,13 +22,31 @@ function _esc(s) {
 
 // Synthesize the nested display+itemControl=help item for _helpText — the
 // reverse of import-item.js's _isHelpAttachment/_importChildren collapsing.
+const _helpItems = new WeakMap(); // synthesized help item -> its parent's id, for the duplicate-id pass
 function _helpTextItem(node) {
-  return {
-    linkId: node.id + '-help',
+  const item = {
+    linkId: node._helpLinkId || node.id + '-help',
     text: node._helpText,
     type: 'display',
     extension: [{ url: FHIR.itemControl, valueCodeableConcept: { coding: [{ system: FHIR.itemControlCS, code: 'help' }] } }],
   };
+  _helpItems.set(item, node.id);
+  return item;
+}
+
+// A help child keeps the linkId it was imported with; if that now clashes with another item, fall back to <parent>-help (made unique)
+function _dedupeHelpIds(items) {
+  const count = new Map();
+  const walk = (list, fn) => list.forEach(i => { fn(i); walk(i.item || [], fn); });
+  walk(items, i => count.set(i.linkId, (count.get(i.linkId) || 0) + 1));
+  walk(items, i => {
+    if (!_helpItems.has(i) || count.get(i.linkId) < 2) return;
+    count.set(i.linkId, count.get(i.linkId) - 1);
+    let id = _helpItems.get(i) + '-help';
+    for (let n = 2; count.has(id); n++) id = _helpItems.get(i) + '-help' + n;
+    i.linkId = id;
+    count.set(id, 1);
+  });
 }
 
 // Generate FHIR Narrative div from a fully-built Questionnaire object
@@ -233,6 +251,7 @@ export function buildFHIRObject(questDoc = EventState.get(AppEvents.APP_CONTEXT_
     status: questMeta.status || 'draft',
     item:   tree.map(nodeToFHIRItem)
   };
+  _dedupeHelpIds(q.item);
   if (questMeta.url)         q.url         = questMeta.url;
   if (questMeta.version)     q.version     = questMeta.version;
   q.title = questMeta.title || (rawFhir && rawFhir.title) || 'Untitled Questionnaire';

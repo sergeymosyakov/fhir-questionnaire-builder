@@ -34,11 +34,12 @@ class HelpTextSection extends ItemSection {
 
   commit(pending, node) {
     if (pending.helpText.trim()) node._helpText = pending.helpText.trim();
-    else delete node._helpText;
+    else { delete node._helpText; delete node._helpLinkId; } // an imported help id goes with its text
   }
 
   buildPatch(pending, _node) {
-    return { _helpText: pending.helpText.trim() || null };
+    const text = pending.helpText.trim() || null;
+    return text ? { _helpText: text } : { _helpText: null, _helpLinkId: null };
   }
 }
 
