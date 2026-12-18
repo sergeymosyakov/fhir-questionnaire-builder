@@ -1,6 +1,7 @@
 import { AnswerTypeSection } from '../base-section.js';
 import { ANSWER_TYPE_SECTIONS } from '../registry.js';
 import { createCustomSelect } from '../../../custom-select.js';
+import { FHIR } from '../../../../fhir/urls/fhir.js';
 
 class DisplayCatSection extends AnswerTypeSection {
   isVisible(type) { return type === 'display'; }
@@ -39,6 +40,11 @@ class DisplayCatSection extends AnswerTypeSection {
       node._displayCategory = pending.draftDisplayCategory;
     } else {
       delete node._displayCategory;
+    }
+    // a category kept in pass-through while this was a question is superseded once it is a display item
+    if (node.itemType === 'display' && node._unknownExtensions) {
+      node._unknownExtensions = node._unknownExtensions.filter(e => e.url !== FHIR.displayCategory);
+      if (!node._unknownExtensions.length) delete node._unknownExtensions;
     }
   }
 

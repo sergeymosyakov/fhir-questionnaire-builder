@@ -43,14 +43,27 @@ describe('displayCategory on a question', () => {
 });
 
 describe('a question turned into a display item', () => {
-  it('exports the category the node now holds, not the stale pass-through copy as well', () => {
+  it('the Answer Type section drops the stale pass-through copy, so the category is exported once', async () => {
+    const { ANSWER_TYPE_SECTIONS } = await import('../js/ui/modals/answer-type/registry.js');
+    await import('../js/ui/modals/answer-type/sections/display-cat.js');
+    const section = ANSWER_TYPE_SECTIONS.find(s => s.constructor.name === 'DisplayCatSection');
     load({ linkId: 'a', type: 'string', text: 'A', extension: [cat('help')] });
     const node = questDoc.tree[0];
     node.itemType = 'display';
-    node._displayCategory = 'instructions';
+    section.commit({ draftDisplayCategory: 'instructions' }, node);
     const exts = (buildFHIRObject().item[0].extension || []).filter(e => e.url === FHIR.displayCategory);
     expect(exts).toHaveLength(1);
     expect(exts[0].valueCodeableConcept.coding[0].code).toBe('instructions');
+  });
+
+  it('on a question the section leaves the pass-through entry alone', async () => {
+    const { ANSWER_TYPE_SECTIONS } = await import('../js/ui/modals/answer-type/registry.js');
+    await import('../js/ui/modals/answer-type/sections/display-cat.js');
+    const section = ANSWER_TYPE_SECTIONS.find(s => s.constructor.name === 'DisplayCatSection');
+    load({ linkId: 'a', type: 'string', text: 'A', extension: [cat('help')] });
+    const node = questDoc.tree[0];
+    section.commit({ draftDisplayCategory: '' }, node); // every section commits, visible or not
+    expect(categoryOf(buildFHIRObject().item[0])).toBe('help');
   });
 });
 
