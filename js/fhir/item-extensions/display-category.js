@@ -15,6 +15,7 @@ const NOTE = {
 
 class DisplayCategory extends ItemExtension {
   urls = [FHIR.displayCategory];
+  canRead(node) { return node.type === 'group' || node.itemType === 'display'; }
   canWrite(node) { return !!node._displayCategory; }
   read([ext], node) {
     const code = ext.valueCodeableConcept?.coding?.[0]?.code;
