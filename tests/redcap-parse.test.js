@@ -187,6 +187,9 @@ describe('validateCSV — header columns', () => {
     const issues = validateCSV(parseCSV('Form Name,Field Type,Field Label\nf,text,Age'));
     expect(issues[0].message).toContain('variable');
   });
+  it('an empty file is "no data rows"', () => {
+    expect(validateCSV(parseCSV(''))[0].message).toContain('no data rows');
+  });
   it('a complete header reports no missing columns', () => {
     const rows = parseCSV('Variable / Field Name,Form Name,Field Type,Field Label\nage,f,text,Age');
     expect(rows.missingColumns).toEqual([]);
