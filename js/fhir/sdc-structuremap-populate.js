@@ -78,7 +78,8 @@ export function structureMapPopulate(questJson, sourceResource, { engine = creat
   }
 
   const qr = targetName ? result[targetName] : null;
-  if (!qr || typeof qr !== 'object' || !Object.keys(qr).length) {
+  // the target is pre-seeded with item: [], so an empty map leaves { item: [] } behind
+  if (!qr || typeof qr !== 'object' || (!Object.keys(qr).some(k => k !== 'item') && !qr.item?.length)) {
     return { qr: null, warnings: ['StructureMap produced no output.'] };
   }
   if (!qr.resourceType) qr.resourceType = 'QuestionnaireResponse';

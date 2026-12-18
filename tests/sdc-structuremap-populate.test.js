@@ -36,6 +36,20 @@ function makeQ(extra = {}) {
 const patient = { resourceType: 'Patient', name: [{ family: 'Doe' }] };
 
 describe('structureMapPopulate — guard paths', () => {
+  it('warns when the map runs but writes nothing', () => {
+    const empty = parseFMLToJSON(`
+      map "http://example.org/StructureMap/Empty" = Empty
+      group main(source patient : Patient, target qr : QuestionnaireResponse) {
+        patient.name as n -> qr.nothing = n.nothingHere;
+      }
+    `);
+    empty.id = 'empty';
+    const q = makeQ({ contained: [empty], extension: [{ url: FHIR.sourceStructureMap, valueCanonical: '#empty' }] });
+    const { qr, warnings } = structureMapPopulate(q, { resourceType: 'Patient' }, { engine: realEngine });
+    expect(qr).toBeNull();
+    expect(warnings).toEqual(['StructureMap produced no output.']);
+  });
+
   it('warns when the source resource is missing', () => {
     const { qr, warnings } = structureMapPopulate(makeQ(), null, { engine: realEngine });
     expect(qr).toBeNull();
