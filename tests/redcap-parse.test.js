@@ -174,3 +174,22 @@ describe('validateCSV', () => {
     expect(validateCSV(rows)).toHaveLength(0);
   });
 });
+
+describe('validateCSV — header columns', () => {
+  it('reports a missing required column', () => {
+    const rows = parseCSV('Variable / Field Name,Form Name,Field Type\nage,f,text');
+    const issues = validateCSV(rows);
+    expect(issues).toHaveLength(1);
+    expect(issues[0].severity).toBe('error');
+    expect(issues[0].message).toContain('fieldLabel');
+  });
+  it('a file without the variable column is a column error, not "no data rows"', () => {
+    const issues = validateCSV(parseCSV('Form Name,Field Type,Field Label\nf,text,Age'));
+    expect(issues[0].message).toContain('variable');
+  });
+  it('a complete header reports no missing columns', () => {
+    const rows = parseCSV('Variable / Field Name,Form Name,Field Type,Field Label\nage,f,text,Age');
+    expect(rows.missingColumns).toEqual([]);
+    expect(validateCSV(rows)).toHaveLength(0);
+  });
+});

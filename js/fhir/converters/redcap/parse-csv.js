@@ -109,6 +109,8 @@ function splitRecords(text) {
  * @param {string} text  Raw CSV file contents (UTF-8).
  * @returns {Array<object>} Row objects; unknown columns preserved as-is.
  */
+const REQUIRED_COLUMNS = ['variable', 'form', 'fieldType', 'fieldLabel'];
+
 export function parseCSV(text) {
   // Normalise line endings
   const lines = splitRecords(text.replace(/\r\n/g, '\n').replace(/\r/g, '\n'));
@@ -161,5 +163,5 @@ export function parseCSV(text) {
     if (row.variable) rows.push(row);
   }
 
-  return rows;
+  return Object.defineProperty(rows, 'missingColumns', { value: REQUIRED_COLUMNS.filter(k => !(k in colIndex)) });
 }
