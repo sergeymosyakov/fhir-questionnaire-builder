@@ -100,9 +100,10 @@ class ValidateModal extends Modal {
     this._renderFooter(mode, null /* loading */);
     super.open();
 
-    let hasErrors = false;
-    let hasIssues = false;
+    let hasErrors = extraIssues.some(i => i.severity === 'error');
+    let hasIssues = extraIssues.length > 0;
     let done = 0;
+    if (validators.length === 0) this._updateFooter(mode, hasErrors, hasIssues);
     const run = (this._run = {}); // a reopened modal drops the results of the earlier run
     validators.forEach((v, i) => {
       v.run(questJson, tree, values)
