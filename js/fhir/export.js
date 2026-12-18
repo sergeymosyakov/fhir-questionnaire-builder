@@ -218,7 +218,7 @@ export function nodeToFHIRItem(node) {
   // que-1 invariant: display items cannot have their own nested items, so
   // _helpText (itself only meaningful attached to a real question) never
   // synthesizes an item[] on a display-type node.
-  if (node.type === 'item' && node.itemType !== 'display' && (node.children?.length > 0 || node._helpText)) {
+  if (node.type === 'item' && !itemInvariants.forbids(node, 'children') && !itemInvariants.forbids(node, 'helpText') && (node.children?.length > 0 || node._helpText)) {
     fhirItem.item = (node.children || []).map(nodeToFHIRItem);
     if (node._helpText) fhirItem.item.push(_helpTextItem(node));
   }
@@ -254,7 +254,8 @@ export function buildFHIRObject(questDoc = EventState.get(AppEvents.APP_CONTEXT_
   _dedupeHelpIds(q.item);
   if (questMeta.url)         q.url         = questMeta.url;
   if (questMeta.version)     q.version     = questMeta.version;
-  q.title = questMeta.title || (rawFhir && rawFhir.title) || 'Untitled Questionnaire';
+  // an emptied title stays empty (the imported one is only a stand-in when the meta never had a title field)
+  q.title = (questMeta.title ?? rawFhir?.title) || 'Untitled Questionnaire';
   if (questMeta._rawTitleExtensions?.length) q._title = { extension: JSON.parse(JSON.stringify(questMeta._rawTitleExtensions)) };
   if (questMeta.name)        q.name        = questMeta.name;
   if (questMeta.publisher)   q.publisher   = questMeta.publisher;
@@ -318,8 +319,8 @@ export function buildFHIRObject(questDoc = EventState.get(AppEvents.APP_CONTEXT_
     ...(questMeta.launchContexts || []).filter(lc => lc.name.trim()).map(lc => ({
       url: FHIR.launchContext,
       extension: [
-        { url: 'name', valueCoding: { system: FHIR.launchContextCS, code: lc.name.trim() } },
-        ...(lc.type.trim() ? [{ url: 'type', valueCode: lc.type.trim() }] : []),
+        { url: 'name', valueCoding: lc._nameCoding?.code === lc.name.trim() ? lc._nameCoding : { system: FHIR.launchContextCS, code: lc.name.trim() } },
+        ...[lc.type.trim(), ...(lc._moreTypes || [])].filter(Boolean).map(valueCode => ({ url: 'type', valueCode })),
         ...(lc.description.trim() ? [{ url: 'description', valueString: lc.description.trim() }] : []),
       ],
     })),

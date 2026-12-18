@@ -64,7 +64,8 @@ class ValidateModal extends Modal {
       )).then(results => {
         if (this._run !== exportRun) return;
         const allIssues = results.flatMap(r => r.issues);
-        if (allIssues.length === 0 && extraIssues.length === 0) {
+        // a validator that failed to run is not a pass: show it instead of exporting silently
+        if (allIssues.length === 0 && extraIssues.length === 0 && !results.some(r => r.error)) {
           this._onDismiss = null;
           onExport?.();
           return;

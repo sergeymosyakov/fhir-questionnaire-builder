@@ -39,4 +39,18 @@ describe('lookup dropdown: out-of-order responses', () => {
     const texts = [...document.querySelectorAll('.oc-opt')].map(e => e.textContent);
     expect(texts).toEqual(['New']);
   });
+
+  it('searches on the questionnaire-level terminology server when the item has none of its own', async () => {
+    const expand = vi.spyOn(terminologyService, 'expandWithFilter').mockResolvedValue([]);
+    const node = new ChoiceNode({ id: 'q', title: 'Q' });
+    node._answerValueSet = 'http://vs';
+    node._itemControl = 'lookup';
+    const ctx = { getValue: () => '', setValue: () => {}, onChange: () => {}, _reCalc: () => {}, _fpCtx: {}, questMeta: { preferredTermServer: 'https://tx.example.org/' } };
+    const wrap = node.buildControl(ctx);
+    document.body.append(wrap);
+    wrap.querySelector('.sc-trigger, [data-testid]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await new Promise(r => requestAnimationFrame(r));
+    await new Promise(r => setTimeout(r, 10));
+    expect(expand).toHaveBeenCalledWith('http://vs', 'https://tx.example.org', expect.any(String));
+  });
 });

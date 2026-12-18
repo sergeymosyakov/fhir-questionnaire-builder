@@ -75,9 +75,11 @@ describe('buildFHIRObject — structure', () => {
     expect(q.subjectType).toBeUndefined();
   });
 
-  it('uses title from rawFhir', () => {
-    const q = build([], 'My Survey');
+  it('uses the questionnaire title', () => {
+    _questMeta.title = 'My Survey';
+    const q = build([], 'Imported Title');
     expect(q.title).toBe('My Survey');
+    _questMeta.title = '';
   });
 
   it('falls back to Untitled Questionnaire when rawFhir has no title', () => {
