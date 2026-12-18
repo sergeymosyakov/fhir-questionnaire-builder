@@ -218,7 +218,7 @@ export function nodeToFHIRItem(node) {
   // que-1 invariant: display items cannot have their own nested items, so
   // _helpText (itself only meaningful attached to a real question) never
   // synthesizes an item[] on a display-type node.
-  if (node.type === 'item' && node.itemType !== 'display' && (node.children?.length > 0 || node._helpText)) {
+  if (node.type === 'item' && !itemInvariants.forbids(node, 'children') && !itemInvariants.forbids(node, 'helpText') && (node.children?.length > 0 || node._helpText)) {
     fhirItem.item = (node.children || []).map(nodeToFHIRItem);
     if (node._helpText) fhirItem.item.push(_helpTextItem(node));
   }
