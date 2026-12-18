@@ -183,6 +183,16 @@ describe('initValidators', () => {
     expect(added.map(v => v.id)).toEqual(['audit']);
   });
 
+  it('a config entry that throws after local was registered does not register local twice', async () => {
+    serverConfig.register(new DefaultConfigProvider({
+      validators: [{ type: 'local', name: 'Built-in' }, { type: 'external', name: 'Bad', url: 123 }],
+    }));
+    const { validatorRegistry } = await import('../js/fhir/validators/registry.js');
+    const before = validatorRegistry.getAll().length;
+    await initValidators({ localEnabled: true });
+    expect(validatorRegistry.getAll().slice(before).filter(v => v.id === 'local')).toHaveLength(1);
+  });
+
   it('registers the audit validator with its own enabled state, independent of local/external', async () => {
     const { validatorRegistry } = await import('../js/fhir/validators/registry.js');
     const before = validatorRegistry.getAll().length;
