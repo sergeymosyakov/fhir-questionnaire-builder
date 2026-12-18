@@ -48,6 +48,8 @@ export function createDatePicker({ value = '', onChange, className = '', testid,
   const trigger = document.createElement('div');
   trigger.className = 'sc-trigger dp-trigger' + (className ? ' ' + className : '');
   trigger.tabIndex  = 0;
+  trigger.setAttribute('role', 'button');
+  trigger.setAttribute('aria-haspopup', 'dialog');
   if (testid) trigger.dataset.testid = testid;
 
   const textSpan = document.createElement('span');
@@ -84,7 +86,44 @@ export function createDatePicker({ value = '', onChange, className = '', testid,
   };
   const _onEsc = e => { if (e.key === 'Escape') { e.stopPropagation(); _close(); trigger.focus(); } };
 
-  const _open = () => {
+  // Mouse acts on mousedown (keeps focus where it is); keyboard on Enter/Space, then focus is restored after the re-render
+  const _focusStop = tid => (calEl?.querySelector(`[data-testid="${tid}"]:not(:disabled)`) ?? calEl?.querySelector('[tabindex="0"]'))?.focus();
+  const _act = (el, fn) => {
+    el.addEventListener('mousedown', e => { e.preventDefault(); fn(); });
+    el.addEventListener('keydown', e => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault(); e.stopPropagation();
+      const tid = el.dataset.testid;
+      fn();
+      if (calEl) _focusStop(/^dp-(day|cell|month-lbl)$/.test(tid) ? '' : tid);
+    });
+  };
+
+  // A grid of buttons with one tab stop (the selected, else today's, else first) and arrow-key movement
+  const _cell = (cell, label, selected) => {
+    cell.setAttribute('role', 'button');
+    cell.tabIndex = -1;
+    cell.setAttribute('aria-pressed', String(!!selected));
+    if (label) cell.setAttribute('aria-label', label);
+  };
+  const _rove = (grid, cols) => {
+    const cells = [...grid.querySelectorAll('[role="button"]')];
+    if (!cells.length) return;
+    (cells.find(c => c.getAttribute('aria-pressed') === 'true')
+      ?? cells.find(c => /--today\b/.test(c.className)) ?? cells[0]).tabIndex = 0;
+    grid.addEventListener('keydown', e => {
+      const i = cells.indexOf(document.activeElement);
+      if (i < 0) return;
+      const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -cols, ArrowDown: cols }[e.key];
+      const j = step !== undefined ? i + step : e.key === 'Home' ? 0 : e.key === 'End' ? cells.length - 1 : null;
+      if (j === null) return;
+      e.preventDefault(); e.stopPropagation();
+      const next = cells[Math.min(cells.length - 1, Math.max(0, j))];
+      cells[i].tabIndex = -1; next.tabIndex = 0; next.focus();
+    });
+  };
+
+  const _open = (viaKeyboard = false) => {
     if (calEl) { _close(); return; }
 
     const parsed = _parseISO(_value);
@@ -103,9 +142,12 @@ export function createDatePicker({ value = '', onChange, className = '', testid,
     calEl = document.createElement('div');
     calEl.className = 'dp-cal' + (withTime ? ' dp-cal--dt' : '');
     calEl.dataset.testid = 'dp-cal';
+    calEl.setAttribute('role', 'dialog');
+    calEl.setAttribute('aria-label', withTime ? 'Choose date and time' : 'Choose date');
     document.body.appendChild(calEl);
     _renderCal();
     _position();
+    if (viaKeyboard) _focusStop('');
 
     document.addEventListener('mousedown', _onOutside, true);
     document.addEventListener('keydown',   _onEsc,     true);
@@ -140,7 +182,7 @@ export function createDatePicker({ value = '', onChange, className = '', testid,
     prevBtn.dataset.testid = 'dp-nav-prev';
     prevBtn.textContent = '\u2039';
     prevBtn.setAttribute('aria-label', 'Previous');
-    prevBtn.addEventListener('mousedown', e => { e.preventDefault(); onPrev(); });
+    _act(prevBtn, onPrev);
 
     const lbl = document.createElement('button');
     lbl.type = 'button';
@@ -148,7 +190,7 @@ export function createDatePicker({ value = '', onChange, className = '', testid,
     lbl.dataset.testid = 'dp-month-lbl';
     lbl.textContent = labelText;
     lbl.disabled = !onLabelClick;
-    if (onLabelClick) lbl.addEventListener('mousedown', e => { e.preventDefault(); onLabelClick(); });
+    if (onLabelClick) _act(lbl, onLabelClick);
 
     const nextBtn = document.createElement('button');
     nextBtn.type = 'button';
@@ -156,7 +198,7 @@ export function createDatePicker({ value = '', onChange, className = '', testid,
     nextBtn.dataset.testid = 'dp-nav-next';
     nextBtn.textContent = '\u203a';
     nextBtn.setAttribute('aria-label', 'Next');
-    nextBtn.addEventListener('mousedown', e => { e.preventDefault(); onNext(); });
+    _act(nextBtn, onNext);
 
     hdr.append(prevBtn, lbl, nextBtn);
     return hdr;
@@ -184,14 +226,15 @@ export function createDatePicker({ value = '', onChange, className = '', testid,
         + (y === selY   ? ' dp-cell--sel'   : '');
       cell.textContent = y;
       cell.dataset.testid = 'dp-cell';
-      cell.addEventListener('mousedown', e => {
-        e.preventDefault();
+      _cell(cell, '', y === selY);
+      _act(cell, () => {
         _viewY   = y;
         _calMode = 'months';
         _renderCal();
       });
       grid.appendChild(cell);
     }
+    _rove(grid, 4);
     calEl.appendChild(grid);
   };
 
@@ -219,14 +262,15 @@ export function createDatePicker({ value = '', onChange, className = '', testid,
         + (isSel   ? ' dp-cell--sel'   : '');
       cell.textContent = label;
       cell.dataset.testid = 'dp-cell';
-      cell.addEventListener('mousedown', e => {
-        e.preventDefault();
+      _cell(cell, `${MONTH_NAMES[m]} ${_viewY}`, isSel);
+      _act(cell, () => {
         _viewM   = m;
         _calMode = 'days';
         _renderCal();
       });
       grid.appendChild(cell);
     });
+    _rove(grid, 4);
     calEl.appendChild(grid);
   };
 
@@ -281,9 +325,9 @@ export function createDatePicker({ value = '', onChange, className = '', testid,
         + (isSel   ? ' dp-day--sel'   : '');
       cell.textContent = d;
       cell.dataset.testid = 'dp-day';
+      _cell(cell, `${d} ${MONTH_NAMES[m]} ${y}`, isSel);
       const _y = y, _m = m, _d = d;
-      cell.addEventListener('mousedown', e => {
-        e.preventDefault();
+      _act(cell, () => {
         if (!withTime) {
           // Date mode: commit immediately on day click
           _value = _toISO(_y, _m, _d);
@@ -299,6 +343,7 @@ export function createDatePicker({ value = '', onChange, className = '', testid,
       });
       grid.appendChild(cell);
     }
+    _rove(grid, 7);
     calEl.appendChild(grid);
 
     // ── Footer ────────────────────────────────────────────────────────────────
@@ -341,8 +386,7 @@ export function createDatePicker({ value = '', onChange, className = '', testid,
       setBtn.className = 'dp-footer-btn dp-footer-btn--set';
       setBtn.textContent = 'Set';
       setBtn.disabled = _pendY === null;
-      setBtn.addEventListener('mousedown', e => {
-        e.preventDefault();
+      _act(setBtn, () => {
         if (_pendY === null) return;
         _value = `${_toISO(_pendY, _pendM, _pendD)}T${String(_pendH).padStart(2,'0')}:${String(_pendMin).padStart(2,'0')}:00`;
         _updateLabel();
@@ -355,8 +399,7 @@ export function createDatePicker({ value = '', onChange, className = '', testid,
       clearDtBtn.type = 'button';
       clearDtBtn.className = 'dp-footer-btn dp-footer-btn--clear';
       clearDtBtn.textContent = 'Clear';
-      clearDtBtn.addEventListener('mousedown', e => {
-        e.preventDefault();
+      _act(clearDtBtn, () => {
         _value = '';
         _updateLabel();
         if (_handler) _handler('');
@@ -372,8 +415,7 @@ export function createDatePicker({ value = '', onChange, className = '', testid,
       todayBtn.type = 'button';
       todayBtn.className = 'dp-footer-btn';
       todayBtn.textContent = 'Today';
-      todayBtn.addEventListener('mousedown', e => {
-        e.preventDefault();
+      _act(todayBtn, () => {
         _value = _toISO(todayY, todayM, todayD);
         _updateLabel();
         if (_handler) _handler(_value);
@@ -385,8 +427,7 @@ export function createDatePicker({ value = '', onChange, className = '', testid,
       clearBtn.type = 'button';
       clearBtn.className = 'dp-footer-btn dp-footer-btn--clear';
       clearBtn.textContent = 'Clear';
-      clearBtn.addEventListener('mousedown', e => {
-        e.preventDefault();
+      _act(clearBtn, () => {
         _value = '';
         _updateLabel();
         if (_handler) _handler('');
@@ -408,9 +449,9 @@ export function createDatePicker({ value = '', onChange, className = '', testid,
     setTimeout(_position, 0);
   };
 
-  trigger.addEventListener('click', _open);
+  trigger.addEventListener('click', e => _open(e.detail === 0));
   trigger.addEventListener('keydown', e => {
-    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); _open(); }
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); _open(true); }
     if (e.key === 'Escape') _close();
   });
 
