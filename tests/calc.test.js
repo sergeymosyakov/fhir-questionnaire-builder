@@ -68,6 +68,16 @@ describe('buildVarEnv', () => {
 
 // ── evalCalcNodes ─────────────────────────────────────────────────────────────
 describe('evalCalcNodes', () => {
+  it('reports a failing expression in the errors map instead of swallowing it', () => {
+    const fpBoom = { evaluate: vi.fn(() => { throw new Error('bad path'); }) };
+    const nodes = [{ id: 'q1', type: 'item', itemType: 'integer', _calculatedExpr: 'x' }];
+    const errors = new Map();
+    const values = {};
+    evalCalcNodes(nodes, {}, fpBoom, values, {}, null, null, undefined, errors);
+    expect(errors.get('q1')).toBe('bad path');
+    expect(values).toEqual({});
+  });
+
   it('does nothing when no calc nodes', () => {
     const nodes = [{ id: 'q1', type: 'item' }];
     const values = {};
@@ -198,6 +208,12 @@ describe('evalCalcNodes', () => {
 const { evalInitialExprNodes } = await import('../js/fhir/calc.js');
 
 describe('evalInitialExprNodes', () => {
+  it('reports a failing initial expression in the errors map', () => {
+    const fpBoom = { evaluate: vi.fn(() => { throw new Error('nope'); }) };
+    const errors = new Map();
+    evalInitialExprNodes([{ id: 'q1', type: 'item', itemType: 'string', _initialExpr: 'x' }], {}, fpBoom, {}, {}, {}, errors);
+    expect(errors.get('q1')).toBe('nope');
+  });
   it('a cql-identifier node named like an Object.prototype member gets no value', () => {
     const values = {};
     evalInitialExprNodes([{ id: 'toString', _initialExprLanguage: 'text/cql-identifier' }], {}, {}, values, {}, {});

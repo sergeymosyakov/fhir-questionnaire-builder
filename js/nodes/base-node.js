@@ -95,7 +95,7 @@ export class BaseNode {
     this._busWired = true;
     const bus = rc?.bus || defaultBus;
     this._bus = bus; // used by render-path dispatchers (e.g. collapse toggle)
-    bus.on(AppEvents.REFRESH_CALC_BADGES, () => this._refreshCalcBadge?.(), { signal: this._ac.signal });
+    bus.on(AppEvents.REFRESH_CALC_BADGES, () => { this._refreshCalcBadge?.(); this._syncExprError(rc); }, { signal: this._ac.signal });
     bus.on(AppEvents.BUILDER_NAVIGATE, e => {
       if (!this._previewCollapsed) return;
       if (!isDescendant(e.detail.id, this)) return;
@@ -196,7 +196,25 @@ export class BaseNode {
     const row   = this._createBaseRow(res, rc);
     this._buildRowContent(row, res, rc);
     const target = this._appendRow(row, res, container);
+    this._syncExprError(rc);
     this._renderChildren(res, target, rc);
+  }
+
+  // A calculated/initial expression that failed is shown on its field instead of being swallowed
+  _syncExprError(rc) {
+    const row = this._previewEl;
+    if (!row) return;
+    const msg = rc?.lastCtx?.exprErrors?.get(this.id);
+    let mark = row.querySelector(':scope > .expr-error');
+    if (!msg) { mark?.remove(); row.classList.remove('lform-item--expr-error'); return; }
+    if (!mark) {
+      mark = document.createElement('div');
+      mark.className = 'expr-error';
+      mark.dataset.testid = 'expr-error';
+      row.appendChild(mark);
+    }
+    row.classList.add('lform-item--expr-error');
+    mark.textContent = '\u26A0 Expression failed: ' + msg;
   }
 
   // ── Dimmed state (enableWhen condition not yet met) ───────────────────────

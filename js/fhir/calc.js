@@ -185,7 +185,7 @@ export function buildCalcCache(nodes, variables = []) {
   };
 }
 
-export function evalCalcNodes(nodes, qr, fp, values, envVars = {}, base = null, cachedCtx = null, resolve = undefined) {
+export function evalCalcNodes(nodes, qr, fp, values, envVars = {}, base = null, cachedCtx = null, resolve = undefined, errors = null) {
   const env = { resource: qr, ...envVars };
   const nodeMap = cachedCtx?.nodeMap || indexNodes(nodes);
   const order   = cachedCtx?.order   || topoOrder(buildDepGraph(nodes, [])).order;
@@ -213,8 +213,8 @@ export function evalCalcNodes(nodes, qr, fp, values, envVars = {}, base = null, 
             const mainItem = qrItemAt(qr, path, id);
             if (mainItem) writeAnswer(mainItem, fhirItem, value);
           }
-        } catch (_e) {
-          // silently skip entries whose expression fails
+        } catch (e) {
+          errors?.set(id, e.message); // the value stays as it was; the form shows why
         }
       }
       continue;
@@ -241,8 +241,8 @@ export function evalCalcNodes(nodes, qr, fp, values, envVars = {}, base = null, 
           }
         }
       }
-    } catch (_e) {
-      // silently skip nodes whose expression fails
+    } catch (e) {
+      errors?.set(id, e.message);
     }
   }
 }
@@ -251,7 +251,7 @@ export function evalCalcNodes(nodes, qr, fp, values, envVars = {}, base = null, 
 // Called once on form load and on manual re-init (↺ button in Variables panel).
 // `cqlValues` (nodeId -> value) carries pre-resolved text/cql-identifier results —
 // see js/fhir/sdc-cql-eval.js; CQL execution is async and runs before this (sync) pass.
-export function evalInitialExprNodes(nodes, qr, fp, values, envVars = {}, cqlValues = {}) {
+export function evalInitialExprNodes(nodes, qr, fp, values, envVars = {}, cqlValues = {}, errors = null) {
   const env = { resource: qr, ...envVars };
   for (const node of nodes) {
     if (node._initialExprLanguage === 'text/cql-identifier') {
@@ -260,11 +260,11 @@ export function evalInitialExprNodes(nodes, qr, fp, values, envVars = {}, cqlVal
       try {
         const result = fp.evaluate(qr, node._initialExpr, env, fhirModel());
         values[node.id] = coerceResult(node, result);
-      } catch (_e) {
-        // silently skip nodes whose expression fails
+      } catch (e) {
+        errors?.set(node.id, e.message);
       }
     }
-    if (node.children?.length) evalInitialExprNodes(node.children, qr, fp, values, envVars, cqlValues);
+    if (node.children?.length) evalInitialExprNodes(node.children, qr, fp, values, envVars, cqlValues, errors);
   }
 }
 
