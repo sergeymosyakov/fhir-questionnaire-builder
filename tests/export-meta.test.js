@@ -153,11 +153,19 @@ describe('buildFHIRObject — questMeta', () => {
     _questDoc.rawFhir = null;
   });
 
-  it('falls back to rawFhir.title when questMeta.title is empty', () => {
+  it('falls back to rawFhir.title only when questMeta has no title at all', () => {
+    _questDoc.rawFhir = { title: 'Raw Title' };
+    const saved = _questMeta.title;
+    delete _questMeta.title;
+    expect(buildFHIRObject().title).toBe('Raw Title');
+    _questMeta.title = saved;
+    _questDoc.rawFhir = null;
+  });
+
+  it('a cleared title stays cleared: the imported one does not come back', () => {
     _questDoc.rawFhir = { title: 'Raw Title' };
     _questMeta.title = '';
-    const q = buildFHIRObject();
-    expect(q.title).toBe('Raw Title');
+    expect(buildFHIRObject().title).toBe('Untitled Questionnaire');
     _questDoc.rawFhir = null;
   });
 

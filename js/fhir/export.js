@@ -254,7 +254,8 @@ export function buildFHIRObject(questDoc = EventState.get(AppEvents.APP_CONTEXT_
   _dedupeHelpIds(q.item);
   if (questMeta.url)         q.url         = questMeta.url;
   if (questMeta.version)     q.version     = questMeta.version;
-  q.title = questMeta.title || (rawFhir && rawFhir.title) || 'Untitled Questionnaire';
+  // an emptied title stays empty (the imported one is only a stand-in when the meta never had a title field)
+  q.title = (questMeta.title ?? rawFhir?.title) || 'Untitled Questionnaire';
   if (questMeta._rawTitleExtensions?.length) q._title = { extension: JSON.parse(JSON.stringify(questMeta._rawTitleExtensions)) };
   if (questMeta.name)        q.name        = questMeta.name;
   if (questMeta.publisher)   q.publisher   = questMeta.publisher;
