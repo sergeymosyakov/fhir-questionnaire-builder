@@ -11,7 +11,7 @@ import { buildFHIRObject } from './fhir/export.js';
 import { titlesOf } from './fhir/expr-builder/describe-expression.js';
 import { calcFormOk, isMandatory, evalConstraints, hasEnforceableRule, showsCheckIcon } from './fhir/form-checks.js';
 import { importQRAnswers } from './fhir/qr-import.js';
-import { populateFromServer } from './fhir/sdc-populate.js';
+import { populateFromServer, populateSummary } from './fhir/sdc-populate.js';
 import { exploreLinksHtml } from './ui/explore-links.js';
 import { structureMapPopulate } from './fhir/sdc-structuremap-populate.js';
 import { resolveCqlInitialValues } from './fhir/sdc-cql-eval.js';
@@ -657,9 +657,11 @@ export class PreviewForm {
       const qr = await populateFromServer(fhirBase, questJson, patientRef, { authHeader });
       const values = this._answerStore.toValueMap();
       const { loaded, codings } = importQRAnswers(qr, values, this._tree);
-      this._answerStore.replaceAll(values, codings);
-      this._bus.dispatch(AppEvents.REINIT_FORM);
-      this._notify.info(`Pre-filled ${loaded} answer${loaded !== 1 ? 's' : ''} from server.`);
+      if (loaded) {
+        this._answerStore.replaceAll(values, codings);
+        this._bus.dispatch(AppEvents.REINIT_FORM);
+      }
+      this._notify.info(populateSummary(loaded, 'from the server'));
     } catch (err) {
       this._notify.error(err.message);
     } finally {
@@ -700,9 +702,11 @@ export class PreviewForm {
       if (!qr) { this._notify.error(warnings.join(' ') || 'StructureMap produced no output.'); return; }
       const values = this._answerStore.toValueMap();
       const { loaded, codings } = importQRAnswers(qr, values, this._tree);
-      this._answerStore.replaceAll(values, codings);
-      this._bus.dispatch(AppEvents.REINIT_FORM);
-      this._notify.info(`Pre-filled ${loaded} answer${loaded !== 1 ? 's' : ''} via StructureMap.`);
+      if (loaded) {
+        this._answerStore.replaceAll(values, codings);
+        this._bus.dispatch(AppEvents.REINIT_FORM);
+      }
+      this._notify.info(populateSummary(loaded, 'via StructureMap'));
     } catch (err) {
       this._notify.error(err.message);
     } finally {
