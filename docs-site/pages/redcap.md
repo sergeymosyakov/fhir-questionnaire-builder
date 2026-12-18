@@ -14,7 +14,8 @@ FHIR:
 - **Field types** (text, notes, radio, dropdown, checkbox, yes/no, calc, …) →
   the matching questionnaire item types.
 - **Choices** → answer options.
-- **Branching logic** → `enableWhen` visibility conditions.
+- **Branching logic** → `enableWhen` visibility conditions, including "is answered" / "is not answered"
+  (`[field] <> ''` / `[field] = ''`) and a single ticked checkbox option (`[field(3)] = '1'`).
 - **Calculated fields** → FHIRPath `calculatedExpression` where the formula can be
   translated.
 - **Section headers** → groups inside the form. As in REDCap, a header sits on the

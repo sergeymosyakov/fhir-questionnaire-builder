@@ -162,7 +162,8 @@ FHIR:</p>
 <li><strong>Field types</strong> (text, notes, radio, dropdown, checkbox, yes/no, calc, …) →
 the matching questionnaire item types.</li>
 <li><strong>Choices</strong> → answer options.</li>
-<li><strong>Branching logic</strong> → <code>enableWhen</code> visibility conditions.</li>
+<li><strong>Branching logic</strong> → <code>enableWhen</code> visibility conditions, including &quot;is answered&quot; / &quot;is not answered&quot;
+(<code>[field] &lt;&gt; &#39;&#39;</code> / <code>[field] = &#39;&#39;</code>) and a single ticked checkbox option (<code>[field(3)] = &#39;1&#39;</code>).</li>
 <li><strong>Calculated fields</strong> → FHIRPath <code>calculatedExpression</code> where the formula can be
 translated.</li>
 <li><strong>Section headers</strong> → groups inside the form. As in REDCap, a header sits on the

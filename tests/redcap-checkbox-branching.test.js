@@ -1,6 +1,6 @@
 // REDCap branching on one checkbox option: [field(3)] = '1'.
 import { describe, it, expect } from 'vitest';
-import { branchingToEnableWhen } from '../js/fhir/converters/redcap/branching-logic.js';
+import { branchingToEnableWhen, enableWhenToBranching } from '../js/fhir/converters/redcap/branching-logic.js';
 import { parseCSV } from '../js/fhir/converters/redcap/parse-csv.js';
 import { toFHIR } from '../js/fhir/converters/redcap/to-fhir.js';
 import { fromFHIR } from '../js/fhir/converters/redcap/from-fhir.js';
@@ -40,5 +40,28 @@ describe('checkbox option branching', () => {
     const ew = q.item[0].item.find(i => i.linkId === 'detail').enableWhen;
     expect(ew).toEqual([{ question: 'sym', operator: '=', answerCoding: { code: '3' } }]);
     expect(fromFHIR(q)).toContain("[sym(3)] = '1'");
+  });
+});
+
+describe('answered / not answered branching', () => {
+  it("[q] <> '' is exists true, [q] = '' is exists false", () => {
+    expect(branchingToEnableWhen("[q] <> ''").enableWhen).toEqual([{ question: 'q', operator: 'exists', answerBoolean: true }]);
+    expect(branchingToEnableWhen("[q] = ''").enableWhen).toEqual([{ question: 'q', operator: 'exists', answerBoolean: false }]);
+  });
+  it('exports exists back to the same form', () => {
+    expect(enableWhenToBranching([{ question: 'q', operator: 'exists', answerBoolean: true }], 'all')).toBe("[q] <> ''");
+    expect(enableWhenToBranching([{ question: 'q', operator: 'exists', answerBoolean: false }], 'all')).toBe("[q] = ''");
+  });
+  it('accepts double quotes, no spaces and !=', () => {
+    expect(branchingToEnableWhen('[q] = ""').enableWhen[0].answerBoolean).toBe(false);
+    expect(branchingToEnableWhen("[q]<>''").enableWhen[0].answerBoolean).toBe(true);
+    expect(branchingToEnableWhen("[q] != ''").enableWhen[0].answerBoolean).toBe(true);
+  });
+  it('an empty-value test on a checkbox option has no enableWhen form', () => {
+    expect(branchingToEnableWhen("[sym(3)] = ''")).toBeNull();
+  });
+  it('mixes with other clauses', () => {
+    const r = branchingToEnableWhen("[a] <> '' AND [b] = '2'");
+    expect(r.enableWhen.map(e => e.operator)).toEqual(['exists', '=']);
   });
 });
