@@ -282,6 +282,7 @@ export function toFHIR(rows, opts = {}) {
 
   // Build FHIR item tree
   const rootItems = [];
+  const usedIds = new Set(rows.map((r) => r.variable)); // a form or section id never takes a variable's linkId
 
   for (const formName of formOrder) {
     const { rows: formRows } = formMap.get(formName);
@@ -298,7 +299,6 @@ export function toFHIR(rows, opts = {}) {
     }
 
     const formChildren = [];
-    const usedIds = new Set(formRows.map((r) => r.variable)); // a variable may be named like a section id
     for (const { header, rows: sectionRows } of sections) {
       const items = sectionRows.map(buildItem);
 
@@ -319,7 +319,7 @@ export function toFHIR(rows, opts = {}) {
 
     // Wrap in form group
     const formGroup = {
-      linkId: formName.replace(/\s+/g, '_').toLowerCase(),
+      linkId: uniqueId(formName.replace(/\s+/g, '_').toLowerCase(), usedIds),
       text:   formName,
       type:   'group',
       item:   formChildren,

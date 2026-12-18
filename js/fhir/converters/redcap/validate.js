@@ -34,21 +34,19 @@ const VAR_RE = /^[a-z][a-z0-9_]{0,25}$/;
 export function validateCSV(rows) {
   const issues = [];
 
-  if (!rows || rows.length === 0) {
-    issues.push({ severity: 'error', nodeId: '', message: 'CSV contains no data rows.' });
-    return issues;
-  }
-
-  // ── Check required fields are present in first row ──────────────────────
-  const required = ['variable', 'form', 'fieldType', 'fieldLabel'];
-  const missing = required.filter(k => rows[0][k] === undefined);
+  // ── Required columns present in the header (structural) ─────────────────
+  const missing = rows?.missingColumns ?? [];
   if (missing.length > 0) {
     issues.push({
       severity: 'error', nodeId: '',
       message: `Missing required CSV columns: ${missing.join(', ')}. ` +
                'Expected a standard REDCap Data Dictionary export.',
     });
-    // Can't do per-row checks without these columns
+    return issues; // per-row checks need these columns
+  }
+
+  if (!rows || rows.length === 0) {
+    issues.push({ severity: 'error', nodeId: '', message: 'CSV contains no data rows.' });
     return issues;
   }
 
