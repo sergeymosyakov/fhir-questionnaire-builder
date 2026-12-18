@@ -3,6 +3,7 @@
 import { createGroupNode, createItemNode } from '../nodes/index.js';
 import { itemExtensions, optionExtensions, itemControlCode } from './item-extensions/index.js';
 import { joinCodes } from './checklist-codec.js';
+import { FHIR } from './urls/fhir.js';
 import {
   fhirTypeToItemType,
   applyVisibility,
@@ -16,15 +17,23 @@ import {
 // A nested display item whose only job is to hold questionnaire-itemControl=help
 // text is an attachment, not a real tree node — collapsed onto the parent's
 // _helpText instead (see js/fhir/export.js for the reverse synthesis).
+const _HELP_PLAIN_KEYS = new Set(['linkId', 'type', 'text', 'extension']);
 function _isHelpAttachment(fhirChild) {
   if (fhirChild.type !== 'display') return false;
-  return itemControlCode(fhirChild) === 'help';
+  if (itemControlCode(fhirChild) !== 'help') return false;
+  // anything beyond text + the help control (modifierExtension, enableWhen, other extensions...) has no home on the parent: keep it a real child
+  return Object.keys(fhirChild).every(k => _HELP_PLAIN_KEYS.has(k))
+    && (fhirChild.extension || []).every(e => e?.url === FHIR.itemControl);
 }
 
 /** Import fhirItem.item[] into node.children, collapsing the first help attachment into node._helpText. */
 function _importChildren(fhirItem, node, linkIdMap, contained) {
   for (const child of fhirItem.item || []) {
-    if (!node._helpText && _isHelpAttachment(child)) { node._helpText = child.text || ''; continue; }
+    if (!node._helpText && _isHelpAttachment(child)) {
+      node._helpText = child.text || '';
+      if (child.linkId && child.linkId !== node.id + '-help') node._helpLinkId = child.linkId;
+      continue;
+    }
     const n = fhirItemToNode(child, linkIdMap, contained);
     if (n) node.children.push(n);
   }
