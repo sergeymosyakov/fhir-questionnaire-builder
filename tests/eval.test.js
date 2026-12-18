@@ -224,6 +224,34 @@ describe('evaluateNode — enableWhen single condition', () => {
     expect(evaluateNode(node, { answerStore: _mockAnswerStore }, []).visible).toBe(true);
   });
 
+  it('= on a checklist with several selections matches when any selected code equals', () => {
+    const node = {
+      id: 'q1', type: 'item', mandatory: false,
+      enableWhen: [{ question: 'q0', operator: '=', answerCoding: { code: 'cough' } }],
+      enableBehavior: 'all', enableWhenExpression: '',
+    };
+    _values['q0'] = 'cough,fever';
+    expect(evaluateNode(node, { answerStore: _mockAnswerStore }, []).visible).toBe(true);
+    _values['q0'] = 'fever,rash';
+    expect(evaluateNode(node, { answerStore: _mockAnswerStore }, []).visible).toBe(false);
+  });
+
+  it('!= and ordering operators on a checklist also use the any-selection rule', () => {
+    const mk = (operator, code) => ({
+      id: 'q1', type: 'item', mandatory: false,
+      enableWhen: [{ question: 'q0', operator, answerCoding: { code } }],
+      enableBehavior: 'all', enableWhenExpression: '',
+    });
+    const vis = n => evaluateNode(n, { answerStore: _mockAnswerStore }, []).visible;
+    _values['q0'] = 'cough,fever';
+    expect(vis(mk('!=', 'cough'))).toBe(true);
+    _values['q0'] = 'cough';
+    expect(vis(mk('!=', 'cough'))).toBe(false);
+    _values['q0'] = '1,5';
+    expect(vis(mk('>', '3'))).toBe(true);
+    expect(vis(mk('>', '9'))).toBe(false);
+  });
+
   it('a raw single-select code containing a comma still matches exactly', () => {
     const node = {
       id: 'q1', type: 'item', mandatory: false,
