@@ -5,7 +5,6 @@
 //   validateModalBody / validate-export-btn   export report body and its "Export anyway" button
 //   prompt-save                                filename prompt confirm
 //   fhir-file-input                   hidden FHIR file input
-//   loadConfirmModal / load-confirm-proceed-btn            "replace the open form?" dialog
 //   notif-box-error / notif-body-error                     error dialog
 
 import { test, expect } from '@playwright/test';
@@ -81,7 +80,7 @@ test('a broken file is refused and the open form stays', async ({ page }) => {
   await loadFixtureFile(page, json('bad.json', {
     resourceType: 'Questionnaire', status: 'draft', title: 'Bad',
     item: [{ linkId: 'x', type: 'string', text: 'X', enableWhen: 5 }],
-  }), { expectConfirm: true });
+  })); // set on the hidden input directly: the replace-confirmation belongs to the menu, not to the input
 
   await expect(page.getByTestId('notif-box-error')).toBeVisible();
   await expect(page.getByTestId('notif-body-error')).toContainText('could not be imported');
