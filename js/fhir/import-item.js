@@ -176,6 +176,7 @@ export function fhirItemToNode(fhirItem, linkIdMap, contained) {
     if (fhirItem.definition) node._definition = fhirItem.definition;
     if (fhirItem.code && fhirItem.code.length) node._codes = fhirItem.code;
     itemExtensions.read(fhirItem, node);
+    if (fhirItem.disabledDisplay && !node._disabledDisplay) node._disabledDisplay = fhirItem.disabledDisplay; // R5 native field, as on a question
     // Preserve any unrecognised extensions for round-trip pass-through
     const groupUnknown = _collectUnknownExtensions(fhirItem);
     if (groupUnknown) node._unknownExtensions = groupUnknown;
