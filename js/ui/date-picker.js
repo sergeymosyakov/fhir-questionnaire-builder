@@ -50,6 +50,7 @@ export function createDatePicker({ value = '', onChange, className = '', testid,
   trigger.tabIndex  = 0;
   trigger.setAttribute('role', 'button');
   trigger.setAttribute('aria-haspopup', 'dialog');
+  trigger.setAttribute('aria-expanded', 'false');
   if (testid) trigger.dataset.testid = testid;
 
   const textSpan = document.createElement('span');
@@ -75,6 +76,7 @@ export function createDatePicker({ value = '', onChange, className = '', testid,
   let _pendH = 0, _pendMin = 0;
   const _close = () => {
     if (calEl) { calEl.remove(); calEl = null; }
+    trigger.setAttribute('aria-expanded', 'false');
     document.removeEventListener('mousedown', _onOutside, true);
     document.removeEventListener('keydown',   _onEsc,     true);
     window.removeEventListener('scroll', _position, true);
@@ -85,6 +87,15 @@ export function createDatePicker({ value = '', onChange, className = '', testid,
     if (!trigger.contains(e.target) && !calEl?.contains(e.target)) _close();
   };
   const _onEsc = e => { if (e.key === 'Escape') { e.stopPropagation(); _close(); trigger.focus(); } };
+
+  // Tab past either end of the popup closes it and continues from the trigger
+  const _onTab = e => {
+    if (e.key !== 'Tab') return;
+    const stops = [...calEl.querySelectorAll('[tabindex="0"], button:not(:disabled), input')];
+    if (e.target !== stops[e.shiftKey ? 0 : stops.length - 1]) return;
+    _close();
+    trigger.focus();
+  };
 
   // Mouse acts on mousedown (keeps focus where it is); keyboard on Enter/Space, then focus is restored after the re-render
   const _focusStop = tid => (calEl?.querySelector(`[data-testid="${tid}"]:not(:disabled)`) ?? calEl?.querySelector('[tabindex="0"]'))?.focus();
@@ -144,6 +155,8 @@ export function createDatePicker({ value = '', onChange, className = '', testid,
     calEl.dataset.testid = 'dp-cal';
     calEl.setAttribute('role', 'dialog');
     calEl.setAttribute('aria-label', withTime ? 'Choose date and time' : 'Choose date');
+    trigger.setAttribute('aria-expanded', 'true');
+    calEl.addEventListener('keydown', _onTab);
     document.body.appendChild(calEl);
     _renderCal();
     _position();

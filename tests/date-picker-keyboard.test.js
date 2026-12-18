@@ -68,3 +68,31 @@ describe('date picker keyboard operation', () => {
     expect(cal().querySelector('[data-testid="dp-month-lbl"]').textContent).toBe('April 2026');
   });
 });
+
+describe('date picker Tab and aria-expanded', () => {
+  afterEach(() => { document.body.innerHTML = ''; });
+
+  it('Tab from the last stop closes the popup and returns to the trigger', () => {
+    const dp = createDatePicker({ value: '2026-03-10' });
+    document.body.append(dp.el);
+    key(dp.el, 'Enter');
+    expect(dp.el.getAttribute('aria-expanded')).toBe('true');
+    const stops = [...cal().querySelectorAll('[tabindex="0"], button:not(:disabled), input')];
+    const last = stops.at(-1);
+    last.focus();
+    key(last, 'Tab');
+    expect(cal()).toBeNull();
+    expect(document.activeElement).toBe(dp.el);
+    expect(dp.el.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('Tab between stops inside the popup keeps it open', () => {
+    const dp = createDatePicker({ value: '2026-03-10' });
+    document.body.append(dp.el);
+    key(dp.el, 'Enter');
+    const first = cal().querySelector('button:not(:disabled)');
+    first.focus();
+    key(first, 'Tab');
+    expect(cal()).not.toBeNull();
+  });
+});
