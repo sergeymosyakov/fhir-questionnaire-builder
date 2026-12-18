@@ -370,6 +370,7 @@ export class PreviewForm {
       _fpCtx: this._lastCtx,
       activeLanguage: _rc.activeLanguage,
       translations: _rc.translations,
+      questMeta: this._session.questDoc.meta, // for the questionnaire-level terminology server
     };
     const el = node.buildControl(ctx);
     this._applyA11yLabels(el, node);
