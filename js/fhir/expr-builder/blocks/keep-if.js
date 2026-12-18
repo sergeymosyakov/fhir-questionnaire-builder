@@ -31,7 +31,7 @@ registerBlock({
     if (!['EqualityExpression', 'InequalityExpression'].includes(test.type) || !COMPARE_OPS.includes(test.text) || kids(test).length !== 2) return null;
     if (!isThis(kids(test)[0], kids)) return null;
     const value = toBlock(kids(test)[1]);
-    if (value?.kind !== BlockKind.LITERAL || value.dataType !== 'number') return null;
+    if (value?.kind !== BlockKind.LITERAL || value.dataType !== 'number' || value.text !== undefined) return null; // a spelled number (1.0) stays raw
     const target = receiver();
     return target ? keepIf(target, test.text, value.value) : null;
   },

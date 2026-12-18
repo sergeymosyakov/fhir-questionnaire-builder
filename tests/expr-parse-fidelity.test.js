@@ -29,6 +29,20 @@ describe('expression parse -> emit keeps what was written', () => {
     expect(roundTrip(s)).toBe(s);
   });
 
+  it.each([
+    `${A}.answer.valueInteger * -1.0`,
+    `${A}.answer.valueDecimal * -0.10`,
+    `${A}.answer.valueDecimal.where($this > 1.0)`,
+    `${A}.answer.valueDecimal.where($this >= 2.50)`,
+  ])('negated and filtered decimals keep their spelling too: %s', (s) => {
+    expect(roundTrip(s)).toBe(s);
+  });
+
+  it('negative and filtered numbers in canonical form still parse into blocks', () => {
+    expect(parseExpression(`${A}.answer.valueInteger * -1`, fp).right).toEqual({ kind: BlockKind.LITERAL, dataType: 'number', value: -1 });
+    expect(parseExpression(`${A}.answer.valueDecimal.where($this > 1)`, fp).kind).toBe('keepIf');
+  });
+
   it('a canonical number stays a plain literal block', () => {
     const b = parseExpression(`${A}.answer.valueInteger > 1.5`, fp);
     expect(b.right).toEqual({ kind: BlockKind.LITERAL, dataType: 'number', value: 1.5 });

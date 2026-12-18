@@ -351,6 +351,7 @@ function parseCompareWhere(node) {
   if (!litTerm || litTerm.type !== 'LiteralTerm') return null;
   const lit = mapLiteral(litTerm);
   if (!lit || (lit.dataType !== 'number' && lit.dataType !== 'string')) return null;
+  if (lit.text !== undefined) return null; // a number with its own spelling (1.0) stays raw: the filter keeps only the value
   return { op: 'compare', cmp: node.text, value: lit.value, dataType: lit.dataType };
 }
 
