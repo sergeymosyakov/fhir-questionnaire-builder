@@ -4,7 +4,6 @@ import { ITEM_DISABLED_DISPLAY_EXTENSION_URL } from '../format-registry.js';
 
 class DisabledDisplayExtension extends ItemExtension {
   urls = [ITEM_DISABLED_DISPLAY_EXTENSION_URL];
-  canRead(node) { return node.type !== 'group'; }
   canWrite() { return false; }
   read([ext], node) { if (ext.valueCode) node._disabledDisplay = ext.valueCode; }
 }
