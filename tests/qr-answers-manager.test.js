@@ -136,6 +136,17 @@ describe('QRAnswersManager.apply — questionnaire mismatch', () => {
 });
 
 // ── apply — unmatched items warning ──────────────────────────────────────────
+describe('QRAnswersManager.apply — answers without a code', () => {
+  it('lists them in the report', () => {
+    importQRAnswers.mockReturnValue({ ...SUCCESS, skipped: ['c1'] });
+    makeManager().apply({});
+    const [, , { extraIssues: issues }] = validateModal.show.mock.calls[0];
+    expect(issues[0].severity).toBe('warning');
+    expect(issues[0].message).toContain('without a code');
+    expect(issues[0].message).toContain('c1');
+  });
+});
+
 describe('QRAnswersManager.apply — unmatched items', () => {
   it('shows validateModal with unmatched warning', () => {
     importQRAnswers.mockReturnValue({ ...SUCCESS, unmatched: ['q1', 'q2'] });

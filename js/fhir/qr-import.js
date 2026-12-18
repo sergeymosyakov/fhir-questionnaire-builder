@@ -14,11 +14,11 @@ function _collectLinkIds(nodes, set = new Set()) {
 // Flatten QR item[] recursively → { [linkId]: [row0, row1, …] } (repeat rows as array).
 // A repeating group instead maps to one answer map per QR item occurrence, as the store expects.
 // Containers are null-prototype so linkIds like 'constructor' or '__proto__' are plain keys.
-function _flattenQR(items, out = Object.create(null), repeatGroups = new Set(), openChoiceIds = new Set()) {
+function _flattenQR(items, out = Object.create(null), repeatGroups = new Set(), openChoiceIds = new Set(), skipped = []) {
   for (const item of items || []) {
     if (item.linkId === '__proto__') continue;
     if (repeatGroups.has(item.linkId)) {
-      (out[item.linkId] ||= []).push(_flattenQR(item.item, Object.create(null), repeatGroups, openChoiceIds));
+      (out[item.linkId] ||= []).push(_flattenQR(item.item, Object.create(null), repeatGroups, openChoiceIds, skipped));
       continue;
     }
     if (item.answer && item.answer.length) {
@@ -26,7 +26,10 @@ function _flattenQR(items, out = Object.create(null), repeatGroups = new Set(), 
         if (ans.valueBoolean  !== undefined) return ans.valueBoolean;
         // open-choice keeps the whole Coding (a picked option); other choice types keep the code
         if (ans.valueCoding   !== undefined) {
-          if (!openChoiceIds.has(item.linkId)) return ans.valueCoding.code;
+          if (!openChoiceIds.has(item.linkId)) {
+            if (ans.valueCoding.code === undefined) skipped.push(item.linkId); // a coding with only a display has no code to select; said so, not guessed
+            return ans.valueCoding.code;
+          }
           const c = ans.valueCoding;
           return { code: c.code ?? c.display ?? '', ...(c.display ? { display: c.display } : {}), ...(c.system ? { system: c.system } : {}) };
         }
@@ -60,11 +63,11 @@ function _flattenQR(items, out = Object.create(null), repeatGroups = new Set(), 
       if (vals.length) out[item.linkId] = [...(out[item.linkId] || []), ...vals];
       // Nested items inside answers (non-group questions with sub-items)
       for (const ans of item.answer) {
-        if (ans.item) _flattenQR(ans.item, out, repeatGroups, openChoiceIds);
+        if (ans.item) _flattenQR(ans.item, out, repeatGroups, openChoiceIds, skipped);
       }
     }
     // Group children
-    if (item.item) _flattenQR(item.item, out, repeatGroups, openChoiceIds);
+    if (item.item) _flattenQR(item.item, out, repeatGroups, openChoiceIds, skipped);
   }
   return out;
 }
@@ -102,7 +105,8 @@ export function importQRAnswers(qrJson, values, tree) {
   }
 
   const knownIds  = _collectLinkIds(tree);
-  const extracted = _flattenQR(qrJson.item || [], undefined, _collectRepeatGroupIds(tree), _collectOpenChoiceIds(tree));
+  const skipped   = [];
+  const extracted = _flattenQR(qrJson.item || [], undefined, _collectRepeatGroupIds(tree), _collectOpenChoiceIds(tree), skipped);
   const unmatched = [];
   let loaded = 0;
 
@@ -133,7 +137,7 @@ export function importQRAnswers(qrJson, values, tree) {
   };
   mergeChecklists(tree, values);
 
-  return { ok: true, loaded, unmatched, questionnaire: qrJson.questionnaire || '', codings: collectResponseCodings(qrJson.item),
+  return { ok: true, loaded, unmatched, skipped: [...new Set(skipped)], questionnaire: qrJson.questionnaire || '', codings: collectResponseCodings(qrJson.item),
     meta: {
       status:           qrJson.status  || 'in-progress',
       subject:          qrJson.subject?.reference || '',
