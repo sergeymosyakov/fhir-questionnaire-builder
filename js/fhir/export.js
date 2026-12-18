@@ -318,8 +318,8 @@ export function buildFHIRObject(questDoc = EventState.get(AppEvents.APP_CONTEXT_
     ...(questMeta.launchContexts || []).filter(lc => lc.name.trim()).map(lc => ({
       url: FHIR.launchContext,
       extension: [
-        { url: 'name', valueCoding: { system: FHIR.launchContextCS, code: lc.name.trim() } },
-        ...(lc.type.trim() ? [{ url: 'type', valueCode: lc.type.trim() }] : []),
+        { url: 'name', valueCoding: lc._nameCoding?.code === lc.name.trim() ? lc._nameCoding : { system: FHIR.launchContextCS, code: lc.name.trim() } },
+        ...[lc.type.trim(), ...(lc._moreTypes || [])].filter(Boolean).map(valueCode => ({ url: 'type', valueCode })),
         ...(lc.description.trim() ? [{ url: 'description', valueString: lc.description.trim() }] : []),
       ],
     })),

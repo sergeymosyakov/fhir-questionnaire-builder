@@ -230,12 +230,15 @@ export function importFHIR(fhirJson, opts = {}) {
   questMeta.launchContexts = launchCtxExts.map(e => {
     const subs = e.extension || [];
     const nameSub = subs.find(s => s.url === 'name');
-    const typeSub = subs.find(s => s.url === 'type');
+    const types   = subs.filter(s => s.url === 'type' && s.valueCode).map(s => s.valueCode);
     const descSub = subs.find(s => s.url === 'description');
     return {
       name:        nameSub?.valueCoding?.code || nameSub?.valueId || '',
-      type:        typeSub?.valueCode || '',
+      type:        types[0] || '',
       description: descSub?.valueString || '',
+      // what the editor has no field for: the other types and the name's own coding, kept so a re-export does not change them
+      ...(types.length > 1 ? { _moreTypes: types.slice(1) } : {}),
+      ...(nameSub?.valueCoding ? { _nameCoding: JSON.parse(JSON.stringify(nameSub.valueCoding)) } : {}),
     };
   });
 
