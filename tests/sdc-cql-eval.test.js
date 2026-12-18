@@ -71,3 +71,10 @@ describe('resolveCqlInitialValues — happy path', () => {
     expect(values['age-in-months']).toBe('36');
   });
 });
+
+describe('resolveCqlInitialValues — inherited keys', () => {
+  it('an expression named like an Object.prototype member yields no value', async () => {
+    const node = { ...cqlNode('x'), _initialExpr: 'toString' };
+    expect(await resolveCqlInitialValues(makeQuestJson(), [node], { age: 2 })).toEqual({});
+  });
+});

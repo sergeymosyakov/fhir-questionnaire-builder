@@ -255,7 +255,7 @@ export function evalInitialExprNodes(nodes, qr, fp, values, envVars = {}, cqlVal
   const env = { resource: qr, ...envVars };
   for (const node of nodes) {
     if (node._initialExprLanguage === 'text/cql-identifier') {
-      if (node.id in cqlValues) values[node.id] = cqlValues[node.id];
+      if (Object.hasOwn(cqlValues, node.id)) values[node.id] = cqlValues[node.id];
     } else if (node._initialExpr) {
       try {
         const result = fp.evaluate(qr, node._initialExpr, env, fhirModel());
