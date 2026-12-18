@@ -85,7 +85,7 @@ export async function resolveCqlInitialValues(questJson, tree, envVars = {}) {
 
   const values = {};
   for (const node of cqlNodes) {
-    if (node._initialExpr in cqlResults) values[node.id] = coerceCqlResult(node, cqlResults[node._initialExpr]);
+    if (Object.hasOwn(cqlResults, node._initialExpr)) values[node.id] = coerceCqlResult(node, cqlResults[node._initialExpr]);
   }
   return values;
 }

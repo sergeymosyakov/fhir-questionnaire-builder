@@ -198,6 +198,11 @@ describe('evalCalcNodes', () => {
 const { evalInitialExprNodes } = await import('../js/fhir/calc.js');
 
 describe('evalInitialExprNodes', () => {
+  it('a cql-identifier node named like an Object.prototype member gets no value', () => {
+    const values = {};
+    evalInitialExprNodes([{ id: 'toString', _initialExprLanguage: 'text/cql-identifier' }], {}, {}, values, {}, {});
+    expect(Object.hasOwn(values, 'toString')).toBe(false);
+  });
   it('does nothing when no _initialExpr', () => {
     const nodes = [{ id: 'q1', type: 'item' }];
     const values = {};
