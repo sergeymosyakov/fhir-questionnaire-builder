@@ -99,6 +99,7 @@
 }
 .dp-day:not(.dp-day--blank):hover { background: #f0f4ff; color: var(--c-primary); }
 .dp-day--blank { cursor: default; }
+.dp-day:focus-visible, .dp-cell:focus-visible { outline: 2px solid var(--c-primary); outline-offset: -2px; }
 .dp-day--today {
   font-weight: 700;
   color: var(--c-primary);

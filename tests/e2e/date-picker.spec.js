@@ -98,6 +98,33 @@ test.describe('Date picker', () => {
     await expect(trigger).toHaveAttribute('data-value', `${pickedYear}-01-15`);
   });
 
+  test('keyboard: Enter opens, arrows move between days, Enter picks, Escape closes', async ({ page }) => {
+    await freshStart(page);
+    await clickAddRootGroup(page);
+    const itemId = await addItem(page, '1', 1);
+    await setDateType(page, itemId);
+
+    const trigger = page.locator(`[data-preview-id="${itemId}"]`).getByTestId('date-input');
+    await trigger.focus();
+    await page.keyboard.press('Enter');
+    const cal = page.getByTestId('dp-cal');
+    await expect(cal).toBeVisible();
+    await page.keyboard.press('Home'); // first day of the shown month
+    const first = cal.getByTestId('dp-day').filter({ hasText: /^1$/ });
+    await expect(first).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await expect(cal.getByTestId('dp-day').filter({ hasText: /^2$/ })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(cal).not.toBeVisible();
+    await expect(trigger).toHaveAttribute('data-value', /^\d{4}-\d{2}-02$/);
+
+    await trigger.focus(); // the preview may re-render after a pick
+    await page.keyboard.press('Enter');
+    await expect(cal).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(cal).not.toBeVisible();
+  });
+
   test('can select a specific month from the months grid', async ({ page }) => {
     await freshStart(page);
     await clickAddRootGroup(page);
