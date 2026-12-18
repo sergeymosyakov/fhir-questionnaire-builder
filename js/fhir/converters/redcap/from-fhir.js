@@ -172,7 +172,8 @@ function flattenItems(items, formName, sectionHdr, out, depth = 0, checkboxIds =
     }
 
     // Determine if this item has REDCap round-trip data
-    const hasRcExts = (item.extension || []).some(e => e?.url?.startsWith(RC));
+    // text-validation only remembers a format; on its own it says nothing about where the item came from
+    const hasRcExts = (item.extension || []).some(e => e?.url?.startsWith(RC) && e.url !== RC + 'text-validation');
 
     // ── Field type ─────────────────────────────────────────────────────────
     let fieldType;

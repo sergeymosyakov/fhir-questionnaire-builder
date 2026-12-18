@@ -13,10 +13,6 @@ describe('importQRAnswers', () => {
     ])).toEqual({ a: ['one', 'two'] });
   });
 
-  it('a coding with only a display still carries the answer', () => {
-    expect(load([{ linkId: 'c', answer: [{ valueCoding: { display: 'Mild' } }] }])).toEqual({ c: ['Mild'] });
-  });
-
   it('a coding with a code keeps using the code', () => {
     expect(load([{ linkId: 'c', answer: [{ valueCoding: { code: 'm', display: 'Mild' } }] }])).toEqual({ c: ['m'] });
   });

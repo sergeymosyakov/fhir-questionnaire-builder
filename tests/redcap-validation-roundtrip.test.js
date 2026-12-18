@@ -33,4 +33,13 @@ describe('REDCap text validation type round trip', () => {
     const back = parseCSV(fromFHIR(q));
     expect(back[0].textValidation).toBe('integer');
   });
+
+  it('an item whose only REDCap extension is the validation type still exports a branching added in the builder', () => {
+    const { q } = cycle(row('a', 'integer'), row('b', 'email'));
+    const item = q.item[0].item.find(i => i.linkId === 'b');
+    item.enableWhen = [{ question: 'a', operator: '=', answerInteger: 1 }];
+    const back = parseCSV(fromFHIR(q));
+    expect(back.find(r => r.variable === 'b').branchingLogic).toContain('[a]');
+    expect(back.find(r => r.variable === 'b').textValidation).toBe('email');
+  });
 });

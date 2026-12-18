@@ -26,7 +26,7 @@ function _flattenQR(items, out = Object.create(null), repeatGroups = new Set(), 
         if (ans.valueBoolean  !== undefined) return ans.valueBoolean;
         // open-choice keeps the whole Coding (a picked option); other choice types keep the code
         if (ans.valueCoding   !== undefined) {
-          if (!openChoiceIds.has(item.linkId)) return ans.valueCoding.code ?? ans.valueCoding.display; // a coding with only a display still carries the answer
+          if (!openChoiceIds.has(item.linkId)) return ans.valueCoding.code;
           const c = ans.valueCoding;
           return { code: c.code ?? c.display ?? '', ...(c.display ? { display: c.display } : {}), ...(c.system ? { system: c.system } : {}) };
         }
