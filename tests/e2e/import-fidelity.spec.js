@@ -2,14 +2,18 @@
 // Run: npx playwright test tests/e2e/import-fidelity.spec.js
 //
 // data-testid registry:
+//   validateModalBody / validate-export-btn   export report body and its "Export anyway" button
+//   prompt-save                                filename prompt confirm
 //   fhir-file-input                   hidden FHIR file input
 //   loadConfirmModal / load-confirm-proceed-btn            "replace the open form?" dialog
 //   notif-box-error / notif-body-error                     error dialog
 
 import { test, expect } from '@playwright/test';
 import { FHIR } from '../../js/fhir/urls/fhir.js';
+import { readFileSync } from 'node:fs';
 import { loadFixtureFile } from './helpers/load-fixture.js';
 import { exportFHIR } from './helpers/metadata.js';
+import { openDropdownItem } from './helpers/dropdown.js';
 
 const json = (name, data) => ({ name, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(data)) });
 const HELP = { url: FHIR.itemControl, valueCodeableConcept: { coding: [{ system: FHIR.itemControlCS, code: 'help' }] } };
@@ -39,7 +43,17 @@ test('a help child carrying a modifierExtension is kept, not folded away', async
     item: [{ linkId: 'q1', type: 'string', text: 'Q', item: [{ linkId: 'q1_help', type: 'display', text: 'Hint', extension: [HELP], modifierExtension: mod }] }],
   }));
   await expect(page.locator('[data-preview-id="q1"]')).toBeVisible({ timeout: 10_000 });
-  const out = await exportFHIR(page);
+
+  // the builder keeps the extension but does not interpret it: the export report says so before saving
+  await openDropdownItem(page, 'export-btn', 'export-quest-item');
+  await expect(page.getByTestId('saveFormatModal')).toBeVisible();
+  await page.getByTestId('saveFormatModalApply').click();
+  await expect(page.getByTestId('validateModalBody')).toContainText('modifierExtension');
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByTestId('validate-export-btn').click().then(() => page.getByTestId('prompt-save').click()),
+  ]);
+  const out = JSON.parse(readFileSync(await download.path(), 'utf8'));
   expect(out.item[0].item[0].modifierExtension).toEqual(mod);
 });
 
