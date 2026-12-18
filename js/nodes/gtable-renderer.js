@@ -132,6 +132,7 @@ export class GTableRenderer {
 
     for (let i = 0; i < count; i++) {
       const instPath   = [...instancePath, { id: group.id, idx: i }];
+      try { // a throwing cell must not leave the context in this row's scope
       rc.instancePath  = instPath;
       const instResults = rc.evalChildren(group.children, instPath);
       rc.resultMap = new Map(instResults.map(r => [r.node.id, r]));
@@ -159,11 +160,11 @@ export class GTableRenderer {
         actionTd.appendChild(rm);
       }
       tr.appendChild(actionTd);
-
-      // Restore
-      rc.resultMap    = saved.map;
-      rc.visible      = saved.visible;
-      rc.instancePath = saved.path;
+      } finally {
+        rc.resultMap    = saved.map;
+        rc.visible      = saved.visible;
+        rc.instancePath = saved.path;
+      }
     }
   }
 

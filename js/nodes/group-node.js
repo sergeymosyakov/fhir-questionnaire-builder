@@ -240,12 +240,15 @@ export class GroupNode extends BaseNode {
         block.appendChild(rm);
       }
 
-      rc.instancePath = instPath;
-      const instResults = rc.evalChildren(this.children, instPath);
-      rc.resultMap = new Map(instResults.map(r => [r.node.id, r]));
-      rc.visible   = instResults;
-      this._appendChildRows(block, rc);
-      rc.resultMap = saved.map; rc.visible = saved.visible; rc.instancePath = saved.path;
+      try {
+        rc.instancePath = instPath;
+        const instResults = rc.evalChildren(this.children, instPath);
+        rc.resultMap = new Map(instResults.map(r => [r.node.id, r]));
+        rc.visible   = instResults;
+        this._appendChildRows(block, rc);
+      } finally { // a throwing child must not leave the context in this instance's scope
+        rc.resultMap = saved.map; rc.visible = saved.visible; rc.instancePath = saved.path;
+      }
 
       wrap.appendChild(block);
     }
