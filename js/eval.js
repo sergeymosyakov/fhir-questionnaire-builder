@@ -90,9 +90,17 @@ export function compareValue(val, ew) {
   // A picked open-choice option compares by its code
   if (isCoded(val)) val = val.code;
   let current = val !== undefined && val !== null ? String(val) : '';
-  // A single checklist selection is stored with commas encoded; compare its decoded code
-  if (ew.answerCoding && typeof val === 'string' && splitCodes(val).length === 1) current = splitCodes(val)[0];
-  switch (ew.operator) {
+  // A checklist keeps its selections in one encoded string: compare decoded codes, any selection may satisfy
+  if (ew.answerCoding && typeof val === 'string') {
+    const codes = splitCodes(val);
+    if (codes.length === 1) current = codes[0];
+    else if (codes.length > 1 && current !== coerced) return codes.some(c => compareText(c, coerced, ew.operator));
+  }
+  return compareText(current, coerced, ew.operator);
+}
+
+function compareText(current, coerced, operator) {
+  switch (operator) {
     case '=':  return current === coerced;
     case '!=': return current !== coerced;
     case '>':  return Number(current) > Number(coerced);

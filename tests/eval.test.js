@@ -224,6 +224,18 @@ describe('evaluateNode — enableWhen single condition', () => {
     expect(evaluateNode(node, { answerStore: _mockAnswerStore }, []).visible).toBe(true);
   });
 
+  it('= on a checklist with several selections matches when any selected code equals', () => {
+    const node = {
+      id: 'q1', type: 'item', mandatory: false,
+      enableWhen: [{ question: 'q0', operator: '=', answerCoding: { code: 'cough' } }],
+      enableBehavior: 'all', enableWhenExpression: '',
+    };
+    _values['q0'] = 'cough,fever';
+    expect(evaluateNode(node, { answerStore: _mockAnswerStore }, []).visible).toBe(true);
+    _values['q0'] = 'fever,rash';
+    expect(evaluateNode(node, { answerStore: _mockAnswerStore }, []).visible).toBe(false);
+  });
+
   it('a raw single-select code containing a comma still matches exactly', () => {
     const node = {
       id: 'q1', type: 'item', mandatory: false,
