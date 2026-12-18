@@ -42,6 +42,6 @@ test('an answer with a display-only coding is listed in the report', async ({ pa
 test('an answer with a code loads without any report', async ({ page }) => {
   await start(page);
   await page.getByTestId('qr-file-input').setInputFiles(json('r.json', response({ code: 'mild', display: 'Mild' })));
-  await expect(page.locator('[data-preview-id="sev"]')).toBeVisible();
+  await expect(page.locator('[data-preview-id="sev"] .sc-trigger-text')).toHaveText('Mild'); // the answer really loaded
   await expect(page.getByTestId('validateModalBody')).toBeHidden();
 });

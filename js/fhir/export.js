@@ -235,7 +235,8 @@ export function nodeToFHIRItem(node) {
   // que-6: display items cannot have repeats (R4 invariant)
   if ((node.repeats || node.itemType === 'checklist') && !itemInvariants.forbids(node, 'repeats')) fhirItem.repeats = true;
   // Pass-through: unknown extensions collected on import or added via Props modal
-  const ext = [...written.extension, ...(node._unknownExtensions || []).map(e => JSON.parse(JSON.stringify(e)))];
+  // a pass-through entry whose URL a class has just written is stale (e.g. a question turned into a display item): the class wins
+  const ext = [...written.extension, ...(node._unknownExtensions || []).filter(e => !written.extension.some(w => w.url === e.url)).map(e => JSON.parse(JSON.stringify(e)))];
   if (ext.length) fhirItem.extension = ext;
   if (node._modifierExtensions?.length) fhirItem.modifierExtension = JSON.parse(JSON.stringify(node._modifierExtensions));
 

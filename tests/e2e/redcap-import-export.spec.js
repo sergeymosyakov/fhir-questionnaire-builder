@@ -247,4 +247,3 @@ test.describe('REDCap text validation round trip', () => {
     expect(text).toMatch(/^visit,.*,date_dmy,/m);
   });
 });
-

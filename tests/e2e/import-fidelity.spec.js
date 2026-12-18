@@ -3,16 +3,13 @@
 //
 // data-testid registry:
 //   fhir-file-input                   hidden FHIR file input
-//   export-btn / export-quest-item    Export ▾ and its "Questionnaire…" item
-//   saveFormatModal / saveFormatModalApply / prompt-save   the save dialog
 //   loadConfirmModal / load-confirm-proceed-btn            "replace the open form?" dialog
 //   notif-box-error / notif-body-error                     error dialog
 
-import { readFileSync } from 'node:fs';
 import { test, expect } from '@playwright/test';
 import { FHIR } from '../../js/fhir/urls/fhir.js';
 import { loadFixtureFile } from './helpers/load-fixture.js';
-import { openDropdownItem } from './helpers/dropdown.js';
+import { exportFHIR } from './helpers/metadata.js';
 
 const json = (name, data) => ({ name, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(data)) });
 const HELP = { url: FHIR.itemControl, valueCodeableConcept: { coding: [{ system: FHIR.itemControlCS, code: 'help' }] } };
@@ -23,16 +20,6 @@ async function start(page) {
   await page.waitForSelector('[data-testid="add-menu-btn"]', { timeout: 10_000 });
 }
 
-async function exportQuestionnaire(page) {
-  await openDropdownItem(page, 'export-btn', 'export-quest-item');
-  await expect(page.getByTestId('saveFormatModal')).toBeVisible();
-  const [download] = await Promise.all([
-    page.waitForEvent('download'),
-    page.getByTestId('saveFormatModalApply').click().then(() => page.getByTestId('prompt-save').click()),
-  ]);
-  return JSON.parse(readFileSync(await download.path(), 'utf8'));
-}
-
 test('a help child keeps its own linkId on export', async ({ page }) => {
   await start(page);
   await loadFixtureFile(page, json('q.json', {
@@ -40,7 +27,7 @@ test('a help child keeps its own linkId on export', async ({ page }) => {
     item: [{ linkId: 'q1', type: 'string', text: 'Q', item: [{ linkId: 'q1_help', type: 'display', text: 'Hint', extension: [HELP] }] }],
   }));
   await expect(page.locator('[data-preview-id="q1"]')).toBeVisible({ timeout: 10_000 });
-  const out = await exportQuestionnaire(page);
+  const out = await exportFHIR(page);
   expect(out.item[0].item[0]).toMatchObject({ linkId: 'q1_help', type: 'display', text: 'Hint' });
 });
 
@@ -52,7 +39,7 @@ test('a help child carrying a modifierExtension is kept, not folded away', async
     item: [{ linkId: 'q1', type: 'string', text: 'Q', item: [{ linkId: 'q1_help', type: 'display', text: 'Hint', extension: [HELP], modifierExtension: mod }] }],
   }));
   await expect(page.locator('[data-preview-id="q1"]')).toBeVisible({ timeout: 10_000 });
-  const out = await exportQuestionnaire(page);
+  const out = await exportFHIR(page);
   expect(out.item[0].item[0].modifierExtension).toEqual(mod);
 });
 
@@ -63,7 +50,7 @@ test('a group keeps disabledDisplay through import and export', async ({ page })
     item: [{ linkId: 'g', type: 'group', text: 'G', disabledDisplay: 'hidden', item: [{ linkId: 'c', type: 'string', text: 'C' }] }],
   }));
   await expect(page.locator('[data-preview-id="g"]')).toBeVisible({ timeout: 10_000 });
-  const out = await exportQuestionnaire(page);
+  const out = await exportFHIR(page);
   const group = out.item[0];
   const viaExtension = (group.extension || []).some(e => e.url.endsWith('item-disabledDisplay') && e.valueCode === 'hidden');
   expect(group.disabledDisplay === 'hidden' || viaExtension).toBe(true);

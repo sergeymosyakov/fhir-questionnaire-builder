@@ -42,6 +42,18 @@ describe('displayCategory on a question', () => {
   });
 });
 
+describe('a question turned into a display item', () => {
+  it('exports the category the node now holds, not the stale pass-through copy as well', () => {
+    load({ linkId: 'a', type: 'string', text: 'A', extension: [cat('help')] });
+    const node = questDoc.tree[0];
+    node.itemType = 'display';
+    node._displayCategory = 'instructions';
+    const exts = (buildFHIRObject().item[0].extension || []).filter(e => e.url === FHIR.displayCategory);
+    expect(exts).toHaveLength(1);
+    expect(exts[0].valueCodeableConcept.coding[0].code).toBe('instructions');
+  });
+});
+
 describe('displayCategory on a display item and a group is unchanged', () => {
   it('display and group still read it into _displayCategory', () => {
     load({ linkId: 'd', type: 'display', text: 'D', extension: [cat('instructions')] });
