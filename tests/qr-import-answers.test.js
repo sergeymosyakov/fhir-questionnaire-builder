@@ -16,4 +16,16 @@ describe('importQRAnswers', () => {
   it('a coding with a code keeps using the code', () => {
     expect(load([{ linkId: 'c', answer: [{ valueCoding: { code: 'm', display: 'Mild' } }] }])).toEqual({ c: ['m'] });
   });
+
+  it('reports an answer whose coding has only a display, instead of dropping it silently', () => {
+    const values = {};
+    const result = importQRAnswers(qr([{ linkId: 'c', answer: [{ valueCoding: { display: 'Mild' } }] }]), values, tree);
+    expect(values).toEqual({});
+    expect(result.skipped).toEqual(['c']);
+  });
+
+  it('reports nothing for ordinary answers', () => {
+    const result = importQRAnswers(qr([{ linkId: 'c', answer: [{ valueCoding: { code: 'm' } }] }]), {}, tree);
+    expect(result.skipped).toEqual([]);
+  });
 });

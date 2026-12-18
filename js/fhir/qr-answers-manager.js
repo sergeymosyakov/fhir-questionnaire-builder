@@ -71,6 +71,14 @@ export class QRAnswersManager {
       });
     }
 
+    if (result.skipped?.length) {
+      const preview = result.skipped.slice(0, 5).join(', ') + (result.skipped.length > 5 ? '\u2026' : '');
+      issues.push({
+        severity: 'warning', nodeId: null,
+        message: result.skipped.length + ' answer(s) hold a coding without a code and were not loaded: ' + preview,
+      });
+    }
+
     document.dispatchEvent(new CustomEvent(AppEvents.RESPONSE_CHANGED));
 
     if (issues.length > 0 && this._validateEnabled) {

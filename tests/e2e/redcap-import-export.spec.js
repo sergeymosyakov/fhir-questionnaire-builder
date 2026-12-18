@@ -30,6 +30,7 @@
 import { test, expect } from '@playwright/test';
 import { openDropdownItem, pickCustomSelect } from './helpers/dropdown.js';
 import path from 'path';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'url';
 import { clickAddRootGroup } from './helpers/builder.js';
 
@@ -213,5 +214,36 @@ test.describe('REDCap CSV export', () => {
     await expect(page.getByTestId('prompt-save')).toBeVisible({ timeout: 8_000 });
     await expect(validateModal(page)).not.toBeVisible();
     await page.keyboard.press('Escape');
+  });
+});
+
+test.describe('REDCap text validation round trip', () => {
+  const HEADER = 'Variable / Field Name,Form Name,Section Header,Field Type,Field Label,"Choices, Calculations, OR Slider Labels",Field Note,Text Validation Type OR Show Slider Number,Text Validation Min,Text Validation Max,Identifier?,Branching Logic (Show field only if...),Required Field?,Custom Alignment,Question Number (surveys only),Matrix Group Name,Matrix Ranking?,Field Annotation';
+  const csv = [
+    HEADER,
+    'mail,contact,,text,E-mail,,,email,,,,,,,,,,',
+    'visit,contact,,text,Visit date,,,date_dmy,,,,,,,,,,',
+  ].join('\n');
+
+  test('email and date_dmy survive CSV import -> REDCap CSV export', async ({ page }) => {
+    await freshStart(page);
+    await loadREDCapCSV(page, { name: 'dict.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+    await expect(page.locator('[data-node-id]').first()).toBeVisible({ timeout: 10_000 });
+
+    const [download] = await Promise.all([
+      page.waitForEvent('download', { timeout: 12_000 }),
+      (async () => {
+        await openDropdownItem(page, 'export-btn', 'export-quest-item');
+        await expect(page.getByTestId('saveFormatModal')).toBeVisible();
+        await pickCustomSelect(page, 'save-format-select', 'redcap');
+        await page.getByTestId('saveFormatModalApply').click();
+        await expect(page.getByTestId('prompt-save')).toBeVisible({ timeout: 8_000 });
+        await page.getByTestId('prompt-save').click();
+      })(),
+    ]);
+
+    const text = readFileSync(await download.path(), 'utf8');
+    expect(text).toMatch(/^mail,.*,email,/m);
+    expect(text).toMatch(/^visit,.*,date_dmy,/m);
   });
 });

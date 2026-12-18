@@ -16,6 +16,8 @@ const NOTE = {
 class DisplayCategory extends ItemExtension {
   urls = [FHIR.displayCategory];
   canRead(node) { return node.type === 'group' || node.itemType === 'display'; }
+  // on any other item the builder has no use for it: it stays in pass-through and goes out as written (the version still decides in enforce())
+  consumed(_entry, fhirItem) { return fhirItem.type === 'group' || fhirItem.type === 'display'; }
   canWrite(node) { return !!node._displayCategory; }
   read([ext], node) {
     const code = ext.valueCodeableConcept?.coding?.[0]?.code;
