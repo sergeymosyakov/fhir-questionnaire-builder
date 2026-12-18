@@ -1,0 +1,32 @@
+// REDCap text-validation type <-> FHIR item type, shared by both converters.
+
+/** REDCap text validation type -> FHIR item type. */
+export function textValidationToFhirType(tv) {
+  switch ((tv || '').toLowerCase()) {
+    case 'integer':           return 'integer';
+    case 'number':
+    case 'number_2dp':
+    case 'number_1dp':        return 'decimal';
+    case 'date_ymd':
+    case 'date_mdy':
+    case 'date_dmy':          return 'date';
+    case 'datetime_ymd':
+    case 'datetime_mdy':
+    case 'datetime_dmy':
+    case 'datetime_seconds_ymd': return 'dateTime';
+    case 'time':              return 'time';
+    default:                  return 'string'; // email, phone, zipcode, alpha_only, ... are format checks only
+  }
+}
+
+/** The validation type a FHIR item type stands for when nothing more specific was recorded. */
+export function validationForFhirType(type) {
+  switch (type) {
+    case 'integer':  return 'integer';
+    case 'decimal':  return 'number';
+    case 'date':     return 'date_ymd';
+    case 'dateTime': return 'datetime_ymd';
+    case 'time':     return 'time';
+    default:         return '';
+  }
+}

@@ -146,7 +146,7 @@ class LoadFormatModal extends Modal {
         validateModal.show('REDCap Import \u2014 Warnings', 'import', { extraIssues: issues });
       }
       const fhirJson = toFHIR(rows, { title: file.name.replace(/\.csv$/i, '') });
-      this._onLoaded?.(fhirJson, file.name);
+      (this._onLoaded ?? this._defaultOnLoaded)(fhirJson, file.name);
     } catch (err) {
       progress.hide();
       showError('REDCap import failed: ' + err.message);
@@ -162,7 +162,7 @@ class LoadFormatModal extends Modal {
       const { data } = await readFileAsJSON(e);
       progress.hide();
       const questionnaire = applyStructureDefinition(data, fileName.replace(/\.json$/i, ''));
-      if (questionnaire) this._onLoaded?.(questionnaire, fileName);
+      if (questionnaire) (this._onLoaded ?? this._defaultOnLoaded)(questionnaire, fileName);
     } catch (err) {
       progress.hide();
       if (err) showError('StructureDefinition generation failed: ' + err.message);

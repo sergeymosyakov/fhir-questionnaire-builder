@@ -34,6 +34,12 @@ beforeEach(() => {
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
+describe('populateFromServer without a server', () => {
+  it('says so instead of failing on an undefined URL', async () => {
+    await expect(populateFromServer(undefined, Q, 'Patient/1')).rejects.toThrow(/No FHIR server is configured/);
+  });
+});
+
 describe('populateFromServer request', () => {
   it('posts a Parameters resource to {fhirBase}/Questionnaire/$populate', async () => {
     const f = vi.fn(async () => res(QR)); vi.stubGlobal('fetch', f);

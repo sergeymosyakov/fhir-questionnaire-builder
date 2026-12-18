@@ -36,7 +36,7 @@ function walk(items, cb, depth = 0) {
 
 /** Check if item has a round-trip redcap extension (already converted from REDCap). */
 function hasRcOrigin(item) {
-  return (item.extension || []).some(e => e?.url?.startsWith(RC));
+  return (item.extension || []).some(e => e?.url?.startsWith(RC) && e.url !== RC + 'text-validation'); // a remembered format is not an origin
 }
 
 export class REDCapCompatValidator extends Validator {

@@ -55,8 +55,9 @@ function _flattenQR(items, out = Object.create(null), repeatGroups = new Set(), 
         if (ans.valueString    !== undefined) return ans.valueString;
         return undefined;
       };
-      out[item.linkId] = item.answer.map(extractVal).filter(v => v !== undefined);
-      if (out[item.linkId].length === 0) delete out[item.linkId];
+      // the same linkId twice in one scope adds to the earlier answers instead of replacing them
+      const vals = item.answer.map(extractVal).filter(v => v !== undefined);
+      if (vals.length) out[item.linkId] = [...(out[item.linkId] || []), ...vals];
       // Nested items inside answers (non-group questions with sub-items)
       for (const ans of item.answer) {
         if (ans.item) _flattenQR(ans.item, out, repeatGroups, openChoiceIds);

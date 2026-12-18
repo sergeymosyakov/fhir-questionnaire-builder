@@ -14,6 +14,7 @@
 import { enableWhenToBranching } from './branching-logic.js';
 import { FHIR } from '../../urls/fhir.js';
 import { APP_URL } from '../../urls/app.js';
+import { textValidationToFhirType, validationForFhirType } from './validation-types.js';
 
 const RC         = APP_URL.redcapNs;
 const ITEM_CTRL  = FHIR.itemControl;
@@ -106,14 +107,10 @@ function fhirTypeToRedcap(item) {
 
 /** Map FHIR item type to REDCap text validation type. */
 function fhirTypeToValidation(item) {
-  switch (item.type) {
-    case 'integer':  return 'integer';
-    case 'decimal':  return 'number';
-    case 'date':     return 'date_ymd';
-    case 'dateTime': return 'datetime_ymd';
-    case 'time':     return 'time';
-    default:         return '';
-  }
+  // the recorded validation type wins while it still matches the item's current FHIR type (an edited type must not keep a stale one)
+  const recorded = rcExt(item.extension, 'text-validation');
+  if (recorded && textValidationToFhirType(recorded) === item.type) return recorded;
+  return validationForFhirType(item.type);
 }
 
 /** Serialise answerOption[] → "code, display | code, display" */
@@ -175,7 +172,8 @@ function flattenItems(items, formName, sectionHdr, out, depth = 0, checkboxIds =
     }
 
     // Determine if this item has REDCap round-trip data
-    const hasRcExts = (item.extension || []).some(e => e?.url?.startsWith(RC));
+    // text-validation only remembers a format; on its own it says nothing about where the item came from
+    const hasRcExts = (item.extension || []).some(e => e?.url?.startsWith(RC) && e.url !== RC + 'text-validation');
 
     // ── Field type ─────────────────────────────────────────────────────────
     let fieldType;

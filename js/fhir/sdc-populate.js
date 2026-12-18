@@ -23,6 +23,7 @@ import { serverConfig, CONFIG_KEYS } from './server-config.js';
 export async function populateFromServer(fhirBase, questJson, patientRef, opts = {}) {
   const sdcConfigured = serverConfig.get(CONFIG_KEYS.SDC_SERVER);
   const sdcBase   = sdcConfigured || fhirBase;
+  if (!sdcBase) throw new Error('No FHIR server is configured: set the FHIR Base or SDC Server in Settings.');
   const base      = sdcBase.replace(/\/$/, '');
   const targetUrl = `${base}/Questionnaire/$populate`;
   const url       = proxiedUrl(targetUrl);

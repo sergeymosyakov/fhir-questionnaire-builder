@@ -2,6 +2,7 @@
 // Modal for selecting a source resource (e.g. Patient) before running the
 // questionnaire's sdc-questionnaire-sourceStructureMap client-side.
 // Has a live search autocomplete (same as reference field in preview).
+import { asPatientRef } from '../patient-ref.js';
 import { Modal } from './modal-base.js';
 import { AppEvents } from '../../events.js';
 import { createRefSearchAutocomplete } from '../ref-search.js';
@@ -58,8 +59,7 @@ export class StructureMapPopulateModal extends Modal {
     });
 
     this._searchInput.addEventListener('input', () => {
-      const q = this._searchInput.value.trim();
-      this._selectedRef = q.includes('/') ? q : '';
+      this._selectedRef = asPatientRef(this._searchInput.value);
     });
 
     searchRow.append(lbl, this._searchInput);
@@ -75,10 +75,9 @@ export class StructureMapPopulateModal extends Modal {
   }
 
   _apply() {
-    const ref = this._selectedRef || this._searchInput.value.trim();
-    if (!ref) { this._searchInput.classList.add('sdc-pop-input--error'); return; }
+    const patientRef = this._selectedRef || asPatientRef(this._searchInput.value);
+    if (!patientRef) { this._searchInput.classList.add('sdc-pop-input--error'); return; }
     this._searchInput.classList.remove('sdc-pop-input--error');
-    const patientRef = ref.includes('/') ? ref : 'Patient/' + ref;
     document.dispatchEvent(new CustomEvent(AppEvents.STRUCTUREMAP_POPULATE_REQUESTED, {
       detail: { patientRef },
     }));

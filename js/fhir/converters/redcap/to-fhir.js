@@ -36,6 +36,7 @@ import { branchingToEnableWhen } from './branching-logic.js';
 import { transpileCalc, canTranspile } from './calc-transpiler.js';
 import { FHIR } from '../../urls/fhir.js';
 import { APP_URL } from '../../urls/app.js';
+import { textValidationToFhirType, validationForFhirType } from './validation-types.js';
 
 // Extension URLs
 const RC = APP_URL.redcapNs;
@@ -70,29 +71,6 @@ function parseChoices(choices) {
     const display = part.slice(comma + 1).trim();
     return { valueCoding: { code, display } };
   }).filter(o => o.valueCoding.code !== '');
-}
-
-/** Map REDCap text validation type to FHIR item type. */
-function textValidationToFhirType(tv) {
-  switch ((tv || '').toLowerCase()) {
-    case 'integer':           return 'integer';
-    case 'number':
-    case 'number_2dp':
-    case 'number_1dp':        return 'decimal';
-    case 'date_ymd':
-    case 'date_mdy':
-    case 'date_dmy':          return 'date';
-    case 'datetime_ymd':
-    case 'datetime_mdy':
-    case 'datetime_dmy':
-    case 'datetime_seconds_ymd': return 'dateTime';
-    case 'time':              return 'time';
-    case 'email':             return 'string';  // format validated client-side
-    case 'phone':             return 'string';
-    case 'zipcode':           return 'string';
-    case 'alpha_only':        return 'string';
-    default:                  return 'string';
-  }
 }
 
 /** Build a FHIR item from a single REDCap row. */
@@ -196,6 +174,10 @@ function buildItem(row) {
   limit(row.textValidationMax, MAX_VALUE_URL);
 
   // ── Round-trip extensions ────────────────────────────────────────────────
+  // the validation type is kept when the FHIR type alone cannot give it back (email, phone, date_dmy, number_1dp, ...)
+  if (row.fieldType === 'text' && row.textValidation.trim() && validationForFhirType(fhirType) !== row.textValidation.trim().toLowerCase()) {
+    extensions.push(ext(RC + 'text-validation', 'String', row.textValidation.trim()));
+  }
   if (row.branchingLogic.trim()) {
     extensions.push(ext(RC + 'branching-logic', 'String', row.branchingLogic));
   }
