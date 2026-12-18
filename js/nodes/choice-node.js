@@ -227,8 +227,10 @@ export class ChoiceNode extends ItemNode {
       statusEl.style.display = 'none';
       const listBox = document.createElement('div');
       let _lookupTimer = null;
+      let _lookupSeq = 0; // a slower earlier search must not overwrite a newer one
       const _doLookup = filter => {
         clearTimeout(_lookupTimer);
+        const seq = ++_lookupSeq;
         statusEl.textContent = 'Searching\u2026';
         statusEl.style.display = '';
         listBox.innerHTML = '';
@@ -237,6 +239,7 @@ export class ChoiceNode extends ItemNode {
           try {
             const serverUrl = terminologyService.getServer(node, null);
             const results = await terminologyService.expandWithFilter(node._answerValueSet, serverUrl, filter);
+            if (seq !== _lookupSeq) return;
             statusEl.textContent = results.length ? '' : 'No results';
             statusEl.style.display = results.length ? 'none' : '';
             listBox.innerHTML = '';
@@ -254,6 +257,7 @@ export class ChoiceNode extends ItemNode {
             }
             _reposition();
           } catch (err) {
+            if (seq !== _lookupSeq) return;
             statusEl.textContent = '\u2717 ' + (err.message || 'Search failed');
             statusEl.style.display = '';
             listBox.innerHTML = '';
