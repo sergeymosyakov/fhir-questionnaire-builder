@@ -1,6 +1,7 @@
 // A negation: -value. A bare negative number is read as a number, not as a negation of one.
 import { registerBlock } from './registry.js';
 import { literal, BlockKind } from '../model.js';
+import { numberText } from '../emit.js';
 
 export const NEGATE = 'negate';
 
@@ -13,7 +14,8 @@ const numberOf = (node, { kids }) => {
   let t = node;
   if (t?.type === 'TermExpression') t = kids(t)[0];
   const lit = t?.type === 'LiteralTerm' ? kids(t)[0] : null;
-  return lit?.type === 'NumberLiteral' ? Number(lit.text) : null;
+  if (lit?.type !== 'NumberLiteral') return null;
+  return numberText(Number(lit.text)) === lit.text ? Number(lit.text) : null; // a spelled number (1.0) is negated as a block, keeping its text
 };
 
 registerBlock({
