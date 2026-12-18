@@ -25,4 +25,33 @@ describe('failed expression mark on the preview row', () => {
     expect(node._previewEl.querySelectorAll('.expr-error')).toHaveLength(1);
     expect(node._previewEl.querySelector('.expr-error').textContent).toContain('b');
   });
+
+  const rowsOf = (...classes) => classes.map(c => {
+    const el = document.createElement('div');
+    el.className = c;
+    el.dataset.previewId = 'bmi';
+    document.body.append(el);
+    return el;
+  });
+
+  it('a refresh updates every rendered copy of a repeating item and clears them on recovery', () => {
+    document.body.innerHTML = '';
+    const node = new ItemNode({ id: 'bmi', title: 'BMI' });
+    const [a, b] = rowsOf('lform-item', 'lform-item');
+    node._previewEl = b;
+    node._syncExprError(rcWith({ bmi: 'x' }), true);
+    expect(a.querySelector('.expr-error')).not.toBeNull();
+    expect(b.querySelector('.expr-error')).not.toBeNull();
+    node._syncExprError(rcWith({}), true);
+    expect(document.querySelectorAll('.expr-error')).toHaveLength(0);
+  });
+
+  it('dimmed, disabled and table-cell rows never get the line', () => {
+    document.body.innerHTML = '';
+    const node = new ItemNode({ id: 'bmi', title: 'BMI' });
+    const rows = rowsOf('lform-item lform-waiting', 'lform-item lform-disabled', 'lform-item gtable-cell-item');
+    node._previewEl = rows[0];
+    node._syncExprError(rcWith({ bmi: 'x' }), true);
+    expect(document.querySelectorAll('.expr-error')).toHaveLength(0);
+  });
 });

@@ -95,7 +95,7 @@ export class BaseNode {
     this._busWired = true;
     const bus = rc?.bus || defaultBus;
     this._bus = bus; // used by render-path dispatchers (e.g. collapse toggle)
-    bus.on(AppEvents.REFRESH_CALC_BADGES, () => { this._refreshCalcBadge?.(); this._syncExprError(rc); }, { signal: this._ac.signal });
+    bus.on(AppEvents.REFRESH_CALC_BADGES, () => { this._refreshCalcBadge?.(); this._syncExprError(rc, true); }, { signal: this._ac.signal });
     bus.on(AppEvents.BUILDER_NAVIGATE, e => {
       if (!this._previewCollapsed) return;
       if (!isDescendant(e.detail.id, this)) return;
@@ -200,21 +200,29 @@ export class BaseNode {
     this._renderChildren(res, target, rc);
   }
 
-  // A calculated/initial expression that failed is shown on its field instead of being swallowed
-  _syncExprError(rc) {
-    const row = this._previewEl;
-    if (!row) return;
+  // A calculated/initial expression that failed is shown on its field instead of being swallowed.
+  // First render marks the row just built; a refresh re-syncs every rendered copy (repeating rows).
+  _syncExprError(rc, allRows = false) {
     const msg = rc?.lastCtx?.exprErrors?.get(this.id);
-    let mark = row.querySelector(':scope > .expr-error');
-    if (!msg) { mark?.remove(); row.classList.remove('lform-item--expr-error'); return; }
-    if (!mark) {
-      mark = document.createElement('div');
-      mark.className = 'expr-error';
-      mark.dataset.testid = 'expr-error';
-      row.appendChild(mark);
+    if (!msg && !this._exprMarked) return;
+    const rows = allRows
+      ? [...document.querySelectorAll('[data-preview-id]')].filter(r => r.dataset.previewId === this.id)
+      : [this._previewEl].filter(Boolean);
+    for (const row of rows) {
+      let mark = row.querySelector(':scope > .expr-error');
+      const plain = !/\b(lform-waiting|lform-disabled|gtable-cell-item)\b/.test(row.className); // dimmed, disabled and cell rows stay silent
+      if (!msg || !plain) { mark?.remove(); row.classList.remove('lform-item--expr-error'); continue; }
+      if (!mark) {
+        mark = document.createElement('div');
+        mark.className = 'expr-error';
+        mark.dataset.testid = 'expr-error';
+        mark.setAttribute('role', 'alert');
+        row.appendChild(mark);
+      }
+      row.classList.add('lform-item--expr-error');
+      mark.textContent = '\u26A0 Expression failed: ' + msg;
     }
-    row.classList.add('lform-item--expr-error');
-    mark.textContent = '\u26A0 Expression failed: ' + msg;
+    this._exprMarked = !!msg;
   }
 
   // ── Dimmed state (enableWhen condition not yet met) ───────────────────────
