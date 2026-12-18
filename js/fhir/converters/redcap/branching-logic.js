@@ -10,6 +10,7 @@
 //   [variable] <= 2            →  <=
 //   expr AND expr              →  all (enableBehavior='all')
 //   expr OR  expr              →  any (enableBehavior='any')
+//   [variable] <> ''           →  exists true  ([variable] = '' → exists false)
 //   [checkbox(3)] = '1'        →  = answerCoding 3 on the checkbox (choice, repeats) item
 //   (expr)                     →  grouping — only one nesting level
 //
@@ -163,7 +164,10 @@ export function branchingToEnableWhen(expr) {
 
     const ew = { question: parsed.question, operator: parsed.operator };
 
-    if (typeof parsed.value === 'number' && !parsed.isString) {
+    if (parsed.value === '' && (parsed.operator === '=' || parsed.operator === '!=')) {
+      ew.operator = 'exists';                              // [q] <> '' is "answered", [q] = '' is "not answered"
+      ew.answerBoolean = parsed.operator === '!=';
+    } else if (typeof parsed.value === 'number' && !parsed.isString) {
       ew.answerDecimal = parsed.value;
     } else {
       ew.answerCoding = { code: String(parsed.value) };
@@ -189,6 +193,7 @@ export function enableWhenToBranching(enableWhen, enableBehavior, checkboxIds = 
 
   const parts = enableWhen.map(ew => {
     const fhirOp = ew.operator || '=';
+    if (fhirOp === 'exists') return `[${ew.question}] ${ew.answerBoolean === false ? '=' : '<>'} ''`;
     if (checkboxIds.has(ew.question) && fhirOp === '=' && ew.answerCoding?.code !== undefined) {
       return `[${ew.question}(${ew.answerCoding.code})] = '1'`;
     }
