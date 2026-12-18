@@ -89,3 +89,8 @@ async function _parsePopulateResponse(res) {
 
   throw new Error(`$populate returned unexpected resourceType: ${result.resourceType}`);
 }
+
+/** Toast text for a finished populate run; zero answers is not a success. */
+export const populateSummary = (loaded, via) => loaded > 0
+  ? `Pre-filled ${loaded} answer${loaded !== 1 ? 's' : ''} ${via}.`
+  : `Nothing was pre-filled ${via}: no answer matched this form.`;

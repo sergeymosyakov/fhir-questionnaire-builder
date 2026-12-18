@@ -9,7 +9,7 @@ vi.mock('../js/fhir/fhir-search.js', () => ({
   reauthHeaderFor:    vi.fn(async () => ({ Authorization: 'Bearer retry' })),
 }));
 
-import { populateFromServer } from '../js/fhir/sdc-populate.js';
+import { populateFromServer, populateSummary } from '../js/fhir/sdc-populate.js';
 import { serverConfig } from '../js/fhir/server-config.js';
 import * as search from '../js/fhir/fhir-search.js';
 
@@ -131,5 +131,16 @@ describe('populateFromServer errors', () => {
   it('reports a bare status when the error body is empty', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 500, text: async () => { throw new Error('x'); } })));
     await expect(populateFromServer('https://f.example', Q, 'Patient/1')).rejects.toThrow(/^\$populate: HTTP 500$/);
+  });
+});
+
+describe('populateSummary', () => {
+  it('counts answers and pluralises', () => {
+    expect(populateSummary(1, 'from the server')).toBe('Pre-filled 1 answer from the server.');
+    expect(populateSummary(3, 'via StructureMap')).toBe('Pre-filled 3 answers via StructureMap.');
+  });
+  it('does not call an empty result a success', () => {
+    expect(populateSummary(0, 'from the server')).not.toMatch(/^Pre-filled/);
+    expect(populateSummary(0, 'from the server')).toMatch(/Nothing was pre-filled/);
   });
 });

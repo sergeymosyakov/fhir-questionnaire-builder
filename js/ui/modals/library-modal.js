@@ -27,6 +27,7 @@ class LibraryModal extends Modal {
   open(focusGroupId, onSelect, typeFilter) {
     this._onSelect = onSelect;
     this.body.innerHTML = '';
+    const seq = this._openSeq = (this._openSeq || 0) + 1; // a fetch from an earlier open must not render into this one
 
     const render = data => {
       const groups = typeFilter
@@ -47,10 +48,12 @@ class LibraryModal extends Modal {
         .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
         .then(data => {
           this._cache = data;
+          if (seq !== this._openSeq) return;
           this.body.innerHTML = '';
           render(data);
         })
         .catch(err => {
+          if (seq !== this._openSeq) return;
           this.body.textContent = 'Could not load library: ' + err.message;
         });
     }
