@@ -63,7 +63,7 @@ function exceedsItemDepth(items, limit) {
   return limit === 0 || items.some(i => exceedsItemDepth(i?.item, limit - 1));
 }
 
-// A malformed item list is refused before anything of the open form is destroyed (top-level shapes only: nested extension shapes can still throw mid-import).
+// A malformed item list is refused before anything of the open form is destroyed (top-level shapes; deeper ones are caught by the trial build in importFHIR).
 function hasMalformedItems(items) {
   if (items === undefined || items === null) return false;
   return !Array.isArray(items) || items.some(i => !i || typeof i !== 'object' || Array.isArray(i)
@@ -91,8 +91,19 @@ export function importFHIR(fhirJson, opts = {}) {
     notifyError('Questionnaire "item" must be a list of objects, and an item\'s "extension" a list.');
     return false;
   }
-  q = normaliseSTU3(q); // no-op for R4; converts STU3 fields to R4 equivalents
-  q = normaliseCodingTypes(q);
+  // Trial build into a throwaway tree: a shape the checks above miss fails here, with the open form still intact
+  try {
+    q = normaliseSTU3(q); // no-op for R4; converts STU3 fields to R4 equivalents
+    q = normaliseCodingTypes(q);
+    const trial = [];
+    const trialMap = buildLinkIdMap(q.item);
+    for (const item of q.item || []) { const n = fhirItemToNode(item, trialMap, q.contained); if (n) trial.push(n); }
+    _importTranslations(q, trial, {});
+    destroyTree(trial);
+  } catch (e) {
+    notifyError('The Questionnaire could not be imported (malformed content): ' + e.message);
+    return false;
+  }
   destroyTree(tree);
   bus.dispatch(AppEvents.ANSWERS_CLEAR);
   questDoc.rawFhir = q;
