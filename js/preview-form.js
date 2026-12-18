@@ -59,7 +59,8 @@ export class PreviewForm {
 
     this._viewPrefs     = opts.viewPrefs || { showLinkId: true, showPrefix: true, showBadges: true, showHiddenItems: true };
     this._previewMode   = opts.previewMode || 'preview';
-    this._lastCtx       = { fp: null, qr: null, env: {} };
+    this._lastCtx       = { fp: null, qr: null, env: {}, exprErrors: new Map() };
+    this._initErrors    = new Map(); // failed initial expressions, shown next to the calc ones
     this._preQR         = null;
     this._preEnvVars    = null;
     this._renderVersion = 0;
@@ -248,11 +249,13 @@ export class PreviewForm {
     if (!silent) progress.show('Evaluating CQL expressions…');
     await _yield();
     const questJson = buildFHIRObject(this._session.questDoc);
-    const cqlValues = await resolveCqlInitialValues(questJson, this._tree, envVars);
+    const initErrors = new Map();
+    const cqlValues = await resolveCqlInitialValues(questJson, this._tree, envVars, initErrors);
     if (!silent) progress.show('Applying initial values…');
     await _yield();
     const initMap = this._answerStore.toValueMap();
-    evalInitialExprNodes(this._tree, qr, fhirpath, initMap, envVars, cqlValues);
+    evalInitialExprNodes(this._tree, qr, fhirpath, initMap, envVars, cqlValues, initErrors);
+    this._initErrors = initErrors;
     this._answerStore.merge(initMap);
     // Rebuild qr from the now-merged answers, using the real item defs (questJson,
     // not the empty `base` stub above) — the `qr` above reflects the pre-init
@@ -319,7 +322,9 @@ export class PreviewForm {
       if (!this._calcCache) {
         this._calcCache = buildCalcCache(this._tree, this._questVariables);
       }
-      evalCalcNodes(this._tree, qr, fhirpath, calcMap, envVars, base, this._calcCache, this._answerStore.codingResolver(this._tree));
+      const exprErrors = new Map(this._initErrors);
+      evalCalcNodes(this._tree, qr, fhirpath, calcMap, envVars, base, this._calcCache, this._answerStore.codingResolver(this._tree), exprErrors);
+      this._lastCtx.exprErrors = exprErrors;
       this._answerStore.merge(calcMap);
       const env = { resource: qr, ...envVars };
       this._lastCtx.fp = fhirpath; this._lastCtx.qr = qr; this._lastCtx.env = env; this._lastCtx.titles = titlesOf(this._tree);

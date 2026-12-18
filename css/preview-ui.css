@@ -319,5 +319,4 @@
   .patient-view input[type="datetime-local"] { width: 400px; max-width: 100%; }
   .bool-seg { display: inline-flex; width: auto; max-width: 360px; }
 }
-
-
+.expr-error { color: var(--c-err); font-size: inherit; margin-top: 2px; }

@@ -78,3 +78,18 @@ describe('resolveCqlInitialValues — inherited keys', () => {
     expect(await resolveCqlInitialValues(makeQuestJson(), [node], { age: 2 })).toEqual({});
   });
 });
+
+describe('resolveCqlInitialValues — errors map', () => {
+  it('reports a library that cannot be found on the CQL nodes', async () => {
+    const errors = new Map();
+    const q = makeQuestJson({ canonical: '#missing' });
+    expect(await resolveCqlInitialValues(q, [cqlNode('x')], { age: 2 }, errors)).toEqual({});
+    expect(errors.get('x')).toMatch(/^CQL: the library #missing was not found/);
+  });
+  it('stays silent when the form has no CQL nodes or no patient age', async () => {
+    const errors = new Map();
+    await resolveCqlInitialValues(makeQuestJson(), [{ id: 'q', itemType: 'string' }], { age: 2 }, errors);
+    await resolveCqlInitialValues(makeQuestJson(), [cqlNode('x')], {}, errors);
+    expect(errors.size).toBe(0);
+  });
+});

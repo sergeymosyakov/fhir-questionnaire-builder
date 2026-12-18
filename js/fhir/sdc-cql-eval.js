@@ -63,24 +63,25 @@ function coerceCqlResult(node, result) {
  * questionnaire's cqf-library, returning { [nodeId]: value }. Returns {} (no-op,
  * no library fetch/dynamic import) when the tree has no CQL-language nodes.
  */
-export async function resolveCqlInitialValues(questJson, tree, envVars = {}) {
+export async function resolveCqlInitialValues(questJson, tree, envVars = {}, errors = null) {
   const cqlNodes = collectCqlInitialNodes(tree);
   if (!cqlNodes.length) return {};
+  const fail = reason => { for (const n of cqlNodes) errors?.set(n.id, 'CQL: ' + reason); return {}; };
 
   const libExt = (questJson.extension || []).find(e => e.url === FHIR.cqfLibrary);
   if (!libExt?.valueCanonical) return {};
   const libraryResource = resolveContainedLibrary(questJson.contained, libExt.valueCanonical);
-  if (!libraryResource) return {};
+  if (!libraryResource) return fail('the library ' + libExt.valueCanonical + ' was not found');
   const elmJson = extractElmJson(libraryResource);
-  if (!elmJson) return {};
+  if (!elmJson) return fail('the library has no readable ELM');
   const patient = synthesizePatientFromAge(envVars.age);
   if (!patient) return {};
 
   let cqlResults;
   try {
     cqlResults = await runCqlLibrary(elmJson, patient);
-  } catch (_e) {
-    return {};
+  } catch (e) {
+    return fail(e.message);
   }
 
   const values = {};
