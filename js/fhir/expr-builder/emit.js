@@ -89,7 +89,8 @@ export function numberText(n) {
 
 function emitLiteral(b) {
   if (b.dataType === 'string') return q(b.value);
-  return typeof b.value === 'number' ? numberText(b.value) : String(b.value);
+  if (typeof b.value === 'number') return b.text !== undefined && Number(b.text) === b.value ? b.text : numberText(b.value); // an edited value drops the old spelling
+  return String(b.value);
 }
 
 // Parenthesize compound operands so intent survives FHIRPath precedence.

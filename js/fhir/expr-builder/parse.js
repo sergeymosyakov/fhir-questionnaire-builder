@@ -2,7 +2,7 @@
 // the CST: the browser calls fhirpath.parse(str), this maps the result. Anything
 // not modeled collapses to a `raw` block so round-trips stay lossless.
 import { itemRef, variable, literal, compare, logic, arith, exists, aggregate, raw, setLiteral, pipeline, mathFn, MATH_FNS, BlockKind } from './model.js';
-import { emit } from './emit.js';
+import { emit, numberText } from './emit.js';
 import { parseWithRegistry } from './blocks/registry.js';
 import './blocks/index.js';
 
@@ -163,7 +163,10 @@ function mapLiteral(literalTerm) {
   const lit = kids(literalTerm)[0];
   if (!lit) return null;
   if (lit.type === 'StringLiteral') return literal('string', stripQuotes(lit.text));
-  if (lit.type === 'NumberLiteral') return literal('number', Number(lit.text));
+  if (lit.type === 'NumberLiteral') {
+    const b = literal('number', Number(lit.text));
+    return numberText(b.value) === lit.text ? b : { ...b, text: lit.text }; // 1.0, 0.10, long decimals: the spelling is part of the value (decimal precision)
+  }
   if (lit.type === 'BooleanLiteral') return literal('boolean', lit.text === 'true');
   return null;
 }
@@ -216,7 +219,8 @@ function interpretPath(head, rawSteps) {
     if (start[i].kind !== 'member') return null;
     members.push(start[i].name);
   }
-  const value = members[0] === 'answer' ? members.slice(1).join('.') : members.join('.');
+  if (members[0] !== 'answer') return null; // a path without .answer is not an answer reference; emitting one would add the step
+  const value = members.slice(1).join('.');
   const ref = itemRef(segments, value, answerAt.some(Boolean) ? answerAt : []);
   if (segments.length === 0) return null;
   if (tail?.type === 'exists') return exists(ref, tail.negate);
@@ -466,7 +470,8 @@ function expandBody(body, spec) {
   }
   const members = [];
   for (; i < body.length; i++) { if (body[i].kind !== 'member') return null; members.push(body[i].name); }
-  const value = members[0] === 'answer' ? members.slice(1).join('.') : members.join('.');
+  if (members[0] !== 'answer') return null;
+  const value = members.slice(1).join('.');
 
   const setIdxs = segs.map((s, idx) => (s.ids.length > 1 ? idx : -1)).filter((x) => x >= 0);
   if (setIdxs.length !== 1) return null; // exactly one segment holds the set
