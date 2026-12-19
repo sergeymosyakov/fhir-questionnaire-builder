@@ -102,3 +102,42 @@ describe('Expressions modal sections keep the language of an untouched expressio
     expect(init().buildPatch({ initExpr: 'today()' }, node)).toEqual({ _initialExpr: 'today()', _initialExprLanguage: null });
   });
 });
+
+describe('number spelling in the editors', () => {
+  const leafFor = (expr) => createLeafEditor({ expr, items, fp, onChange() {}, onDirtyChange() {} });
+
+  it('a decimal written as 1.50 is shown as typed and written back unchanged', () => {
+    const expr = `${R('n', 'valueInteger')} > 1.50`;
+    const leaf = leafFor(expr);
+    expect(leaf.row.value).toBe('1.50');
+    expect(leaf.getExpr()).toBe(expr);
+  });
+
+  it('a number typed as 2.0 keeps its spelling, one typed as 2 stays plain', () => {
+    const leaf = leafFor('');
+    leaf.row.item = items[0];
+    leaf.row.value = '2.0';
+    expect(leaf.getExpr()).toBe(`${R('n', 'valueInteger')} = 2.0`);
+    leaf.row.value = '2';
+    expect(leaf.getExpr()).toBe(`${R('n', 'valueInteger')} = 2`);
+  });
+
+  it('an exponent form is written as a plain number (FHIRPath has no exponent)', () => {
+    const leaf = leafFor('');
+    leaf.row.item = items[0];
+    leaf.row.value = '1e3';
+    expect(leaf.getExpr()).toBe(`${R('n', 'valueInteger')} = 1000`);
+  });
+});
+
+describe('gallery', () => {
+  it('does not offer the item the expression is being written for', async () => {
+    const { expressionGalleryModal } = await import('../js/ui/modals/expression-gallery-modal.js');
+    const tree = [
+      { id: 'self', type: 'item', itemType: 'integer', title: 'Self', children: [] },
+      { id: 'other', type: 'item', itemType: 'integer', title: 'Other', children: [] },
+    ];
+    expressionGalleryModal.open({ tree, excludeId: 'self', onInsert() {} });
+    expect(expressionGalleryModal._allItems.map((i) => i.id)).toEqual(['other']);
+  });
+});

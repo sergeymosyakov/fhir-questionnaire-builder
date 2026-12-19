@@ -33,6 +33,7 @@ class ExpressionBuilderModal extends Modal {
 
   open({ tree, variables, resultKind, initialExpr, onInsert, excludeId } = {}) {
     this._onInsert = onInsert;
+    this._excludeId = excludeId;
     this._resultKind = resultKind || 'boolean';
     this._isValue = this._resultKind === 'value';
     this._variables = variables || [];
@@ -180,6 +181,7 @@ class ExpressionBuilderModal extends Modal {
   _openGallery() {
     expressionGalleryModal.open({
       tree: this._tree,
+      excludeId: this._excludeId,
       onInsert: (expr) => { this._rawText = expr; this._strategy = 'raw'; this._render(); },
     });
   }

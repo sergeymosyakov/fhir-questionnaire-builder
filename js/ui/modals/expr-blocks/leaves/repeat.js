@@ -5,6 +5,7 @@ import { LeafKind } from './leaf-kind.js';
 import { createCustomSelect } from '../../../custom-select.js';
 import { createPipelineEditor, isNumericAccessor } from '../../expr-pipeline/pipeline-editor.js';
 import { compare, literal, pipeline, BlockKind } from '../../../../fhir/expr-builder/model.js';
+import { numberLiteral, numberLiteralText } from '../../../../fhir/expr-builder/emit.js';
 import { valueAccessor } from '../../../../fhir/expr-builder/value-paths.js';
 import { OP_LABEL, COMPARE_OPS as OPS, isNumber, fitValue } from '../value-text.js';
 
@@ -25,7 +26,7 @@ export class RepeatLeaf extends LeafKind {
     // A question that is not in the form stays visible as text instead of a blank picker; a bare pipeline is a condition only as a yes/no.
     if (block.kind === BlockKind.PIPELINE) return knows(items, block) && block.reduce?.fn === 'exists' ? new RepeatLeaf(items, block, null) : null;
     const withValue = block.kind === BlockKind.COMPARE && block.left.kind === BlockKind.PIPELINE && block.right.kind === BlockKind.LITERAL && knows(items, block.left);
-    return withValue ? new RepeatLeaf(items, block.left, { op: block.op, value: String(block.right.value), dataType: block.right.dataType }) : null;
+    return withValue ? new RepeatLeaf(items, block.left, { op: block.op, value: numberLiteralText(block.right), dataType: block.right.dataType }) : null;
   }
 
   constructor(items, block, cmp, defaultReduce) {
@@ -45,7 +46,7 @@ export class RepeatLeaf extends LeafKind {
     const { op, value } = this.cmp;
     const dataType = this._type();
     if (value === '' || (dataType === 'number' && !isNumber(value)) || (dataType === 'boolean' && value !== 'true' && value !== 'false')) return null;
-    return compare(op, pipe, literal(dataType, dataType === 'number' ? Number(value) : value));
+    return compare(op, pipe, dataType === 'number' ? numberLiteral(value) : literal(dataType, value));
   }
 
   // What the pipeline yields: exists → yes/no, count → number, join → text; first / last / a list follow the answer's own type.

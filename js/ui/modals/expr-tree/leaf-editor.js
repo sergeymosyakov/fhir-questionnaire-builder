@@ -5,7 +5,7 @@
 import { createCustomSelect } from '../../custom-select.js';
 import { rawOptsToPairs } from '../../../utils.js';
 import { itemRef, literal, compare, exists, BlockKind } from '../../../fhir/expr-builder/model.js';
-import { emit } from '../../../fhir/expr-builder/emit.js';
+import { emit, numberLiteral, numberLiteralText } from '../../../fhir/expr-builder/emit.js';
 import { parseExpression } from '../../../fhir/expr-builder/parse.js';
 import { valueAccessor } from '../../../fhir/expr-builder/value-paths.js';
 import { findItemBySegments } from '../../../fhir/expr-builder/flatten-items.js';
@@ -35,7 +35,7 @@ function blockToRow(block, items, ctx) {
   }
   if (block.kind === BlockKind.COMPARE && block.left?.kind === BlockKind.ITEM_REF && block.right?.kind === BlockKind.LITERAL) {
     const item = findItemBySegments(items, block.left.segments);
-    return item && literalFits(item.itemType, block.right) ? { item, mode: 'compare', op: block.op, value: String(block.right.value), existsValue: 'answered', accessor: block.left.value } : null;
+    return item && literalFits(item.itemType, block.right) ? { item, mode: 'compare', op: block.op, value: numberLiteralText(block.right), existsValue: 'answered', accessor: block.left.value } : null;
   }
   return leafFromBlock(block, items, ctx);
 }
@@ -49,7 +49,7 @@ function compareOpsFor(t) {
 }
 
 function valueLiteral(row, t) {
-  if (t === 'integer' || t === 'decimal') return literal('number', Number(row.value));
+  if (t === 'integer' || t === 'decimal') return numberLiteral(row.value);
   if (t === 'checkbox') return literal('boolean', row.value !== 'false');
   return literal('string', row.value ?? '');
 }

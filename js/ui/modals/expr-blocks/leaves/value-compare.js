@@ -4,7 +4,8 @@ import { registerLeafKind } from './registry.js';
 import { LeafKind } from './leaf-kind.js';
 import { renderCalc } from './calc-view.js';
 import { createCustomSelect } from '../../../custom-select.js';
-import { compare, literal, itemRef, BlockKind, COMPARE_OPS } from '../../../../fhir/expr-builder/model.js';
+import { compare, itemRef, BlockKind, COMPARE_OPS } from '../../../../fhir/expr-builder/model.js';
+import { numberLiteral, numberLiteralText } from '../../../../fhir/expr-builder/emit.js';
 import { valueAccessor } from '../../../../fhir/expr-builder/value-paths.js';
 import { OP_LABEL } from '../value-text.js';
 
@@ -34,7 +35,7 @@ export class ValueCompareLeaf extends LeafKind {
   static fromBlock(block, items, ctx) {
     if (block.kind !== BlockKind.COMPARE || block.left.kind === BlockKind.ITEM_REF) return null;
     if (block.right.kind !== BlockKind.LITERAL || block.right.dataType !== 'number') return null;
-    const leaf = withChain(ctx, (chain) => new ValueCompareLeaf(items, chain, block.op, String(block.right.value)));
+    const leaf = withChain(ctx, (chain) => new ValueCompareLeaf(items, chain, block.op, numberLiteralText(block.right)));
     return leaf.chain.setBlock(block.left) ? leaf : null;
   }
 
@@ -49,7 +50,7 @@ export class ValueCompareLeaf extends LeafKind {
   toBlock() {
     const left = this.chain.getBlock();
     const n = Number(this.value);
-    return left && this.value !== '' && !isNaN(n) ? compare(this.op, left, literal('number', n)) : null;
+    return left && this.value !== '' && !isNaN(n) ? compare(this.op, left, numberLiteral(this.value)) : null;
   }
 
   render(host, { notify, rerender }) {
