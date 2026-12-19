@@ -39,6 +39,26 @@ describe('modal backdrop click', () => {
   });
 });
 
+describe('modal backdrop drag the other way', () => {
+  it('a press on the backdrop released inside the dialog does not close it', () => {
+    const m = make();
+    const ta = document.createElement('textarea');
+    m.body.appendChild(ta);
+    fire(m.backdrop, 'mousedown');
+    fire(ta, 'mouseup');
+    fire(m.backdrop, 'click');
+    expect(m.cancelled).not.toHaveBeenCalled();
+  });
+
+  it('a plain click on the backdrop (down and up on it) still closes it', () => {
+    const m = make();
+    fire(m.backdrop, 'mousedown');
+    fire(m.backdrop, 'mouseup');
+    fire(m.backdrop, 'click');
+    expect(m.cancelled).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('modal keyboard', () => {
   it('Tab with focus lost to <body> returns focus to the open dialog', () => {
     const m = make();

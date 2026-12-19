@@ -113,12 +113,13 @@ export class Modal {
     if (this.cancelBtn) this.cancelBtn.addEventListener('click', () => this._cancel());
     if (this.applyBtn)  this.applyBtn.addEventListener('click',  () => this._apply());
     this.maximizeBtn.addEventListener('click', () => this._toggleMaximize());
-    // A drag that starts inside the dialog (selecting text) and ends on the backdrop is a click on the backdrop too: it must not close the dialog
-    let downInside = false;
-    this.backdrop.addEventListener('mousedown', e => { downInside = e.target !== this.backdrop; });
+    // A drag between the dialog and the backdrop (selecting text) makes the browser click their common ancestor, the backdrop: it must not close the dialog
+    let downInside = false, upInside = false;
+    this.backdrop.addEventListener('mousedown', e => { downInside = e.target !== this.backdrop; upInside = false; });
+    this.backdrop.addEventListener('mouseup',   e => { upInside = e.target !== this.backdrop; });
     this.backdrop.addEventListener('click', e => {
-      const inside = downInside; downInside = false;
-      if (e.target === this.backdrop && !inside) this._cancel();
+      const dragged = downInside || upInside; downInside = upInside = false;
+      if (e.target === this.backdrop && !dragged) this._cancel();
     });
     _registry.set(this.backdrop, () => this._cancel());
     _boxes.set(this.backdrop, this.box);
