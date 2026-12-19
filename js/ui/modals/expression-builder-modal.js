@@ -267,8 +267,11 @@ class ExpressionBuilderModal extends Modal {
     // A condition tree drops its unfinished rows, so an empty result there is a deliberate clear, and so is empty raw text.
     // A value or pipeline editor yields nothing while an operand is unfilled: that must not erase the expression already there.
     const clears = this._strategy === 'raw' || this._strategy === 'tree';
-    if (typeof this._onInsert === 'function' && (expr || clears)) this._onInsert(expr);
-    else if (!expr && typeof this._onInsert === 'function') showWarn('The expression is incomplete, so the existing one was left unchanged. To remove it, clear the text in the Expression box.');
+    if (!expr && !clears && typeof this._onInsert === 'function') {
+      showWarn('The expression is incomplete, so nothing was inserted and the existing one is unchanged. Finish it, or Cancel; to remove it, clear the text in the Expression box.');
+      return; // the modal stays open: the work so far is not thrown away
+    }
+    if (typeof this._onInsert === 'function') this._onInsert(expr);
     this._reset();
     this.close();
   }

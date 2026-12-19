@@ -91,6 +91,7 @@ describe('builder modal Apply', () => {
     expect(onInsert).not.toHaveBeenCalled();
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn.mock.calls[0][0]).toMatch(/clear the text/);
+    expect(expressionBuilderModal._valueEditor).not.toBeNull(); // still open, work kept
   });
 
   it('a condition tree emptied on purpose clears the expression', () => {

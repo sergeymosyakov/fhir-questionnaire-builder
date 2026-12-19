@@ -10,7 +10,7 @@ import { test, expect } from '@playwright/test';
 import { freshStart } from './helpers/builder.js';
 import { makeForm, openBuilder, modal } from './helpers/expr-builder.js';
 
-test('Apply with an empty value editor warns and leaves the expression alone', async ({ page }) => {
+test('Apply with an empty value editor warns and keeps the builder open', async ({ page }) => {
   await freshStart(page);
   await makeForm(page, [{ title: 'A', type: 'integer' }, { title: 'B', type: 'integer' }]);
   await openBuilder(page, '1.2');
@@ -18,8 +18,8 @@ test('Apply with an empty value editor warns and leaves the expression alone', a
 
   await page.getByTestId('expressionBuilderModalApply').click();
 
-  await expect(modal(page)).toBeHidden();
   await expect(page.getByTestId('notif-box-warn')).toBeVisible();
   await expect(page.getByTestId('notif-body-warn')).toContainText('incomplete');
+  await expect(modal(page)).toBeVisible(); // nothing was thrown away
   await expect(page.getByTestId('expr-calc-ta')).toHaveValue('');
 });
