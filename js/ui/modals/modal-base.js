@@ -8,17 +8,21 @@
 //   maxWidth:    string|null  — CSS max-width for the modal box      (default: null)
 //   bodyClass:   string|null  — extra CSS class on .modal-body       (default: null)
 
-// Single shared Escape handler — closes the topmost open modal.
+// Single shared keyboard handler for the topmost open modal: Escape closes it; Tab with focus lost to <body> (the focused
+// element was re-rendered away) brings focus back into it, so Tab cannot walk out into the page behind.
 const _registry = new Map(); // backdrop → cancel callback
+const _boxes    = new Map(); // backdrop → its dialog box
 if (typeof document !== 'undefined') document.addEventListener('keydown', e => {
-  if (e.key !== 'Escape') return;
-  let topCancel = null, topZ = -1;
+  if (e.key !== 'Escape' && !(e.key === 'Tab' && document.activeElement === document.body)) return;
+  let top = null, topCancel = null, topZ = -1;
   for (const [backdrop, cancel] of _registry) {
     if (backdrop.style.display === 'none') continue;
     const z = parseInt(getComputedStyle(backdrop).zIndex, 10) || 0;
-    if (z > topZ) { topZ = z; topCancel = cancel; }
+    if (z > topZ) { topZ = z; topCancel = cancel; top = backdrop; }
   }
-  if (topCancel) topCancel();
+  if (!top) return;
+  if (e.key === 'Escape') topCancel();
+  else { e.preventDefault(); _boxes.get(top)?.focus(); }
 });
 
 function _mk(tag, className) {
@@ -109,8 +113,16 @@ export class Modal {
     if (this.cancelBtn) this.cancelBtn.addEventListener('click', () => this._cancel());
     if (this.applyBtn)  this.applyBtn.addEventListener('click',  () => this._apply());
     this.maximizeBtn.addEventListener('click', () => this._toggleMaximize());
-    this.backdrop.addEventListener('click', e => { if (e.target === this.backdrop) this._cancel(); });
+    // A drag between the dialog and the backdrop (selecting text) makes the browser click their common ancestor, the backdrop: it must not close the dialog
+    let downInside = false, upInside = false;
+    this.backdrop.addEventListener('mousedown', e => { downInside = e.target !== this.backdrop; upInside = false; });
+    this.backdrop.addEventListener('mouseup',   e => { upInside = e.target !== this.backdrop; });
+    this.backdrop.addEventListener('click', e => {
+      const dragged = downInside || upInside; downInside = upInside = false;
+      if (e.target === this.backdrop && !dragged) this._cancel();
+    });
     _registry.set(this.backdrop, () => this._cancel());
+    _boxes.set(this.backdrop, this.box);
 
     document.body.appendChild(this.backdrop);
   }

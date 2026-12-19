@@ -131,6 +131,7 @@ function _buildUoRow(opts, idx, pending, rerender) {
   codeIn.type = 'text';
   codeIn.className = 'cc-input';
   codeIn.placeholder = 'Code (e.g. kg)';
+  codeIn.setAttribute('aria-label', 'Unit code');
   codeIn.value = u.code || '';
   codeIn.dataset.testid = 'uo-code';
   codeIn.oninput = () => { u.code = codeIn.value; };
@@ -139,6 +140,7 @@ function _buildUoRow(opts, idx, pending, rerender) {
   dispIn.type = 'text';
   dispIn.className = 'cc-input';
   dispIn.placeholder = 'Display (e.g. Kilograms)';
+  dispIn.setAttribute('aria-label', 'Unit display');
   dispIn.value = u.display || '';
   dispIn.dataset.testid = 'uo-display';
   dispIn.oninput = () => { u.display = dispIn.value; };
@@ -147,6 +149,7 @@ function _buildUoRow(opts, idx, pending, rerender) {
   sysIn.type = 'text';
   sysIn.className = 'cc-input';
   sysIn.placeholder = 'System';
+  sysIn.setAttribute('aria-label', 'Unit system');
   sysIn.value = u.system || '';
   sysIn.dataset.testid = 'uo-system';
   sysIn.oninput = () => { u.system = sysIn.value; };

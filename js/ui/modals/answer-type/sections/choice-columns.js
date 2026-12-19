@@ -79,6 +79,7 @@ function _buildRow(cols, idx, pending, rerender) {
   pathIn.type = 'text';
   pathIn.className = 'cc-input';
   pathIn.placeholder = 'Path (e.g. code)';
+  pathIn.setAttribute('aria-label', 'Column path');
   pathIn.value = col.path || '';
   pathIn.dataset.testid = 'cc-path';
 
@@ -86,6 +87,7 @@ function _buildRow(cols, idx, pending, rerender) {
   labelIn.type = 'text';
   labelIn.className = 'cc-input';
   labelIn.placeholder = 'Label';
+  labelIn.setAttribute('aria-label', 'Column label');
   labelIn.value = col.label || '';
   labelIn.dataset.testid = 'cc-label';
   labelIn.oninput = () => { col.label = labelIn.value; };
@@ -94,6 +96,7 @@ function _buildRow(cols, idx, pending, rerender) {
   widthIn.type = 'text';
   widthIn.className = 'cc-input cc-input--sm';
   widthIn.placeholder = 'Width';
+  widthIn.setAttribute('aria-label', 'Column width');
   widthIn.value = col.width ? (col.width.value + (col.width.unit || col.width.code || '')) : '';
   widthIn.dataset.testid = 'cc-width';
   widthIn.dataset.tipTitle = 'Column Width';
