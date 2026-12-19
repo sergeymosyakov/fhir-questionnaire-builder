@@ -48,6 +48,7 @@ describe('reference answers', () => {
 
   it('parseRelativeRef only splits Type/id', () => {
     expect(parseRelativeRef('Patient/1')).toEqual({ type: 'Patient', id: '1' });
+    expect(parseRelativeRef('Patient/1/_history/2')).toEqual({ type: 'Patient', id: '1/_history/2' });
     expect(parseRelativeRef('http://x/Patient/1')).toBeNull();
     expect(parseRelativeRef('urn:uuid:1')).toBeNull();
   });
@@ -77,23 +78,38 @@ describe('reference answers', () => {
     expect(store.v).toEqual({ reference: 'Patient/2' });
   });
 
-  it('rebuilding a control leaves one search dropdown on the page, not one per rebuild', () => {
+  it('controls rebuilt without a search leave no dropdown behind', () => {
     const node = refNode();
     const store = { v: undefined };
     let prev;
     for (let i = 0; i < 5; i++) {
-      prev?.remove(); // the preview clears its old controls before showing the new ones
+      prev?.remove();
       prev = node.buildControl(makeCtx(store, { fhirBase: 'http://fhir.example' }));
       document.body.append(prev);
     }
-    expect(document.querySelectorAll('[data-testid=ref-search-drop]')).toHaveLength(1);
+    expect(document.querySelectorAll('[data-testid=ref-search-drop]')).toHaveLength(0);
   });
 
-  it('rows that are all still on the page keep their own dropdowns (repeating items)', () => {
+  it('repeating rows built before they are attached each keep a working search', async () => {
+    vi.useFakeTimers();
     const node = refNode();
     const store = { v: undefined };
-    for (let i = 0; i < 3; i++) document.body.append(node.buildControl(makeCtx(store, { fhirBase: 'http://fhir.example' })));
-    expect(document.querySelectorAll('[data-testid=ref-search-drop]')).toHaveLength(3);
+    const rows = [0, 1, 2].map(() => node.buildControl(makeCtx(store, { fhirBase: 'http://fhir.example' })));
+    rows.forEach(r => document.body.append(r)); // attached only after all are built, as the preview does
+    const input = rows[0].querySelector('.ref-id-input');
+    input.value = 'a';
+    input.dispatchEvent(new Event('input'));
+    await vi.advanceTimersByTimeAsync(400);
+    expect(document.querySelectorAll('[data-testid=ref-search-item]')).toHaveLength(2);
+  });
+
+  it('a versioned relative reference keeps its _history part when touched', () => {
+    const store = { v: { reference: 'Patient/1/_history/2' } };
+    const wrap = refNode().buildControl(makeCtx(store));
+    expect(wrap.querySelector('.ref-id-input').value).toBe('1/_history/2');
+    wrap.querySelector('.ref-id-input').oninput();
+    expect(store.v).toEqual({ reference: 'Patient/1/_history/2' });
+    expect(refTypeMismatch(store.v, 'Patient')).toBe(false);
   });
 });
 
@@ -115,6 +131,7 @@ describe('reference search by keyboard', () => {
     const { input, onSelect } = await setup();
     expect(input.getAttribute('role')).toBe('combobox');
     expect(input.getAttribute('aria-expanded')).toBe('true');
+    expect(document.querySelectorAll('[data-testid=ref-search-drop]')).toHaveLength(1);
     key(input, 'ArrowDown');
     key(input, 'ArrowDown');
     expect(input.getAttribute('aria-activedescendant')).toBeTruthy();

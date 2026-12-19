@@ -70,7 +70,7 @@ export function refResourceType(ref) {
 
 /** A relative 'Type/id' reference split into its parts, or null for an absolute, urn: or #contained one. */
 export function parseRelativeRef(ref) {
-  const m = /^([A-Z][A-Za-z]+)\/([^/]+)$/.exec(String(ref).trim());
+  const m = /^([A-Z][A-Za-z]+)\/([^/]+(?:\/_history\/[^/]+)?)$/.exec(String(ref).trim()); // a versioned reference keeps its _history part in the id
   return m ? { type: m[1], id: m[2] } : null;
 }
 

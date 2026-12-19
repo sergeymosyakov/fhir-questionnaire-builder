@@ -35,14 +35,13 @@ export function createRefSearchAutocomplete(input, options) {
   dropdown.className = extraClassName ? `ref-search-drop ref-search-drop--floating ${extraClassName}` : 'ref-search-drop ref-search-drop--floating';
   dropdown.dataset.testid = 'ref-search-drop';
   dropdown.style.display = 'none';
+  // joins the page when a search first shows it, so controls that are rebuilt without ever searching leave nothing behind
   dropdown.id = nextUid('ref-drop');
   dropdown.setAttribute('role', 'listbox');
   input.setAttribute('role', 'combobox');
   input.setAttribute('aria-autocomplete', 'list');
   input.setAttribute('aria-controls', dropdown.id);
   input.setAttribute('aria-expanded', 'false');
-  document.body.appendChild(dropdown);
-
   const defaultPositionDrop = () => {
     const r = input.getBoundingClientRect();
     dropdown.style.top   = (r.bottom + 3) + 'px';
@@ -73,7 +72,10 @@ export function createRefSearchAutocomplete(input, options) {
     clearTimeout(debounceTimer); searchAbort?.abort(); dropdown.style.display = 'none';
     active = -1; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant');
   };
-  const open  = () => { positionDrop(); dropdown.style.display = 'block'; input.setAttribute('aria-expanded', 'true'); };
+  const open  = () => {
+    if (!dropdown.isConnected) document.body.appendChild(dropdown);
+    positionDrop(); dropdown.style.display = 'block'; input.setAttribute('aria-expanded', 'true');
+  };
 
   const showResults = (results, query) => {
     dropdown.innerHTML = '';

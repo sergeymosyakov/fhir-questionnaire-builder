@@ -104,6 +104,8 @@ test.describe('Reference search autocomplete', () => {
     await expect(page.getByTestId('ref-search-item').first()).toBeVisible();
     await input.press('Escape');
     await expect(page.getByTestId('ref-search-item').first()).toBeHidden();
+    await expect(page.getByTestId('sdcPopulate')).toBeVisible(); // the dialog itself stays open
+    await expect(page.getByTestId('sdcPopulateApply')).toBeVisible();
     await expect(input).toBeVisible();
   });
 

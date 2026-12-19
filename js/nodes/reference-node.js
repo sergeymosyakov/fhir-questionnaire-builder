@@ -115,8 +115,6 @@ export class ReferenceNode extends ItemNode {
       const searchWrap = document.createElement('div');
       searchWrap.className = 'ref-search-wrap';
 
-      // dropdowns of controls that have left the page (a rebuilt row) are removed; those of rows still shown (repeats) stay
-      node._refAutocompletes = (node._refAutocompletes || []).filter(({ input, ac }) => input.isConnected || (ac.destroy(), false));
       const autocomplete = createRefSearchAutocomplete(idInput, {
         getResourceType: () => sel.getValue(),
         getContext: () => ({ fhirBase: ctx.fhirBase, corsProxy: ctx.corsProxy }),
@@ -137,7 +135,6 @@ export class ReferenceNode extends ItemNode {
         },
       });
 
-      node._refAutocompletes.push({ input: idInput, ac: autocomplete });
       // Clean up portal element when node is destroyed (AbortController signal)
       if (node._ac?.signal) {
         node._ac.signal.addEventListener('abort', () => autocomplete.destroy(), { once: true });
