@@ -31,12 +31,14 @@ class StyleSection extends AppearanceSection {
       type: 'color',
       value: cur.color?.startsWith('#') ? cur.color : '#000000',
       className: 'panel-color-inp',
+      id: '_am_color',
     });
     const colorClear = Object.assign(document.createElement('button'), {
       type: 'button', textContent: '\u2715',
       className: 'panel-color-clear',
     });
     colorClear.dataset.tipTitle = 'Remove color';
+    colorClear.setAttribute('aria-label', 'Remove color');
     let colorCleared = !cur.color;
     let colorTouched = false; // a named or untouched color is left as written
 
@@ -46,6 +48,7 @@ class StyleSection extends AppearanceSection {
     rawTa.placeholder    = 'e.g. font-weight: bold; color: blue';
     rawTa.value          = pending.draftStyle;
     rawTa.dataset.testid = 'appearance-raw-input';
+    rawTa.setAttribute('aria-label', 'Raw CSS');
 
     const syncFromWidgets = () => {
       const color = !colorTouched ? undefined : colorCleared ? '' : colorInp.value;
@@ -75,6 +78,7 @@ class StyleSection extends AppearanceSection {
       const lbl = document.createElement('label');
       lbl.className   = 'panel-style-lbl';
       lbl.textContent = labelText;
+      if (controls[0]?.id) lbl.htmlFor = controls[0].id;
       row.appendChild(lbl);
       controls.forEach(c => row.appendChild(c));
       form.appendChild(row);
@@ -88,6 +92,7 @@ class StyleSection extends AppearanceSection {
     const colorLbl = document.createElement('label');
     colorLbl.className   = 'panel-style-lbl';
     colorLbl.textContent = 'Color';
+    colorLbl.htmlFor     = colorInp.id;
     colorRow.appendChild(colorLbl);
     colorRow.appendChild(colorInp);
     colorRow.appendChild(colorClear);

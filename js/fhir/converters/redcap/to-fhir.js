@@ -36,7 +36,7 @@ import { branchingToEnableWhen } from './branching-logic.js';
 import { transpileCalc, canTranspile } from './calc-transpiler.js';
 import { FHIR } from '../../urls/fhir.js';
 import { APP_URL } from '../../urls/app.js';
-import { textValidationToFhirType, validationForFhirType } from './validation-types.js';
+import { textValidationToFhirType, validationForFhirType, TEXT_VALIDATION_EXT } from './validation-types.js';
 
 // Extension URLs
 const RC = APP_URL.redcapNs;
@@ -176,7 +176,7 @@ function buildItem(row) {
   // ── Round-trip extensions ────────────────────────────────────────────────
   // the validation type is kept when the FHIR type alone cannot give it back (email, phone, date_dmy, number_1dp, ...)
   if (row.fieldType === 'text' && row.textValidation.trim() && validationForFhirType(fhirType) !== row.textValidation.trim().toLowerCase()) {
-    extensions.push(ext(RC + 'text-validation', 'String', row.textValidation.trim()));
+    extensions.push(ext(TEXT_VALIDATION_EXT, 'String', row.textValidation.trim()));
   }
   if (row.branchingLogic.trim()) {
     extensions.push(ext(RC + 'branching-logic', 'String', row.branchingLogic));
