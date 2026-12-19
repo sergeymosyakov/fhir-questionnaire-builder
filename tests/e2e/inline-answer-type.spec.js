@@ -19,6 +19,9 @@
 import { test, expect } from '@playwright/test';
 import { freshStart, addRootGroup, addItemToGroup } from './helpers/builder.js';
 import { openDropdownItem, pickCustomSelect } from './helpers/dropdown.js';
+import { loadFixtureFile } from './helpers/load-fixture.js';
+import { exportFHIR } from './helpers/metadata.js';
+import { FHIR } from '../../js/fhir/urls/fhir.js';
 
 async function seed(page) {
   await page.addInitScript(() => localStorage.clear());
@@ -143,5 +146,24 @@ test.describe('inline answer-type selector', () => {
     // The type select inside the modal should show 'integer'
     await expect(page.getByTestId('type-select')).toHaveAttribute('data-value', 'integer');
     await page.getByTestId('answerTypeModalApply').click();
+  });
+
+  test('changing the inline type drops the bounds of the old type from the export', async ({ page }) => {
+    await page.addInitScript(() => localStorage.clear());
+    await page.goto('/');
+    await page.waitForSelector('[data-testid="add-menu-btn"]', { timeout: 10_000 });
+    await loadFixtureFile(page, { name: 'q.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({
+      resourceType: 'Questionnaire', status: 'draft',
+      item: [{ linkId: 'n', type: 'integer', text: 'N', extension: [
+        { url: FHIR.minValue, valueInteger: 1 }, { url: FHIR.maxValue, valueInteger: 9 }] }],
+    })) });
+    await expect(page.locator('[data-node-id="n"]').first()).toBeVisible({ timeout: 10_000 });
+    await setInlineType(page, 'n', 'text');
+    await expect(page.locator('[data-node-id="n"]').first().getByTestId('inline-answer-type'))
+      .toHaveAttribute('data-value', 'text');
+    const out = await exportFHIR(page);
+    expect(out.item[0].type).toBe('string');
+    expect(JSON.stringify(out.item[0])).not.toContain(FHIR.minValue);
+    expect(JSON.stringify(out.item[0])).not.toContain(FHIR.maxValue);
   });
 });

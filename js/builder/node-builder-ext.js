@@ -14,7 +14,7 @@ import { createCustomSelect } from '../ui/custom-select.js';
 import { AppEvents, EventState } from '../events.js';
 import { FHIR } from '../fhir/urls/fhir.js';
 import { ITEM_TYPES, ITEM_TYPE_LABELS } from '../ui/modals/answer-type/data.js';
-import { changeNodeType, nodeTypeNeedsConfig, nodeHasTypeConfig } from '../nodes/change-type.js';
+import { nodeTypeNeedsConfig, nodeHasTypeConfig } from '../nodes/change-type.js';
 
 const { addCopyPasteGearItems, applyMetaLabelTips, addMetaRowGearItem, buildInsideDropZone, cardSignal } = bh;
 
@@ -265,10 +265,9 @@ function buildInlineTypeRow(node, setActive) {
     testid:    'inline-answer-type',
     onChange:  v => {
       if (v === node.itemType) return;
-      const _ctx = EventState.get(AppEvents.APP_CONTEXT_READY);
-      changeNodeType(node, v, _ctx?.questDoc?.tree, _ctx?.answerStore);
-      document.dispatchEvent(new CustomEvent(AppEvents.BUILDER_RERENDER));
-      document.dispatchEvent(new CustomEvent(AppEvents.CALC_RECALC_REQUESTED));
+      document.dispatchEvent(new CustomEvent(AppEvents.ITEM_TYPE_CHANGE_REQUESTED, { detail: {
+        node, type: v,
+      } }));
     },
   });
   row.appendChild(sel.el);

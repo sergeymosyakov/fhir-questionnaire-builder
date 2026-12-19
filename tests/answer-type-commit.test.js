@@ -11,6 +11,8 @@ const { importFHIR } = await import('../js/fhir/import.js');
 const { buildFHIRObject } = await import('../js/fhir/export.js');
 const { FHIR } = await import('../js/fhir/urls/fhir.js');
 await import('../js/nodes/index.js');
+const { ItemTypeChanger } = await import('../js/ui/item-type-changer.js');
+new ItemTypeChanger();
 const { answerTypeModal } = await import('../js/ui/modals/answer-type/modal.js');
 const { STATES_SECTIONS } = await import('../js/ui/modals/states-sections/registry.js');
 await import('../js/ui/modals/states-sections/index.js');
@@ -26,6 +28,7 @@ const load = (items) => {
   importFHIR({ resourceType: 'Questionnaire', status: 'draft', item: items }, { questDoc });
   return questDoc.tree[0];
 };
+const changeType = (node, type) => document.dispatchEvent(new CustomEvent(AppEvents.ITEM_TYPE_CHANGE_REQUESTED, { detail: { node, type } }));
 const openAnswerType = (node) => answerTypeModal.open(node, null, () => {}, questDoc, answerStore);
 const ext = (url, rest) => ({ url, ...rest });
 const control = (code) => ext(FHIR.itemControl, { valueCodeableConcept: { coding: [{ system: FHIR.itemControlCS, code }] } });
@@ -129,5 +132,50 @@ describe('Copy to… payloads', () => {
     const node = load([{ linkId: 'q', text: 'Q', type: 'string', required: true }]);
     statesModal.open(node, {}, vi.fn());
     expect(statesModal._buildPayload().mandatory).toBe(true);
+  });
+});
+
+describe('Inline type selector runs the same cleanup as the dialog', () => {
+  it('numeric bounds, slider and regex do not outlive the type change', async () => {
+    const node = load([{ linkId: 'q', text: 'T', type: 'integer',
+      extension: [ext(FHIR.minValue, { valueInteger: 1 }), ext(FHIR.maxValue, { valueInteger: 9 }), control('slider')] }]);
+    expect(node._minValue).toBe(1);
+    changeType(node, 'string');
+    const next = questDoc.tree[0];
+    expect(next.itemType).toBe('string');
+    expect(next._minValue).toBeUndefined();
+    expect(next._maxValue).toBeUndefined();
+    expect(next._itemControl).not.toBe('slider');
+  });
+});
+
+describe('Answer Type — Apply keeps slider and option extras it has no field for', () => {
+  it('a slider without a step survives integer → decimal inline', async () => {
+    const node = load([{ linkId: 'q', text: 'T', type: 'integer', extension: [control('slider')] }]);
+    expect(node._itemControl).toBe('slider');
+    changeType(node, 'decimal');
+    expect(questDoc.tree[0]._itemControl).toBe('slider');
+  });
+
+  it('string options keep initialSelected through a select → radio change', async () => {
+    const node = load([{ linkId: 'q', text: 'T', type: 'choice',
+      answerOption: [{ valueString: 'a', initialSelected: true }, { valueString: 'b' }] }]);
+    changeType(node, 'radio');
+    const next = questDoc.tree[0];
+    expect(next._rawAnswerOptions[0]).toMatchObject({ valueString: 'a', initialSelected: true });
+  });
+});
+
+describe('Answer Type — a slider imported without a step', () => {
+  it('stays on untouched Apply and goes when the toggle is switched off', () => {
+    const node = load([{ linkId: 'q', text: 'T', type: 'integer', extension: [control('slider')] }]);
+    openAnswerType(node);
+    answerTypeModal._apply();
+    expect(questDoc.tree[0]._itemControl).toBe('slider');
+    openAnswerType(questDoc.tree[0]);
+    const chk = document.querySelector('[data-testid="slider-toggle"]');
+    chk.checked = false; chk.onchange();
+    answerTypeModal._apply();
+    expect(questDoc.tree[0]._itemControl).not.toBe('slider');
   });
 });

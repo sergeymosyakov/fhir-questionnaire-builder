@@ -14,6 +14,7 @@ import './fhir/obs-export.js';
 import { initValidators } from './fhir/validators/init.js';
 import './ui/modals/obs-export-modal.js';
 import { UndoRedo } from './ui/undo-redo.js';
+import { ItemTypeChanger } from './ui/item-type-changer.js';
 import './builder/index.js';
 import { PreviewForm } from './preview-form.js';
 import { languageMenu } from './ui/header-actions.js';
@@ -91,6 +92,9 @@ new PanelResizer({ storageKey: 'leftPanelWidth' });
 
 // ── Undo/Redo (self-finds undo-btn and redo-btn) ──────────────────────────────
 new UndoRedo();
+
+// ── Item answer-type changes (dialog + inline selector dispatch the request) ──
+new ItemTypeChanger();
 
 // ── Simple / Advanced builder view mode (self-finds left-panel) ───────────────
 new SimpleMode();
