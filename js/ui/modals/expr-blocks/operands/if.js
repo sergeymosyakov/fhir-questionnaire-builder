@@ -68,7 +68,7 @@ export class IfOperand extends OperandKind {
   }
 
   toBlock() {
-    const text = this.cond.getExpr().trim();
+    const text = this.cond.getCompleteExpr().trim(); // rows still being filled in are not part of the condition
     if (!text) return null;
     const then = this.thenChain.getBlock();
     const otherwise = this.elseChain ? this.elseChain.getBlock() : null;

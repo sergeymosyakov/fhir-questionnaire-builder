@@ -21,12 +21,15 @@ class InitSection extends ExpressionSection {
   }
 
   commit(pending, node) {
-    node._initialExpr = pending.initExpr.trim() || undefined;
-    node._initialExprLanguage = undefined; // manual edit here is always FHIRPath
+    const next = pending.initExpr.trim() || undefined;
+    if (next !== node._initialExpr) node._initialExprLanguage = undefined; // an edited text is FHIRPath; an untouched one keeps its language (CQL)
+    node._initialExpr = next;
   }
 
-  buildPatch(pending, _node) {
-    return { _initialExpr: pending.initExpr.trim() || null, _initialExprLanguage: null };
+  buildPatch(pending, node) {
+    const text = pending.initExpr.trim();
+    const unchanged = text === (node._initialExpr || '');
+    return { _initialExpr: text || null, _initialExprLanguage: unchanged ? (node._initialExprLanguage ?? null) : null };
   }
 }
 

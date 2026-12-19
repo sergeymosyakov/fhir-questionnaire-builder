@@ -1,0 +1,104 @@
+// @vitest-environment jsdom
+// What the expression editors hand back while a row is still being filled in.
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+const warn = vi.fn();
+vi.mock('../js/ui/toast.js', () => ({ showError: vi.fn(), showWarn: (m) => warn(m), showInfo: vi.fn() }));
+
+const { createExprTreeEditor } = await import('../js/ui/modals/expr-tree/tree-editor.js');
+const { createLeafEditor } = await import('../js/ui/modals/expr-tree/leaf-editor.js');
+const { createValueEditor } = await import('../js/ui/modals/expr-value/value-editor.js');
+const { expressionBuilderModal } = await import('../js/ui/modals/expression-builder-modal.js');
+const { EXPR_SECTIONS } = await import('../js/ui/modals/expression-sections/registry.js');
+await import('../js/ui/modals/expression-sections/index.js');
+const { loadFhirpath } = await import('./helpers/fhirpath-node.js');
+
+const fp = loadFhirpath();
+const items = [
+  { id: 'n', label: 'n', itemType: 'integer', segments: ['n'], answerAt: [] },
+  { id: 'b', label: 'b', itemType: 'checkbox', segments: ['b'], answerAt: [] },
+  { id: 't', label: 't', itemType: 'text', segments: ['t'], answerAt: [] },
+];
+const R = (id, acc) => `%resource.item.where(linkId='${id}').answer.${acc}`;
+const COND = `${R('b', 'valueBoolean')} = true`;
+
+beforeEach(() => warn.mockClear());
+
+describe('tree editor', () => {
+  it('an added, still empty condition is not part of the complete expression', () => {
+    const tree = createExprTreeEditor({ initialExpr: COND, items, fp, onChange() {} });
+    tree.el.querySelector('[data-testid=eb-add-condition]').click();
+    expect(tree.getCompleteExpr()).toBe(COND);
+    tree.el.querySelector('[data-testid=eb-add-group]').click();
+    expect(tree.getCompleteExpr()).toBe(COND);
+  });
+});
+
+describe('leaf editor', () => {
+  it('a number comparison with no number yet is not a condition (it used to become = 0)', () => {
+    const leaf = createLeafEditor({ expr: '', items, fp, onChange() {}, onDirtyChange() {} });
+    leaf.row.item = items[0];
+    expect(leaf.getExpr()).toBe('');
+    leaf.row.value = 'abc';
+    expect(leaf.getExpr()).toBe('');
+    leaf.row.value = '0';
+    expect(leaf.getExpr()).toBe(`${R('n', 'valueInteger')} = 0`);
+  });
+
+  it('a blank text comparison is still a valid condition', () => {
+    const leaf = createLeafEditor({ expr: '', items, fp, onChange() {}, onDirtyChange() {} });
+    leaf.row.item = items[2];
+    expect(leaf.getExpr()).toBe(`${R('t', 'valueString')} = ''`);
+  });
+});
+
+describe('If operand', () => {
+  it('an empty condition added to the If is left out of the value expression', () => {
+    const ve = createValueEditor({ items, allItems: items, variables: [], fp, initialExpr: `iif(${COND}, 1, 2)` });
+    ve.el.querySelector('[data-testid=eb-add-condition]').click();
+    const expr = ve.getExpr();
+    expect(expr).toBe(`iif(${COND}, 1, 2)`);
+    expect(expr).not.toMatch(/and\s*,/);
+  });
+});
+
+describe('builder modal Apply', () => {
+  const treeItems = [{ id: 'b', type: 'item', itemType: 'checkbox', title: 'B', children: [] }];
+
+  it('inserts the finished conditions only', () => {
+    const onInsert = vi.fn();
+    expressionBuilderModal.open({ tree: treeItems, resultKind: 'boolean', initialExpr: COND, onInsert });
+    expressionBuilderModal.body.querySelector('[data-testid=eb-add-condition]').click();
+    expressionBuilderModal._apply();
+    expect(onInsert).toHaveBeenCalledWith(COND);
+  });
+
+  it('an incomplete value editor does not erase the existing expression', () => {
+    const onInsert = vi.fn();
+    expressionBuilderModal.open({ tree: treeItems, resultKind: 'value', initialExpr: '', onInsert });
+    expressionBuilderModal._apply();
+    expect(onInsert).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Expressions modal sections keep the language of an untouched expression', () => {
+  const calc = () => EXPR_SECTIONS.find((s) => s.constructor.name === 'CalcSection');
+  const init = () => EXPR_SECTIONS.find((s) => s.constructor.name === 'InitSection');
+
+  it('calculated: an untouched CQL expression stays CQL, an edited one becomes FHIRPath', () => {
+    const node = { _calculatedExpr: 'AgeInMonths', _calculatedExprLanguage: 'text/cql-identifier' };
+    calc().commit({ calcExpr: 'AgeInMonths' }, node);
+    expect(node._calculatedExprLanguage).toBe('text/cql-identifier');
+    calc().commit({ calcExpr: '1 + 1' }, node);
+    expect(node._calculatedExprLanguage).toBeUndefined();
+  });
+
+  it('initial: the same, and Copy to… carries the language only when the text is unchanged', () => {
+    const node = { _initialExpr: 'AgeInMonths', _initialExprLanguage: 'text/cql-identifier' };
+    init().commit({ initExpr: 'AgeInMonths' }, node);
+    expect(node._initialExprLanguage).toBe('text/cql-identifier');
+    expect(init().buildPatch({ initExpr: 'AgeInMonths' }, node)).toEqual({ _initialExpr: 'AgeInMonths', _initialExprLanguage: 'text/cql-identifier' });
+    expect(init().buildPatch({ initExpr: 'today()' }, node)).toEqual({ _initialExpr: 'today()', _initialExprLanguage: null });
+  });
+});

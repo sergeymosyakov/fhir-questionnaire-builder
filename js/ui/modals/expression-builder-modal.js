@@ -5,6 +5,7 @@
 // Answers→value pipeline, or a yes/no. Never writes to nodes — hands a FHIRPath
 // string back via onInsert.
 import { Modal } from './modal-base.js';
+import { showWarn } from '../toast.js';
 import { _rc } from '../../preview/render-ctx.js';
 import { evalFhirpath } from '../../preview/eval-fhirpath.js';
 import { BlockKind } from '../../fhir/expr-builder/model.js';
@@ -253,7 +254,7 @@ class ExpressionBuilderModal extends Modal {
   // ── Result ──────────────────────────────────────────────────────────────────
   _currentExpr() {
     if (this._strategy === 'raw') return (this._rawText || '').trim();
-    if (this._treeEditor) return this._treeEditor.getExpr();
+    if (this._treeEditor) return this._treeEditor.getCompleteExpr(); // an unfinished row is not part of the result
     if (this._pipelineEditor) return this._pipelineEditor.getExpr();
     if (this._valueEditor) return this._valueEditor.getExpr();
     return '';
@@ -261,7 +262,9 @@ class ExpressionBuilderModal extends Modal {
 
   _apply() {
     const expr = this._currentExpr();
-    if (typeof this._onInsert === 'function') this._onInsert(expr);
+    // an incomplete visual editor yields nothing: that must not erase the expression already there (only the raw text can clear it)
+    if (typeof this._onInsert === 'function' && (expr || this._strategy === 'raw')) this._onInsert(expr);
+    else if (!expr) showWarn('The expression is incomplete, so the existing one was left unchanged.');
     this._reset();
     this.close();
   }

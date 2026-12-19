@@ -62,6 +62,8 @@ function rowToBlock(row) {
   if (row.mode === 'exists') return exists(itemRef(seg, row.accessor ?? '', at), row.existsValue === 'empty');
   const accessor = row.accessor ?? valueAccessor(row.item.itemType); // '' is kept: the expression compared the answer itself
   if (row.accessor === undefined && !accessor) return null;
+  const t = row.item.itemType;
+  if ((t === 'integer' || t === 'decimal') && (String(row.value ?? '').trim() === '' || Number.isNaN(Number(row.value)))) return null; // no number yet: not a condition
   return compare(row.op, itemRef(seg, accessor, at), valueLiteral(row, row.item.itemType));
 }
 
