@@ -1,6 +1,6 @@
 import { AppearanceSection } from './base-section.js';
 import { APPEARANCE_SECTIONS } from './registry.js';
-import { parseStyle, buildStyle, makeSectionHdr } from './helpers.js';
+import { parseStyle, updateStyle, makeSectionHdr } from './helpers.js';
 
 class StyleSection extends AppearanceSection {
   initPending(node) {
@@ -38,6 +38,7 @@ class StyleSection extends AppearanceSection {
     });
     colorClear.dataset.tipTitle = 'Remove color';
     let colorCleared = !cur.color;
+    let colorTouched = false; // a named or untouched color is left as written
 
     const rawTa = document.createElement('textarea');
     rawTa.className      = 'style-modal-raw-ta';
@@ -47,13 +48,14 @@ class StyleSection extends AppearanceSection {
     rawTa.dataset.testid = 'appearance-raw-input';
 
     const syncFromWidgets = () => {
-      const color = colorCleared ? '' : colorInp.value;
-      pending.draftStyle = buildStyle(boldCb.checked, italicCb.checked, color);
+      const color = !colorTouched ? undefined : colorCleared ? '' : colorInp.value;
+      pending.draftStyle = updateStyle(pending.draftStyle, { bold: boldCb.checked, italic: italicCb.checked, color });
       rawTa.value = pending.draftStyle;
     };
 
     const syncFromRaw = () => {
       pending.draftStyle = rawTa.value;
+      colorTouched = false;
       const p2 = parseStyle(rawTa.value);
       boldCb.checked   = p2.bold;
       italicCb.checked = p2.italic;
@@ -63,8 +65,8 @@ class StyleSection extends AppearanceSection {
 
     boldCb.onchange    = syncFromWidgets;
     italicCb.onchange  = syncFromWidgets;
-    colorInp.oninput   = () => { colorCleared = false; syncFromWidgets(); };
-    colorClear.onclick = () => { colorCleared = true; colorInp.value = '#000000'; syncFromWidgets(); };
+    colorInp.oninput   = () => { colorTouched = true; colorCleared = false; syncFromWidgets(); };
+    colorClear.onclick = () => { colorTouched = true; colorCleared = true; colorInp.value = '#000000'; syncFromWidgets(); };
     rawTa.oninput      = syncFromRaw;
 
     const styleRow = (labelText, ...controls) => {
