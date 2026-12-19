@@ -9,6 +9,7 @@
 import { Validator } from './base.js';
 import { FHIR } from '../urls/fhir.js';
 import { APP_URL } from '../urls/app.js';
+import { TEXT_VALIDATION_EXT } from '../converters/redcap/validation-types.js';
 
 const _ITEM_CTRL = FHIR.itemControl;
 const RC         = APP_URL.redcapNs;
@@ -36,7 +37,7 @@ function walk(items, cb, depth = 0) {
 
 /** Check if item has a round-trip redcap extension (already converted from REDCap). */
 function hasRcOrigin(item) {
-  return (item.extension || []).some(e => e?.url?.startsWith(RC) && e.url !== RC + 'text-validation'); // a remembered format is not an origin
+  return (item.extension || []).some(e => e?.url?.startsWith(RC) && e.url !== TEXT_VALIDATION_EXT); // a remembered format is not an origin
 }
 
 export class REDCapCompatValidator extends Validator {

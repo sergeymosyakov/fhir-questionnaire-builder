@@ -68,7 +68,7 @@ class ConstraintModal extends Modal {
     this.close();
   }
 
-  _renderBody(draft) {
+  _renderBody(draft, focus = null) {
     const container = this.body;
     container.innerHTML = '';
 
@@ -104,7 +104,7 @@ class ConstraintModal extends Modal {
       rmBtn.type = 'button'; rmBtn.className = 'vis-cond-rm'; rmBtn.textContent = '\u2715';
       rmBtn.dataset.testid = 'constraint-rm-btn-' + idx;
       rmBtn.setAttribute('aria-label', 'Remove constraint');
-      rmBtn.onclick = () => { draft.splice(idx, 1); this._renderBody(draft); };
+      rmBtn.onclick = () => { draft.splice(idx, 1); this._renderBody(draft, 'add'); };
       hdr.appendChild(rmBtn);
       sevSel.el.dataset.tipTitle = 'Constraint severity';
       sevSel.el.dataset.tipBody  = '"error" prevents a valid QuestionnaireResponse submission; "warning" allows submission but shows a caution badge.';
@@ -166,9 +166,13 @@ class ConstraintModal extends Modal {
     addBtn.textContent = '+ Add constraint';
     addBtn.onclick = () => {
       draft.push({ key: '', severity: 'error', human: '', expression: '' });
-      this._renderBody(draft);
+      this._renderBody(draft, 'new');
     };
     container.appendChild(addBtn);
+
+    // the control that had focus was re-rendered away: keep focus inside the dialog, on the new row or the add button
+    if (focus === 'new') container.querySelector(`[data-testid="constraint-card-${draft.length - 1}"] .constraint-inp`)?.focus();
+    else if (focus === 'add') addBtn.focus();
   }
 }
 

@@ -14,7 +14,7 @@
 import { enableWhenToBranching } from './branching-logic.js';
 import { FHIR } from '../../urls/fhir.js';
 import { APP_URL } from '../../urls/app.js';
-import { textValidationToFhirType, validationForFhirType } from './validation-types.js';
+import { textValidationToFhirType, validationForFhirType, TEXT_VALIDATION_EXT } from './validation-types.js';
 
 const RC         = APP_URL.redcapNs;
 const ITEM_CTRL  = FHIR.itemControl;
@@ -173,7 +173,7 @@ function flattenItems(items, formName, sectionHdr, out, depth = 0, checkboxIds =
 
     // Determine if this item has REDCap round-trip data
     // text-validation only remembers a format; on its own it says nothing about where the item came from
-    const hasRcExts = (item.extension || []).some(e => e?.url?.startsWith(RC) && e.url !== RC + 'text-validation');
+    const hasRcExts = (item.extension || []).some(e => e?.url?.startsWith(RC) && e.url !== TEXT_VALIDATION_EXT);
 
     // ── Field type ─────────────────────────────────────────────────────────
     let fieldType;
