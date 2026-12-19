@@ -44,5 +44,8 @@ export function createDecimalsInput({ value, onInput, testid }) {
 export function decimalsArg(text) {
   if (text === '' || text == null) return null;
   const n = Number(text);
-  return Number.isInteger(n) && n >= 0 ? n : null; // round(1.5) and round(-1) are not valid: the field is incomplete
+  return Number.isInteger(n) && n >= 0 ? n : null;
 }
+
+/** True when something is typed that round() cannot take (1.5, -1, abc): the block is incomplete, not "no argument". */
+export const decimalsInvalid = (text) => text !== '' && text != null && decimalsArg(text) === null;

@@ -3,7 +3,7 @@
 import { registerOperand } from './registry.js';
 import { OperandKind } from './operand-kind.js';
 import { mathFn, BlockKind } from '../../../../fhir/expr-builder/model.js';
-import { createMathFnSelect, createDecimalsInput, decimalsArg } from '../math-controls.js';
+import { createMathFnSelect, createDecimalsInput, decimalsArg, decimalsInvalid } from '../math-controls.js';
 import { isTodayBased } from '../../../../fhir/expr-builder/blocks/index.js';
 import { keepFocus } from '../../../keep-focus.js';
 
@@ -37,6 +37,7 @@ export class MathOperand extends OperandKind {
 
   toBlock() {
     const inner = this.chain.getBlock();
+    if (this.fn === 'round' && decimalsInvalid(this.arg)) return null;
     return inner && !isTodayBased(inner) ? mathFn(this.fn, this.fn === 'round' ? decimalsArg(this.arg) : null, inner) : null;
   }
 

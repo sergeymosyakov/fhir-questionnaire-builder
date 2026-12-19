@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { ChainEditor } from '../js/ui/modals/expr-value/chain-editor.js';
 import { operandKind } from '../js/ui/modals/expr-blocks/operands/index.js';
 import { createExprTreeEditor } from '../js/ui/modals/expr-tree/tree-editor.js';
+import { createValueEditor } from '../js/ui/modals/expr-value/value-editor.js';
 import { leafFromBlock } from '../js/ui/modals/expr-blocks/leaves/index.js';
 import { decimalsArg } from '../js/ui/modals/expr-blocks/math-controls.js';
 import { parseExpression } from '../js/fhir/expr-builder/parse.js';
@@ -114,5 +115,59 @@ describe('any-answered mode select', () => {
     const host = document.createElement('div');
     row.render(host, { notify() {}, rerender() {} });
     expect(host.querySelector('[data-testid=eb-any-mode]').getAttribute('aria-label')).toBeTruthy();
+  });
+});
+
+describe('existing expressions the chain cannot rebuild stay text', () => {
+  const R = (id) => `%resource.item.where(linkId='g').item.where(linkId='${id}').answer.valueDecimal`;
+  const withDate = [...items, item('d', 'date')]; // a duration needs a date question in the form
+  const seeded = (initialExpr) => createValueEditor({ items: withDate, allItems: withDate, variables: [], fp, initialExpr });
+
+  it.each(['today() - 5', '-today()', 'today() * 2', 'round(today() + 1 day)'])('%s is not loaded into the value editor', (text) => {
+    expect(seeded(text).seeded).toBeFalsy();
+  });
+
+  it('today() plus a duration and an ordinary sum still load', () => {
+    expect(seeded('today() + 10 days').seeded).toBe(true);
+    expect(seeded(`${R('a')} + ${R('b')}`).seeded).toBe(true);
+  });
+
+  it('the builder opens an unloadable expression as text and keeps it', async () => {
+    const { expressionBuilderModal } = await import('../js/ui/modals/expression-builder-modal.js');
+    const { _rc } = await import('../js/preview/render-ctx.js');
+    _rc.ctx = { fp };
+    const tree = items.map((it) => ({ id: it.id, type: 'item', itemType: it.itemType, title: it.id, children: [] }));
+    expressionBuilderModal.open({ tree, resultKind: 'value', initialExpr: 'today() * 2', onInsert() {} });
+    expect(expressionBuilderModal._strategy).toBe('raw');
+    expect(expressionBuilderModal._rawText).toBe('today() * 2');
+  });
+
+  it('a condition on an unrebuildable value is kept by the tree, not dropped', () => {
+    const text = 'today() * 2 > 5';
+    const tree = createExprTreeEditor({ initialExpr: text, items, fp, onChange() {} });
+    expect(tree.getCompleteExpr()).toBe(text);
+  });
+});
+
+describe('result wrapping', () => {
+  const durationChain = 'today() + 10 days';
+  const seededWith = (wrapFn, wrapArg = '') => {
+    const withDate = [...items, item('d', 'date')];
+    const ve = createValueEditor({ items: withDate, allItems: withDate, variables: [], fp, initialExpr: durationChain });
+    ve._wrapFn = wrapFn; ve._wrapArg = wrapArg;
+    return ve;
+  };
+
+  it('rounding a today-based result is incomplete', () => {
+    expect(seededWith('round').getExpr()).toBe('');
+  });
+
+  it('round() with decimals that are not a whole number is incomplete, with a whole number it is built', () => {
+    const ve = createValueEditor({ items, allItems: items, variables: [], fp, initialExpr: '%resource.item.where(linkId=\'g\').item.where(linkId=\'a\').answer.valueDecimal * 2' });
+    ve._wrapFn = 'round';
+    ve._wrapArg = '1.5';
+    expect(ve.getExpr()).toBe('');
+    ve._wrapArg = '2';
+    expect(ve.getExpr()).toMatch(/\.round\(2\)$|round\(.*, ?2\)$/);
   });
 });

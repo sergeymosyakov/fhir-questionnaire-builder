@@ -6,10 +6,10 @@
 import { mathFn, MATH_WRAP_FNS, BlockKind } from '../../../fhir/expr-builder/model.js';
 import { emit } from '../../../fhir/expr-builder/emit.js';
 import { parseExpression } from '../../../fhir/expr-builder/parse.js';
-import { keepIf, KEEP_IF, KEEP_IF_WORDS } from '../../../fhir/expr-builder/blocks/index.js';
+import { keepIf, KEEP_IF, KEEP_IF_WORDS, isTodayBased } from '../../../fhir/expr-builder/blocks/index.js';
 import { createCustomSelect } from '../../custom-select.js';
 import { ChainEditor } from './chain-editor.js';
-import { createMathFnSelect, createDecimalsInput, decimalsArg } from '../expr-blocks/math-controls.js';
+import { createMathFnSelect, createDecimalsInput, decimalsArg, decimalsInvalid } from '../expr-blocks/math-controls.js';
 
 // { items: numeric-answerable, allItems: every answerable, variables, fp,
 //   initialExpr, onChange, onEditAsText } → { el, getExpr }.
@@ -143,6 +143,7 @@ class ValueEditor {
   _valueRoot() {
     let root = this._chain.getBlock();
     if (!root) return null;
+    if (this._wrapFn && ((this._wrapFn === 'round' && decimalsInvalid(this._wrapArg)) || isTodayBased(root))) return null; // not an expression fhirpath.js can evaluate
     if (this._wrapFn) root = mathFn(this._wrapFn, this._wrapFn === 'round' ? decimalsArg(this._wrapArg) : null, root);
     if (!this._keepOp) return root;
     // An empty or invalid number leaves the expression incomplete rather than dropping the test.

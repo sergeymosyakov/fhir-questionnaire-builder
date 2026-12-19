@@ -48,8 +48,11 @@ export class ChainEditor {
     const operands = [];
     const ops = [];
     if (!block || !this._walkArith(block, operands, ops)) return false;
+    const prev = [this._operands, this._ops];
     this._operands = operands;
     this._ops = ops;
+    // a seeded block that cannot be built again (e.g. today() * 2) is not representable here: it stays text instead of being rewritten or erased
+    if (!this.getBlock()) { [this._operands, this._ops] = prev; return false; }
     this.render();
     return true;
   }
