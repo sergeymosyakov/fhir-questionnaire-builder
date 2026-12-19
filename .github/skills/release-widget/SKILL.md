@@ -84,8 +84,8 @@ the existing latest `widget-v*` version to NuGet only.
   quick-start example loads the npm package through jsDelivr
   (`cdn.jsdelivr.net/npm/@<owner>/questionnaire-widget@<semver>/…`) and names the
   latest version — bumping it to the new one is optional polish, not required for
-  the release itself. Do not point examples at `cdn.jsdelivr.net/gh/…/dist`: the
-  committed `dist/` is not refreshed per release.
+  the release itself. Do not point examples at `cdn.jsdelivr.net/gh/…/dist`: `dist/` is
+  not tracked any more (it is built by the workflow), and older tags carry a stale copy.
 - Closing now-superseded branches/PRs after a release is a separate explicit step,
   not automatically bundled with releasing.
 

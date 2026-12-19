@@ -51,7 +51,7 @@ Or the classic global build (`window.FhirQuestionnaireWidget`):
 <script src="https://cdn.jsdelivr.net/npm/@sergeymosyakov/questionnaire-widget@1.0.18/questionnaire-widget.global.js"></script>
 ```
 
-> Pin to a specific version (the latest is `1.0.18`; see the [Releases](https://github.com/sergeymosyakov/fhir-questionnaire-builder/releases) page) for stability; jsDelivr caches immutably. These are the same files as in the GitHub Release (the repository's own `dist/` folder is not refreshed per release, so do not load it through `cdn.jsdelivr.net/gh/…`).
+> Pin to a specific version (the latest is `1.0.18`; see the [Releases](https://github.com/sergeymosyakov/fhir-questionnaire-builder/releases) page) for stability; jsDelivr caches immutably. These are the same files as in the GitHub Release (the repository does not keep built bundles, so do not load them through `cdn.jsdelivr.net/gh/…`; existing tags carry an old copy).
 
 > **Size:** the bundle is about 4 MB, because the CQL engine used for `text/cql-identifier` initial values is inlined (the build does not split code). It is a single file you load once, and browsers cache it.
 

@@ -19,6 +19,9 @@ coverage/
 # CI site assembly
 _site/
 
+# Widget bundles: built by `npm run build:widget` (locally and in release-widget.yml), never committed
+dist/
+
 # NuGet packaging: staged at pack time from dist/, not committed
 nuget/wwwroot/
 nuget/LICENSE
