@@ -38,9 +38,7 @@ class ConstraintModal extends Modal {
   }
 
   _buildPayload() {
-    // a row with nothing in it is no constraint (a key or a message alone is a draft and stays): not applied, not copied
-    const filled = c => ['key', 'human', 'expression'].some(f => String(c[f] ?? '').trim());
-    return { constraint: JSON.parse(JSON.stringify(this._pending.draft)).filter(filled) };
+    return { constraint: JSON.parse(JSON.stringify(this._pending.draft)) };
   }
 
   _openCopyTo() {
@@ -58,10 +56,9 @@ class ConstraintModal extends Modal {
 
   _apply() {
     if (!this._pending) return;
-    const { node, constraintLink, setActive } = this._pending;
-    const { constraint } = this._buildPayload();
-    node.applyPatch({ constraint });
-    setActive(constraintLink, constraint.length > 0);
+    const { node, draft, constraintLink, setActive } = this._pending;
+    node.applyPatch({ constraint: draft });
+    setActive(constraintLink, draft.length > 0);
     document.dispatchEvent(new CustomEvent(AppEvents.CALC_RECALC_REQUESTED));
     this._cancel();
   }

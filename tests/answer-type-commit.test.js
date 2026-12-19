@@ -12,7 +12,6 @@ const { buildFHIRObject } = await import('../js/fhir/export.js');
 const { FHIR } = await import('../js/fhir/urls/fhir.js');
 await import('../js/nodes/index.js');
 const { answerTypeModal } = await import('../js/ui/modals/answer-type/modal.js');
-const { constraintModal } = await import('../js/ui/modals/constraint-modal.js');
 const { STATES_SECTIONS } = await import('../js/ui/modals/states-sections/registry.js');
 await import('../js/ui/modals/states-sections/index.js');
 
@@ -105,34 +104,6 @@ describe('Answer Type — Apply keeps what the modal has no field for', () => {
   });
 });
 
-describe('Constraints modal', () => {
-  const open = () => {
-    const node = load([{ linkId: 'q', text: 'T', type: 'string' }]);
-    node.constraint = [];
-    const setActive = vi.fn();
-    constraintModal.open(node, {}, setActive);
-    return { node, setActive };
-  };
-
-  it('Apply drops rows with nothing in them and keeps drafts', () => {
-    const { node, setActive } = open();
-    constraintModal._pending.draft.push({ key: '', severity: 'error', human: '', expression: '   ' });
-    constraintModal._pending.draft.push({ key: 'draft-only', severity: 'error', human: 'm', expression: '' });
-    constraintModal._pending.draft.push({ key: 'k1', severity: 'error', human: 'm', expression: 'true' });
-    constraintModal._apply();
-    expect(node.constraint.map(c => c.key)).toEqual(['draft-only', 'k1']);
-    expect(setActive).toHaveBeenCalledWith(expect.anything(), true);
-  });
-
-  it('a modal left with only empty rows leaves the item without constraints', () => {
-    const { node, setActive } = open();
-    constraintModal._pending.draft.push({ key: '', severity: 'error', human: '', expression: '' });
-    constraintModal._apply();
-    expect(node.constraint).toEqual([]);
-    expect(setActive).toHaveBeenCalledWith(expect.anything(), false);
-  });
-});
-
 describe('States modal — Required', () => {
   const required = () => STATES_SECTIONS.find(s => s.constructor.name === 'RequiredSection');
   it('is offered for a question and not for a display item', () => {
@@ -144,15 +115,6 @@ describe('States modal — Required', () => {
 });
 
 describe('Copy to… payloads', () => {
-  it('the constraints payload has no blank rows', () => {
-    const node = load([{ linkId: 'q', text: 'T', type: 'string' }]);
-    node.constraint = [];
-    constraintModal.open(node, {}, vi.fn());
-    constraintModal._pending.draft.push({ key: '', severity: 'error', human: '', expression: '' });
-    constraintModal._pending.draft.push({ key: 'k', severity: 'error', human: 'm', expression: 'true' });
-    expect(constraintModal._buildPayload().constraint.map(c => c.key)).toEqual(['k']);
-  });
-
   it('the states payload from a display item does not carry Required or the observation extract', async () => {
     const { statesModal } = await import('../js/ui/modals/states-modal.js');
     const node = load([{ linkId: 'd', text: 'D', type: 'display' }]);
