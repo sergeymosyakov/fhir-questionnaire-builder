@@ -3,7 +3,9 @@
 import { registerOperand } from './registry.js';
 import { OperandKind } from './operand-kind.js';
 import { mathFn, BlockKind } from '../../../../fhir/expr-builder/model.js';
-import { createMathFnSelect, createDecimalsInput, decimalsArg } from '../math-controls.js';
+import { createMathFnSelect, createDecimalsInput, decimalsArg, decimalsInvalid } from '../math-controls.js';
+import { isTodayBased } from '../../../../fhir/expr-builder/blocks/index.js';
+import { keepFocus } from '../../../keep-focus.js';
 
 const newChain = (ctx) => ctx.createChain({ inlineAdd: true, chainTestid: 'eb-math-chain' });
 
@@ -35,7 +37,8 @@ export class MathOperand extends OperandKind {
 
   toBlock() {
     const inner = this.chain.getBlock();
-    return inner ? mathFn(this.fn, this.fn === 'round' ? decimalsArg(this.arg) : null, inner) : null;
+    if (this.fn === 'round' && decimalsInvalid(this.arg)) return null;
+    return inner && !isTodayBased(inner) ? mathFn(this.fn, this.fn === 'round' ? decimalsArg(this.arg) : null, inner) : null;
   }
 
   render(host) {
@@ -46,7 +49,7 @@ export class MathOperand extends OperandKind {
       value: this.fn,
       testid: 'eb-math-fn',
       withSqrt: true,
-      onChange: (v) => { this.fn = v; host.innerHTML = ''; this.render(host); this.ctx.onChange(); },
+      onChange: (v) => { keepFocus(() => { this.fn = v; host.innerHTML = ''; this.render(host); }); this.ctx.onChange(); },
     });
     box.append(fnSel.el, paren('('), this.chain.el, paren(')'));
     if (this.fn === 'round') box.appendChild(createDecimalsInput({ value: this.arg, testid: 'eb-math-arg', onInput: (v) => { this.arg = v; this.ctx.onChange(); } }));

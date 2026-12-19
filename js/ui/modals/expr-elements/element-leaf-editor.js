@@ -5,6 +5,7 @@ import { emit } from '../../../fhir/expr-builder/emit.js';
 import { parseExpressionIn } from '../../../fhir/expr-builder/parse.js';
 import { ELEMENT_SCOPE } from '../../../fhir/expr-builder/blocks/index.js';
 import { elementRows, elementRowFromBlock } from './element-row.js';
+import { keepFocus } from '../../keep-focus.js';
 
 export class ElementLeafEditor extends LeafEditorBase {
   constructor(opts) {
@@ -29,7 +30,7 @@ export class ElementLeafEditor extends LeafEditorBase {
       className: 'sc-trigger--sm',
       testid: 'eb-el-what',
       ariaLabel: 'What to test',
-      onChange: (id) => { this.row = kinds.find((Row) => Row.id === id).create(); this.render(); this.notify(); },
+      onChange: (id) => { this.row = kinds.find((Row) => Row.id === id).create(); keepFocus(() => this.render()); this.notify(); },
     });
     const host = document.createElement('span');
     host.className = 'eb-leaf-custom';
