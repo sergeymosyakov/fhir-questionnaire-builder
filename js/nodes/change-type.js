@@ -26,7 +26,7 @@ function replaceInTree(treeArr, nodeId, newNode) {
  * new type. Returns the new node instance.
  *
  * Does NOT dispatch BUILDER_RERENDER / CALC_RECALC_REQUESTED — the caller
- * decides when to re-render (the modal also runs section commits first).
+ * decides when to re-render (ItemTypeChanger runs the section commits first).
  *
  * @param {object} node        current node instance
  * @param {string} newType     target itemType

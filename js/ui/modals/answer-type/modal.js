@@ -2,10 +2,9 @@
 // Centered modal for editing item type, options, and answerValueSet.
 import { MODAL_REGISTRY } from '../modal-registry.js';
 import { Modal } from '../modal-base.js';
-import { AppEvents } from '../../../events.js';
-import { changeNodeType } from '../../../nodes/change-type.js';
 import { createCustomSelect } from '../../custom-select.js';
 import { ITEM_TYPES, ITEM_TYPE_LABELS } from './data.js';
+import { AppEvents } from '../../../events.js';
 import { ANSWER_TYPE_SECTIONS } from './index.js';
 
 class AnswerTypeModal extends Modal {
@@ -31,11 +30,10 @@ class AnswerTypeModal extends Modal {
 
   _apply() {
     if (!this._pending) return;
-    const node = changeNodeType(this._pending.node, this._pending.draftType, this._questDoc?.tree, this._answerStore);
-
-    ANSWER_TYPE_SECTIONS.forEach(s => s.commit(this._pending, node, this._questDoc, this._answerStore));
-    document.dispatchEvent(new CustomEvent(AppEvents.BUILDER_RERENDER));
-    document.dispatchEvent(new CustomEvent(AppEvents.CALC_RECALC_REQUESTED));
+    document.dispatchEvent(new CustomEvent(AppEvents.ITEM_TYPE_CHANGE_REQUESTED, { detail: {
+      node: this._pending.node, type: this._pending.draftType,
+      pending: this._pending,
+    } }));
     this._cancel();
   }
 

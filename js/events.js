@@ -37,6 +37,7 @@ export const AppEvents = Object.freeze({
 
   // ── Builder ───────────────────────────────────────────────────────────────
   BUILDER_RERENDER:     'builder:rerender',
+  ITEM_TYPE_CHANGE_REQUESTED: 'item:type-change-requested',
   BUILDER_NAVIGATE:     'builder:navigate',
   BUILDER_NAVIGATE_TO:  'builder:navigate-to',
   BUILDER_EXPAND_ALL:   'builder:expand-all',

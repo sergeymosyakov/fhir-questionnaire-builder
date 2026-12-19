@@ -438,12 +438,14 @@ class ChoiceSection extends AnswerTypeSection {
         node._rawAnswerOptions = resolved.length ? resolved : undefined;
         if (unsupported.length) node._containedVsUnsupported = [...new Set(unsupported)];
         else delete node._containedVsUnsupported;
-        if (pending.draftAVS !== prevAVS) delete node._vsExpansionIssue;
-        delete node._optionOrdinals;
-        delete node._optionPrefixes;
-        delete node._optionExclusives;
-        delete node._optionWeights;
-        delete node._answerMedias;
+        if (pending.draftAVS !== prevAVS) {
+          delete node._vsExpansionIssue;
+          delete node._optionOrdinals;
+          delete node._optionPrefixes;
+          delete node._optionExclusives;
+          delete node._optionWeights;
+          delete node._answerMedias;
+        }
       } else {
         delete node._answerValueSet;
         delete node._containedVsUnsupported;
@@ -465,22 +467,23 @@ class ChoiceSection extends AnswerTypeSection {
 
         // _rawAnswerOptions is the only stored representation — preserve extra
         // Coding properties (system, etc.) from any pre-existing entry.
-        const oldByCode = new Map();
-        for (const raw of node._rawAnswerOptions || []) {
-          const c = raw.valueCoding;
-          if (c) oldByCode.set(c.code || c.display || '', raw);
-        }
+        const optKey = raw => raw.valueCoding ? 'c:' + (raw.valueCoding.code || raw.valueCoding.display || '')
+          : raw.valueReference ? 'r:' + raw.valueReference.reference
+          : ['String', 'Integer', 'Date', 'Time'].map(k => raw['value' + k] !== undefined ? k + ':' + raw['value' + k] : null).find(Boolean);
+        const oldByKey = new Map();
+        for (const raw of node._rawAnswerOptions || []) { const k = optKey(raw); if (k) oldByKey.set(k, raw); }
         const synced = rows.map(r => {
           const code  = r.code.trim();
           const label = r.label.trim();
           const vt    = r.valueType || 'coding';
-          if (vt === 'string')    return { valueString: code };
-          if (vt === 'integer')   { const n = parseInt(code, 10); return { valueInteger: isNaN(n) ? 0 : n }; }
-          if (vt === 'date')      return { valueDate: code };
-          if (vt === 'time')      return { valueTime: code };
-          if (vt === 'reference') return { valueReference: { reference: code, ...(label && label !== code ? { display: label } : {}) } };
+          const keep = k => { const o = oldByKey.get(k); return o ? { ...o } : {}; };
+          if (vt === 'string')    return { ...keep('String:' + code), valueString: code };
+          if (vt === 'integer')   { const n = parseInt(code, 10); return { ...keep('Integer:' + code), valueInteger: isNaN(n) ? 0 : n }; }
+          if (vt === 'date')      return { ...keep('Date:' + code), valueDate: code };
+          if (vt === 'time')      return { ...keep('Time:' + code), valueTime: code };
+          if (vt === 'reference') return { ...keep('r:' + code), valueReference: { reference: code, ...(label && label !== code ? { display: label } : {}) } };
           // coding: preserve existing entry (system, version, etc.) but apply system/code/display from row
-          const existing = oldByCode.get(code);
+          const existing = oldByKey.get('c:' + code);
           const newSys = (r.system || '').trim() || undefined;
           if (existing?.valueCoding) {
             const vCoding = { ...existing.valueCoding, code, display: label };

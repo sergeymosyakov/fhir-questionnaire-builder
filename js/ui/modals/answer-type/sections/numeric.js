@@ -81,10 +81,12 @@ class NumericSection extends AnswerTypeSection {
     sliderChk.onchange = () => {
       if (sliderChk.checked) {
         if (!pending.draftSliderStep) pending.draftSliderStep = '1';
+        pending.draftSliderOff = false;
         stepWrap.querySelector('input').value = pending.draftSliderStep;
         stepWrap.style.display = 'flex';
       } else {
         pending.draftSliderStep = '';
+        pending.draftSliderOff  = true;
         stepWrap.style.display  = 'none';
       }
     };
@@ -116,7 +118,7 @@ class NumericSection extends AnswerTypeSection {
       delete node._minValueRaw; delete node._maxValueRaw;
       if (newMin !== undefined) node._minValue = newMin; else delete node._minValue;
       if (newMax !== undefined) node._maxValue = newMax; else delete node._maxValue;
-      if (stepV !== undefined && stepV > 0) { node._sliderStep = _round ? Math.round(stepV) : stepV; node._itemControl = 'slider'; } else { delete node._sliderStep; if (node._itemControl === 'slider') delete node._itemControl; }
+      if (stepV !== undefined && stepV > 0) { node._sliderStep = _round ? Math.round(stepV) : stepV; node._itemControl = 'slider'; } else { if ((node._sliderStep !== undefined || pending.draftSliderOff) && node._itemControl === 'slider') delete node._itemControl; delete node._sliderStep; } // a slider imported without a step stays
       if (node.itemType === 'decimal' && decP !== undefined && decP >= 0) node._maxDecimalPlaces = decP; else delete node._maxDecimalPlaces;
     } else {
       delete node._minValue;

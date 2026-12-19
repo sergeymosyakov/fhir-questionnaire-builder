@@ -721,4 +721,5 @@ Split out of `docs/CONTEXT.md` (see that file for the rest of the architecture d
 | `js/ui/metadata-card.js` | `MetadataCard` — summary card showing questionnaire status + experimental badge; updated via `AppEvents`; dispatches `METADATA_EDIT_REQUESTED` to open the Questionnaire Properties modal |
 | `js/ui/builder-meta-toggle.js` | `BuilderMetaToggle` — toggles the `builder--hide-props` class on the left panel (hides the id/prefix row on every builder node via CSS); persists `builderShowProps` in `localStorage` (default: visible); event-driven via `BUILDER_META_ROW_CHANGE` |
 | `js/ui/renumber-control.js` | `RenumberControl` — wraps the renumber format dropdown + Renumber button; wires click, shows progress, listens to `RENUMBER_PROGRESS`/`RENUMBER_DONE` |
+| `js/ui/item-type-changer.js` | `ItemTypeChanger` — handles `ITEM_TYPE_CHANGE_REQUESTED` (dialog Apply and inline type selector): swaps the node via `changeNodeType`, then runs each Answer Type section's `commit` so type-specific props are cleaned |
 | `js/ui/undo-redo.js` | `UndoRedo` — wires undo/redo buttons + Ctrl+Z/Ctrl+Y shortcuts; initialises `js/ui/history.js` with `buildFHIRObject`/`importFHIR` |
