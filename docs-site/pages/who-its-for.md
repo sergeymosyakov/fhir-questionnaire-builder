@@ -1,6 +1,6 @@
 # Who it's for
 
-This builder is **Variant B**: it surfaces FHIR concepts directly — `linkId`, `enableWhen`, extensions, FHIRPath — rather than hiding them behind a simplified UX. That framing decides who gets the most out of it.
+This builder surfaces FHIR concepts directly — `linkId`, `enableWhen`, extensions, FHIRPath — rather than hiding them behind a simplified UX. That framing decides who gets the most out of it.
 
 ## Primary audience
 
@@ -12,7 +12,7 @@ It is **not** designed for direct use by clinicians or end users without FHIR tr
 
 The builder has two view modes, switched from the **More ▾** menu in the builder header:
 
-- **Simple** — hides the advanced per-item controls (States, Show When, Answer Type, Expression, etc.), leaving only *Add group/item*, rename, and delete. Good for laying out structure quickly.
+- **Simple** — hides the per-item action links (States, Show When, Expression, Props and the other dialogs). Title, `linkId`, answer type, add, copy and delete stay. Good for laying out structure quickly.
 - **Advanced** — shows every per-item control (all modal action links) on the builder tree.
 
 Even in Simple view the tool still assumes familiarity with FHIR `Questionnaire` structure — it lowers the surface area, not the prerequisite knowledge.

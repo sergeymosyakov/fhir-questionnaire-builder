@@ -24,11 +24,11 @@ real, independent mapping-language engine — not a stub or approximation.
    `QuestionnaireResponse` into the resource(s) you want (e.g. a `Patient`). You
    can hand-write one, generate it from FHIR Mapping Language (FML) text with a
    tool of your choice, or reuse an existing one from an implementation guide.
-2. **Add it to this questionnaire** via the **Contained Resources** panel
-   (left side, below the tree) → **+ Add** → paste the StructureMap JSON. Give it
+2. **Add it to this questionnaire** via the **Contained** card
+   (in the left panel, above the tree) → **+ Add** → paste the StructureMap JSON. Give it
    an `id` you'll recognize, e.g. `"id": "qr-to-patient"`.
-3. **Point the questionnaire at it**: open **Properties** (the ⓘ / gear button
-   on the questionnaire header) → **Target StructureMap** → enter `#` followed by
+3. **Point the questionnaire at it**: click **Edit** on the Questionnaire card at the
+   top of the left panel (it opens **Questionnaire Properties**) → **Target StructureMap** → enter `#` followed by
    the StructureMap's `id`, e.g. `#qr-to-patient`.
 
 Only a `#id` reference to a StructureMap you've added via Contained Resources can
@@ -65,8 +65,8 @@ same way, entirely in the browser:
    `Patient`) into a `QuestionnaireResponse`.
 2. **Add it to this questionnaire** via **Contained Resources**, same as for
    extraction.
-3. **Point the questionnaire at it**: open **Properties** → **Source
-   StructureMap** → enter `#` followed by the StructureMap's `id`, e.g.
+3. **Point the questionnaire at it**: click **Edit** on the Questionnaire card (it opens
+   **Questionnaire Properties**) → **Source StructureMap** → enter `#` followed by the StructureMap's `id`, e.g.
    `#patient-to-qr`. Like Target StructureMap, only a contained `#id` reference
    can be resolved — there's no server to fetch an external canonical URL from.
 4. **Run it**: **Answers ▾ → 🗺️ Fill via StructureMap…** opens a dialog to

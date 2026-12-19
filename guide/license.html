@@ -153,16 +153,19 @@
 <p>How the FHIR Questionnaire Builder is licensed, and the credits and notices for the third-party content it uses (terminologies, scales, libraries and sample data).</p>
 <h2 id="license">License</h2>
 <p>© 2026 <a href="https://github.com/sergeymosyakov" target="_blank" rel="noopener noreferrer">Sergey Mosyakov</a> /
-<a href="https://www.rokolabs.com" target="_blank" rel="noopener noreferrer">Roko Labs Inc.</a></p>
+Huthaifa Khan / <a href="https://www.rokolabs.com" target="_blank" rel="noopener noreferrer">Roko Labs Inc.</a></p>
 <p>The project is <strong>source-available for non-commercial use with attribution</strong>.
 <strong>Commercial use requires prior written permission.</strong> See the <code>LICENSE</code> file in the
 source repository for the authoritative terms.</p>
 <p>If you use the tool or its code in a non-commercial setting, keep the attribution
-to the author and Roko Labs.</p>
+to the authors and Roko Labs: the license asks for a clearly visible credit in the form
+<em>Based on FHIR Questionnaire Builder by Sergey Mosyakov, Huthaifa Khan, Roko Labs Inc.</em></p>
 <h2 id="third-party-libraries">Third-party libraries</h2>
 <p>The builder is dependency-light and bundles a few open-source libraries in <code>lib/</code>,
 including:</p>
 <ul>
+<li><strong>CQL engine</strong> (cql-execution and cql-exec-fhir) — runs CQL for initial values.</li>
+<li><strong>fhir-structuremap-js</strong> — runs StructureMaps (population and extraction).</li>
 <li><strong>FHIRPath.js</strong> — the FHIRPath engine used by the runtime.</li>
 <li><strong>marked</strong> — Markdown rendering (used for item text and this documentation).</li>
 <li><strong>DOMPurify</strong> — HTML sanitisation for any rendered XHTML/Markdown.</li>

@@ -168,8 +168,7 @@ extraction turn questionnaire answers into FHIR resources (a transaction
 <p>Being honest about the boundaries matters more than marketing:</p>
 <ul>
 <li>It is <strong>not</strong> a FHIR server or a data store. It has no server-side API.</li>
-<li>It is <strong>not</strong> an industrial SDC engine — it does not resolve profiles against
-a terminology server for licensed code systems, and it cannot resolve an
+<li>It is <strong>not</strong> an industrial SDC engine — it cannot resolve an
 external canonical <code>StructureMap</code>/CQL <code>Library</code> from a live FHIR server (only
 ones added as contained resources).</li>
 <li>It is <strong>not</strong> designed for direct use by clinicians without FHIR knowledge. It deliberately surfaces FHIR concepts (linkId, extensions, FHIRPath) rather than hiding them — see <a href="who-its-for.html">Who it&#39;s for</a>.</li>

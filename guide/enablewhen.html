@@ -186,7 +186,7 @@ type.</li>
 </tr>
 <tr>
 <td>Integer / decimal / number</td>
-<td><code>=</code>, <code>≠</code>, <code>&gt;</code>, <code>&lt;</code>, <code>&gt;=</code>, <code>&lt;=</code> with a numeric value; numbers are compared as numbers, so an answer of <code>1.0</code> equals a condition of <code>1</code></td>
+<td><code>=</code>, <code>≠</code>, <code>&gt;</code>, <code>&lt;</code>, <code>≥</code>, <code>≤</code> with a numeric value; numbers are compared as numbers, so an answer of <code>1.0</code> equals a condition of <code>1</code></td>
 </tr>
 <tr>
 <td>Quantity</td>
@@ -209,13 +209,17 @@ type.</li>
 <p>For a question that repeats, a condition is considered met if <strong>any</strong> of its
 answers satisfies it (per the FHIR R4 rule).</p>
 <h2 id="when-not-visible">When not visible</h2>
-<p>The <strong>When not visible</strong> selector controls what happens to an item whose
-condition is not met. It maps to the <code>disabledDisplay</code> field (native in FHIR R5; on R4/R4B the builder stores it in its own extension):</p>
+<p>The <strong>When not visible</strong> selector records how an item whose condition is not met
+should be shown by the application that fills the questionnaire in. It maps to the
+<code>disabledDisplay</code> field (native in FHIR R5; on R4/R4B the builder stores it in its own extension)
+and travels with the exported file:</p>
 <ul>
 <li><strong>Show grayed (protected)</strong> — the item stays on screen, greyed out and
 read-only.</li>
 <li><strong>Remove from view (hidden)</strong> — the item is removed from the form entirely.</li>
 </ul>
+<p>The builder&#39;s own preview does not act on this choice: an unmet item is always shown
+greyed out in the builder preview, and Patient View leaves it out.</p>
 <h2 id="fhirpath-expression-advanced">FHIRPath expression (advanced)</h2>
 <p>Below the condition list is an <strong>enableWhenExpression (SDC)</strong> field. Instead of
 (or in addition to) the simple condition rows, you can supply a FHIRPath
@@ -236,12 +240,13 @@ text). Every node shows a live ✓/✗ result. Add conditions and sub-groups, an
 existing expression reads it back into the tree, so even complex conditions stay
 visible and editable.</p>
 <h2 id="copying-to-other-items">Copying to other items</h2>
-<p>The <strong>Show When</strong> dialog can copy the current visibility setup — conditions,
+<p>The <strong>Show When</strong> dialog&#39;s <strong>Copy to…</strong> button can copy the current visibility setup — conditions,
 behaviour, disabled-display and expression — onto other items in one step, so a
 group of questions can share the same rule.</p>
 <h2 id="live-preview">Live preview</h2>
 <p>The right-hand preview evaluates visibility on every edit. Items whose condition
-is not met are hidden or greyed according to your <strong>When not visible</strong> choice.
+is not met are greyed out (Patient View leaves them out); the <strong>When not visible</strong>
+choice is kept for other applications.
 Note that a hidden item still participates in <code>calculatedExpression</code> and
 <code>enableWhen</code> logic — it is only removed from what the user sees.</p>
 <hr>

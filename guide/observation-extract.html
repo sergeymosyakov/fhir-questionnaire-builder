@@ -158,12 +158,14 @@ other mechanisms, see <a href="extraction.html">Extraction</a>.</p>
 <p>Two things make an item extractable:</p>
 <ol>
 <li><strong>A code on the item</strong> (<code>item.code</code>) — this becomes the Observation&#39;s <code>code</code>.</li>
-<li><strong>The extraction flag turned on</strong> (<code>sdc-questionnaire-observationExtract</code>).
-The flag is <strong>inherited down the tree</strong>: turning it on for a group opts in
+<li><strong>The extraction flag turned on</strong> (<code>sdc-questionnaire-observationExtract</code>) — set
+in the item&#39;s <strong>States</strong> dialog with <strong>Extract as Observation:</strong> (Inherit / Yes / No);
+the item&#39;s code is edited in <strong>Props</strong>. The flag is <strong>inherited down the tree</strong>: turning it on for a group opts in
 every coded question beneath it, and an explicit &quot;off&quot; on one child overrides
 that inherited &quot;on&quot; for just that item.</li>
 </ol>
-<p>A question with several codes can also switch individual codes on or off: a code marked
+<p>A question with several codes can also switch individual codes on or off (this setting is
+kept on import and export, but the builder has no control to edit it): a code marked
 &quot;on&quot; produces an Observation carrying just that code (even if the question itself is not
 marked), and a code marked &quot;off&quot; is left out of the question&#39;s Observation.</p>
 <p>The category of the extracted Observations (for example <em>vital signs</em>) comes from the

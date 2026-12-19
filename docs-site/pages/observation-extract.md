@@ -10,12 +10,14 @@ other mechanisms, see [Extraction](extraction.md).
 Two things make an item extractable:
 
 1. **A code on the item** (`item.code`) — this becomes the Observation's `code`.
-2. **The extraction flag turned on** (`sdc-questionnaire-observationExtract`).
-   The flag is **inherited down the tree**: turning it on for a group opts in
+2. **The extraction flag turned on** (`sdc-questionnaire-observationExtract`) — set
+   in the item's **States** dialog with **Extract as Observation:** (Inherit / Yes / No);
+   the item's code is edited in **Props**. The flag is **inherited down the tree**: turning it on for a group opts in
    every coded question beneath it, and an explicit "off" on one child overrides
    that inherited "on" for just that item.
 
-A question with several codes can also switch individual codes on or off: a code marked
+A question with several codes can also switch individual codes on or off (this setting is
+kept on import and export, but the builder has no control to edit it): a code marked
 "on" produces an Observation carrying just that code (even if the question itself is not
 marked), and a code marked "off" is left out of the question's Observation.
 

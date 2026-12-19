@@ -5,20 +5,23 @@ How the FHIR Questionnaire Builder is licensed, and the credits and notices for 
 ## License
 
 © 2026 [Sergey Mosyakov](https://github.com/sergeymosyakov) /
-[Roko Labs Inc.](https://www.rokolabs.com)
+Huthaifa Khan / [Roko Labs Inc.](https://www.rokolabs.com)
 
 The project is **source-available for non-commercial use with attribution**.
 **Commercial use requires prior written permission.** See the `LICENSE` file in the
 source repository for the authoritative terms.
 
 If you use the tool or its code in a non-commercial setting, keep the attribution
-to the author and Roko Labs.
+to the authors and Roko Labs: the license asks for a clearly visible credit in the form
+*Based on FHIR Questionnaire Builder by Sergey Mosyakov, Huthaifa Khan, Roko Labs Inc.*
 
 ## Third-party libraries
 
 The builder is dependency-light and bundles a few open-source libraries in `lib/`,
 including:
 
+- **CQL engine** (cql-execution and cql-exec-fhir) — runs CQL for initial values.
+- **fhir-structuremap-js** — runs StructureMaps (population and extraction).
 - **FHIRPath.js** — the FHIRPath engine used by the runtime.
 - **marked** — Markdown rendering (used for item text and this documentation).
 - **DOMPurify** — HTML sanitisation for any rendered XHTML/Markdown.

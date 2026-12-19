@@ -1,4 +1,4 @@
-# Extraction (definition & StructureMap)
+# Extraction (observation, definition & StructureMap)
 
 **Extraction** is the step that turns a completed questionnaire into *other* FHIR
 resources — for example creating `Observation`, `Condition` or `Patient` records

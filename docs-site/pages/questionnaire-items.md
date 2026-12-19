@@ -49,7 +49,7 @@ builder exposes them through the **Answer Type** editor:
 `choice` questions render as radio buttons, a drop-down or a checklist depending
 on the display variant you pick — the underlying FHIR type stays `choice`. How
 to define the options (inline, a contained ValueSet, or a dynamic expression) is
-covered in [Answer types & value sets](answer-types.md).
+covered in [Answer types & options](answer-types.md).
 
 ## Item properties
 
