@@ -1,3 +1,0 @@
-343bb0da3f3fb1d8ca51ed59d0d4f28dcb9f009963bdc52690ec64cedc0567e1  questionnaire-widget.js
-ad3811e096b35bc8707bb02201b105845565de7c428caccaee333aec27348881  questionnaire-widget.global.js
-a1d71d696e201b5988463b626427f7ef8ca49287f9c4e657f3830fde3037e49c  questionnaire-widget.css
