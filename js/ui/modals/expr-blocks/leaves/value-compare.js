@@ -50,7 +50,7 @@ export class ValueCompareLeaf extends LeafKind {
   toBlock() {
     const left = this.chain.getBlock();
     const n = Number(this.value);
-    return left && this.value !== '' && !isNaN(n) ? compare(this.op, left, numberLiteral(this.value)) : null;
+    return left && String(this.value).trim() !== '' && Number.isFinite(n) ? compare(this.op, left, numberLiteral(this.value)) : null;
   }
 
   render(host, { notify, rerender }) {

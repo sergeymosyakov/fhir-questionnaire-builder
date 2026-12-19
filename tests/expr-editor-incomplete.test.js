@@ -12,6 +12,7 @@ const { expressionBuilderModal } = await import('../js/ui/modals/expression-buil
 const { EXPR_SECTIONS } = await import('../js/ui/modals/expression-sections/registry.js');
 await import('../js/ui/modals/expression-sections/index.js');
 const { loadFhirpath } = await import('./helpers/fhirpath-node.js');
+const { _rc } = await import('../js/preview/render-ctx.js');
 
 const fp = loadFhirpath();
 const items = [
@@ -22,7 +23,7 @@ const items = [
 const R = (id, acc) => `%resource.item.where(linkId='${id}').answer.${acc}`;
 const COND = `${R('b', 'valueBoolean')} = true`;
 
-beforeEach(() => warn.mockClear());
+beforeEach(() => { warn.mockClear(); _rc.ctx = { fp }; });
 
 describe('tree editor', () => {
   it('an added, still empty condition is not part of the complete expression', () => {
@@ -35,6 +36,12 @@ describe('tree editor', () => {
 });
 
 describe('leaf editor', () => {
+  it('Infinity and blanks are not numbers', () => {
+    const leaf = createLeafEditor({ expr: '', items, fp, onChange() {}, onDirtyChange() {} });
+    leaf.row.item = items[0];
+    for (const v of ['Infinity', '1e999', '   ']) { leaf.row.value = v; expect(leaf.getExpr()).toBe(''); }
+  });
+
   it('a number comparison with no number yet is not a condition (it used to become = 0)', () => {
     const leaf = createLeafEditor({ expr: '', items, fp, onChange() {}, onDirtyChange() {} });
     leaf.row.item = items[0];
@@ -73,9 +80,31 @@ describe('builder modal Apply', () => {
     expect(onInsert).toHaveBeenCalledWith(COND);
   });
 
+  const SEEDED = `${R('n', 'valueInteger')} + 1`;
+  const numItems = [{ id: 'n', type: 'item', itemType: 'integer', title: 'N', children: [] }];
+
   it('an incomplete value editor does not erase the existing expression', () => {
     const onInsert = vi.fn();
-    expressionBuilderModal.open({ tree: treeItems, resultKind: 'value', initialExpr: '', onInsert });
+    expressionBuilderModal.open({ tree: numItems, resultKind: 'value', initialExpr: SEEDED, onInsert });
+    expressionBuilderModal._valueEditor.getExpr = () => ''; // an operand was left unfilled
+    expressionBuilderModal._apply();
+    expect(onInsert).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][0]).toMatch(/clear the text/);
+  });
+
+  it('a condition tree emptied on purpose clears the expression', () => {
+    const onInsert = vi.fn();
+    expressionBuilderModal.open({ tree: treeItems, resultKind: 'boolean', initialExpr: COND, onInsert });
+    expressionBuilderModal._treeEditor.getCompleteExpr = () => '';
+    expressionBuilderModal._apply();
+    expect(onInsert).toHaveBeenCalledWith('');
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('nothing built yet inserts nothing and says so', () => {
+    const onInsert = vi.fn();
+    expressionBuilderModal.open({ tree: numItems, resultKind: 'value', initialExpr: '', onInsert });
     expressionBuilderModal._apply();
     expect(onInsert).not.toHaveBeenCalled();
     expect(warn).toHaveBeenCalledTimes(1);

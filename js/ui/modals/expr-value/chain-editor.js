@@ -308,7 +308,7 @@ export class ChainEditor {
       return itemRef(operand.item.segments, valueAccessor(operand.item.itemType), operand.item.answerAt);
     }
     if (operand.kind === 'var') return operand.varName ? variable(operand.varName) : null;
-    if (operand.value === '' || operand.value == null || isNaN(Number(operand.value))) return null;
+    if (String(operand.value ?? '').trim() === '' || !Number.isFinite(Number(operand.value))) return null;
     return numberLiteral(operand.value);
   }
 
