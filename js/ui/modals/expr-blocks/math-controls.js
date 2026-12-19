@@ -44,5 +44,5 @@ export function createDecimalsInput({ value, onInput, testid }) {
 export function decimalsArg(text) {
   if (text === '' || text == null) return null;
   const n = Number(text);
-  return isNaN(n) ? null : n;
+  return Number.isInteger(n) && n >= 0 ? n : null; // round(1.5) and round(-1) are not valid: the field is incomplete
 }

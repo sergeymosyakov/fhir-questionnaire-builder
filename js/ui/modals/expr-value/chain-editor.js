@@ -9,6 +9,7 @@ import { findItemBySegments } from '../../../fhir/expr-builder/flatten-items.js'
 import { createQuestionSelect } from '../expr-blocks/question-select.js';
 import { createRemoveButton } from '../expr-blocks/remove-button.js';
 import { operandKinds, operandKind, OperandKind } from '../expr-blocks/operands/index.js';
+import { mixesToday } from '../../../fhir/expr-builder/blocks/index.js';
 
 const ARITH_LABEL = { '+': '+', '-': '−', '*': '×', '/': '÷', div: 'div (whole part)', mod: 'mod (remainder)' };
 // Binding strength: × ÷ div mod bind tighter than + −.
@@ -318,9 +319,16 @@ export class ChainEditor {
     const sums = [];
     for (let i = 1; i < blocks.length; i++) {
       const op = ops[i - 1] || '+';
-      if (RANK[op] === 2) terms[terms.length - 1] = arith(op, terms[terms.length - 1], blocks[i]);
-      else { sums.push(op); terms.push(blocks[i]); }
+      if (RANK[op] === 2) {
+        if (mixesToday(op, terms[terms.length - 1], blocks[i])) return null;
+        terms[terms.length - 1] = arith(op, terms[terms.length - 1], blocks[i]);
+      } else { sums.push(op); terms.push(blocks[i]); }
     }
-    return terms.reduce((acc, t, i) => arith(sums[i - 1], acc, t));
+    let acc = terms[0];
+    for (let i = 1; i < terms.length; i++) {
+      if (mixesToday(sums[i - 1], acc, terms[i])) return null; // today() only combines with durations
+      acc = arith(sums[i - 1], acc, terms[i]);
+    }
+    return acc;
   }
 }

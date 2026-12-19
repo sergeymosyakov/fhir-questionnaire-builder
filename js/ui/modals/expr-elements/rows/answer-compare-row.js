@@ -4,6 +4,7 @@ import { literal } from '../../../../fhir/expr-builder/model.js';
 import { numberText } from '../../../../fhir/expr-builder/emit.js';
 import { elementAnswerIs, ELEMENT_ANSWER_IS, ANSWER_VALUES, ANSWER_TYPE_WORDS } from '../../../../fhir/expr-builder/blocks/index.js';
 import { OP_LABEL, COMPARE_OPS, isNumber, fitValue } from '../../expr-blocks/value-text.js';
+import { keepFocus } from '../../../keep-focus.js';
 
 // The operators that make sense for what the answer holds, by the member after `answer.`.
 const VALUES = {
@@ -46,7 +47,7 @@ export class AnswerCompareRow extends ElementRow {
         this.value = v;
         if (!VALUES[v].ops.includes(this.op)) this.op = '=';
         this.text = fitValue(this.text, typeOf(v));
-        rerender(); notify();
+        keepFocus(rerender); notify();
       }),
       this.pick(VALUES[this.value].ops.map((o) => ({ value: o, label: OP_LABEL[o] })), this.op, 'eb-el-op', 'How to compare', (v) => { this.op = v; notify(); }),
     );

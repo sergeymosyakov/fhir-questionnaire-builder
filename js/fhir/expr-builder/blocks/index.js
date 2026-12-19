@@ -23,7 +23,7 @@ export { answerScores, ANSWER_SCORES, ORDINAL_VALUE_URL } from './answer-scores.
 export { power, POWER } from './power.js';
 export { negate, NEGATE } from './negate.js';
 export { duration, DURATION, DURATION_UNITS, unitBase } from './duration.js';
-export { today, TODAY } from './today.js';
+export { today, TODAY, isTodayBased, mixesToday } from './today.js';
 export { textFn, TEXT_FN, TEXT_FNS } from './text-fn.js';
 export { keepIf, KEEP_IF, KEEP_IF_WORDS } from './keep-if.js';
 export { elementField, ELEMENT_FIELD, ELEMENT_FIELDS } from './element-field.js';

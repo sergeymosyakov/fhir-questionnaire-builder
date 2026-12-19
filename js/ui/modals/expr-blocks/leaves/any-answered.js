@@ -46,6 +46,7 @@ export class AnyAnsweredLeaf extends LeafKind {
       value: this.negate ? 'none' : 'any',
       className: 'sc-trigger--sm',
       testid: 'eb-any-mode',
+      ariaLabel: 'At least one of, or none of',
       onChange: (v) => { this.negate = v === 'none'; notify(); },
     });
     host.appendChild(mode.el);

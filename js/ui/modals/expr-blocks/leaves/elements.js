@@ -2,8 +2,9 @@
 import { registerLeafKind } from './registry.js';
 import { LeafKind } from './leaf-kind.js';
 import { createCustomSelect } from '../../../custom-select.js';
-import { compare, literal, BlockKind } from '../../../../fhir/expr-builder/model.js';
-import { emit, numberText } from '../../../../fhir/expr-builder/emit.js';
+import { compare, BlockKind } from '../../../../fhir/expr-builder/model.js';
+import { emit, numberLiteral, numberLiteralText } from '../../../../fhir/expr-builder/emit.js';
+import { keepFocus } from '../../../keep-focus.js';
 import { parseExpressionIn } from '../../../../fhir/expr-builder/parse.js';
 import { elements, ELEMENTS, ELEMENTS_REDUCE, ELEMENT_SCOPE } from '../../../../fhir/expr-builder/blocks/index.js';
 import { ElementLeafEditor } from '../../expr-elements/index.js';
@@ -22,7 +23,7 @@ export class ElementsLeaf extends LeafKind {
     if (block.kind === ELEMENTS) return block.reduce === 'count' ? null : new ElementsLeaf(items, ctx, emit(block.condition), block.reduce, null);
     const counted = block.kind === BlockKind.COMPARE && block.left?.kind === ELEMENTS && block.left.reduce === 'count'
       && block.right?.kind === BlockKind.LITERAL && block.right.dataType === 'number';
-    return counted ? new ElementsLeaf(items, ctx, emit(block.left.condition), 'count', { op: block.op, value: numberText(block.right.value) }) : null;
+    return counted ? new ElementsLeaf(items, ctx, emit(block.left.condition), 'count', { op: block.op, value: numberLiteralText(block.right) }) : null;
   }
 
   constructor(items, ctx, conditionText, reduce, cmp) {
@@ -44,7 +45,7 @@ export class ElementsLeaf extends LeafKind {
     const condition = this._condition();
     if (!condition) return null;
     if (this.reduce !== 'count') return elements(condition, this.reduce);
-    return isNumber(this.cmp.value) ? compare(this.cmp.op, elements(condition, 'count'), literal('number', Number(this.cmp.value))) : null;
+    return isNumber(this.cmp.value) ? compare(this.cmp.op, elements(condition, 'count'), numberLiteral(this.cmp.value)) : null;
   }
 
   render(host, { notify, rerender }) {
@@ -54,7 +55,7 @@ export class ElementsLeaf extends LeafKind {
       className: 'sc-trigger--sm',
       testid: 'eb-elements-result',
       ariaLabel: 'What to find out about the elements',
-      onChange: (v) => { this.reduce = v; rerender(); notify(); },
+      onChange: (v) => { this.reduce = v; keepFocus(rerender); notify(); },
     });
     const head = document.createElement('div');
     head.className = 'eb-pipe-row';

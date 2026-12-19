@@ -1,7 +1,7 @@
 // Operand "Minus ( … )": the opposite sign of a value, e.g. −(a + b).
 import { registerOperand } from './registry.js';
 import { OperandKind } from './operand-kind.js';
-import { negate, NEGATE } from '../../../../fhir/expr-builder/blocks/index.js';
+import { negate, NEGATE, isTodayBased } from '../../../../fhir/expr-builder/blocks/index.js';
 import { arith, literal, BlockKind } from '../../../../fhir/expr-builder/model.js';
 
 const newChain = (ctx) => ctx.createChain({ inlineAdd: true, chainTestid: 'eb-negate-chain' });
@@ -32,7 +32,7 @@ export class NegateOperand extends OperandKind {
 
   toBlock() {
     const inner = this.chain.getBlock();
-    if (!inner) return null;
+    if (!inner || isTodayBased(inner)) return null; // fhirpath.js cannot negate a date
     // `0 - answer` is the same number and, unlike `-answer`, evaluates in fhirpath.js.
     return inner.kind === BlockKind.ITEM_REF ? arith('-', literal('number', 0), inner) : negate(inner);
   }
