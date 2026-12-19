@@ -141,3 +141,27 @@ describe('gallery', () => {
     expect(expressionGalleryModal._allItems.map((i) => i.id)).toEqual(['other']);
   });
 });
+
+describe('pipeline compare filters follow the source', () => {
+  it('a numeric filter becomes a text filter when the source is switched to a text question', async () => {
+    const { createPipelineEditor } = await import('../js/ui/modals/expr-pipeline/pipeline-editor.js');
+    const ed = createPipelineEditor({ items, initialBlock: null, defaultReduce: '' });
+    ed._source = { linkId: 'n', accessor: 'valueInteger' };
+    ed._filters.push({ op: 'compare', cmp: '=', value: '5', dataType: 'number' });
+    expect(ed.getExpr()).toContain('.where($this = 5)');
+    ed._source = { linkId: 't', accessor: 'valueString' };
+    ed._coerceFilterOps();
+    expect(ed._filters[0].dataType).toBe('string');
+    expect(ed.getExpr()).toContain(".where($this = '5')");
+  });
+
+  it('a text filter turned numeric keeps a numeric value and drops a word', async () => {
+    const { createPipelineEditor } = await import('../js/ui/modals/expr-pipeline/pipeline-editor.js');
+    const ed = createPipelineEditor({ items, initialBlock: null, defaultReduce: '' });
+    ed._source = { linkId: 't', accessor: 'valueString' };
+    ed._filters.push({ op: 'compare', cmp: '=', value: 'yes', dataType: 'string' });
+    ed._source = { linkId: 'n', accessor: 'valueInteger' };
+    ed._coerceFilterOps();
+    expect(ed._filters[0]).toMatchObject({ dataType: 'number', value: '' });
+  });
+});

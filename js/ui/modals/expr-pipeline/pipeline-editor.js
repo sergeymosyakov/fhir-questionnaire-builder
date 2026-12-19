@@ -192,11 +192,16 @@ class PipelineEditor {
     return this._orderedSource() ? [...FILTER_OPS, ...ORDER_FILTER_OPS] : FILTER_OPS;
   }
 
-  // Downgrade order-only comparators when the source becomes equality-only.
+  // Compare filters follow the source: its value type, and equality only when it has no order.
   _coerceFilterOps() {
-    if (this._orderedSource()) return;
+    const dataType = this._numericSource() ? 'number' : 'string';
     for (const f of this._filters) {
-      if (f.op === 'compare' && f.cmp !== '=' && f.cmp !== '!=') f.cmp = '=';
+      if (f.op !== 'compare') continue;
+      if (f.dataType !== dataType) {
+        f.dataType = dataType;
+        if (dataType === 'number' && (f.value === '' || Number.isNaN(Number(f.value)))) f.value = ''; // a word is not a number
+      }
+      if (!this._orderedSource() && f.cmp !== '=' && f.cmp !== '!=') f.cmp = '=';
     }
   }
 
