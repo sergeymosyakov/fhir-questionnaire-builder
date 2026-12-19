@@ -57,8 +57,9 @@ class ConstraintModal extends Modal {
   _apply() {
     if (!this._pending) return;
     const { node, draft, constraintLink, setActive } = this._pending;
-    node.applyPatch({ constraint: draft });
-    setActive(constraintLink, draft.length > 0);
+    const kept = draft.filter(c => (c.expression || '').trim()); // the export keeps only rows with an expression
+    node.applyPatch({ constraint: kept });
+    setActive(constraintLink, kept.length > 0);
     document.dispatchEvent(new CustomEvent(AppEvents.CALC_RECALC_REQUESTED));
     this._cancel();
   }

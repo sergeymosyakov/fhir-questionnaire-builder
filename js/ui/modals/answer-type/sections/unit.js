@@ -101,11 +101,12 @@ class UnitSection extends AnswerTypeSection {
       delete node._unitValueSet;
     // Unit options (explicit list) — derive code from display when blank (prevents
     // silent drop of rows where the user fills only the display name).
+    const t = v => (v ?? '').trim(); // an imported option may lack system, code or display
     const uopts = (pending.draftUnitOptions || [])
-      .map(u => ({ ...u, code: u.code.trim() || u.display.trim(), display: u.display.trim() || u.code.trim() }))
+      .map(u => ({ ...u, code: t(u.code) || t(u.display), display: t(u.display) || t(u.code) }))
       .filter(u => u.code);
     node._unitOptions = uopts.length ? uopts.map(u => ({
-      system: u.system.trim() || undefined,
+      system: t(u.system) || undefined,
       code: u.code,
       display: u.display || undefined,
     })) : undefined;

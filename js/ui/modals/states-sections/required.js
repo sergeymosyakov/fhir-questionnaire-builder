@@ -3,6 +3,8 @@ import { STATES_SECTIONS } from './registry.js';
 import { createCustomSelect, toKey, fromKey, REQUIRED_OPTIONS } from './helpers.js';
 
 class RequiredSection extends StatesSection {
+  isVisible(node) { return node.itemType !== 'display'; } // que-6: a display item is never required
+
   initPending(node) {
     return { draftMandatory: node.mandatory };
   }

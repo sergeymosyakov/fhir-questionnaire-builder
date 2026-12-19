@@ -125,6 +125,7 @@ class NumericSection extends AnswerTypeSection {
       delete node._maxValueType;
       delete node._sliderStep;
       delete node._maxDecimalPlaces;
+      if (node._itemControl === 'slider') delete node._itemControl; // the slider belongs to the numeric types
     }
   }
 
