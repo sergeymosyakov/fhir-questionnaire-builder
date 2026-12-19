@@ -38,8 +38,9 @@ class ConstraintModal extends Modal {
   }
 
   _buildPayload() {
-    // the export keeps only rows with an expression, so blank rows are neither applied nor copied
-    return { constraint: JSON.parse(JSON.stringify(this._pending.draft)).filter(c => (c.expression || '').trim()) };
+    // a row with nothing in it is no constraint (a key or a message alone is a draft and stays): not applied, not copied
+    const filled = c => ['key', 'human', 'expression'].some(f => String(c[f] ?? '').trim());
+    return { constraint: JSON.parse(JSON.stringify(this._pending.draft)).filter(filled) };
   }
 
   _openCopyTo() {

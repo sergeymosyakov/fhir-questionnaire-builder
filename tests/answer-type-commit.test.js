@@ -106,24 +106,26 @@ describe('Answer Type — Apply keeps what the modal has no field for', () => {
 });
 
 describe('Constraints modal', () => {
-  it('Apply drops rows without an expression, as the export would', () => {
+  const open = () => {
     const node = load([{ linkId: 'q', text: 'T', type: 'string' }]);
     node.constraint = [];
     const setActive = vi.fn();
     constraintModal.open(node, {}, setActive);
+    return { node, setActive };
+  };
+
+  it('Apply drops rows with nothing in them and keeps drafts', () => {
+    const { node, setActive } = open();
     constraintModal._pending.draft.push({ key: '', severity: 'error', human: '', expression: '   ' });
+    constraintModal._pending.draft.push({ key: 'draft-only', severity: 'error', human: 'm', expression: '' });
     constraintModal._pending.draft.push({ key: 'k1', severity: 'error', human: 'm', expression: 'true' });
     constraintModal._apply();
-    expect(node.constraint).toHaveLength(1);
-    expect(node.constraint[0].key).toBe('k1');
+    expect(node.constraint.map(c => c.key)).toEqual(['draft-only', 'k1']);
     expect(setActive).toHaveBeenCalledWith(expect.anything(), true);
   });
 
-  it('a modal left with only blank rows leaves the item without constraints', () => {
-    const node = load([{ linkId: 'q', text: 'T', type: 'string' }]);
-    node.constraint = [];
-    const setActive = vi.fn();
-    constraintModal.open(node, {}, setActive);
+  it('a modal left with only empty rows leaves the item without constraints', () => {
+    const { node, setActive } = open();
     constraintModal._pending.draft.push({ key: '', severity: 'error', human: '', expression: '' });
     constraintModal._apply();
     expect(node.constraint).toEqual([]);
