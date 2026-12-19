@@ -81,6 +81,34 @@ test.describe('Reference search autocomplete', () => {
     await expect(page.getByTestId('ref-search-item').first()).toBeHidden();
   });
 
+  test('arrow keys and Enter pick a result without the mouse', async ({ page }) => {
+    await page.route(PATIENT_URL, route => route.fulfill({ json: bundle(SMITHS) }));
+    await openPopulateModal(page);
+
+    const input = page.getByTestId('sdc-populate-patient-ref-input');
+    await input.fill('Smi');
+    await expect(page.getByTestId('ref-search-item')).toHaveCount(2);
+    await input.press('ArrowDown');
+    await input.press('ArrowDown');
+    await input.press('Enter');
+    await expect(input).toHaveValue('Smythe, Bob (p2)');
+    await expect(page.getByTestId('ref-search-item').first()).toBeHidden();
+  });
+
+  test('Escape closes the result list and leaves the dialog open', async ({ page }) => {
+    await page.route(PATIENT_URL, route => route.fulfill({ json: bundle(SMITHS) }));
+    await openPopulateModal(page);
+
+    const input = page.getByTestId('sdc-populate-patient-ref-input');
+    await input.fill('Smi');
+    await expect(page.getByTestId('ref-search-item').first()).toBeVisible();
+    await input.press('Escape');
+    await expect(page.getByTestId('ref-search-item').first()).toBeHidden();
+    await expect(page.getByTestId('sdcPopulate')).toBeVisible(); // the dialog itself stays open
+    await expect(page.getByTestId('sdcPopulateApply')).toBeVisible();
+    await expect(input).toBeVisible();
+  });
+
   test('shows "No results" for an empty searchset', async ({ page }) => {
     await page.route(PATIENT_URL, route => route.fulfill({ json: bundle([]) }));
     await openPopulateModal(page);

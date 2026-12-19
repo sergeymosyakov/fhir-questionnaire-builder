@@ -53,7 +53,7 @@ export class QuantityNode extends ItemNode {
     // not from node.quantityUnit — otherwise the fixed default always overrides the selection.
     const hasCustomUnits = (node._unitOptions && node._unitOptions.length) || node._unitValueSet;
     const initUnit = current
-      ? (current.unit || (!hasCustomUnits && !stored.incomplete ? node.quantityUnit : '') || '')
+      ? (current.code || current.unit || (!hasCustomUnits && !stored.incomplete ? node.quantityUnit : '') || '') // the select holds codes; a stored display ('kilogram') is not one
       : (!hasCustomUnits ? node.quantityUnit || '' : '');
 
     const numInput = document.createElement('input');
@@ -123,7 +123,10 @@ export class QuantityNode extends ItemNode {
       showMessage();
       const partial = (hasVal || hasUnit) && !defaultOnly && !(hasVal && hasUnit);
       // incomplete is never exported; pending lets a rebuilt preview show what was typed
-      setValue(node.id, (hasVal && hasUnit) ? { value: vNum, unit: u, ...unitCoding(u) } : partial ? { incomplete: true, pending: { value: v, unit: u } } : undefined);
+      const prev = current && !stored.incomplete ? current : null;
+      const sameUnit = prev && u === (prev.code ?? prev.unit);
+      // an unchanged unit keeps its stored display, system, code and comparator; only the value moves
+      setValue(node.id, (hasVal && hasUnit) ? (sameUnit ? { ...prev, value: vNum } : { value: vNum, unit: u, ...unitCoding(u) }) : partial ? { incomplete: true, pending: { value: v, unit: u } } : undefined);
       _reCalc(); onChange();
     };
 

@@ -6,7 +6,7 @@ import { NODE_REGISTRY } from './registry.js';
 import { BaseNode, createWrap } from './base-node.js';
 import { createCustomSelect } from '../ui/custom-select.js';
 import { createRefSearchAutocomplete } from '../ui/ref-search.js';
-import { refTypeMismatch } from '../fhir/form-checks.js';
+import { refTypeMismatch, parseRelativeRef } from '../fhir/form-checks.js';
 
 const FHIR_R4_RESOURCES = [
   'Account','ActivityDefinition','AdverseEvent','AllergyIntolerance','Appointment',
@@ -52,9 +52,9 @@ export class ReferenceNode extends ItemNode {
 
     const current  = getValue(node.id);
     const existing = current ? (current.reference || '') : '';
-    const slashIdx = existing.indexOf('/');
-    const initType = slashIdx > -1 ? existing.slice(0, slashIdx) : (node.referenceResource || '');
-    const initId   = slashIdx > -1 ? existing.slice(slashIdx + 1) : '';
+    const rel      = parseRelativeRef(existing);
+    const initType = rel ? rel.type : (node.referenceResource || '');
+    const initId   = rel ? rel.id : existing; // an absolute, urn: or #contained reference is shown whole
 
     const typeItems = node.referenceResource
       ? [{ value: node.referenceResource, label: node.referenceResource }]
@@ -97,8 +97,12 @@ export class ReferenceNode extends ItemNode {
     const update = () => {
       const type = sel.getValue();
       const id   = idInput.value.trim();
+      const whole = /^(https?:|urn:|#)/i.test(id); // typed or kept as a full reference: the type does not apply
       errMsg.style.display = (type && !id) ? 'inline' : 'none';
-      setValue(node.id, (type && id) ? { reference: type + '/' + id } : undefined);
+      const reference = whole ? id : (type && id) ? type + '/' + id : '';
+      const prev = getValue(node.id);
+      // an unchanged reference keeps its display, type and identifier; another one starts clean
+      setValue(node.id, !reference ? undefined : (prev && prev.reference === reference) ? prev : { reference });
       refreshTypeErr();
       _reCalc(); onChange();
     };

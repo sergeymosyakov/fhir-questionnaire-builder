@@ -263,6 +263,7 @@ div.lform-item--hidden {
   transition: background .1s;
 }
 .ref-search-item:hover { background: #e3f0ff; }
+.ref-search-item--active { background: #e3f0ff; outline: 2px solid var(--c-primary); outline-offset: -2px; }
 .ref-search-name { flex: 1; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ref-search-id   { font-family: monospace; font-size: 11px; color: #888; flex-shrink: 0; }
 .ref-search-empty {

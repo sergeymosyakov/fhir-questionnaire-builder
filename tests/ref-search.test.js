@@ -17,7 +17,8 @@ describe('ref-search', () => {
     input.dispatchEvent(new Event('blur'));
     await vi.advanceTimersByTimeAsync(1000);
     expect(searchFhir).not.toHaveBeenCalled();
-    expect(document.querySelector('[data-testid="ref-search-drop"]').style.display).toBe('none');
+    const drop = document.querySelector('[data-testid="ref-search-drop"]'); // not on the page at all until a search shows it
+    expect(!drop || drop.style.display === 'none').toBe(true);
     vi.useRealTimers();
   });
 });
