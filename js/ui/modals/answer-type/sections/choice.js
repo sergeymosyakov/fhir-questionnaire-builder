@@ -552,7 +552,9 @@ class ChoiceSection extends AnswerTypeSection {
     }
 
     // itemControl: autocomplete / lookup (select only, mutually exclusive)
-    const externalVs = pending.draftSrc === 'valueset' && !!pending.draftAVS && !pending.draftAVS.startsWith('#');
+    const blankExpr = (pending.draftSrc === 'expression' && !pending.draftAnswerExpr.trim()) || (pending.draftSrc === 'candidate' && !pending.draftCandidateExpr.trim());
+    const vs = blankExpr ? node._answerValueSet : (pending.draftSrc === 'valueset' ? pending.draftAVS : ''); // a blank expression changes nothing, so the node's own value set still stands
+    const externalVs = !!vs && !vs.startsWith('#');
     if (node.itemType === 'select' && pending.draftLookup && externalVs) { // lookup searches an external value set; without one it would leak
       node._itemControl = 'lookup';
     } else if (node.itemType === 'select' && pending.draftAutocomplete) {

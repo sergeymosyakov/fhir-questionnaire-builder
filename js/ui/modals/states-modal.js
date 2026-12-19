@@ -31,7 +31,8 @@ class StatesModal extends Modal {
 
   _buildPayload() {
     const p = this._pending;
-    return Object.assign({}, ...STATES_SECTIONS.map(s => s.buildPatch(p, p.node)));
+    // a section hidden for this node has nothing the user could set, so it must not overwrite the targets either
+    return Object.assign({}, ...STATES_SECTIONS.filter(s => s.isVisible(p.node)).map(s => s.buildPatch(p, p.node)));
   }
 
   _openCopyTo() {

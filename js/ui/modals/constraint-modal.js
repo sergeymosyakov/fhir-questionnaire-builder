@@ -38,7 +38,8 @@ class ConstraintModal extends Modal {
   }
 
   _buildPayload() {
-    return { constraint: JSON.parse(JSON.stringify(this._pending.draft)) };
+    // the export keeps only rows with an expression, so blank rows are neither applied nor copied
+    return { constraint: JSON.parse(JSON.stringify(this._pending.draft)).filter(c => (c.expression || '').trim()) };
   }
 
   _openCopyTo() {
@@ -56,10 +57,10 @@ class ConstraintModal extends Modal {
 
   _apply() {
     if (!this._pending) return;
-    const { node, draft, constraintLink, setActive } = this._pending;
-    const kept = draft.filter(c => (c.expression || '').trim()); // the export keeps only rows with an expression
-    node.applyPatch({ constraint: kept });
-    setActive(constraintLink, kept.length > 0);
+    const { node, constraintLink, setActive } = this._pending;
+    const { constraint } = this._buildPayload();
+    node.applyPatch({ constraint });
+    setActive(constraintLink, constraint.length > 0);
     document.dispatchEvent(new CustomEvent(AppEvents.CALC_RECALC_REQUESTED));
     this._cancel();
   }

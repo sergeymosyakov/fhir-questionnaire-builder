@@ -76,8 +76,20 @@ describe('Answer Type — Apply keeps what the modal has no field for', () => {
     expect(node._itemControl).toBe('lookup');
     openAnswerType(node);
     answerTypeModal._pending.draftSrc = 'options';
+    answerTypeModal._pending.draftAVS = ''; // what the radio handler does
     answerTypeModal._apply();
     expect(questDoc.tree[0]._itemControl).toBeUndefined();
+  });
+
+  it('a blank expression source leaves an external value set and its lookup alone', () => {
+    const node = load([{ linkId: 'q', text: 'T', type: 'choice', answerValueSet: 'http://example.org/vs', extension: [control('lookup')] }]);
+    openAnswerType(node);
+    answerTypeModal._pending.draftSrc = 'expression';
+    answerTypeModal._pending.draftAVS = ''; // what the radio handler does
+    answerTypeModal._pending.draftAnswerExpr = '';
+    answerTypeModal._apply();
+    expect(questDoc.tree[0]._answerValueSet).toBe('http://example.org/vs');
+    expect(questDoc.tree[0]._itemControl).toBe('lookup');
   });
 
   it('an expression source left blank keeps the option scores', () => {
@@ -126,5 +138,32 @@ describe('States modal — Required', () => {
     expect(required().isVisible(q)).toBe(true);
     const d = load([{ linkId: 'd', text: 'D', type: 'display' }]);
     expect(required().isVisible(d)).toBe(false);
+  });
+});
+
+describe('Copy to… payloads', () => {
+  it('the constraints payload has no blank rows', () => {
+    const node = load([{ linkId: 'q', text: 'T', type: 'string' }]);
+    node.constraint = [];
+    constraintModal.open(node, {}, vi.fn());
+    constraintModal._pending.draft.push({ key: '', severity: 'error', human: '', expression: '' });
+    constraintModal._pending.draft.push({ key: 'k', severity: 'error', human: 'm', expression: 'true' });
+    expect(constraintModal._buildPayload().constraint.map(c => c.key)).toEqual(['k']);
+  });
+
+  it('the states payload from a display item does not carry Required or the observation extract', async () => {
+    const { statesModal } = await import('../js/ui/modals/states-modal.js');
+    const node = load([{ linkId: 'd', text: 'D', type: 'display' }]);
+    statesModal.open(node, {}, vi.fn());
+    const payload = statesModal._buildPayload();
+    expect(payload).not.toHaveProperty('mandatory');
+    expect(payload).not.toHaveProperty('_observationExtract');
+  });
+
+  it('the states payload from a question still carries Required', async () => {
+    const { statesModal } = await import('../js/ui/modals/states-modal.js');
+    const node = load([{ linkId: 'q', text: 'Q', type: 'string', required: true }]);
+    statesModal.open(node, {}, vi.fn());
+    expect(statesModal._buildPayload().mandatory).toBe(true);
   });
 });
