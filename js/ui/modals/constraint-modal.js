@@ -115,6 +115,7 @@ class ConstraintModal extends Modal {
       const keyInp = document.createElement('input');
       keyInp.type = 'text'; keyInp.className = 'panel-inp-sm constraint-inp';
       keyInp.placeholder = 'key (e.g. consent-required)';
+      keyInp.setAttribute('aria-label', 'Constraint key');
       keyInp.value = c.key || '';
       keyInp.oninput = () => { c.key = keyInp.value; keyLbl.textContent = keyInp.value || '(no key)'; };
       card.appendChild(_lbl('Key:', keyInp, { title: 'Constraint key', body: 'Unique identifier for this constraint. Used in validation messages and the questionnaire-constraint-check FHIRPath evaluator.', fhir: 'questionnaire-constraint.extension[key].valueId', spec: 'R4' }));
@@ -122,6 +123,7 @@ class ConstraintModal extends Modal {
       const humanInp = document.createElement('input');
       humanInp.type = 'text'; humanInp.className = 'panel-inp-sm constraint-inp';
       humanInp.placeholder = 'Human-readable message';
+      humanInp.setAttribute('aria-label', 'Constraint message');
       humanInp.value = c.human || '';
       humanInp.oninput = () => { c.human = humanInp.value; };
       card.appendChild(_lbl('Message:', humanInp, { title: 'Human-readable message', body: 'Error message shown to the user when the constraint expression evaluates to false.', fhir: 'questionnaire-constraint.extension[human].valueString', spec: 'R4' }));
@@ -130,6 +132,7 @@ class ConstraintModal extends Modal {
       exprInp.rows = 3;
       exprInp.className = 'expr-textarea';
       exprInp.placeholder = 'FHIRPath expression (must return true to pass)';
+      exprInp.setAttribute('aria-label', 'Constraint expression');
       exprInp.value = c.expression || '';
       const _resize = () => { exprInp.style.height = 'auto'; exprInp.style.height = exprInp.scrollHeight + 'px'; };
       exprInp.addEventListener('input', _resize);
