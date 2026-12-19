@@ -202,7 +202,7 @@ class ChoiceSection extends AnswerTypeSection {
       avsTestBtn.disabled = true;
       const result = await terminologyService.testExpand(
         url,
-        questDoc?.meta?.preferredTermServer,
+        terminologyService.getServer({ _preferredTermServer: pending.draftTermServer }, questDoc?.meta),
       );
       avsTestBtn.disabled = false;
       avsTestStatus.className   = `term-test-status term-test-status--${result.ok ? 'ok' : 'err'}`;
@@ -403,15 +403,21 @@ class ChoiceSection extends AnswerTypeSection {
 
   commit(pending, node, questDoc, _answerStore) {
     if (CHOICE_TYPES.has(node.itemType)) {
-      if (pending.draftSrc === 'expression' || pending.draftSrc === 'candidate') {
+      const exprDraft = pending.draftSrc === 'expression' ? pending.draftAnswerExpr.trim()
+        : pending.draftSrc === 'candidate' ? pending.draftCandidateExpr.trim() : null;
+      if (exprDraft === '') {
+        // an expression source left blank is no source: the options and their scores stay as they were
+        delete node._answerExpression; delete node._answerExpressionLanguage;
+        delete node._candidateExpression; delete node._candidateExpressionLanguage;
+      } else if (exprDraft) {
         if (pending.draftSrc === 'expression') {
-          const expr = pending.draftAnswerExpr.trim();
+          const expr = exprDraft;
           if (expr !== node._answerExpression) delete node._answerExpressionLanguage;
           node._answerExpression = expr;
           delete node._candidateExpression;
           delete node._candidateExpressionLanguage;
         } else {
-          const expr = pending.draftCandidateExpr.trim();
+          const expr = exprDraft;
           if (expr !== node._candidateExpression) delete node._candidateExpressionLanguage;
           node._candidateExpression = expr;
           delete node._answerExpression;
@@ -546,7 +552,10 @@ class ChoiceSection extends AnswerTypeSection {
     }
 
     // itemControl: autocomplete / lookup (select only, mutually exclusive)
-    if (node.itemType === 'select' && pending.draftLookup) {
+    const blankExpr = (pending.draftSrc === 'expression' && !pending.draftAnswerExpr.trim()) || (pending.draftSrc === 'candidate' && !pending.draftCandidateExpr.trim());
+    const vs = blankExpr ? node._answerValueSet : (pending.draftSrc === 'valueset' ? pending.draftAVS : ''); // a blank expression changes nothing, so the node's own value set still stands
+    const externalVs = !!vs && !vs.startsWith('#');
+    if (node.itemType === 'select' && pending.draftLookup && externalVs) { // lookup searches an external value set; without one it would leak
       node._itemControl = 'lookup';
     } else if (node.itemType === 'select' && pending.draftAutocomplete) {
       node._itemControl = 'autocomplete';
@@ -568,6 +577,7 @@ class ChoiceSection extends AnswerTypeSection {
       draftOpenLabel:   node._openLabel || '',
       draftAnswerExpr:  node._answerExpression || '',
       draftCandidateExpr: node._candidateExpression || '',
+      draftTermServer:  node._preferredTermServer,
       draftSrc:         node._answerExpression ? 'expression'
                       : node._candidateExpression ? 'candidate'
                       : node._answerValueSet ? 'valueset'

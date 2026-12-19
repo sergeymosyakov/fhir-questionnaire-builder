@@ -8,12 +8,14 @@ export function parseStyle(s) {
   };
 }
 
-export function buildStyle(bold, italic, color) {
-  const parts = [];
-  if (bold)   parts.push('font-weight: bold');
-  if (italic) parts.push('font-style: italic');
-  if (color)  parts.push('color: ' + color);
-  return parts.join('; ');
+/** Sets or clears bold/italic/color in a CSS string and keeps every other declaration. color: undefined = leave as is, '' = remove. */
+export function updateStyle(css, { bold, italic, color }) {
+  const decls = (css || '').split(';').map(d => d.trim()).filter(Boolean)
+    .filter(d => !/^font-weight\s*:\s*bold$/i.test(d) && !/^font-style\s*:\s*italic$/i.test(d) && (color === undefined || !/^color\s*:/i.test(d)));
+  if (bold)   decls.push('font-weight: bold');
+  if (italic) decls.push('font-style: italic');
+  if (color)  decls.push('color: ' + color);
+  return decls.join('; ');
 }
 
 export function makeSectionHdr(title, tipTitle, tipBody, tipFhir, tipSpec) {

@@ -57,13 +57,15 @@ class ItemMediaSection extends AnswerTypeSection {
 
   commit(pending, node, _questDoc, _answerStore) {
     const url = pending.draftItemMediaUrl.trim();
-    if (url) {
-      node._itemMedia = { url };
-      const ct = pending.draftItemMediaCt.trim();
-      if (ct) node._itemMedia.contentType = ct;
-    } else {
-      delete node._itemMedia;
+    const prev = node._itemMedia;
+    if (!url) {
+      if (!prev || prev.url) delete node._itemMedia; // an embedded attachment has no url to edit here: it stays
+      return;
     }
+    const next = prev && prev.url === url ? { ...prev } : { url }; // the rest of an Attachment (title, data, size…) belongs to its url
+    const ct = pending.draftItemMediaCt.trim();
+    if (ct) next.contentType = ct; else delete next.contentType;
+    node._itemMedia = next;
   }
 
   initPending(node) {
