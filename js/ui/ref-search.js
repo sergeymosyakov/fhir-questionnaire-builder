@@ -4,6 +4,7 @@
 // Patient type) and ReferenceNode (dynamic resource type) — was duplicated
 // in both before this extraction.
 import { searchFhir } from '../fhir/fhir-search.js';
+import { nextUid } from '../id.js';
 
 const DEBOUNCE_MS = 350;
 const BLUR_CLOSE_DELAY_MS = 150;
@@ -34,6 +35,12 @@ export function createRefSearchAutocomplete(input, options) {
   dropdown.className = extraClassName ? `ref-search-drop ref-search-drop--floating ${extraClassName}` : 'ref-search-drop ref-search-drop--floating';
   dropdown.dataset.testid = 'ref-search-drop';
   dropdown.style.display = 'none';
+  dropdown.id = nextUid('ref-drop');
+  dropdown.setAttribute('role', 'listbox');
+  input.setAttribute('role', 'combobox');
+  input.setAttribute('aria-autocomplete', 'list');
+  input.setAttribute('aria-controls', dropdown.id);
+  input.setAttribute('aria-expanded', 'false');
   document.body.appendChild(dropdown);
 
   const defaultPositionDrop = () => {
@@ -50,11 +57,27 @@ export function createRefSearchAutocomplete(input, options) {
   let searchAbort = null;
 
   // Closing also drops the pending and in-flight search, or its result would reopen a dropdown nobody is looking at
-  const close = () => { clearTimeout(debounceTimer); searchAbort?.abort(); dropdown.style.display = 'none'; };
-  const open  = () => { positionDrop(); dropdown.style.display = 'block'; };
+  let active = -1; // the result the arrow keys are on
+  const resultEls = () => [...dropdown.querySelectorAll('.ref-search-item')];
+  const setActive = (i) => {
+    const list = resultEls();
+    if (!list.length) { active = -1; return; }
+    active = (i + list.length) % list.length;
+    list.forEach((el, n) => {
+      el.classList.toggle('ref-search-item--active', n === active);
+      el.setAttribute('aria-selected', String(n === active));
+      if (n === active) { input.setAttribute('aria-activedescendant', el.id); el.scrollIntoView?.({ block: 'nearest' }); }
+    });
+  };
+  const close = () => {
+    clearTimeout(debounceTimer); searchAbort?.abort(); dropdown.style.display = 'none';
+    active = -1; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant');
+  };
+  const open  = () => { positionDrop(); dropdown.style.display = 'block'; input.setAttribute('aria-expanded', 'true'); };
 
   const showResults = (results, query) => {
     dropdown.innerHTML = '';
+    active = -1;
     if (!results.length) {
       const empty = document.createElement('div');
       empty.className = 'ref-search-empty';
@@ -67,6 +90,11 @@ export function createRefSearchAutocomplete(input, options) {
         item.type = 'button';
         item.className = 'ref-search-item';
         item.dataset.testid = 'ref-search-item';
+        item.id = nextUid('ref-opt');
+        item.setAttribute('role', 'option');
+        item.setAttribute('aria-selected', 'false');
+        item.tabIndex = -1; // reached with the arrow keys from the input, not with Tab
+        item._result = r;
         const nameSpan = document.createElement('span');
         nameSpan.className = 'ref-search-name';
         nameSpan.textContent = r.display;
@@ -113,6 +141,15 @@ export function createRefSearchAutocomplete(input, options) {
       dropdown.appendChild(err);
     }
   };
+
+  input.addEventListener('keydown', (e) => {
+    const shown = dropdown.style.display !== 'none';
+    const hasResults = shown && resultEls().length > 0;
+    if (e.key === 'ArrowDown' && hasResults) { e.preventDefault(); setActive(active + 1); }
+    else if (e.key === 'ArrowUp' && hasResults) { e.preventDefault(); setActive(active < 0 ? resultEls().length - 1 : active - 1); }
+    else if (e.key === 'Enter' && hasResults && active >= 0) { e.preventDefault(); onSelect(resultEls()[active]._result, input); close(); }
+    else if (e.key === 'Escape' && shown) { e.stopPropagation(); close(); } // closes the list, not the dialog behind it
+  });
 
   input.addEventListener('input', () => {
     clearTimeout(debounceTimer);

@@ -6,7 +6,7 @@ import { NODE_REGISTRY } from './registry.js';
 import { BaseNode, createWrap } from './base-node.js';
 import { createCustomSelect } from '../ui/custom-select.js';
 import { createRefSearchAutocomplete } from '../ui/ref-search.js';
-import { refTypeMismatch } from '../fhir/form-checks.js';
+import { refTypeMismatch, parseRelativeRef } from '../fhir/form-checks.js';
 
 const FHIR_R4_RESOURCES = [
   'Account','ActivityDefinition','AdverseEvent','AllergyIntolerance','Appointment',
@@ -52,9 +52,9 @@ export class ReferenceNode extends ItemNode {
 
     const current  = getValue(node.id);
     const existing = current ? (current.reference || '') : '';
-    const slashIdx = existing.indexOf('/');
-    const initType = slashIdx > -1 ? existing.slice(0, slashIdx) : (node.referenceResource || '');
-    const initId   = slashIdx > -1 ? existing.slice(slashIdx + 1) : '';
+    const rel      = parseRelativeRef(existing);
+    const initType = rel ? rel.type : (node.referenceResource || '');
+    const initId   = rel ? rel.id : existing; // an absolute, urn: or #contained reference is shown whole
 
     const typeItems = node.referenceResource
       ? [{ value: node.referenceResource, label: node.referenceResource }]
@@ -97,8 +97,12 @@ export class ReferenceNode extends ItemNode {
     const update = () => {
       const type = sel.getValue();
       const id   = idInput.value.trim();
+      const whole = /^(https?:|urn:|#)/i.test(id); // typed or kept as a full reference: the type does not apply
       errMsg.style.display = (type && !id) ? 'inline' : 'none';
-      setValue(node.id, (type && id) ? { reference: type + '/' + id } : undefined);
+      const reference = whole ? id : (type && id) ? type + '/' + id : '';
+      const prev = getValue(node.id);
+      // an unchanged reference keeps its display, type and identifier; another one starts clean
+      setValue(node.id, !reference ? undefined : (prev && prev.reference === reference) ? prev : { reference });
       refreshTypeErr();
       _reCalc(); onChange();
     };
@@ -111,6 +115,8 @@ export class ReferenceNode extends ItemNode {
       const searchWrap = document.createElement('div');
       searchWrap.className = 'ref-search-wrap';
 
+      // dropdowns of controls that have left the page (a rebuilt row) are removed; those of rows still shown (repeats) stay
+      node._refAutocompletes = (node._refAutocompletes || []).filter(({ input, ac }) => input.isConnected || (ac.destroy(), false));
       const autocomplete = createRefSearchAutocomplete(idInput, {
         getResourceType: () => sel.getValue(),
         getContext: () => ({ fhirBase: ctx.fhirBase, corsProxy: ctx.corsProxy }),
@@ -131,6 +137,7 @@ export class ReferenceNode extends ItemNode {
         },
       });
 
+      node._refAutocompletes.push({ input: idInput, ac: autocomplete });
       // Clean up portal element when node is destroyed (AbortController signal)
       if (node._ac?.signal) {
         node._ac.signal.addEventListener('abort', () => autocomplete.destroy(), { once: true });

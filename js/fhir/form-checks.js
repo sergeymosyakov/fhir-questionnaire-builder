@@ -58,8 +58,20 @@ export function refTypeMismatch(value, allowedType) {
   if (!allowedType) return false;
   const ref = value && typeof value === 'object' ? value.reference : '';
   if (!ref) return false;
-  const t = String(ref).split('/')[0];
-  return !!t && t !== allowedType;
+  const t = refResourceType(ref);
+  return !!t && t !== allowedType; // a urn: or #contained reference names no type, so it cannot mismatch
+}
+
+/** The resource type a reference names: 'Patient/1', 'http://x/fhir/Patient/9' and 'Patient/1/_history/2' say Patient; urn:uuid:… and #id say nothing. */
+export function refResourceType(ref) {
+  const m = /(?:^|\/)([A-Z][A-Za-z]+)\/[^/]+(?:\/_history\/[^/]+)?$/.exec(String(ref).trim());
+  return m ? m[1] : '';
+}
+
+/** A relative 'Type/id' reference split into its parts, or null for an absolute, urn: or #contained one. */
+export function parseRelativeRef(ref) {
+  const m = /^([A-Z][A-Za-z]+)\/([^/]+)$/.exec(String(ref).trim());
+  return m ? { type: m[1], id: m[2] } : null;
 }
 
 // Range, precision, length or pattern limits on the answer value.
