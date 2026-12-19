@@ -140,6 +140,18 @@ describe('reference search by keyboard', () => {
     expect(input.getAttribute('aria-expanded')).toBe('false');
   });
 
+  it('a field removed while its search is pending shows no list', async () => {
+    vi.useFakeTimers();
+    const input = document.createElement('input');
+    document.body.append(input);
+    createRefSearchAutocomplete(input, { getResourceType: () => 'Patient', getContext: () => ({ fhirBase: 'http://f' }), onSelect: vi.fn() });
+    input.value = 'a';
+    input.dispatchEvent(new Event('input'));
+    input.remove(); // the row was re-rendered
+    await vi.advanceTimersByTimeAsync(400);
+    expect(document.querySelectorAll('[data-testid=ref-search-drop]')).toHaveLength(0);
+  });
+
   it('ArrowUp from the top wraps to the last result', async () => {
     const { input, onSelect } = await setup();
     key(input, 'ArrowUp');

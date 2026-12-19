@@ -73,6 +73,7 @@ export function createRefSearchAutocomplete(input, options) {
     active = -1; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant');
   };
   const open  = () => {
+    if (!input.isConnected) return; // the field was rebuilt while a search was pending: nobody is looking at its list
     if (!dropdown.isConnected) document.body.appendChild(dropdown);
     positionDrop(); dropdown.style.display = 'block'; input.setAttribute('aria-expanded', 'true');
   };
