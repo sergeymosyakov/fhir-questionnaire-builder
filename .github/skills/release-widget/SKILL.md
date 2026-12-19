@@ -81,8 +81,11 @@ the existing latest `widget-v*` version to NuGet only.
 
 ## After release
 - [WIDGET.md](../../../WIDGET.md) documents all three install channels; its CDN
-  quick-start example pins an illustrative `@widget-v1.0.x` tag — updating it to
-  the newest tag is optional polish, not required for the release itself.
+  quick-start example loads the npm package through jsDelivr
+  (`cdn.jsdelivr.net/npm/@<owner>/questionnaire-widget@<semver>/…`) and names the
+  latest version — bumping it to the new one is optional polish, not required for
+  the release itself. Do not point examples at `cdn.jsdelivr.net/gh/…/dist`: the
+  committed `dist/` is not refreshed per release.
 - Closing now-superseded branches/PRs after a release is a separate explicit step,
   not automatically bundled with releasing.
 
