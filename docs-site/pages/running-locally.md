@@ -27,8 +27,9 @@ On Windows you can use the bundled helper instead:
 .\start.ps1
 ```
 
-Either way, the app boots from `index.html`. It loads a sample questionnaire by
-default so you have something to explore immediately.
+Either way, the app boots from `index.html`. It starts empty — open one of the
+built-in samples from **Questionnaires ▾ → From Library…** to have something to
+explore immediately.
 
 > **Why a server?** Opening `index.html` directly with `file://` fails — the
 > browser refuses to load ES modules from the file system. Always go through

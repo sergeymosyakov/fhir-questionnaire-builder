@@ -93,8 +93,9 @@ created.
 
 Events you can subscribe to with `widget.on(name, cb)`: `ready`,
 `response-changed`, `language-changed`, `render`, `info` (a populate call
-succeeded) and `error` (a populate call failed — nothing is shown unless you
-listen).
+succeeded) and `error` (a populate call failed, the preview could not be built,
+or the questionnaire you passed in could not be loaded — a populate failure shows
+nothing unless you listen).
 
 ## Why it stays isolated
 

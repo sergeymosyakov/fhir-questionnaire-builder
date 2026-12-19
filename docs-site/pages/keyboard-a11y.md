@@ -26,8 +26,8 @@ Modal dialogs manage focus properly:
 ## Undo, redo & search
 
 - **Ctrl+Z** (or **Cmd+Z**) — undo the last change; **Ctrl+Y** or **Ctrl+Shift+Z**
-  (**Cmd+Shift+Z** on Mac) — redo. The same **Undo** / **Redo** buttons are
-  always visible in the toolbar and disable themselves when there's nothing to
+  (**Cmd+Shift+Z** on Mac) — redo. The same **Undo** / **Redo** items are
+  in the **More ▾** menu and disable themselves when there's nothing to
   undo/redo. History covers both structural edits (add/delete/move/rename) and
   answer changes in the preview, up to 50 steps back.
 - **Ctrl+F** (or **Cmd+F**) — jump to the preview's search box (searches the

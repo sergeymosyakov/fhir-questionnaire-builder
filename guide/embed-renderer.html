@@ -266,8 +266,9 @@ options (search, validation, tooltips and so on) are fixed when the widget is
 created.</p>
 <p>Events you can subscribe to with <code>widget.on(name, cb)</code>: <code>ready</code>,
 <code>response-changed</code>, <code>language-changed</code>, <code>render</code>, <code>info</code> (a populate call
-succeeded) and <code>error</code> (a populate call failed — nothing is shown unless you
-listen).</p>
+succeeded) and <code>error</code> (a populate call failed, the preview could not be built,
+or the questionnaire you passed in could not be loaded — a populate failure shows
+nothing unless you listen).</p>
 <h2 id="why-it-stays-isolated">Why it stays isolated</h2>
 <p>Each widget runs on its <strong>own event channel and its own answer store</strong>, so two
 forms on the same page never affect each other. The host owns the surrounding
