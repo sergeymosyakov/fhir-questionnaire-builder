@@ -171,3 +171,24 @@ describe('result wrapping', () => {
     expect(ve.getExpr()).toMatch(/\.round\(2\)$|round\(.*, ?2\)$/);
   });
 });
+
+describe('a wrapped expression that cannot be rebuilt stays text', () => {
+  const withDate = [...items, item('d', 'date')];
+  const R = (id) => `%resource.item.where(linkId='g').item.where(linkId='${id}').answer.valueDecimal`;
+  const seeded = (initialExpr) => createValueEditor({ items: withDate, allItems: withDate, variables: [], fp, initialExpr });
+
+  it.each([
+    '(today() + 1 day).round(1)',
+    `(${R('a')} + ${R('b')}).round(1.5)`,
+    `(${R('a')} + ${R('b')}).round(-1)`,
+  ])('%s is not loaded', (text) => {
+    expect(seeded(text).seeded).toBe(false);
+  });
+
+  it('an ordinary rounded sum still loads and writes back the same text', () => {
+    const text = `(${R('a')} + ${R('b')}).round(1)`;
+    const ve = seeded(text);
+    expect(ve.seeded).toBe(true);
+    expect(ve.getExpr()).toBe(text);
+  });
+});

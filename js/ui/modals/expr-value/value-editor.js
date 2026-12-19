@@ -45,6 +45,12 @@ class ValueEditor {
       target = target.target;
     }
     this.seeded = !!target && this._chain.setBlock(target);
+    // the wrapped result must be buildable again too (round of a date, round(1.5)): otherwise the text stays text
+    if (this.seeded && !this._valueRoot()) {
+      this.seeded = false;
+      this._wrapFn = null; this._wrapArg = ''; this._keepOp = null; this._keepValue = '';
+      this._chain.replaceWith(this._chain._blankOperand());
+    }
   }
 
   getExpr() {
