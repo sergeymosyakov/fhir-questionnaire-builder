@@ -2,7 +2,7 @@
 // the CST: the browser calls fhirpath.parse(str), this maps the result. Anything
 // not modeled collapses to a `raw` block so round-trips stay lossless.
 import { itemRef, variable, literal, compare, logic, arith, exists, aggregate, raw, setLiteral, pipeline, mathFn, MATH_FNS, BlockKind } from './model.js';
-import { emit, numberText } from './emit.js';
+import { emit, numberLiteral } from './emit.js';
 import { parseWithRegistry } from './blocks/registry.js';
 import './blocks/index.js';
 
@@ -164,8 +164,7 @@ function mapLiteral(literalTerm) {
   if (!lit) return null;
   if (lit.type === 'StringLiteral') return literal('string', stripQuotes(lit.text));
   if (lit.type === 'NumberLiteral') {
-    const b = literal('number', Number(lit.text));
-    return numberText(b.value) === lit.text ? b : { ...b, text: lit.text }; // 1.0, 0.10, long decimals: the spelling is part of the value (decimal precision)
+    return numberLiteral(lit.text); // 1.0, 0.10, long decimals: the spelling is part of the value (decimal precision)
   }
   if (lit.type === 'BooleanLiteral') return literal('boolean', lit.text === 'true');
   return null;

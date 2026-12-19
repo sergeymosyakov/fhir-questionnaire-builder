@@ -1,5 +1,5 @@
 // Serializes a block tree to a FHIRPath string. Pure, no DOM.
-import { BlockKind } from './model.js';
+import { BlockKind, literal } from './model.js';
 import { blockDef } from './blocks/registry.js';
 import './blocks/index.js';
 import { NEGATE } from './blocks/negate.js';
@@ -72,6 +72,16 @@ function emitItemRef(b) {
 
 // FHIRPath has no exponent notation: 1e-7 and 1e+23 must be written out in full. The digits come straight from the
 // shortest round-trip form, so Number(numberText(n)) === n for every finite n (no rounding to a fixed number of places).
+/** A number literal from the text typed or read: a plain decimal spelling (1.0, 0.10) is kept, since it is the decimal's precision. */
+export function numberLiteral(text) {
+  const t = String(text ?? '').trim();
+  const b = literal('number', Number(t));
+  return /^-?\d+(\.\d+)?$/.test(t) && numberText(b.value) !== t ? { ...b, text: t } : b;
+}
+
+/** The text a number literal block is shown as in an editor: its own spelling when it has one. */
+export const numberLiteralText = (block) => block.text ?? String(block.value);
+
 export function numberText(n) {
   const text = String(n);
   if (!/e/i.test(text)) return text;

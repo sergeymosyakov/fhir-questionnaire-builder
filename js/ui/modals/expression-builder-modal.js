@@ -5,6 +5,7 @@
 // Answers→value pipeline, or a yes/no. Never writes to nodes — hands a FHIRPath
 // string back via onInsert.
 import { Modal } from './modal-base.js';
+import { showWarn } from '../toast.js';
 import { _rc } from '../../preview/render-ctx.js';
 import { evalFhirpath } from '../../preview/eval-fhirpath.js';
 import { BlockKind } from '../../fhir/expr-builder/model.js';
@@ -32,6 +33,7 @@ class ExpressionBuilderModal extends Modal {
 
   open({ tree, variables, resultKind, initialExpr, onInsert, excludeId } = {}) {
     this._onInsert = onInsert;
+    this._excludeId = excludeId;
     this._resultKind = resultKind || 'boolean';
     this._isValue = this._resultKind === 'value';
     this._variables = variables || [];
@@ -179,6 +181,7 @@ class ExpressionBuilderModal extends Modal {
   _openGallery() {
     expressionGalleryModal.open({
       tree: this._tree,
+      excludeId: this._excludeId,
       onInsert: (expr) => { this._rawText = expr; this._strategy = 'raw'; this._render(); },
     });
   }
@@ -253,7 +256,7 @@ class ExpressionBuilderModal extends Modal {
   // ── Result ──────────────────────────────────────────────────────────────────
   _currentExpr() {
     if (this._strategy === 'raw') return (this._rawText || '').trim();
-    if (this._treeEditor) return this._treeEditor.getExpr();
+    if (this._treeEditor) return this._treeEditor.getCompleteExpr(); // an unfinished row is not part of the result
     if (this._pipelineEditor) return this._pipelineEditor.getExpr();
     if (this._valueEditor) return this._valueEditor.getExpr();
     return '';
@@ -261,6 +264,13 @@ class ExpressionBuilderModal extends Modal {
 
   _apply() {
     const expr = this._currentExpr();
+    // A condition tree drops its unfinished rows, so an empty result there is a deliberate clear, and so is empty raw text.
+    // A value or pipeline editor yields nothing while an operand is unfilled: that must not erase the expression already there.
+    const clears = this._strategy === 'raw' || this._strategy === 'tree';
+    if (!expr && !clears && typeof this._onInsert === 'function') {
+      showWarn('The expression is incomplete, so nothing was inserted and the existing one is unchanged. Finish it, or Cancel; to remove it, clear the text in the Expression box.');
+      return; // the modal stays open: the work so far is not thrown away
+    }
     if (typeof this._onInsert === 'function') this._onInsert(expr);
     this._reset();
     this.close();

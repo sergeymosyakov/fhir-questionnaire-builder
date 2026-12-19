@@ -2,7 +2,8 @@
 // conditional. Question / variable / number / aggregate are built in; other kinds (group, conditional, …) come from
 // the operand registry (js/ui/modals/expr-blocks/operands/).
 import { createCustomSelect } from '../../custom-select.js';
-import { itemRef, variable, literal, arith, aggregate, ARITH_OPS, BlockKind } from '../../../fhir/expr-builder/model.js';
+import { itemRef, variable, arith, aggregate, ARITH_OPS, BlockKind } from '../../../fhir/expr-builder/model.js';
+import { numberLiteral, numberLiteralText } from '../../../fhir/expr-builder/emit.js';
 import { valueAccessor } from '../../../fhir/expr-builder/value-paths.js';
 import { findItemBySegments } from '../../../fhir/expr-builder/flatten-items.js';
 import { createQuestionSelect } from '../expr-blocks/question-select.js';
@@ -280,7 +281,7 @@ export class ChainEditor {
     }
     if (block.kind === BlockKind.VARIABLE) return { kind: 'var', item: null, varName: block.name, value: '' };
     if (block.kind === BlockKind.LITERAL && block.dataType === 'number') {
-      return { kind: 'num', item: null, varName: '', value: String(block.value) };
+      return { kind: 'num', item: null, varName: '', value: numberLiteralText(block) };
     }
     if (block.kind === BlockKind.AGGREGATE && block.source?.kind === BlockKind.ITEM_REF && !block.filter) {
       const item = this._itemBySegments(block.source.segments);
@@ -307,8 +308,8 @@ export class ChainEditor {
       return itemRef(operand.item.segments, valueAccessor(operand.item.itemType), operand.item.answerAt);
     }
     if (operand.kind === 'var') return operand.varName ? variable(operand.varName) : null;
-    if (operand.value === '' || operand.value == null || isNaN(Number(operand.value))) return null;
-    return literal('number', Number(operand.value));
+    if (String(operand.value ?? '').trim() === '' || !Number.isFinite(Number(operand.value))) return null;
+    return numberLiteral(operand.value);
   }
 
   _reduceChain(blocks, ops) {

@@ -23,9 +23,9 @@ class ExpressionGalleryModal extends Modal {
     super({ applyLabel: 'Insert', cancelLabel: 'Cancel', maxWidth: '560px', bodyClass: 'eg-body' });
   }
 
-  open({ tree, onInsert } = {}) {
+  open({ tree, onInsert, excludeId } = {}) {
     this._onInsert = onInsert;
-    this._allItems = flattenItems(tree || []);
+    this._allItems = flattenItems(tree || []).filter((it) => it.id !== excludeId); // a pattern must not refer to the item it is written for
     this._pattern = null;
     this._selections = {};
     this._constants = {};
