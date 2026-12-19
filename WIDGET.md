@@ -33,13 +33,14 @@ page and get a live, fillable form that runs the SDC logic (enableWhen,
 
 ### Fastest: CDN (no install, no auth)
 
-Load the widget straight from [jsDelivr](https://www.jsdelivr.com/), pinned to a
-release tag — nothing to download, no npm, no token:
+Load the widget straight from [jsDelivr](https://www.jsdelivr.com/), which serves
+the published npm package, pinned to a version — nothing to download, no install,
+no token:
 
 ```html
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/sergeymosyakov/fhir-questionnaire-builder@widget-v1.0.17/dist/questionnaire-widget.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@sergeymosyakov/questionnaire-widget@1.0.18/questionnaire-widget.css">
 <script type="module">
-  import { QuestionnaireRenderer } from 'https://cdn.jsdelivr.net/gh/sergeymosyakov/fhir-questionnaire-builder@widget-v1.0.17/dist/questionnaire-widget.js';
+  import { QuestionnaireRenderer } from 'https://cdn.jsdelivr.net/npm/@sergeymosyakov/questionnaire-widget@1.0.18/questionnaire-widget.js';
   // …
 </script>
 ```
@@ -47,10 +48,10 @@ release tag — nothing to download, no npm, no token:
 Or the classic global build (`window.FhirQuestionnaireWidget`):
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/sergeymosyakov/fhir-questionnaire-builder@widget-v1.0.17/dist/questionnaire-widget.global.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@sergeymosyakov/questionnaire-widget@1.0.18/questionnaire-widget.global.js"></script>
 ```
 
-> Pin to a specific release tag (the latest is `widget-v1.0.17`; see the [Releases](https://github.com/sergeymosyakov/fhir-questionnaire-builder/releases) page) for stability; jsDelivr caches immutably.
+> Pin to a specific version (the latest is `1.0.18`; see the [Releases](https://github.com/sergeymosyakov/fhir-questionnaire-builder/releases) page) for stability; jsDelivr caches immutably. These are the same files as in the GitHub Release (the repository's own `dist/` folder is not refreshed per release, so do not load it through `cdn.jsdelivr.net/gh/…`).
 
 ### Download the release bundle
 

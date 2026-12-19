@@ -38,9 +38,6 @@ slice is a meaningful comparison.
   server-side storage beyond optional personal cloud save.
 - Some server-dependent SDC operations (like `$populate`) require you to point it
   at an external server.
-- StructureMap-based *population* (pre-filling a response) is not executed in
-  the browser yet — extraction is; see
-  [Roadmap & limitations](roadmap-limitations.md).
 
 If you need a hosted, multi-user clinical data platform, use one of the platforms
 above. If you need to author, test and round-trip FHIR questionnaires quickly in a
