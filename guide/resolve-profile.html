@@ -168,8 +168,10 @@ inside it. You set this in the item&#39;s <strong>Definition</strong> section.</
 <li>Choose a <strong>StructureDefinition JSON</strong> file (the profile that the Definition URL
 refers to).</li>
 <li>The builder finds the referenced element and fills in the item&#39;s <strong>text</strong>,
-<strong>answer type</strong>, and <strong>value constraints</strong> (such as min/max, bindings and
-allowed reference target profiles) from that element.</li>
+<strong>answer type</strong>, <strong>required</strong> and <strong>repeats</strong> (from the element&#39;s cardinality),
+<strong>maximum length</strong>, the <strong>value set</strong> (for choice items) and the <strong>allowed target
+types</strong> (for reference items) from that element. It also fills the item&#39;s
+<strong>Base Type</strong> and <strong>FHIR Type</strong> fields.</li>
 </ol>
 <p>A status line confirms which element was resolved.</p>
 <h2 id="no-server-needed">No server needed</h2>

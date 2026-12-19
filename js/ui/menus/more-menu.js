@@ -36,7 +36,7 @@ export class MoreMenu extends DropdownMenu {
     this._simpleItem = this._item('moreSimpleItem', 'Simple', 'view-simple-item');
     this._simpleItem.classList.add('load-menu-item--checkable');
     this._simpleItem.dataset.tipTitle = 'Simple view';
-    this._simpleItem.dataset.tipBody  = 'Hides advanced per-item controls (States, Show When, Answer Type, Expression, etc.), leaving only Add group/item, rename and delete.';
+    this._simpleItem.dataset.tipBody  = 'Hides the per-item action links (States, Show When, Expression, Props and the other dialogs). Title, linkId, answer type, add, copy and delete stay.';
     this._simpleItem.addEventListener('click', () => {
       this.close();
       document.dispatchEvent(new CustomEvent(AppEvents.BUILDER_VIEW_MODE_CHANGE, { detail: { mode: 'simple' } }));

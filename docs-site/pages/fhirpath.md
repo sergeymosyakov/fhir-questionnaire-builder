@@ -145,7 +145,7 @@ back into blocks where possible; anything it can't represent stays editable as t
 
 ## Expression Gallery
 
-On a value field, the type chooser's **📐 Choose from gallery** option opens a
+On a value field, the type chooser's **📐 From gallery** option (or **📐 Choose from gallery** below an existing value) opens a
 searchable library of ready-made calculations (BMI, eGFR, PHQ-9, due date and
 many more) instead of building from scratch. The result is ordinary, editable
 FHIRPath. See [Calculation gallery](calculation-gallery.md) for how it works and

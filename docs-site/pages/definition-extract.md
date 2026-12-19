@@ -11,7 +11,10 @@ Two pieces drive it:
 
 1. **Mark a group as producing a resource.** A group annotated with the
    definition-extract extension becomes one resource instance. Its resource type
-   comes from the definition on the group (or its children).
+   comes from the definition on the group (or its children). The builder has no
+   control for adding this marker: import a questionnaire that already carries it
+   (for example the `reference-example` sample) or add it in the JSON. Each item's
+   definition is set in the item's **Props** dialog → **Definition**.
 2. **Point each answer at a field.** Give the child items an `item.definition`
    that names the target element — a URL of the form
    `.../StructureDefinition/{Type}#{path}`. The answer to that item is written to
@@ -41,14 +44,13 @@ The engine can build common resources — `Patient`, `Condition`, `Observation`,
 
 This is a basic implementation, not a full SDC definition-based extractor. Known limits:
 
-- The extension is only used as a marker: its own parameters (such as `fullUrl` or the conditional
-  request options) are ignored, and the resource type is taken from each item's definition path.
-- Fields are filled from simple values; a coded answer is not converted to the shape of
-  the target element, so check coded fields (for example `Condition.code`) in the result.
-- Answers nested under another answer are not read, and repeating groups that map to the same
-  list element are merged into one entry.
-- Ids and `fullUrl` values in the bundle are generated placeholders, and the output is not
-  validated against profiles.
+- Resource ids are not invented: the bundle entry's `fullUrl` comes from the extension
+  (or is a fresh `urn:uuid`), and the conditional-request options on the extension are
+  carried into the entry's request.
+- Repeating groups that map to the same single-valued element are merged into one entry,
+  with a warning.
+- Allocating ids (`extractAllocateId`) and the per-value `definitionExtractValue` setting are
+  not supported, and the output is not validated against the profile.
 
 These limits are tracked in the project issues; use an SDC server for extraction that needs full conformance.
 

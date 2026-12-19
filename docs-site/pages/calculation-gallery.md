@@ -8,7 +8,7 @@ FHIRPath that you can keep editing.
 
 ## Use it
 
-1. On a value field, open the type chooser and pick **📐 Choose from gallery**.
+1. On a value field, open the type chooser and pick **📐 From gallery**.
 2. Search the list and pick a calculation.
 3. For each input, choose the questionnaire item whose answer supplies it (with an
    optional unit conversion where one applies).

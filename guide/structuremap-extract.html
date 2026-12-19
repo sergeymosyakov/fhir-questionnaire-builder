@@ -170,11 +170,11 @@ real, independent mapping-language engine — not a stub or approximation.</p>
 <code>QuestionnaireResponse</code> into the resource(s) you want (e.g. a <code>Patient</code>). You
 can hand-write one, generate it from FHIR Mapping Language (FML) text with a
 tool of your choice, or reuse an existing one from an implementation guide.</li>
-<li><strong>Add it to this questionnaire</strong> via the <strong>Contained Resources</strong> panel
-(left side, below the tree) → <strong>+ Add</strong> → paste the StructureMap JSON. Give it
+<li><strong>Add it to this questionnaire</strong> via the <strong>Contained</strong> card
+(in the left panel, above the tree) → <strong>+ Add</strong> → paste the StructureMap JSON. Give it
 an <code>id</code> you&#39;ll recognize, e.g. <code>&quot;id&quot;: &quot;qr-to-patient&quot;</code>.</li>
-<li><strong>Point the questionnaire at it</strong>: open <strong>Properties</strong> (the ⓘ / gear button
-on the questionnaire header) → <strong>Target StructureMap</strong> → enter <code>#</code> followed by
+<li><strong>Point the questionnaire at it</strong>: click <strong>Edit</strong> on the Questionnaire card at the
+top of the left panel (it opens <strong>Questionnaire Properties</strong>) → <strong>Target StructureMap</strong> → enter <code>#</code> followed by
 the StructureMap&#39;s <code>id</code>, e.g. <code>#qr-to-patient</code>.</li>
 </ol>
 <p>Only a <code>#id</code> reference to a StructureMap you&#39;ve added via Contained Resources can
@@ -209,8 +209,8 @@ same way, entirely in the browser:</p>
 <code>Patient</code>) into a <code>QuestionnaireResponse</code>.</li>
 <li><strong>Add it to this questionnaire</strong> via <strong>Contained Resources</strong>, same as for
 extraction.</li>
-<li><strong>Point the questionnaire at it</strong>: open <strong>Properties</strong> → <strong>Source
-StructureMap</strong> → enter <code>#</code> followed by the StructureMap&#39;s <code>id</code>, e.g.
+<li><strong>Point the questionnaire at it</strong>: click <strong>Edit</strong> on the Questionnaire card (it opens
+<strong>Questionnaire Properties</strong>) → <strong>Source StructureMap</strong> → enter <code>#</code> followed by the StructureMap&#39;s <code>id</code>, e.g.
 <code>#patient-to-qr</code>. Like Target StructureMap, only a contained <code>#id</code> reference
 can be resolved — there&#39;s no server to fetch an external canonical URL from.</li>
 <li><strong>Run it</strong>: <strong>Answers ▾ → 🗺️ Fill via StructureMap…</strong> opens a dialog to

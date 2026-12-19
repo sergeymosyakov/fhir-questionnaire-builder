@@ -25,8 +25,10 @@ In the item's Definition section, use **Resolve from profile…**:
 1. Choose a **StructureDefinition JSON** file (the profile that the Definition URL
    refers to).
 2. The builder finds the referenced element and fills in the item's **text**,
-   **answer type**, and **value constraints** (such as min/max, bindings and
-   allowed reference target profiles) from that element.
+   **answer type**, **required** and **repeats** (from the element's cardinality),
+   **maximum length**, the **value set** (for choice items) and the **allowed target
+   types** (for reference items) from that element. It also fills the item's
+   **Base Type** and **FHIR Type** fields.
 
 A status line confirms which element was resolved.
 

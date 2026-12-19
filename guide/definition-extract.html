@@ -159,7 +159,10 @@ compares to the other mechanisms, see <a href="extraction.html">Extraction</a>.<
 <ol>
 <li><strong>Mark a group as producing a resource.</strong> A group annotated with the
 definition-extract extension becomes one resource instance. Its resource type
-comes from the definition on the group (or its children).</li>
+comes from the definition on the group (or its children). The builder has no
+control for adding this marker: import a questionnaire that already carries it
+(for example the <code>reference-example</code> sample) or add it in the JSON. Each item&#39;s
+definition is set in the item&#39;s <strong>Props</strong> dialog → <strong>Definition</strong>.</li>
 <li><strong>Point each answer at a field.</strong> Give the child items an <code>item.definition</code>
 that names the target element — a URL of the form
 <code>.../StructureDefinition/{Type}#{path}</code>. The answer to that item is written to
@@ -185,14 +188,13 @@ across resources (<code>extractAllocateId</code>) and fixed values (<code>defini
 <code>AllergyIntolerance</code> and other types with straightforward element paths.</p>
 <p>This is a basic implementation, not a full SDC definition-based extractor. Known limits:</p>
 <ul>
-<li>The extension is only used as a marker: its own parameters (such as <code>fullUrl</code> or the conditional
-request options) are ignored, and the resource type is taken from each item&#39;s definition path.</li>
-<li>Fields are filled from simple values; a coded answer is not converted to the shape of
-the target element, so check coded fields (for example <code>Condition.code</code>) in the result.</li>
-<li>Answers nested under another answer are not read, and repeating groups that map to the same
-list element are merged into one entry.</li>
-<li>Ids and <code>fullUrl</code> values in the bundle are generated placeholders, and the output is not
-validated against profiles.</li>
+<li>Resource ids are not invented: the bundle entry&#39;s <code>fullUrl</code> comes from the extension
+(or is a fresh <code>urn:uuid</code>), and the conditional-request options on the extension are
+carried into the entry&#39;s request.</li>
+<li>Repeating groups that map to the same single-valued element are merged into one entry,
+with a warning.</li>
+<li>Allocating ids (<code>extractAllocateId</code>) and the per-value <code>definitionExtractValue</code> setting are
+not supported, and the output is not validated against the profile.</li>
 </ul>
 <p>These limits are tracked in the project issues; use an SDC server for extraction that needs full conformance.</p>
 <h2 id="running-it">Running it</h2>

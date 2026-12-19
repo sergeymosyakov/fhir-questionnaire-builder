@@ -5,17 +5,17 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Who it&#39;s for — FHIR Questionnaire Builder Docs</title>
-  <meta name="description" content="This builder is Variant B: it surfaces FHIR concepts directly — linkId, enableWhen, extensions, FHIRPath — rather than hiding them behind a simplified UX. That framing decides who gets the most…">
+  <meta name="description" content="This builder surfaces FHIR concepts directly — linkId, enableWhen, extensions, FHIRPath — rather than hiding them behind a simplified UX. That framing decides who gets the most out of it.">
   <meta name="keywords" content="FHIR Questionnaire, Who it&#39;s for, Getting Started, documentation">
   <meta name="author" content="Sergey Mosyakov, Huthaifa Khan">
   <meta property="og:type"        content="website">
   <meta property="og:title"       content="Who it&#39;s for — FHIR Questionnaire Builder Docs">
-  <meta property="og:description" content="This builder is Variant B: it surfaces FHIR concepts directly — linkId, enableWhen, extensions, FHIRPath — rather than hiding them behind a simplified UX. That framing decides who gets the most…">
+  <meta property="og:description" content="This builder surfaces FHIR concepts directly — linkId, enableWhen, extensions, FHIRPath — rather than hiding them behind a simplified UX. That framing decides who gets the most out of it.">
   <meta property="og:url"         content="https://fhirbuilder.com/guide/who-its-for.html">
   <meta property="og:image"       content="https://fhirbuilder.com/docs/social-preview.png">
   <meta name="twitter:card"        content="summary_large_image">
   <meta name="twitter:title"       content="Who it&#39;s for — FHIR Questionnaire Builder Docs">
-  <meta name="twitter:description" content="This builder is Variant B: it surfaces FHIR concepts directly — linkId, enableWhen, extensions, FHIRPath — rather than hiding them behind a simplified UX. That framing decides who gets the most…">
+  <meta name="twitter:description" content="This builder surfaces FHIR concepts directly — linkId, enableWhen, extensions, FHIRPath — rather than hiding them behind a simplified UX. That framing decides who gets the most out of it.">
   <meta name="twitter:image"       content="https://fhirbuilder.com/docs/social-preview.png">
   <link rel="canonical" href="https://fhirbuilder.com/guide/who-its-for.html">
   <link rel="icon" type="image/svg+xml" href="../favicon.svg">
@@ -30,7 +30,7 @@
       "@id": "https://fhirbuilder.com/guide/who-its-for.html#page",
       "url": "https://fhirbuilder.com/guide/who-its-for.html",
       "headline": "Who it's for",
-      "description": "This builder is Variant B: it surfaces FHIR concepts directly — linkId, enableWhen, extensions, FHIRPath — rather than hiding them behind a simplified UX. That framing decides who gets the most…",
+      "description": "This builder surfaces FHIR concepts directly — linkId, enableWhen, extensions, FHIRPath — rather than hiding them behind a simplified UX. That framing decides who gets the most out of it.",
       "inLanguage": "en",
       "articleSection": "Getting Started",
       "breadcrumb": {
@@ -150,14 +150,14 @@
     <main class="doc-main">
       <article class="doc-content" data-testid="guide-content">
 <h1>Who it&#39;s for</h1>
-<p>This builder is <strong>Variant B</strong>: it surfaces FHIR concepts directly — <code>linkId</code>, <code>enableWhen</code>, extensions, FHIRPath — rather than hiding them behind a simplified UX. That framing decides who gets the most out of it.</p>
+<p>This builder surfaces FHIR concepts directly — <code>linkId</code>, <code>enableWhen</code>, extensions, FHIRPath — rather than hiding them behind a simplified UX. That framing decides who gets the most out of it.</p>
 <h2 id="primary-audience">Primary audience</h2>
 <p>Developers and FHIR integration engineers who <strong>build, inspect, or maintain logic-heavy questionnaires</strong> in FHIR R4. If you work with FHIR <code>Questionnaire</code> resources — authoring them, debugging their logic, or checking how they round-trip — this tool is built for you.</p>
 <p>It is <strong>not</strong> designed for direct use by clinicians or end users without FHIR training. Filling in a form for real patients is the job of a production <em>renderer</em>, not this authoring/testing tool.</p>
 <h2 id="simple-vs-advanced-view">Simple vs Advanced view</h2>
 <p>The builder has two view modes, switched from the <strong>More ▾</strong> menu in the builder header:</p>
 <ul>
-<li><strong>Simple</strong> — hides the advanced per-item controls (States, Show When, Answer Type, Expression, etc.), leaving only <em>Add group/item</em>, rename, and delete. Good for laying out structure quickly.</li>
+<li><strong>Simple</strong> — hides the per-item action links (States, Show When, Expression, Props and the other dialogs). Title, <code>linkId</code>, answer type, add, copy and delete stay. Good for laying out structure quickly.</li>
 <li><strong>Advanced</strong> — shows every per-item control (all modal action links) on the builder tree.</li>
 </ul>
 <p>Even in Simple view the tool still assumes familiarity with FHIR <code>Questionnaire</code> structure — it lowers the surface area, not the prerequisite knowledge.</p>
