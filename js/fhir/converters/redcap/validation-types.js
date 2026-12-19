@@ -1,4 +1,8 @@
 // REDCap text-validation type <-> FHIR item type, shared by both converters.
+import { APP_URL } from '../../urls/app.js';
+
+/** The extension that remembers the validation type when the FHIR item type alone cannot give it back. */
+export const TEXT_VALIDATION_EXT = APP_URL.redcapNs + 'text-validation';
 
 /** REDCap text validation type -> FHIR item type. */
 export function textValidationToFhirType(tv) {
