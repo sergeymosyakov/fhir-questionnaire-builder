@@ -18,6 +18,10 @@
   max-width: 100%;
   box-sizing: border-box;
 }
+/* time and textarea controls keep the browser's 13px / 23px otherwise, next to 15px / 30px siblings */
+.preview-card input[type=time],
+.preview-card textarea { font-size: var(--fs-preview); }
+.preview-card input[type=time] { min-height: var(--ctrl-h); box-sizing: border-box; }
 .preview-card .oc-wrap { display: flex; margin-top: 4px; width: 100%; }
 .preview-card .oc-input[type=text] { flex: 1; min-width: 0; border-right: none; border-radius: var(--r-sm) 0 0 var(--r-sm); height: var(--ctrl-h); min-height: var(--ctrl-h); margin-top: 0; }
 .preview-card .oc-btn { height: var(--ctrl-h); }
@@ -28,30 +32,6 @@
   border-radius: var(--r-sm);
   font-size: var(--fs-preview);
   color: var(--c-text);
-}
-
-/* === Final result banner ===================================================== */
-.final-result {
-  margin-bottom: 8px;
-  padding: 6px 12px;
-  border-radius: var(--r-sm);
-  font-weight: 700;
-  font-size: inherit;
-  background: var(--c-surface);
-  border: 1px solid var(--c-border);
-  color: var(--c-text-2);
-  transition: background .2s, color .2s;
-  display: none;
-}
-.final-result.pass {
-  background: var(--c-ok-bg);
-  border-color: var(--c-ok-border);
-  color: var(--c-ok);
-}
-.final-result.fail {
-  background: var(--c-err-bg);
-  border-color: var(--c-err-border);
-  color: var(--c-err);
 }
 
 /* === displayCategory ========================================================= */

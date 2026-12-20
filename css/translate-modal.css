@@ -87,33 +87,3 @@
   box-shadow: 0 0 0 2px rgba(52, 152, 219, 0.15);
 }
 
-.translate-review-footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  padding-top: 8px;
-  border-top: 1px solid var(--c-border-light, #eee);
-}
-
-/* ── Language switcher chip in preview toolbar ── */
-.lang-switcher-wrap {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.lang-btn {
-  font-size: 0.8rem;
-  padding: 2px 8px;
-  border: 1px solid var(--c-border, #ccc);
-  border-radius: 3px;
-  background: var(--c-surface, #fff);
-  cursor: pointer;
-  white-space: nowrap;
-  color: var(--c-text, #333);
-}
-.lang-btn:hover { background: var(--c-hover, #f0f4fa); }
-.lang-btn--active {
-  background: var(--c-primary, #3498db);
-  color: #fff;
-  border-color: var(--c-primary, #3498db);
-}

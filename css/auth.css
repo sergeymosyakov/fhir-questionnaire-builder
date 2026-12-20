@@ -48,15 +48,6 @@
   min-width: 140px;
 }
 
-/* Cloud save button in toolbar */
-.btn-fhir--cloud {
-  background: #e8f5e9;
-  color: #2e7d32;
-  border-color: #a5d6a7;
-}
-.btn-fhir--cloud:hover { background: #c8e6c9; }
-.btn-fhir--cloud:disabled { opacity: .4; pointer-events: none; }
-
 /* === Cloud modal list ======================================================= */
 
 .cloud-list-empty {

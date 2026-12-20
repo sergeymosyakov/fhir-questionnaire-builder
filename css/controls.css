@@ -276,12 +276,6 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator { cursor: pointe
   margin-left: 6px;
 }
 
-/* === Read-only control (item.readOnly === true) ============================== */
-.ctrl-readonly {
-  opacity: 0.6;
-  pointer-events: none;
-}
-
 /* === Character counter (item.maxLength) ===================================== */
 .ctrl-char-counter {
   font-size: 10px;
@@ -343,10 +337,6 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator { cursor: pointe
 .atable-th { font-weight: 600; color: var(--c-text-2); background: var(--c-hover); }
 .atable-td input { cursor: pointer; }
 
-/* === Shared: success-value sub-UI =========================================== */
-.shared-success-hdr { margin-top: 6px; }
-.shared-success-inp { margin-top: 2px; }
-
 /* === Slider control ========================================================= */
 .ctrl-input--slider  { flex: 1; min-width: 0; cursor: pointer; accent-color: var(--c-accent); height: 20px; }
 .ctrl-slider-value   { font-size: 13px; font-weight: 600; color: var(--c-text-1); min-width: 32px; text-align: center; padding: 1px 6px; background: var(--c-hover); border-radius: var(--r-sm, 4px); flex-shrink: 0; }
@@ -375,5 +365,4 @@ input[type="datetime-local"]::-webkit-calendar-picker-indicator { cursor: pointe
 /* === disabledDisplay row (show-when modal) =================================== */
 .sw-disabled-display-row        { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--c-border, #dde3ec); flex-wrap: wrap; }
 .sw-disabled-display-row label  { font-size: 13px; color: var(--c-text-1); white-space: nowrap; }
-.sw-dd-select                   { font-size: 13px; border: 1px solid var(--c-border, #dde3ec); border-radius: var(--r-sm, 4px); padding: 3px 8px; background: #fff; color: var(--c-text-1); cursor: pointer; }
-.sw-dd-select:focus             { outline: none; border-color: var(--c-accent); }
+

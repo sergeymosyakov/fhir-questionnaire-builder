@@ -29,14 +29,6 @@
 .lform-waiting { opacity: 0.55; background: #fafafa; }
 .lform-waiting:hover { background: #f0f4f8; }
 
-/* === Auto-fill badge ========================================================= */
-.auto-badge {
-  font-size: inherit;
-  cursor: help;
-  transition: opacity .2s;
-  flex-shrink: 0;
-}
-
 /* === linkId tag in preview =================================================== */
 .preview-linkid {
   font-family: monospace;
@@ -65,7 +57,7 @@
 }
 
 /* === Preview helpers ========================================================= */
-.preview-no-visible   { color: #999; font-size: inherit; padding: 12px; }
+
 .preview-icon-ph      { flex-shrink: 0; display: inline-block; margin-top: 1px; }
 .preview-row--pointer { cursor: pointer; }
 
@@ -236,8 +228,7 @@
 .preview--no-badges .preview-condition-hint,
 .preview--no-badges .preview-constraint-badge,
 .preview--no-badges .preview-meta-badge,
-.preview--no-badges .preview-short-text-badge,
-.preview--no-badges .auto-badge { display: none; }
+.preview--no-badges .preview-short-text-badge { display: none; }
 
 /* linkId and prefix: strip badge styling, show as plain text */
 .preview--no-badges .preview-linkid,
@@ -266,7 +257,6 @@
 .preview--no-hidden [data-hidden="true"] {
   display: none;
 }
-
 
 /* calc-badge: hide entirely in no-badges mode */
 .preview--no-badges .calc-badge { display: none; }
