@@ -60,7 +60,6 @@ audio.preview-answer-media { max-width: none; max-height: none; margin-left: 0; 
 .preview-card .oc-opt,
 .preview-card .sc-trigger,
 .preview-card .ctrl-err,
-.preview-card .sw-dd-select,
 .preview-card .sw-disabled-display-row label { font-size: inherit; }
 
 /* === Preview card ============================================================ */

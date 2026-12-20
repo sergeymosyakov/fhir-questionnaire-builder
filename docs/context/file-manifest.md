@@ -576,6 +576,7 @@ Split out of `docs/CONTEXT.md` (see that file for the rest of the architecture d
 | `tests/e2e/help-modal.spec.js` | E2E tests — help modal (FHIR Field Reference) open/close |
 | `tests/e2e/initial-modal.spec.js` | E2E tests — Default Value modal open/close |
 | `tests/e2e/inline-answer-type.spec.js` | E2E tests — inline answer-type selector |
+| `tests/e2e/preview-control-sizes.spec.js` | E2E tests — preview time input and textarea share the preview font size and control height |
 | `tests/e2e/item-with-subitems.spec.js` | E2E tests — item with nested sub-items |
 | `tests/e2e/metadata-card.spec.js` | E2E tests — Questionnaire metadata card visibility |
 | `tests/e2e/metadata-codes.spec.js` | E2E tests — Questionnaire `code[]` editor |

@@ -61,31 +61,7 @@
   border-color: rgba(255,255,255,.65);
   background: rgba(255,255,255,.20);
 }
-.top-sel {
-  height: 28px;
-  border: 1px solid rgba(255,255,255,.25);
-  border-radius: var(--r-sm);
-  background: rgba(255,255,255,.12);
-  color: #fff;
-  padding: 0 6px;
-  font-size: 12px;
-}
-.top-sel:focus { outline: none; border-color: rgba(255,255,255,.65); }
-.top-sel option { background: var(--c-primary-dk); color: #fff; }
-.top-check {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 12px;
-  color: rgba(255,255,255,.85);
-  cursor: pointer;
-  white-space: nowrap;
-}
-.top-check input[type=checkbox] {
-  width: 14px; height: 14px;
-  accent-color: var(--c-teal);
-  cursor: pointer;
-}
+
 .btn-test {
   flex-shrink: 0;
   padding: 4px 12px;
@@ -133,36 +109,11 @@
   white-space: nowrap;
 }
 .preview-mode-btn:hover { background: #e5e7eb; }
-.preview-mode-btn.btn-fhir--active {
-  background: var(--c-active-bg);
-  color: var(--c-active-text);
-  border-color: var(--c-active-bg);
-}
-.preview-mode-btn.btn-fhir--active:hover {
-  background: var(--c-active-hover);
-  border-color: var(--c-active-hover);
-}
+
 /* Radio-style dropdown items reserve a fixed checkmark gutter so the active
    item's ✓ lines up with the (blank) gutter of the inactive ones. */
 .load-menu-item--checkable::before { content: '\2713\00A0'; visibility: hidden; }
 .load-menu-item--checked::before   { content: '\2713\00A0'; visibility: visible; }
-
-.top-github-link {
-  display: inline-flex;
-  align-items: center;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--c-text-2);
-  text-decoration: none;
-  padding: 4px 8px;
-  border: 1px solid var(--c-border);
-  border-radius: var(--r-sm);
-  background: var(--c-surface);
-  margin-left: 4px;
-  white-space: nowrap;
-  transition: color .15s, background .15s;
-}
-.top-github-link:hover { color: var(--c-text); background: #e8eaed; }
 
 .right-panel-header-top {
   display: flex;

@@ -335,7 +335,6 @@
 .expr-live-icon--err  { color: #f59e0b; }
 .panel-style-row   { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; font-size: 12px; }
 .panel-style-lbl   { min-width: 48px; color: #666; }
-.panel-raw-inp     { width: 100%; margin-top: 4px; font-size: 11px; }
 
 /* Navigate-from-preview flash */
 @keyframes node-flash {
