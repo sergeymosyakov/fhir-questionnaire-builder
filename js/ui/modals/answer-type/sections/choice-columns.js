@@ -1,5 +1,6 @@
 import { AnswerTypeSection } from '../base-section.js';
 import { ANSWER_TYPE_SECTIONS } from '../registry.js';
+import { keepFocus } from '../../../keep-focus.js';
 
 const CHOICE_TYPES = new Set(['choice', 'open-choice', 'select', 'radio', 'checklist']);
 
@@ -34,10 +35,15 @@ class ChoiceColumnsSection extends AnswerTypeSection {
         return;
       }
       for (let i = 0; i < cols.length; i++) {
-        listEl.appendChild(_buildRow(cols, i, pending, _renderRows));
+        listEl.appendChild(_buildRow(cols, i, pending, _redrawRows));
       }
     };
 
+    // a removed row takes its focus along: land on the next row, or on Add when none is left
+    const _redrawRows = () => {
+      keepFocus(_renderRows);
+      if (document.activeElement === document.body && !(pending.draftChoiceColumns || []).length) addBtn.focus();
+    };
     _renderRows();
     section.appendChild(listEl);
 
