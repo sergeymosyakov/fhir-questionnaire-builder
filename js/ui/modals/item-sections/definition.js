@@ -1,7 +1,7 @@
 import { ItemSection } from './base-section.js';
 import { ITEM_SECTIONS } from './registry.js';
 import { resolveDefinition } from '../../../fhir/definition-resolver.js';
-import { changeNodeType } from '../../../nodes/change-type.js';
+import { findNode } from '../../../builder/dnd.js';
 import { AppEvents, EventState } from '../../../events.js';
 import { showError } from '../../toast.js';
 
@@ -174,10 +174,10 @@ class DefinitionSection extends ItemSection {
     this._applyResolved(resolved, pending, refs);
   }
 
-  /** Apply resolved element fields to the node and to the section inputs. */
+  /** Stage the resolved element: the inputs show it, the node changes on Apply (Cancel leaves it alone). */
   _applyResolved(resolved, pending, refs) {
     const { inpBT, inpFT, status } = refs;
-    let node = pending.node;
+    const node = pending.node;
 
     // Base / FHIR type extension fields (owned by this section).
     if (resolved.fhirType) {
@@ -189,24 +189,36 @@ class DefinitionSection extends ItemSection {
       }
     }
 
-    // Item text.
-    if (resolved.text) node.title = resolved.text;
-
-    // Item type - swap the node class in-place when it differs. Not applicable
-    // to group/display nodes.
+    // A different item type applies to items only, not to groups or display nodes.
     const canRetype = resolved.itemType
       && node.itemType
       && node.itemType !== resolved.itemType
       && node.type !== 'group'
       && node.itemType !== 'display';
-    if (canRetype) {
-      const ctx = EventState.get(AppEvents.APP_CONTEXT_READY);
-      const tree = ctx?.questDoc?.tree ?? [];
-      node = changeNodeType(node, resolved.itemType, tree, ctx?.answerStore);
-      pending.node = node;
+    pending.resolved     = resolved;
+    pending.resolvedType = canRetype ? resolved.itemType : undefined;
+    const type = pending.resolvedType ?? node.itemType;
+
+    const parts = [resolved.itemType || resolved.fhirType || 'element'];
+    if (resolved.mandatory) parts.push('required');
+    if (resolved.repeats)   parts.push('repeats');
+    if (resolved.answerValueSet) parts.push('bound');
+    if (type === 'reference' && resolved.referenceType) parts.push('\u2192 ' + resolved.referenceType);
+    status.textContent = `\u2713 ${resolved.elementId} \u2192 ${parts.join(' \u00B7 ')} \u00B7 applied with Apply`;
+  }
+
+  applyStaged(pending, node) {
+    const resolved = pending.resolved;
+    if (!resolved) return node;
+
+    // The type changes through the shared handler (it cleans what the new type cannot carry).
+    if (pending.resolvedType) {
+      document.dispatchEvent(new CustomEvent(AppEvents.ITEM_TYPE_CHANGE_REQUESTED, { detail: { node, type: pending.resolvedType } }));
+      const tree = EventState.get(AppEvents.APP_CONTEXT_READY)?.questDoc?.tree ?? [];
+      node = findNode(tree, node.id)?.node ?? node;
     }
 
-    // Constraints.
+    if (resolved.text) node.title = resolved.text;
     if (resolved.mandatory !== undefined) node.mandatory = resolved.mandatory;
     if (resolved.repeats && typeof node.supportsRepeat === 'function' && node.supportsRepeat()) {
       node.repeats = true;
@@ -215,23 +227,13 @@ class DefinitionSection extends ItemSection {
     if (resolved.answerValueSet && CHOICE_TYPES.has(node.itemType)) {
       node._answerValueSet = resolved.answerValueSet;
     }
-
-    // Reference targets — allowed profiles + expected resource type.
     if (node.itemType === 'reference') {
       if (resolved.referenceProfiles) node._referenceProfiles = resolved.referenceProfiles;
       if (resolved.referenceType)     node.referenceResource  = resolved.referenceType;
     }
 
-    // Status summary.
-    const parts = [resolved.itemType || resolved.fhirType || 'element'];
-    if (resolved.mandatory) parts.push('required');
-    if (resolved.repeats)   parts.push('repeats');
-    if (resolved.answerValueSet) parts.push('bound');
-    if (node.itemType === 'reference' && resolved.referenceType) parts.push('\u2192 ' + resolved.referenceType);
-    status.textContent = `\u2713 ${resolved.elementId} \u2192 ${parts.join(' \u00B7 ')}`;
-
-    document.dispatchEvent(new CustomEvent(AppEvents.CALC_RECALC_REQUESTED));
     document.dispatchEvent(new CustomEvent(AppEvents.BUILDER_RERENDER));
+    return node;
   }
 
   commit(pending, node) {

@@ -30,7 +30,8 @@ In the item's Definition section, use **Resolve from profile…**:
    types** (for reference items) from that element. It also fills the item's
    **Base Type** and **FHIR Type** fields.
 
-A status line confirms which element was resolved.
+A status line confirms which element was resolved. The changes to the item are applied
+when you press **Apply**; **Cancel** leaves the item as it was.
 
 ## No server needed
 
