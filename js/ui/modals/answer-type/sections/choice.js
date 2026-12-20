@@ -6,6 +6,7 @@ import { CHOICE_TYPES } from '../data.js';
 import { createOptionsEditor } from '../../../answer-options-editor.js';
 import { terminologyService } from '../../../../fhir/terminology-service.js';
 import { FHIR } from '../../../../fhir/urls/fhir.js';
+import { showWarn } from '../../../toast.js';
 import { EXAMPLE_URL } from '../../../../fhir/urls/examples.js';
 
 function _buildRows(node) {
@@ -457,13 +458,20 @@ class ChoiceSection extends AnswerTypeSection {
 
         // Derive a code from the label when the Code field is left blank (and
         // vice versa) so a label-only option is kept instead of silently dropped.
-        const rows = (pending.draftOptionRows || [])
+        const allRows = (pending.draftOptionRows || [])
           .map(r => {
             const code  = r.code.trim()  || r.label.trim();
             const label = r.label.trim() || r.code.trim();
             return { ...r, code, label };
           })
           .filter(r => r.code);
+        // an integer option that is not a whole number is dropped with a warning, not stored as 0
+        // (an untouched stored value stays as imported, whatever it looks like)
+        const storedInts = new Set((node._rawAnswerOptions || []).filter(o => o.valueInteger !== undefined).map(o => String(o.valueInteger)));
+        const badInt = r => r.valueType === 'integer' && !/^[+-]?\d+$/.test(r.code.trim()) && !storedInts.has(r.code.trim());
+        const rows = allRows.filter(r => !badInt(r));
+        const skipped = allRows.filter(badInt);
+        if (skipped.length) showWarn(`Not a whole number, option skipped: ${skipped.map(r => r.code).join(', ')}`);
 
         // _rawAnswerOptions is the only stored representation — preserve extra
         // Coding properties (system, etc.) from any pre-existing entry.
@@ -478,7 +486,7 @@ class ChoiceSection extends AnswerTypeSection {
           const vt    = r.valueType || 'coding';
           const keep = k => { const o = oldByKey.get(k); return o ? { ...o } : {}; };
           if (vt === 'string')    return { ...keep('String:' + code), valueString: code };
-          if (vt === 'integer')   { const n = parseInt(code, 10); return { ...keep('Integer:' + code), valueInteger: isNaN(n) ? 0 : n }; }
+          if (vt === 'integer')   { const old = keep('Integer:' + code); if (old.valueInteger !== undefined) return old; return { valueInteger: parseInt(code, 10) }; }
           if (vt === 'date')      return { ...keep('Date:' + code), valueDate: code };
           if (vt === 'time')      return { ...keep('Time:' + code), valueTime: code };
           if (vt === 'reference') return { ...keep('r:' + code), valueReference: { reference: code, ...(label && label !== code ? { display: label } : {}) } };
