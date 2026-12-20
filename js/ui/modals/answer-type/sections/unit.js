@@ -1,5 +1,6 @@
 import { AnswerTypeSection } from '../base-section.js';
 import { ANSWER_TYPE_SECTIONS } from '../registry.js';
+import { keepFocus } from '../../../keep-focus.js';
 import { createCustomSelect } from '../../../custom-select.js';
 import { BUILDER_UNITS } from '../data.js';
 import { UCUM_URL } from '../../../../fhir/urls/ucum.js';
@@ -73,8 +74,13 @@ class UnitSection extends AnswerTypeSection {
         return;
       }
       for (let i = 0; i < opts.length; i++) {
-        uoList.appendChild(_buildUoRow(opts, i, pending, _renderUoRows));
+        uoList.appendChild(_buildUoRow(opts, i, pending, _redrawUoRows));
       }
+    };
+    // a removed row takes its focus along: land on the next row, or on Add when none is left
+    const _redrawUoRows = () => {
+      keepFocus(_renderUoRows);
+      if (document.activeElement === document.body && !(pending.draftUnitOptions || []).length) uoAddBtn.focus();
     };
     _renderUoRows();
 
