@@ -179,3 +179,25 @@ describe('Answer Type — a slider imported without a step', () => {
     expect(questDoc.tree[0]._itemControl).not.toBe('slider');
   });
 });
+
+describe('Answer Type — integer options', () => {
+  it('a text that is not a whole number is dropped, not stored as 0', async () => {
+    const { showWarn } = await import('../js/ui/toast.js');
+    const node = load([{ linkId: 'q', text: 'T', type: 'choice', answerOption: [{ valueInteger: 1 }, { valueInteger: 2 }] }]);
+    openAnswerType(node);
+    answerTypeModal._pending.draftOptionRows[1].code = 'abc';
+    answerTypeModal._pending.draftOptionRows[1].label = 'abc';
+    answerTypeModal._apply();
+    expect(questDoc.tree[0]._rawAnswerOptions).toEqual([{ valueInteger: 1 }]);
+    expect(showWarn).toHaveBeenCalledWith(expect.stringContaining('abc'));
+  });
+});
+
+describe('Answer Type — a stored integer option that is not a plain integer stays untouched', () => {
+  it('1.5 survives an untouched Apply', () => {
+    const node = load([{ linkId: 'q', text: 'T', type: 'choice', answerOption: [{ valueInteger: 1.5 }, { valueInteger: 2 }] }]);
+    openAnswerType(node);
+    answerTypeModal._apply();
+    expect(questDoc.tree[0]._rawAnswerOptions).toEqual([{ valueInteger: 1.5 }, { valueInteger: 2 }]);
+  });
+});

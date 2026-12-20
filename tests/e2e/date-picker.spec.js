@@ -213,15 +213,14 @@ test.describe('Date picker', () => {
     const cal = page.getByTestId('dp-cal');
     await expect(cal).toBeVisible();
 
+    const gap = async () => verticalGap(await cal.boundingBox(), await trigger.boundingBox());
+    await expect.poll(gap).toBeLessThan(10);
     const triggerBefore = await trigger.boundingBox();
-    const calBefore     = await cal.boundingBox();
-    expect(verticalGap(calBefore, triggerBefore)).toBeLessThan(10);
 
     await panel.evaluate(el => { el.scrollTop -= 200; });
 
-    const triggerAfter = await trigger.boundingBox();
-    const calAfter     = await cal.boundingBox();
-    expect(Math.abs(triggerAfter.y - triggerBefore.y)).toBeGreaterThan(50); // sanity: scroll actually moved it
-    expect(verticalGap(calAfter, triggerAfter)).toBeLessThan(10);           // popup followed
+    // the popup repositions on a later frame: poll the gap instead of reading it once
+    await expect.poll(async () => Math.abs((await trigger.boundingBox()).y - triggerBefore.y)).toBeGreaterThan(50); // sanity: scroll actually moved it
+    await expect.poll(gap).toBeLessThan(10);                                                                          // popup followed
   });
 });
