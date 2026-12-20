@@ -52,8 +52,10 @@ class CodesModal extends Modal {
 
   _apply() {
     if (!this._pending) return;
-    const { node, link, setActive } = this._pending;
+    const { link, setActive } = this._pending;
+    let { node } = this._pending;
     node.applyPatch(this._buildPayload());
+    for (const s of ITEM_SECTIONS) node = s.applyStaged(this._pending, node);
     const isActive = !!(node._codes?.length) || !!node._definition ||
                      !!(node._supportLinks?.length) || !!(node._unknownExtensions?.length) ||
                      !!node._shortText || !!node._helpText;

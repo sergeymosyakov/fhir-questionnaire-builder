@@ -13,6 +13,7 @@
 // data-testid registry:
 //   action-codes               — "Props" button on the item card
 //   codesModal                 — Item Properties modal
+//   codesModalApply/Cancel     — its Apply / Cancel buttons
 //   item-props-definition      — definition URL input
 //   item-props-base-type       — Base Type input
 //   item-props-resolve-btn     — "Resolve from profile…" button
@@ -76,5 +77,18 @@ test.describe('item.definition resolution', () => {
     await expect(
       page.locator('[data-node-id="q-name"] [data-testid="node-title-display"]').first(),
     ).toContainText('Family name');
+  });
+
+  test('Cancel after resolving leaves the item as it was', async ({ page }) => {
+    await loadFixture(page);
+    await openProps(page, 'q-name');
+    await page.getByTestId('item-props-profile-file').setInputFiles(PROFILE);
+    await expect(page.getByTestId('item-props-resolve-status')).toContainText('Apply');
+
+    await page.locator('[data-testid="codesModalCancel"]').click();
+    await expect(page.locator('[data-testid="codesModal"]')).not.toBeVisible();
+    await expect(
+      page.locator('[data-node-id="q-name"] [data-testid="node-title-display"]').first(),
+    ).not.toContainText('Family name');
   });
 });
