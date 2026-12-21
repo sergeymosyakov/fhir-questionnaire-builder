@@ -9,7 +9,7 @@ not render itself.
 Open the **Questionnaires ▾** menu (top of the left panel):
 
 - **📂 From file…** — open a file from your computer. A small dialog first asks
-  the format: **FHIR R4 JSON (.json)**, **REDCap CSV — Data Dictionary (.csv)** or
+  the format: **FHIR R4 JSON (.json)**, **REDCap CSV — Data Dictionary (.csv)**, **XLSForm — ODK / KoboToolbox (.xlsx)** or
   **FHIR StructureDefinition (.json) — generate draft** (builds a starting
   questionnaire from a profile, with a report of anything it could not carry over).
 - **📚 From Library…** — pick one of the built-in sample questionnaires.

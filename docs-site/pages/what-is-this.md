@@ -14,7 +14,7 @@ It runs entirely in your browser. There is **no backend, no account required, an
   `Bundle`) — all in the browser.
 - **Translate** a questionnaire into other languages and preview it per language.
 - **Validate** — a built-in validator plus optional external FHIR `$validate`.
-- **Export** clean FHIR JSON, or convert to/from a REDCap data dictionary.
+- **Export** clean FHIR JSON, or convert to/from a REDCap data dictionary or an XLSForm (ODK / KoboToolbox).
 
 ## What it is *not*
 

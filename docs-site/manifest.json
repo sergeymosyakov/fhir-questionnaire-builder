@@ -40,6 +40,7 @@
         { "id": "resolve-profile", "title": "Resolve from profile", "file": "resolve-profile.md" },
         { "id": "embed-renderer", "title": "Embed the renderer", "file": "embed-renderer.md" },
         { "id": "redcap", "title": "REDCap import/export", "file": "redcap.md" },
+        { "id": "xlsform", "title": "XLSForm import/export", "file": "xlsform.md" },
         { "id": "cloud-save", "title": "Cloud save", "file": "cloud-save.md" }
       ]
     },

@@ -8,7 +8,7 @@ Questionnaire / SDC tools — written to set expectations, not to market.
 A **zero-backend, single-page browser app** served as static files. It combines a
 visual questionnaire builder with a **live SDC runtime** (FHIRPath, `enableWhen`,
 calculations, a real `QuestionnaireResponse`), plus import/export, extraction,
-translation and REDCap conversion — all in the browser, with no install and no
+translation and REDCap and XLSForm conversion — all in the browser, with no install and no
 server required.
 
 ## Fair comparisons
@@ -29,7 +29,7 @@ slice is a meaningful comparison.
 - The preview is a genuine SDC runtime, so logic behaves like a real client.
 - Broad FHIR R4/R4B/R5 + SDC support with faithful round-tripping.
 - Extras that many builders lack: Observation, definition-based **and**
-  StructureMap-based extraction, machine translation, and REDCap ↔ FHIR
+  StructureMap-based extraction, machine translation, and REDCap / XLSForm ↔ FHIR
   conversion.
 
 ## Where it's not the right tool

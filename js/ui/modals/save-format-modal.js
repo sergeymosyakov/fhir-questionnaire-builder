@@ -13,7 +13,7 @@ import { buildFHIRObject } from '../../fhir/export.js';
 import { downloadJSON } from '../../fhir/download.js';
 import { formatRegistry } from '../../fhir/format-registry.js';
 import * as validateModal from './validate-modal.js';
-import { showPrompt } from '../toast.js';
+import { showPrompt, showError } from '../toast.js';
 import { AppEvents } from '../../events.js';
 
 const LS_KEY = 'fhirqb-save-format';
@@ -133,7 +133,8 @@ class SaveFormatModal extends Modal {
         validatorFilter: fmt.validatorFilter ?? null,
         onExport: () => {
           fmt.onAfterExport?.();
-          const content = fmt.build(baseQ);
+          let content;
+          try { content = fmt.build(baseQ); } catch (err) { showError(`Export failed: ${err.message}`); this._finish(); return; }
           showPrompt('Save as:', suggested + '.' + fmt.ext, name => {
             if (name === null) { this._finish(); return; }
             const trimmed = name.replace(new RegExp(`\\.${fmt.ext}$`, 'i'), '');

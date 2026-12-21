@@ -260,6 +260,24 @@
     ]
   },
   {
+    "id": "xlsform",
+    "label": "XLSForm Examples",
+    "items": [
+      {
+        "label": "Health Intake (XLSForm)",
+        "file": "xlsform-health-intake.xlsx",
+        "type": "xlsform",
+        "note": "ODK / KoboToolbox workbook (survey, choices, settings): groups, a repeat, conditions, a BMI calculation, constraints and a slider. Import via Questionnaires ▾ → From file… → XLSForm."
+      },
+      {
+        "label": "Health Intake (FHIR R4)",
+        "file": "xlsform-health-intake.fhir.json",
+        "type": "questionnaire",
+        "note": "The same form converted to FHIR R4 — shows how XLSForm relevant, calculation and constraint become enableWhen, FHIRPath and questionnaire-constraint."
+      }
+    ]
+  },
+  {
     "id": "structuredefinition",
     "label": "StructureDefinition Examples",
     "items": [

@@ -7,6 +7,7 @@ const APP = 'http:' + '//fhir-qb.app'; // NOSONAR — private extension namespac
 
 export const APP_URL = {
   redcapNs:             APP + '/redcap/',
+  xlsformNs:            APP + '/xlsform/',
   uiTranslations:       APP + '/StructureDefinition/ui-translations',
   xhtmlTranslations:    APP + '/StructureDefinition/xhtml-translations',
   markdownTranslations: APP + '/StructureDefinition/markdown-translations',

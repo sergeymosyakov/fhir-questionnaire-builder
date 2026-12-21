@@ -1,0 +1,136 @@
+// ── E2E: XLSForm import & export ──────────────────────────────────────────────
+// Import: Questionnaires ▾ → From file… → XLSForm (.xlsx). Export: Save ▾ → Questionnaire · FHIR JSON → XLSForm.
+//
+// Run: npx playwright test tests/e2e/xlsform-import-export.spec.js
+//
+// data-testid registry:
+//   load-fhir-btn / load-from-file-item   Questionnaires ▾ menu and its "From file…" item
+//   loadFormatModal / loadFormatModalApply / load-format-select   format picker, "Choose file…", its select
+//   fhir-file-input        hidden file input for FHIR JSON
+//   export-btn / export-quest-item        Save ▾ menu and its "Questionnaire…" item
+//   saveFormatModal / saveFormatModalApply / save-format-select   export picker, Export, its select
+//   validateModal / validateModalTitle / validateModalBody / validateModalClose / validate-export-btn   report dialog
+//   prompt-save            "Save" in the filename prompt
+//   notif-box-error / notif-body-error    error dialog and its text
+//   tree-container         builder tree
+// Preview controls (data-preview-id) are the runtime form and carry no testids.
+
+import path from 'node:path';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { test, expect } from '@playwright/test';
+import { openDropdownItem, pickCustomSelect } from './helpers/dropdown.js';
+import { loadFixtureFile } from './helpers/load-fixture.js';
+import { readZip, bytesToText } from '../../js/core/archive.js';
+import { writeWorkbook } from '../../js/fhir/converters/xlsform/xlsx.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const SAMPLE_XLSX = path.resolve(__dirname, '../../sampledata/xlsform-health-intake.xlsx');
+const SAMPLE_FHIR = path.resolve(__dirname, '../../sampledata/xlsform-health-intake.fhir.json');
+
+async function start(page) {
+  await page.addInitScript(() => localStorage.clear());
+  await page.goto('/');
+  await page.waitForSelector('[data-testid="add-menu-btn"]', { timeout: 10_000 });
+}
+
+async function loadXlsform(page, file) {
+  await openDropdownItem(page, 'load-fhir-btn', 'load-from-file-item');
+  await expect(page.getByTestId('loadFormatModal')).toBeVisible();
+  await pickCustomSelect(page, 'load-format-select', 'xlsform');
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByTestId('loadFormatModalApply').click()]);
+  await chooser.setFiles(file);
+}
+
+test.describe('XLSForm import', () => {
+  test('the sample workbook loads with its groups, repeat and conditions', async ({ page }) => {
+    await start(page);
+    await loadXlsform(page, SAMPLE_XLSX);
+
+    const tree = page.getByTestId('tree-container');
+    for (const id of ['about', 'body', 'habits', 'medicines', 'full_name', 'bmi', 'pain']) {
+      await expect(tree.locator(`[data-node-id="${id}"]`).first()).toBeVisible({ timeout: 15_000 });
+    }
+    // relevant "${smoker} = 'yes'" became a condition: the follow-up waits until the answer is given
+    await expect(page.locator('[data-preview-id="full_name"]')).toBeVisible();
+    await expect(page.locator('[data-preview-id="cigs"]')).toHaveClass(/lform-waiting/);
+  });
+
+  test('a workbook without a survey sheet is refused', async ({ page }) => {
+    await start(page);
+    const bad = Buffer.from(writeWorkbook([{ name: 'other', rows: [['a']] }]));
+    await loadXlsform(page, { name: 'bad.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: bad });
+    await expect(page.getByTestId('notif-box-error')).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId('notif-body-error')).toContainText('XLSForm import failed');
+  });
+
+  test('a workbook with errors opens the report and loads nothing', async ({ page }) => {
+    await start(page);
+    const bad = Buffer.from(writeWorkbook([
+      { name: 'survey', rows: [['type', 'name', 'label'], ['select_one nope', 'q', 'Q'], ['text', 'q', 'Again']] },
+      { name: 'choices', rows: [['list_name', 'name', 'label']] },
+    ]));
+    await loadXlsform(page, { name: 'bad.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: bad });
+    await expect(page.getByTestId('validateModal')).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId('validateModalTitle')).toContainText('XLSForm Import');
+    await expect(page.getByTestId('validateModalBody')).toContainText('nope');
+    await expect(page.getByTestId('validateModalBody')).toContainText('used twice');
+    await page.getByTestId('validateModalClose').click();
+    await expect(page.locator('[data-node-id="q"]')).toHaveCount(0);
+  });
+
+  test('a file that is not a workbook is refused', async ({ page }) => {
+    await start(page);
+    await loadXlsform(page, { name: 'fake.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from('not a zip') });
+    await expect(page.getByTestId('notif-box-error')).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId('notif-body-error')).toContainText('XLSForm import failed');
+  });
+});
+
+test.describe('XLSForm export', () => {
+  test('the sample exports to a workbook that carries the form', async ({ page }) => {
+    await start(page);
+    await loadFixtureFile(page, SAMPLE_FHIR);
+    await expect(page.locator('[data-preview-id="full_name"]')).toBeVisible({ timeout: 10_000 });
+
+    await openDropdownItem(page, 'export-btn', 'export-quest-item');
+    await expect(page.getByTestId('saveFormatModal')).toBeVisible();
+    await pickCustomSelect(page, 'save-format-select', 'xlsform');
+    await page.getByTestId('saveFormatModalApply').click();
+
+    const download = page.waitForEvent('download', { timeout: 15_000 });
+    // the sample has only an info note (yes/no list), so no report stops the export
+    const prompt = page.getByTestId('prompt-save');
+    await expect(prompt).toBeVisible({ timeout: 10_000 });
+    await prompt.click();
+
+    const file = await download;
+    expect(file.suggestedFilename()).toMatch(/\.xlsx$/i);
+    const files = readZip(new Uint8Array(readFileSync(await file.path())));
+    const text = [...files.entries()].filter(([n]) => n.startsWith('xl/worksheets/')).map(([, b]) => bytesToText(b)).join('\n');
+    expect(text).toContain('full_name');
+    expect(text).toContain('begin repeat');
+    expect(text).toContain('select_multiple symptoms');
+  });
+
+  test('exporting something XLSForm cannot hold shows the compatibility report', async ({ page }) => {
+    await start(page);
+    await loadFixtureFile(page, { name: 'q.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({
+      resourceType: 'Questionnaire', status: 'draft',
+      item: [{ linkId: 'r', type: 'reference', text: 'Doctor' }],
+    })) });
+    await expect(page.locator('[data-preview-id="r"]')).toBeVisible({ timeout: 10_000 });
+    await openDropdownItem(page, 'export-btn', 'export-quest-item');
+    await pickCustomSelect(page, 'save-format-select', 'xlsform');
+    await page.getByTestId('saveFormatModalApply').click();
+    await expect(page.getByTestId('validateModal')).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId('validateModalTitle')).toContainText('XLSForm Export');
+    await expect(page.getByTestId('validateModalBody')).toContainText('reference');
+
+    // "Export anyway" goes on to the file name and the download
+    const download = page.waitForEvent('download', { timeout: 15_000 });
+    await page.getByTestId('validate-export-btn').click();
+    await page.getByTestId('prompt-save').click();
+    expect((await download).suggestedFilename()).toMatch(/\.xlsx$/i);
+  });
+});

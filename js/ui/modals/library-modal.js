@@ -12,6 +12,7 @@ const TYPE_ICONS = {
   'questionnaire': '\u2605',  // ★
   'qr':            '\uD83D\uDCCB', // 📋
   'redcap':        '\uD83D\uDCCA', // 📊
+  'xlsform':       '\uD83D\uDCD7', // 📗
   'sd':            '\uD83D\uDCD0', // 📐
 };
 
