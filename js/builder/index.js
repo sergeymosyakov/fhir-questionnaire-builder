@@ -12,6 +12,7 @@ import '../fhir/formats/r4.js';
 import '../fhir/formats/r4b.js';
 import '../fhir/formats/r5.js';
 import '../fhir/formats/redcap.js';
+import '../fhir/formats/xlsform.js';
 
 // ── Single panel instance ─────────────────────────────────────────────────────
 new BuilderPanel();

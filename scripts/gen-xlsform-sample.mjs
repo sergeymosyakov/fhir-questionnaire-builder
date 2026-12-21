@@ -1,0 +1,49 @@
+// Writes sampledata/xlsform-health-intake.xlsx and its FHIR conversion. Run: node scripts/gen-xlsform-sample.mjs
+import { writeFileSync } from 'node:fs';
+import { writeWorkbook, rowsToObjects } from '../js/fhir/converters/xlsform/xlsx.js';
+import { toFHIR } from '../js/fhir/converters/xlsform/to-fhir.js';
+
+const survey = [
+  ['type', 'name', 'label', 'hint', 'required', 'relevant', 'calculation', 'constraint', 'constraint_message', 'default', 'appearance', 'parameters'],
+  ['note', 'intro', 'Health intake — please answer every question you can.'],
+  ['begin group', 'about', 'About you'],
+  ['text', 'full_name', 'Full name', 'As on your ID', 'yes'],
+  ['date', 'visit_date', 'Visit date', '', 'yes', '', '', '', '', 'today()'],
+  ['integer', 'age', 'Age in years', '', 'yes', '', '', '. >= 0 and . <= 120', 'Age must be between 0 and 120'],
+  ['select_one sex', 'sex', 'Sex', '', '', '', '', '', '', '', 'minimal'],
+  ['select_one yes_no', 'pregnant', 'Are you pregnant?', '', '', "${sex} = 'female' and ${age} >= 12"],
+  ['end group'],
+  ['begin group', 'body', 'Measurements'],
+  ['decimal', 'height_cm', 'Height (cm)', '', '', '', '', '. >= 30 and . <= 250', 'Height must be between 30 and 250 cm'],
+  ['decimal', 'weight_kg', 'Weight (kg)', '', '', '', '', '. > 0 and . <= 400', 'Weight must be between 0 and 400 kg'],
+  ['calculate', 'bmi', 'BMI', '', '', '', 'round(${weight_kg} div ((${height_cm} div 100) * (${height_cm} div 100)), 1)'],
+  ['end group'],
+  ['begin group', 'habits', 'Habits'],
+  ['select_one yes_no', 'smoker', 'Do you smoke?'],
+  ['integer', 'cigs', 'Cigarettes per day', '', '', "${smoker} = 'yes'", '', '. >= 1 and . <= 100', 'Enter a number from 1 to 100'],
+  ['select_multiple symptoms', 'symptoms', 'Current symptoms', 'Tick all that apply'],
+  ['text', 'symptom_notes', 'Describe your symptoms', '', '', "${symptoms} != ''", '', '', '', '', 'multiline'],
+  ['range', 'pain', 'Pain level today', '0 = none, 10 = worst', '', '', '', '', '', '', '', 'start=0 end=10 step=1'],
+  ['end group'],
+  ['begin repeat', 'medicines', 'Medicines you take'],
+  ['text', 'medicine', 'Medicine name', '', 'yes'],
+  ['integer', 'dose_mg', 'Dose (mg)', '', '', '', '', '. > 0', 'The dose must be above zero'],
+  ['end repeat'],
+  ['select_one yes_no or_other', 'referral', 'How did you hear about us?'],
+  ['image', 'photo', 'Photo of your prescription (optional)'],
+  ['acknowledge', 'consent', 'I agree that my answers may be used for my care', '', 'yes'],
+];
+const choices = [
+  ['list_name', 'name', 'label'],
+  ['sex', 'female', 'Female'], ['sex', 'male', 'Male'], ['sex', 'other', 'Other'],
+  ['yes_no', 'yes', 'Yes'], ['yes_no', 'no', 'No'],
+  ['symptoms', 'cough', 'Cough'], ['symptoms', 'fever', 'Fever'], ['symptoms', 'fatigue', 'Fatigue'], ['symptoms', 'headache', 'Headache'],
+];
+const settings = [['form_title', 'form_id', 'version'], ['Health intake (XLSForm)', 'health_intake', '1']];
+
+writeFileSync('sampledata/xlsform-health-intake.xlsx', writeWorkbook([{ name: 'survey', rows: survey }, { name: 'choices', rows: choices }, { name: 'settings', rows: settings }]));
+const parsed = { survey: rowsToObjects(survey), choices: rowsToObjects(choices), settings: rowsToObjects(settings).rows[0] };
+const issues = [];
+const q = toFHIR(parsed, { issues });
+writeFileSync('sampledata/xlsform-health-intake.fhir.json', JSON.stringify(q, null, 2) + '\n');
+console.log(issues.length ? issues : 'no conversion notes');

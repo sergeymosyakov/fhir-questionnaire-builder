@@ -156,8 +156,9 @@
   border-color: var(--c-primary);
 }
 
-/* Hidden items (sdc-questionnaire-hidden) */
-.lform-item--hidden {
+/* Hidden items (sdc-questionnaire-hidden); the :last-child form beats `.lform-item:last-child { border-bottom: none }` */
+.lform-item--hidden,
+.lform-item.lform-item--hidden:last-child {
   border: 2px dashed #9333ea;
   border-radius: 6px;
   padding: 2px 6px;

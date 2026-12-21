@@ -1,0 +1,434 @@
+// ── FHIR R4 Questionnaire → XLSForm workbook ──
+// toSheets(questJson, { issues? }) → { survey, choices, settings } as rows; fromFHIR(questJson) → .xlsx bytes.
+// A stored original (see to-fhir.js) is written back only while it still means what the questionnaire says,
+// or when it never had a FHIR form; a field the user removed in the builder stays removed.
+import { parseExpr, toEnableWhen, toFhirPath } from './expr.js';
+import { classifyType, xlsTypeFor, COLUMNS, TODAY, MAX_NAME } from './types.js';
+import { writeWorkbook } from './xlsx.js';
+import { FHIR } from '../../urls/fhir.js';
+import { APP_URL } from '../../urls/app.js';
+
+const XL = APP_URL.xlsformNs;
+const MAX_CELL = 32767;
+const CHOICE_TYPES = new Set(['choice', 'open-choice']);
+
+const safeJson = (text, fallback) => { try { const v = JSON.parse(text); return v && typeof v === 'object' && Array.isArray(v) === Array.isArray(fallback) ? v : fallback; } catch { return fallback; } }; // the stored shape must be the expected one
+const xlExt = (item, name) => item.extension?.find((e) => e.url === XL + name)?.valueString;
+const fhirExt = (item, url) => item.extension?.find((e) => e.url === url);
+const stable = (v) => JSON.stringify(v, (_, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
+// a column name read back from the questionnaire: text, and never the question's own type or name
+const safeCol = (c) => (typeof c === 'string' && c && !['type', 'name'].includes(c.toLowerCase()) ? c : '');
+// a number as XPath 1.0 reads it: no exponent
+const num = (n) => (/e/i.test(String(n)) ? n.toLocaleString('en-US', { useGrouping: false, maximumFractionDigits: 20 }) : String(n));
+const lit = (s) => `'${String(s).replace(/'/g, "''")}'`;
+const isHidden = (item) => !!(fhirExt(item, FHIR.hidden) || fhirExt(item, FHIR.hiddenSdc));
+const hasControl = (item, code) => !!fhirExt(item, FHIR.itemControl)?.valueCodeableConcept?.coding?.some((k) => k.code === code);
+const isHelp = (c) => c.type === 'display' && c.extension?.some((e) => e.url === FHIR.itemControl && e.valueCodeableConcept?.coding?.some((k) => k.code === 'help'));
+
+function walk(items, cb) { for (const i of items || []) { cb(i); walk(i.item, cb); } }
+
+/** One answerOption → { name, label }, or null when it has no value XLSForm can hold. */
+function optionOf(o) {
+  const vc = o.valueCoding;
+  if (vc) { const name = vc.code || vc.display; return name ? { name: String(name), label: String(vc.display || vc.code) } : null; }
+  const v = o.valueString ?? o.valueInteger ?? o.valueDecimal ?? o.valueDate ?? o.valueTime;
+  return v === undefined || v === '' ? null : { name: String(v), label: String(v) };
+}
+
+// (`types` maps a question to { type, repeats, ack })
+function relevantFrom(item, types) {
+  const parts = (item.enableWhen || []).map((w) => {
+    const ref = '${' + w.question + '}';
+    if (w.operator === 'exists') return w.answerBoolean ? `${ref} != ''` : `${ref} = ''`;
+    const q = types.get(w.question) || {};
+    let v;
+    if (w.answerCoding) v = w.answerCoding.code;
+    else if (w.answerBoolean !== undefined) { if (types.get(w.question)?.ack && !w.answerBoolean) return null; v = types.get(w.question)?.ack ? 'OK' : w.answerBoolean ? 'yes' : 'no'; }
+    else v = w.answerInteger ?? w.answerDecimal ?? w.answerString ?? w.answerDate ?? w.answerDateTime ?? w.answerTime;
+    if (v === undefined) return null;
+    if (q.repeats && w.answerCoding && (w.operator === '=' || w.operator === '!=')) return w.operator === '=' ? `selected(${ref}, ${lit(v)})` : `not(selected(${ref}, ${lit(v)}))`;
+    return `${ref} ${w.operator} ${typeof v === 'number' ? num(v) : /^date/.test(q.type || '') && /^\d{4}-\d{2}-\d{2}$/.test(v) ? `date(${lit(v)})` : lit(v)}`;
+  });
+  if (parts.some((p) => p === null)) return null;
+  return parts.join(item.enableBehavior === 'any' ? ' or ' : ' and ');
+}
+
+// min/max, maxLength and regex have no column of their own in XLSForm: they become one constraint
+function limitsConstraint(item) {
+  const get = (u) => fhirExt(item, u);
+  const val = (e) => e && (e.valueInteger ?? e.valueDecimal ?? e.valueDate ?? e.valueDateTime ?? e.valueTime);
+  const fmt = (v) => (typeof v === 'number' ? num(v) : /^date/.test(item.type) && /^\d{4}-\d{2}-\d{2}$/.test(v) ? `date(${lit(v)})` : lit(v)); // a date question compares as a date, a text one as text
+  const parts = [];
+  const min = val(get(FHIR.minValue)), max = val(get(FHIR.maxValue));
+  if (min !== undefined) parts.push(`. >= ${fmt(min)}`);
+  if (max !== undefined) parts.push(`. <= ${fmt(max)}`);
+  const minLength = get(FHIR.minLength)?.valueInteger;
+  if (minLength) parts.push(`string-length(.) >= ${minLength}`);
+  if (item.maxLength) parts.push(`string-length(.) <= ${item.maxLength}`);
+  const re = get(FHIR.regex)?.valueString;
+  if (re) parts.push(`regex(., ${lit(re)})`);
+  return parts.join(' and ');
+}
+
+// stored words that the current item state decides (multiline, minimal) are rebuilt; the others stay
+function appearanceFor(item, type) {
+  const stateDriven = (w) => (w === 'multiline' && type === 'text') || (w === 'minimal' && /^select_one \S+$/.test(type)); // the importer turned only these into FHIR state
+  const words = (xlExt(item, 'appearance') || '').split(/\s+/).filter((w) => w && !stateDriven(w));
+  if (type === 'text' && item.type === 'text') words.push('multiline');
+  if (/^select_one \S+$/.test(type) && hasControl(item, 'drop-down')) words.push('minimal');
+  return words.join(' ');
+}
+
+// range: start/end/step follow the slider's limits (a stored decimal stays while its integer is unchanged, a removed limit goes), other
+// stored keys stay; a question that is no longer a range drops the range's keys; other types keep what was stored
+function parametersFor(item, type) {
+  const stored = xlExt(item, 'parameters') || '';
+  const wasRange = classifyType(xlExt(item, 'type') || '').scalar === 'range';
+  const pairs = stored.split(/[;,\s]+/).filter(Boolean).map((kv) => { const i = kv.indexOf('='); return i < 0 ? [kv, undefined] : [kv.slice(0, i), kv.slice(i + 1)]; });
+  const rangeKeys = new Set(['start', 'end', 'step']);
+  const importable = (k, v) => v !== undefined && Number.isFinite(Number(v)) && (k !== 'step' || Number(v) >= 1);
+  if (type !== 'range') return wasRange ? pairs.filter(([k]) => !rangeKeys.has(k)).map(([k, v]) => (v === undefined ? k : `${k}=${v}`)).join(' ') : stored;
+  const get = (u) => fhirExt(item, u);
+  const now = { start: get(FHIR.minValue)?.valueInteger, end: get(FHIR.maxValue)?.valueInteger, step: get(FHIR.sliderStepValue)?.valueInteger };
+  const out = new Map(pairs);
+  for (const [k, v] of Object.entries(now)) {
+    if (v === undefined) { if (importable(k, out.get(k))) out.delete(k); continue; } // only a value the importer turned into FHIR can have been removed there
+    const was = out.get(k);
+    if (!(was !== undefined && Math.trunc(Number(was)) === v)) out.set(k, String(v)); // 0.5 became 0 on import: unchanged
+  }
+  return [...out].map(([k, v]) => (v === undefined ? k : `${k}=${v}`)).join(' ');
+}
+
+export function toSheets(q, opts = {}) {
+  const issues = opts.issues || [];
+  const note = (severity, nodeId, message) => issues.push({ severity, nodeId: nodeId || '', message });
+
+  const types = new Map();
+  walk(q.item, (i) => types.set(i.linkId, { type: i.type, repeats: !!i.repeats, ack: classifyType(xlExt(i, 'type') || '').scalar === 'acknowledge' }));
+  const typeOf = (n) => types.get(n);
+
+  // XLSForm needs one name per choice, and no space in the name of a select_multiple choice
+  // (a repeated name is legal with allow_choice_duplicates, e.g. cascading selects: it is reported, and dropped only for a value set)
+  const uniqueOptions = (item, options, drop = false) => {
+    const seen = new Set();
+    return options.filter((o) => {
+      if (seen.has(o.name)) { note('warning', item.linkId, `The option name "${o.name}" is used twice (for example by two systems)${drop ? '; it is exported once' : ''}.`); if (drop) return false; }
+      if (item.repeats && /\s/.test(o.name)) note('warning', item.linkId, `The option name "${o.name}" has a space, which a select_multiple question cannot hold.`);
+      seen.add(o.name);
+      return true;
+    });
+  };
+  // options come from answerOption, or from a contained ValueSet the question points at (#id)
+  const choiceOptions = (item) => {
+    const ref = item.answerValueSet;
+    const vs = !item.answerOption?.length && ref?.startsWith('#') ? (q.contained || []).find((r) => r.resourceType === 'ValueSet' && r.id === ref.slice(1)) : null;
+    if (!vs) return uniqueOptions(item, (item.answerOption || []).map(optionOf).filter(Boolean));
+    const flat = (list) => list.flatMap((c) => [c, ...flat(c.contains || [])]);
+    const excluded = new Set((vs.compose?.exclude || []).flatMap((i) => (i.concept || []).map((c) => c.code)));
+    const concepts = (vs.expansion?.contains?.length ? flat(vs.expansion.contains).filter((c) => !c.abstract && !c.inactive) : (vs.compose?.include || []).flatMap((i) => i.concept || [])).filter((c) => !excluded.has(c.code));
+    if ((vs.compose?.exclude || []).some((i) => !i.concept || i.filter || i.valueSet)) note('warning', item.linkId, 'The value set excludes codes by rule; XLSForm cannot hold that, so only listed exclusions are applied.');
+    if (concepts.some((c) => !c.code)) note('warning', item.linkId, 'A concept without a code is not exported.');
+    if (!vs.expansion?.contains?.length && (vs.compose?.include || []).some((i) => (i.filter || i.valueSet || i.system) && !i.concept)) note('warning', item.linkId, 'The value set has rules (filters or other value sets) that XLSForm cannot hold; only its listed codes are exported.');
+    return uniqueOptions(item, concepts.filter((c) => c.code).map((c) => ({ name: String(c.code), label: String(c.display || c.code) })), true);
+  };
+
+  const choicesMeta = safeJson(q.extension?.find((e) => e.url === XL + 'choices')?.valueString, {});
+  const headers = safeJson(q.extension?.find((e) => e.url === XL + 'headers')?.valueString, {});
+  const orderOf = (cols, order) => { const o = Array.isArray(order) ? order.filter((c) => typeof c === 'string') : []; const rank = (c) => { const i = o.indexOf(c); return i < 0 ? o.length : i; }; return [...cols].sort((a, b) => rank(a) - rank(b)); }; // imported columns keep their order, new ones follow
+  const unusedEntries = Array.isArray(choicesMeta.unused) ? choicesMeta.unused.filter((u) => u && typeof u === 'object') : [];
+  const reserved = new Set(unusedEntries.map((u) => u.list)); // lists no question used on import keep their names
+  const lists = new Map();      // list name → { options, orig (the list's name in the imported workbook) }
+  const listByKey = new Map();  // name + options → list name
+  const takeList = (base, options) => {
+    const key = base + '\u0000' + stable(options);
+    if (listByKey.has(key)) return listByKey.get(key);
+    let name = base;
+    for (let n = 2; lists.has(name) || reserved.has(name); n++) name = `${base}_${n}`;
+    lists.set(name, { options, orig: base }); listByKey.set(key, name);
+    return name;
+  };
+  const listFor = (item, options) => takeList((xlExt(item, 'list') || `${item.linkId}_list`).replace(/\s+/g, '_'), options);
+
+  const rows = [];
+  const extraCols = new Set();
+  let needsYesNo = false;
+
+  const newRow = (o) => Object.assign(Object.create(null), o); // a column may be called "constructor"
+  const emit = (item) => {
+    if (typeof item.linkId !== 'string' || !item.linkId) { note('warning', '', 'An item without a linkId is not exported.'); return; }
+    const row = newRow({ name: item.linkId, label: item.text || '' });
+    const kids = item.item || [];
+    const helps = kids.filter(isHelp);
+    if (helps.length) row.hint = helps[0].text || '';
+    // text that came from a translation column goes back to that column, edited or not
+    const back = (what, current) => {
+      const col = safeCol(safeJson(xlExt(item, what + '_col'), {}).col);
+      if (!col || !current) return;
+      row[col] = current; row[what] = ''; extraCols.add(col);
+      const mirror = safeCol(xlExt(item, what + '_mirror'));
+      if (mirror) { row[mirror] = current; extraCols.add(mirror); }
+    };
+    if (xlExt(item, 'no_label') && item.text === item.linkId) row.label = ''; // the importer used the name for a row without a label
+    back('label', row.label);
+    if (helps.length) back('hint', row.hint);
+    // with no plain column in the imported sheet, edited and new text goes to its translation column too
+    for (const what of ['label', 'hint']) {
+      const col = safeCol(headers[what]);
+      if (col && row[what] && !row[col]) { row[col] = row[what]; row[what] = ''; extraCols.add(col); }
+    }
+    // a default-language column that repeated the plain text keeps repeating it
+    for (const what of ['label', 'hint']) {
+      const mirror = safeCol(xlExt(item, what + '_mirror'));
+      if (mirror && row[what]) { row[mirror] = row[what]; extraCols.add(mirror); }
+    }
+    if (helps.length > 1) note('warning', item.linkId, 'XLSForm has one hint per question: only the first help text is exported.');
+    const unconv = new Set(safeJson(xlExt(item, 'unconverted'), []));
+    const isGroup = item.type === 'group';
+
+    // ── columns every row has: relevant, required, extras ──
+    const common = () => {
+      if (item.required) { row.required = 'yes'; row.required_message = xlExt(item, 'required_message') || ''; }
+      else if (unconv.has('required')) { row.required = xlExt(item, 'required') || ''; row.required_message = xlExt(item, 'required_message') || ''; }
+      if (unconv.has('read_only') && !item.readOnly) row.read_only = xlExt(item, 'read_only') || '';
+      const origRel = xlExt(item, 'relevant');
+      if (item.enableWhen?.length) {
+        const now = { enableWhen: item.enableWhen, ...(item.enableBehavior ? { enableBehavior: item.enableBehavior } : {}) };
+        const was = origRel ? toEnableWhen(parseExpr(origRel), { typeOf }) : null;
+        const same = was && stable({ enableWhen: was.enableWhen, ...(was.enableBehavior ? { enableBehavior: was.enableBehavior } : {}) }) === stable(now);
+        const generated = relevantFrom(item, types);
+        if (same) row.relevant = origRel;
+        else if (generated) row.relevant = generated;
+        else note('warning', item.linkId, 'An enableWhen condition could not be written as relevant.');
+        if (unconv.has('relevant') && origRel) note('warning', item.linkId, 'The condition text kept from the XLSForm import is replaced by the conditions set in the builder.');
+      } else if (origRel && unconv.has('relevant')) row.relevant = origRel;
+      if (fhirExt(item, FHIR.enableWhenExpression)) note('warning', item.linkId, 'enableWhenExpression has no XLSForm form and is not exported.');
+      const stale = xlExt(item, 'was_display') && item.type !== 'display'; // a note that became a question: its hint/required/read_only extras are not the question's
+      for (const [k, v] of Object.entries(safeJson(xlExt(item, 'extra'), {}))) {
+        if (stale && ['hint', 'required', 'required_message', 'read_only'].includes(k.toLowerCase().split('::')[0])) { note('warning', item.linkId, `The column "${k}" belonged to a note; "${item.linkId}" is no longer one, so it is not exported.`); continue; }
+        if (!safeCol(k)) continue; row[k] = typeof v === 'string' ? v : String(v ?? ''); if (!COLUMNS.includes(k)) extraCols.add(k); } // a message column with no condition comes back as the plain column
+    };
+
+    if (isGroup) {
+      row.type = item.repeats ? 'begin repeat' : 'begin group';
+      row.appearance = xlExt(item, 'appearance') || '';
+      row.repeat_count = xlExt(item, 'repeat_count') || '';
+      // a group has no column for these: they are not written
+      const groupOnly = [[FHIR.constraint, 'constraint'], [FHIR.calculatedExpression, 'calculation'], [FHIR.minValue, 'minimum'], [FHIR.maxValue, 'maximum'], [FHIR.minLength, 'minimum length'], [FHIR.regex, 'pattern'], [FHIR.initialExpression, 'initial expression']];
+      for (const [url, what] of groupOnly) if (fhirExt(item, url)) note('warning', item.linkId, `A ${what} on the group "${item.linkId}" has no XLSForm form and is not exported.`);
+      for (const [col, what] of [['constraint', 'constraint'], ['calculation', 'calculation']]) if (unconv.has(col)) note('warning', item.linkId, `The ${what} text kept from the XLSForm import on "${item.linkId}" has no place on a group and is not exported.`);
+      if (item.initial?.length) note('warning', item.linkId, `The initial value on the group "${item.linkId}" has no XLSForm form and is not exported.`);
+      if (xlExt(item, 'default')) note('warning', item.linkId, `The default kept from the XLSForm import on "${item.linkId}" has no place on a group and is not exported.`);
+      if (isHidden(item)) note('warning', item.linkId, `The group "${item.linkId}" is hidden; XLSForm cannot hide a group, so it is exported as a visible one.`);
+      if (item.readOnly) note('warning', item.linkId, `The group "${item.linkId}" is read-only; that is not exported.`);
+      common();
+      rows.push(row);
+      for (const c of kids) if (!isHelp(c)) emit(c);
+      rows.push(newRow({ type: item.repeats ? 'end repeat' : 'end group', name: item.linkId }));
+      return;
+    }
+
+    // ── type ──
+    const original = xlExt(item, 'type');
+    const oc = original ? classifyType(original) : null;
+    const slider = hasControl(item, 'slider');
+    const calc = fhirExt(item, FHIR.calculatedExpression)?.valueExpression?.expression;
+    const options = CHOICE_TYPES.has(item.type) ? choiceOptions(item) : [];
+    if (CHOICE_TYPES.has(item.type)) {
+      const dropped = Math.max(0, (item.answerOption || []).length - options.length);
+      if (dropped) note('warning', item.linkId, `${dropped} answer option(s) have no value XLSForm can hold and are not exported.`);
+    }
+    if (CHOICE_TYPES.has(item.type) && options.length) {
+      row.type = `${item.repeats ? 'select_multiple' : 'select_one'} ${listFor(item, options)}${item.type === 'open-choice' ? ' or_other' : ''}`;
+    } else if (CHOICE_TYPES.has(item.type)) {
+      row.type = 'text';
+      note('warning', item.linkId, 'The question has no answer options XLSForm can hold (a value set on a server, or none): it is exported as a text question.');
+    } else if (item.type === 'boolean' && oc?.scalar !== 'acknowledge') {
+      row.type = 'select_one @yes_no'; needsYesNo = true;
+      note('info', item.linkId, 'A yes/no question is exported as a select_one with a yes/no list.');
+    } else if (oc?.kind === 'item' && oc.fhirType === item.type && !(oc.scalar === 'range' && !slider)) {
+      row.type = original;
+    } else if (oc?.scalar === 'calculate' && ['decimal', 'string', 'integer'].includes(item.type)) {
+      row.type = original;
+    } else if (slider && item.type === 'integer') {
+      row.type = 'range';
+    } else if (item.type === 'attachment') {
+      const mime = fhirExt(item, FHIR.mimeType)?.valueCode || '';
+      row.type = mime.startsWith('image') ? 'image' : mime.startsWith('audio') ? 'audio' : mime.startsWith('video') ? 'video' : 'file';
+    } else {
+      row.type = xlsTypeFor(item) || 'text';
+    }
+    if (calc && isHidden(item) && !/^select_|^range$/.test(row.type) && oc?.scalar !== 'hidden') row.type = 'calculate';
+    if (isHidden(item) && row.type !== 'calculate' && row.type !== 'hidden') note('warning', item.linkId, 'A hidden question has no XLSForm form and is exported as a visible one.');
+
+    row.appearance = appearanceFor(item, row.type);
+    row.choice_filter = xlExt(item, 'choice_filter') || '';
+    row.parameters = parametersFor(item, row.type);
+    if (item.readOnly && row.type !== 'calculate') row.read_only = 'yes';
+    common();
+
+    // ── calculation: the original while it still equals the FHIRPath; otherwise only a never-converted one ──
+    if (calc) {
+      const origCalc = xlExt(item, 'calculation');
+      if (origCalc && toFhirPath(parseExpr(origCalc), { typeOf, self: item.linkId }) === calc) row.calculation = origCalc;
+      else note('warning', item.linkId, 'The calculation was changed or never came from XLSForm; it is not exported.');
+    } else if (unconv.has('calculation')) row.calculation = xlExt(item, 'calculation') || '';
+
+    // ── constraint ──
+    const cons = (item.extension || []).filter((e) => e.url === FHIR.constraint);
+    const origCons = xlExt(item, 'constraint');
+    let used = 0;
+    if (cons.length) {
+      const exprOf = (c) => c.extension?.find((e) => e.url === 'expression')?.valueString;
+      const fp = origCons && toFhirPath(parseExpr(origCons), { typeOf, self: item.linkId });
+      const severityOf = (c) => c.extension?.find((e) => e.url === 'severity')?.valueCode;
+      const mine = fp && cons.find((c) => exprOf(c) === `%resource.repeat(item).where(linkId='${item.linkId}').answer.empty() or ${fp}` && (!severityOf(c) || severityOf(c) === 'error')); // XLSForm has no warning level
+      if (mine) { row.constraint = origCons; row.constraint_message = mine.extension.find((e) => e.url === 'human')?.valueString || ''; used = 1; }
+      if (cons.length > used) note('warning', item.linkId, 'A FHIRPath constraint has no XLSForm form and is not exported.');
+    }
+    if (!row.constraint && origCons && unconv.has('constraint')) { row.constraint = origCons; row.constraint_message = xlExt(item, 'constraint_message') || ''; }
+    const limits = row.type === 'range' ? '' : limitsConstraint(item); // a range keeps its limits in parameters
+    if (limits) row.constraint = row.constraint ? `(${row.constraint}) and ${limits}` : limits;
+
+    // ── default ──
+    if (CHOICE_TYPES.has(item.type)) {
+      const keep = new Set(options.map((o) => o.name));
+      const sel = (item.answerOption || []).filter((o) => o.initialSelected).map(optionOf).filter((o) => o && keep.has(o.name)).map((o) => o.name);
+      const initialCodes = (item.initial || []).map((v) => v.valueCoding?.code ?? v.valueString ?? (v.valueInteger === undefined ? undefined : String(v.valueInteger))).filter(Boolean);
+      if (!sel.length) for (const code of initialCodes) { if (keep.has(code)) sel.push(code); else note('warning', item.linkId, `The initial value "${code}" is not one of the options and is not exported.`); }
+      const picked = [...new Set(sel)];
+      if (picked.length) row.default = item.repeats ? picked.join(' ') : picked[0];
+      if (picked.length > 1 && !item.repeats) note('warning', item.linkId, 'Several options are preselected on a single-choice question; only the first is exported as the default.');
+    } else if (item.initial?.length) {
+      const v = item.initial[0];
+      const text = v.valueString ?? v.valueInteger ?? v.valueDecimal ?? v.valueDate ?? v.valueDateTime ?? v.valueTime ?? (v.valueBoolean === undefined ? undefined : v.valueBoolean ? 'yes' : 'no');
+      if (text === undefined) note('warning', item.linkId, 'The initial value has a type XLSForm cannot hold and is not exported.');
+      else row.default = String(text);
+    } else if (fhirExt(item, FHIR.initialExpression)?.valueExpression?.expression === TODAY) row.default = TODAY;
+    row.default = row.default || xlExt(item, 'default') || '';
+    // a message that came from a translation column goes back there (and to a column that repeated it)
+    for (const what of ['required_message', 'constraint_message']) {
+      const col = safeCol(safeJson(xlExt(item, what + '_col'), {}).col);
+      if (col && row[what]) { row[col] = row[what]; row[what] = ''; extraCols.add(col); }
+      const mirror = safeCol(xlExt(item, what + '_mirror'));
+      if (mirror && (row[what] || (col && row[col]))) { row[mirror] = row[what] || row[col]; extraCols.add(mirror); }
+    }
+
+    if (item.repeats && !CHOICE_TYPES.has(item.type)) note('warning', item.linkId, 'A repeating question that is not a group cannot be written as a repeat; it is exported as a single question.');
+    if ((item.initial || []).length > 1 && !CHOICE_TYPES.has(item.type)) note('warning', item.linkId, 'Only the first initial value is exported as the default.');
+    const initExpr = fhirExt(item, FHIR.initialExpression)?.valueExpression?.expression;
+    if (initExpr && (initExpr !== TODAY || !/^date/.test(item.type))) note('warning', item.linkId, 'An initial expression other than today() has no XLSForm form and is not exported.');
+    rows.push(row);
+    // a question nested under a question has no XLSForm form: it follows its parent as a sibling
+    for (const c of kids) if (!isHelp(c)) { note('warning', c.linkId, `"${c.linkId}" is nested under the question "${item.linkId}"; XLSForm cannot nest it, so it is exported right after.`); emit(c); }
+  };
+  for (const it of q.item || []) emit(it);
+
+  // yes/no list: shared when it matches, otherwise a name of its own
+  const yesNo = needsYesNo ? takeList('yes_no', [{ name: 'yes', label: 'Yes' }, { name: 'no', label: 'No' }]) : null;
+  for (const r of rows) if (r.type === 'select_one @yes_no') r.type = `select_one ${yesNo}`;
+
+  // rows the importer set aside (form metadata, types with no counterpart) go back where they were
+  const keyOf = (r) => (/^end (group|repeat)$/.test(r.type) ? 'end:' + r.name : r.name);
+  const byAfter = new Map(); // anchor key → the kept rows that followed it
+  for (const s of safeJson(q.extension?.find((e) => e.url === XL + 'skipped_rows')?.valueString, [])) {
+    if (!s || !s.row || typeof s.row !== 'object' || Array.isArray(s.row)) continue;
+    const row = newRow({});
+    for (const [k, v] of Object.entries(s.row)) {
+      if (typeof v !== 'string' || !safeCol(k) && !['type', 'name'].includes(k.toLowerCase())) continue;
+      const key = COLUMNS.includes(k.toLowerCase()) ? k.toLowerCase() : k;
+      row[key] = v;
+      if (!COLUMNS.includes(key)) extraCols.add(key);
+    }
+    const after = typeof s.after === 'string' ? s.after : '';
+    if (!byAfter.has(after)) byAfter.set(after, []);
+    byAfter.get(after).push(row);
+  }
+  if (byAfter.size) {
+    const own = rows.map((r) => r); // anchors are found among the questionnaire's own rows only
+    const ownSet = new Set(own);
+    const merged = [];
+    const take = (key) => { const list = byAfter.get(key); if (list) { merged.push(...list); byAfter.delete(key); } };
+    take('');
+    for (const r of own) { merged.push(r); take(keyOf(r)); }
+    const names = new Set(own.filter((r) => !/^end /.test(r.type)).map((r) => r.name));
+    for (const [key, list] of byAfter) { // an anchor that is gone (its question was deleted or renamed): the rows go to the end
+      for (const r of list) note('warning', r.name, `The kept row "${r.name || r.type}" followed "${key.replace(/^end:/, '')}", which is no longer in the questionnaire; it is written at the end.`);
+      merged.push(...list);
+    }
+    for (const r of merged) if (!ownSet.has(r) && r.name && names.has(r.name) && !/^end /.test(r.type || '')) note('warning', r.name, `A kept row and a question are both called "${r.name}"; XLSForm needs unique names.`);
+    rows.splice(0, rows.length, ...merged);
+  }
+
+  // a column nobody fills is left out, so an imported translation sheet does not gain an empty plain `label`
+  const used = (c) => rows.some((r) => r[c] !== undefined && r[c] !== '');
+  const wanted = (c) => ['type', 'name'].includes(c) || used(c) || (c === 'label' && ![...extraCols].some((x) => x.toLowerCase().startsWith('label::')));
+  const header = [...COLUMNS.filter(wanted), ...orderOf(extraCols, headers.survey_order)];
+  const survey = [header, ...rows.map((r) => header.map((c) => r[c] ?? ''))];
+
+  const extras = choicesMeta.extras && typeof choicesMeta.extras === 'object' ? choicesMeta.extras : {};
+  const extrasOf = (list) => (Object.hasOwn(extras, list) && Array.isArray(extras[list]) ? extras[list] : []);
+  const choiceExtraCols = new Set();
+  const choiceRows = [];
+  for (const [list, { options, orig }] of lists) {
+    const pool = extrasOf(orig).map((e) => ({ ...e })); // the k-th time a name occurs takes the k-th extras entry of that name
+    for (const o of options) {
+      const at = pool.findIndex((e) => e.name === o.name);
+      const e = at >= 0 ? pool.splice(at, 1)[0] : {};
+      const more = e.more && typeof e.more === 'object' && !Array.isArray(e.more) ? e.more : {};
+      for (const k of Object.keys(more)) choiceExtraCols.add(k);
+      // the label returns to the translation column it came from, else (a new option) to the sheet's translation column
+      const target = safeCol(e.lc) || safeCol(headers.choices_label) || 'label';
+      if (target !== 'label') choiceExtraCols.add(target);
+      const mirror = safeCol(e.mc);
+      if (mirror) choiceExtraCols.add(mirror);
+      choiceRows.push(newRow({ list_name: list, name: o.name, [target]: o.label, ...(mirror ? { label: o.label, [mirror]: o.label } : {}), ...more }));
+    }
+    const left = pool.filter((e) => Object.keys(e.more || {}).length);
+    if (left.length) note('warning', list, `Extra columns of the option(s) ${left.map((e) => `"${e.name}"`).join(', ')} are dropped: the option is no longer in the list (renamed or removed).`);
+  }
+  for (const u of unusedEntries) {
+    const { list, name, label, lc, mc } = u;
+    const more = u.more && typeof u.more === 'object' && !Array.isArray(u.more) ? u.more : {};
+    if (lists.has(list)) continue; // cannot happen: these names were reserved
+    for (const k of Object.keys(more)) choiceExtraCols.add(k);
+    const target = safeCol(lc) || 'label';
+    if (target !== 'label') choiceExtraCols.add(target);
+    const mirror = safeCol(mc);
+    if (mirror) choiceExtraCols.add(mirror);
+    choiceRows.push(newRow({ list_name: list, name, [target]: label ?? '', ...(mirror ? { label: label ?? '', [mirror]: label ?? '' } : {}), ...more }));
+  }
+  const plainLabel = choiceRows.some((r) => r.label !== undefined && r.label !== '') || ![...choiceExtraCols].some((c) => c.toLowerCase().startsWith('label::'));
+  const choiceHead = ['list_name', 'name', ...(plainLabel ? ['label'] : []), ...orderOf(choiceExtraCols, headers.choices_order)];
+  const choices = [choiceHead, ...choiceRows.map((r) => choiceHead.map((c) => r[c] ?? ''))];
+
+  const meta = safeJson(q.extension?.find((e) => e.url === XL + 'settings')?.valueString, {});
+  const settings = { ...meta, form_title: q.title || meta.form_title || '' };
+  if (q.version) settings.version = q.version; else delete settings.version;
+  if (!settings.form_id) settings.form_id = (q.name || q.title || 'form').toString().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'form';
+  const settingsOrder = Array.isArray(headers.settings_order) ? headers.settings_order : [];
+  const keys = Object.keys(settings).filter((k) => settings[k] !== '' && settings[k] != null).sort((a, b) => { const r = (k) => { const i = settingsOrder.indexOf(k); return i < 0 ? settingsOrder.length : i; }; return r(a) - r(b); });
+
+  const seenIds = new Set();
+  const checkNames = (items) => {
+    for (const i of items || []) {
+      if (isHelp(i)) continue;
+      if (seenIds.has(i.linkId)) note('warning', i.linkId, `The name "${i.linkId}" is used by more than one item; XLSForm needs unique names.`);
+      seenIds.add(i.linkId);
+      if (!MAX_NAME.test(i.linkId || '')) note('warning', i.linkId, `"${i.linkId}" is not a valid XLSForm question name (letters, digits, "_", "-", "."; not starting with a digit).`);
+      checkNames(i.item);
+    }
+  };
+  checkNames(q.item);
+  // Excel holds 32,767 characters in a cell; longer text would make the file need repair
+  const clip = (table, what) => table.map((r) => r.map((v) => {
+    if (typeof v === 'string' && v.length > MAX_CELL) { note('warning', '', `A ${what} cell of ${v.length} characters is cut to ${MAX_CELL}, the most a spreadsheet cell holds.`); return v.slice(0, MAX_CELL); }
+    return v;
+  }));
+  return { survey: clip(survey, 'survey'), choices: clip(choices, 'choices'), settings: clip([keys, keys.map((k) => String(settings[k]))], 'settings') };
+}
+
+/** Questionnaire → .xlsx bytes. */
+export function fromFHIR(q, opts = {}) {
+  const { survey, choices, settings } = toSheets(q, opts);
+  return writeWorkbook([{ name: 'survey', rows: survey }, { name: 'choices', rows: choices }, { name: 'settings', rows: settings }]);
+}

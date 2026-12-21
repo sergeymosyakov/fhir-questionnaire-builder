@@ -8,6 +8,7 @@ import './formats/r4.js';
 import './formats/r4b.js';
 import './formats/r5.js';
 import './formats/redcap.js';
+import './formats/xlsform.js';
 
 import { AppEvents, EventState } from '../events.js';
 import { downloadJSON } from './download.js';

@@ -33,7 +33,7 @@ The builder is built to avoid silently changing questionnaires:
 
 This means you can import a questionnaire, make a focused edit, and export it
 again with confidence. Where a conversion is inherently lossy — most notably
-[REDCap](redcap.md) import/export, since REDCap and FHIR are different models — the
+[REDCap](redcap.md) and [XLSForm](xlsform.md) import/export, since REDCap and FHIR are different models — the
 builder tells you what doesn't map cleanly instead of hiding it.
 
 ## Where the authoritative list lives

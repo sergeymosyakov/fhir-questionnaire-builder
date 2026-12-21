@@ -1,0 +1,96 @@
+# XLSForm import/export
+
+The builder can convert between an **XLSForm** workbook — the Excel format used by
+ODK and KoboToolbox to define a survey — and a FHIR `Questionnaire`, in **both
+directions**. This lets you bring an existing survey into FHIR, or hand a FHIR
+questionnaire to a team that collects data with ODK or Kobo.
+
+An XLSForm is an `.xlsx` file with three sheets: **survey** (the questions),
+**choices** (the answer lists) and **settings** (title, version). The file is read
+in your browser; nothing is uploaded.
+
+## Importing an XLSForm
+
+Open **Questionnaires ▾ → From file…**, choose the format **XLSForm — ODK /
+KoboToolbox (.xlsx)**, and pick your file. The converter maps XLSForm concepts to
+FHIR:
+
+- **Question types** — text, integer, decimal, date, time, date and time, notes,
+  `acknowledge` (a single "I agree" box), image/audio/video/file uploads, and
+  `range` (a slider with its start, end and step) → the matching questionnaire item
+  types. A `text` question with the `multiline` appearance becomes a multi-line text
+  box.
+- **Choices** — `select_one` and `select_multiple` take their answers from the
+  choices sheet; `select_multiple` allows several answers; adding `or_other` lets
+  the person type their own answer. The `minimal` appearance gives a drop-down.
+- **Groups and repeats** — `begin group … end group` become groups, and
+  `begin repeat … end repeat` become groups that can be repeated.
+- **Required, read-only, hint** — a required question stays required; a hint on a
+  question or a group becomes its help text. A `required` cell that holds a condition
+  rather than yes/no cannot be held by FHIR: the question is optional and the text is
+  kept and reported.
+- **Default values** — a default answer is kept (a date default of `today()` fills in
+  the current date).
+- **Conditions (`relevant`)** — simple conditions become "show when" rules:
+  comparisons such as `${age} >= 18`, `selected(${symptoms}, 'cough')`, "is answered"
+  (`${name} != ''`), and several of these joined by only `and` or only `or`. A
+  condition that mixes `and` with `or`, or uses other functions, is too complex: the
+  question is always shown and the original text is kept.
+- **Calculations (`calculation`)** — arithmetic over other numeric answers, `round`,
+  `if`, `min`/`max`, `today()` and the like become a calculated expression. A
+  calculation of type `calculate` is a hidden, read-only value. A calculation that
+  cannot be converted is kept as text and reported.
+- **Constraints (`constraint`)** — rules such as `. >= 0 and . <= 120` become answer
+  checks; the `constraint_message` becomes the message shown to the person. An empty
+  answer always passes, as in XLSForm.
+- **Settings** — the form title and version.
+
+Row types that have no counterpart (locations and maps, ranking, questions that read
+choices from an external file) and form metadata such as `start`, `end` and `audit`
+are not shown in the builder, but they are kept and written back unchanged in the same
+place when you export to XLSForm. Sheets other than `survey`, `choices` and `settings`
+are not imported and not written back; the report names them. The file is checked as it
+loads, and every row that cannot be represented is listed in a report so you know what
+to review.
+
+Columns the builder has no field for (for example `bind::…` or media columns, or the
+other languages of a label), the extra columns of the choices sheet, answer lists that
+no question uses, and the text of every condition, calculation and constraint are stored
+with the form, so they survive a trip through the builder and back out to XLSForm.
+
+## Exporting to an XLSForm
+
+Open **Save ▾ → Questionnaire · FHIR JSON**, choose the format **XLSForm — ODK /
+KoboToolbox (.xlsx)**, and download. Before the file is produced, a **compatibility report** runs
+and lists what XLSForm cannot hold exactly, so you can decide whether to adjust the
+form or accept the loss. For example:
+
+- reference, quantity and URL questions are written as plain text questions;
+- a yes/no question is written as a choice with a `yes_no` list;
+- an answer list that comes from a value set on a server cannot be written, so the
+  question is exported as a text question;
+- a question nested under another question is written right after it, because
+  XLSForm only nests inside groups;
+- calculations that you wrote in the builder (rather than imported from XLSForm)
+  and custom FHIRPath rules are not exported;
+- a name that XLSForm does not allow (for example `1.1`) is reported.
+
+A minimum or maximum, a maximum length and a pattern are written as a `constraint`.
+
+Conditions you change in the builder are written out from the current "show when"
+rules, and a condition, calculation or constraint you remove stays removed. The original
+text from an import is used only while it still means the same as the rules in the builder,
+or when it could not be converted in the first place.
+
+## Round-tripping
+
+An XLSForm imported and exported again keeps its question types, lists, conditions,
+calculations, constraints, defaults and extra columns. Treat the round trip as
+**high-fidelity but not byte-identical**: lists you did not name are named after
+their first question, and a yes/no question becomes a `yes_no` list.
+
+## No server needed
+
+Reading and writing the workbook happens entirely in the browser.
+
+Next: [REDCap import/export](redcap.md).

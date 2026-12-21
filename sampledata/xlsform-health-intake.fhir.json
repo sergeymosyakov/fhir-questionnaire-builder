@@ -1,0 +1,639 @@
+{
+  "resourceType": "Questionnaire",
+  "title": "Health intake (XLSForm)",
+  "status": "draft",
+  "version": "1",
+  "extension": [
+    {
+      "url": "http://fhir-qb.app/xlsform/settings",
+      "valueString": "{\"form_title\":\"Health intake (XLSForm)\",\"form_id\":\"health_intake\"}"
+    },
+    {
+      "url": "http://fhir-qb.app/xlsform/headers",
+      "valueString": "{\"label\":\"\",\"hint\":\"\",\"choices_label\":\"\",\"survey_order\":[\"type\",\"name\",\"label\",\"hint\",\"required\",\"relevant\",\"calculation\",\"constraint\",\"constraint_message\",\"default\",\"appearance\",\"parameters\"],\"settings_order\":[\"form_title\",\"form_id\",\"version\"],\"choices_order\":[\"list_name\",\"name\",\"label\"]}"
+    },
+    {
+      "url": "http://fhir-qb.app/xlsform/choices",
+      "valueString": "{\"extras\":{\"sex\":[{\"name\":\"female\",\"more\":{}},{\"name\":\"male\",\"more\":{}},{\"name\":\"other\",\"more\":{}}],\"yes_no\":[{\"name\":\"yes\",\"more\":{}},{\"name\":\"no\",\"more\":{}}],\"symptoms\":[{\"name\":\"cough\",\"more\":{}},{\"name\":\"fever\",\"more\":{}},{\"name\":\"fatigue\",\"more\":{}},{\"name\":\"headache\",\"more\":{}}]},\"unused\":[]}"
+    }
+  ],
+  "item": [
+    {
+      "linkId": "intro",
+      "text": "Health intake — please answer every question you can.",
+      "type": "display",
+      "extension": [
+        {
+          "url": "http://fhir-qb.app/xlsform/was_display",
+          "valueString": "1"
+        }
+      ]
+    },
+    {
+      "linkId": "about",
+      "text": "About you",
+      "type": "group",
+      "item": [
+        {
+          "linkId": "full_name",
+          "text": "Full name",
+          "type": "string",
+          "required": true,
+          "item": [
+            {
+              "linkId": "full_name-help",
+              "text": "As on your ID",
+              "type": "display",
+              "extension": [
+                {
+                  "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+                  "valueCodeableConcept": {
+                    "coding": [
+                      {
+                        "system": "http://hl7.org/fhir/questionnaire-item-control",
+                        "code": "help"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "linkId": "visit_date",
+          "text": "Visit date",
+          "type": "date",
+          "required": true,
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "today()"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "age",
+          "text": "Age in years",
+          "type": "integer",
+          "required": true,
+          "extension": [
+            {
+              "url": "http://fhir-qb.app/xlsform/constraint",
+              "valueString": ". >= 0 and . <= 120"
+            },
+            {
+              "url": "http://fhir-qb.app/xlsform/constraint_message",
+              "valueString": "Age must be between 0 and 120"
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-constraint",
+              "extension": [
+                {
+                  "url": "key",
+                  "valueId": "xf-age"
+                },
+                {
+                  "url": "severity",
+                  "valueCode": "error"
+                },
+                {
+                  "url": "expression",
+                  "valueString": "%resource.repeat(item).where(linkId='age').answer.empty() or ((%resource.repeat(item).where(linkId='age').answer.first().select(valueDecimal | valueInteger) >= 0) and (%resource.repeat(item).where(linkId='age').answer.first().select(valueDecimal | valueInteger) <= 120))"
+                },
+                {
+                  "url": "human",
+                  "valueString": "Age must be between 0 and 120"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "linkId": "sex",
+          "text": "Sex",
+          "type": "choice",
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "female",
+                "display": "Female"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "male",
+                "display": "Male"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "other",
+                "display": "Other"
+              }
+            }
+          ],
+          "extension": [
+            {
+              "url": "http://fhir-qb.app/xlsform/list",
+              "valueString": "sex"
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/questionnaire-item-control",
+                    "code": "drop-down"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://fhir-qb.app/xlsform/appearance",
+              "valueString": "minimal"
+            }
+          ]
+        },
+        {
+          "linkId": "pregnant",
+          "text": "Are you pregnant?",
+          "type": "choice",
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "yes",
+                "display": "Yes"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "no",
+                "display": "No"
+              }
+            }
+          ],
+          "enableWhen": [
+            {
+              "question": "sex",
+              "operator": "=",
+              "answerCoding": {
+                "code": "female"
+              }
+            },
+            {
+              "question": "age",
+              "operator": ">=",
+              "answerInteger": 12
+            }
+          ],
+          "enableBehavior": "all",
+          "extension": [
+            {
+              "url": "http://fhir-qb.app/xlsform/list",
+              "valueString": "yes_no"
+            },
+            {
+              "url": "http://fhir-qb.app/xlsform/relevant",
+              "valueString": "${sex} = 'female' and ${age} >= 12"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "linkId": "body",
+      "text": "Measurements",
+      "type": "group",
+      "item": [
+        {
+          "linkId": "height_cm",
+          "text": "Height (cm)",
+          "type": "decimal",
+          "extension": [
+            {
+              "url": "http://fhir-qb.app/xlsform/constraint",
+              "valueString": ". >= 30 and . <= 250"
+            },
+            {
+              "url": "http://fhir-qb.app/xlsform/constraint_message",
+              "valueString": "Height must be between 30 and 250 cm"
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-constraint",
+              "extension": [
+                {
+                  "url": "key",
+                  "valueId": "xf-height-cm"
+                },
+                {
+                  "url": "severity",
+                  "valueCode": "error"
+                },
+                {
+                  "url": "expression",
+                  "valueString": "%resource.repeat(item).where(linkId='height_cm').answer.empty() or ((%resource.repeat(item).where(linkId='height_cm').answer.first().select(valueDecimal | valueInteger) >= 30) and (%resource.repeat(item).where(linkId='height_cm').answer.first().select(valueDecimal | valueInteger) <= 250))"
+                },
+                {
+                  "url": "human",
+                  "valueString": "Height must be between 30 and 250 cm"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "linkId": "weight_kg",
+          "text": "Weight (kg)",
+          "type": "decimal",
+          "extension": [
+            {
+              "url": "http://fhir-qb.app/xlsform/constraint",
+              "valueString": ". > 0 and . <= 400"
+            },
+            {
+              "url": "http://fhir-qb.app/xlsform/constraint_message",
+              "valueString": "Weight must be between 0 and 400 kg"
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-constraint",
+              "extension": [
+                {
+                  "url": "key",
+                  "valueId": "xf-weight-kg"
+                },
+                {
+                  "url": "severity",
+                  "valueCode": "error"
+                },
+                {
+                  "url": "expression",
+                  "valueString": "%resource.repeat(item).where(linkId='weight_kg').answer.empty() or ((%resource.repeat(item).where(linkId='weight_kg').answer.first().select(valueDecimal | valueInteger) > 0) and (%resource.repeat(item).where(linkId='weight_kg').answer.first().select(valueDecimal | valueInteger) <= 400))"
+                },
+                {
+                  "url": "human",
+                  "valueString": "Weight must be between 0 and 400 kg"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "linkId": "bmi",
+          "text": "BMI",
+          "type": "decimal",
+          "readOnly": true,
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-hidden",
+              "valueBoolean": true
+            },
+            {
+              "url": "http://fhir-qb.app/xlsform/type",
+              "valueString": "calculate"
+            },
+            {
+              "url": "http://fhir-qb.app/xlsform/calculation",
+              "valueString": "round(${weight_kg} div ((${height_cm} div 100) * (${height_cm} div 100)), 1)"
+            },
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "((%resource.repeat(item).where(linkId='weight_kg').answer.first().select(valueDecimal | valueInteger) / ((%resource.repeat(item).where(linkId='height_cm').answer.first().select(valueDecimal | valueInteger) / 100) * (%resource.repeat(item).where(linkId='height_cm').answer.first().select(valueDecimal | valueInteger) / 100)))).round(1)"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "linkId": "habits",
+      "text": "Habits",
+      "type": "group",
+      "item": [
+        {
+          "linkId": "smoker",
+          "text": "Do you smoke?",
+          "type": "choice",
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "yes",
+                "display": "Yes"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "no",
+                "display": "No"
+              }
+            }
+          ],
+          "extension": [
+            {
+              "url": "http://fhir-qb.app/xlsform/list",
+              "valueString": "yes_no"
+            }
+          ]
+        },
+        {
+          "linkId": "cigs",
+          "text": "Cigarettes per day",
+          "type": "integer",
+          "enableWhen": [
+            {
+              "question": "smoker",
+              "operator": "=",
+              "answerCoding": {
+                "code": "yes"
+              }
+            }
+          ],
+          "extension": [
+            {
+              "url": "http://fhir-qb.app/xlsform/constraint",
+              "valueString": ". >= 1 and . <= 100"
+            },
+            {
+              "url": "http://fhir-qb.app/xlsform/constraint_message",
+              "valueString": "Enter a number from 1 to 100"
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-constraint",
+              "extension": [
+                {
+                  "url": "key",
+                  "valueId": "xf-cigs"
+                },
+                {
+                  "url": "severity",
+                  "valueCode": "error"
+                },
+                {
+                  "url": "expression",
+                  "valueString": "%resource.repeat(item).where(linkId='cigs').answer.empty() or ((%resource.repeat(item).where(linkId='cigs').answer.first().select(valueDecimal | valueInteger) >= 1) and (%resource.repeat(item).where(linkId='cigs').answer.first().select(valueDecimal | valueInteger) <= 100))"
+                },
+                {
+                  "url": "human",
+                  "valueString": "Enter a number from 1 to 100"
+                }
+              ]
+            },
+            {
+              "url": "http://fhir-qb.app/xlsform/relevant",
+              "valueString": "${smoker} = 'yes'"
+            }
+          ]
+        },
+        {
+          "linkId": "symptoms",
+          "text": "Current symptoms",
+          "type": "choice",
+          "repeats": true,
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "cough",
+                "display": "Cough"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "fever",
+                "display": "Fever"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "fatigue",
+                "display": "Fatigue"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "headache",
+                "display": "Headache"
+              }
+            }
+          ],
+          "extension": [
+            {
+              "url": "http://fhir-qb.app/xlsform/list",
+              "valueString": "symptoms"
+            }
+          ],
+          "item": [
+            {
+              "linkId": "symptoms-help",
+              "text": "Tick all that apply",
+              "type": "display",
+              "extension": [
+                {
+                  "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+                  "valueCodeableConcept": {
+                    "coding": [
+                      {
+                        "system": "http://hl7.org/fhir/questionnaire-item-control",
+                        "code": "help"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "linkId": "symptom_notes",
+          "text": "Describe your symptoms",
+          "type": "text",
+          "enableWhen": [
+            {
+              "question": "symptoms",
+              "operator": "exists",
+              "answerBoolean": true
+            }
+          ],
+          "extension": [
+            {
+              "url": "http://fhir-qb.app/xlsform/appearance",
+              "valueString": "multiline"
+            },
+            {
+              "url": "http://fhir-qb.app/xlsform/relevant",
+              "valueString": "${symptoms} != ''"
+            }
+          ]
+        },
+        {
+          "linkId": "pain",
+          "text": "Pain level today",
+          "type": "integer",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/questionnaire-item-control",
+                    "code": "slider"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/minValue",
+              "valueInteger": 0
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxValue",
+              "valueInteger": 10
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-sliderStepValue",
+              "valueInteger": 1
+            },
+            {
+              "url": "http://fhir-qb.app/xlsform/type",
+              "valueString": "range"
+            },
+            {
+              "url": "http://fhir-qb.app/xlsform/parameters",
+              "valueString": "start=0 end=10 step=1"
+            }
+          ],
+          "item": [
+            {
+              "linkId": "pain-help",
+              "text": "0 = none, 10 = worst",
+              "type": "display",
+              "extension": [
+                {
+                  "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+                  "valueCodeableConcept": {
+                    "coding": [
+                      {
+                        "system": "http://hl7.org/fhir/questionnaire-item-control",
+                        "code": "help"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "linkId": "medicines",
+      "text": "Medicines you take",
+      "type": "group",
+      "item": [
+        {
+          "linkId": "medicine",
+          "text": "Medicine name",
+          "type": "string",
+          "required": true
+        },
+        {
+          "linkId": "dose_mg",
+          "text": "Dose (mg)",
+          "type": "integer",
+          "extension": [
+            {
+              "url": "http://fhir-qb.app/xlsform/constraint",
+              "valueString": ". > 0"
+            },
+            {
+              "url": "http://fhir-qb.app/xlsform/constraint_message",
+              "valueString": "The dose must be above zero"
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-constraint",
+              "extension": [
+                {
+                  "url": "key",
+                  "valueId": "xf-dose-mg"
+                },
+                {
+                  "url": "severity",
+                  "valueCode": "error"
+                },
+                {
+                  "url": "expression",
+                  "valueString": "%resource.repeat(item).where(linkId='dose_mg').answer.empty() or (%resource.repeat(item).where(linkId='dose_mg').answer.first().select(valueDecimal | valueInteger) > 0)"
+                },
+                {
+                  "url": "human",
+                  "valueString": "The dose must be above zero"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "repeats": true
+    },
+    {
+      "linkId": "referral",
+      "text": "How did you hear about us?",
+      "type": "open-choice",
+      "answerOption": [
+        {
+          "valueCoding": {
+            "code": "yes",
+            "display": "Yes"
+          }
+        },
+        {
+          "valueCoding": {
+            "code": "no",
+            "display": "No"
+          }
+        }
+      ],
+      "extension": [
+        {
+          "url": "http://fhir-qb.app/xlsform/list",
+          "valueString": "yes_no"
+        },
+        {
+          "url": "http://fhir-qb.app/xlsform/type",
+          "valueString": "select_one yes_no or_other"
+        }
+      ]
+    },
+    {
+      "linkId": "photo",
+      "text": "Photo of your prescription (optional)",
+      "type": "attachment",
+      "extension": [
+        {
+          "url": "http://hl7.org/fhir/StructureDefinition/mimeType",
+          "valueCode": "image/*"
+        },
+        {
+          "url": "http://fhir-qb.app/xlsform/type",
+          "valueString": "image"
+        }
+      ]
+    },
+    {
+      "linkId": "consent",
+      "text": "I agree that my answers may be used for my care",
+      "type": "boolean",
+      "required": true,
+      "extension": [
+        {
+          "url": "http://fhir-qb.app/xlsform/type",
+          "valueString": "acknowledge"
+        }
+      ]
+    }
+  ]
+}

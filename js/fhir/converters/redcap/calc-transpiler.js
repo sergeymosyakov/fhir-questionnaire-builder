@@ -37,7 +37,7 @@ const RC_VAR_RE = /\[([a-z][a-z0-9_]*)\]/gi;
 const UNSUPPORTED_RE = /\b(datediff|age-years|age|stdev|getdate)\s*\(/i;
 
 /** FHIRPath navigation to a numeric answer on a QR item by linkId. */
-function varRef(name) {
+export function varRef(name) {
   return `%resource.repeat(item).where(linkId='${name}').answer.first().select(valueDecimal | valueInteger)`;
 }
 

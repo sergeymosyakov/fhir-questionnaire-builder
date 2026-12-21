@@ -2,7 +2,7 @@
 
 A prototype **visual logic builder** for medical prior authorization questionnaires based on [FHIR R4 / R4B / R5 Questionnaire](https://hl7.org/fhir/R4/questionnaire.html).
 
-Lets you build questionnaire logic visually, test it against patient data, and import/export FHIR R4/R4B/R5 JSON or REDCap CSV, or generate a draft questionnaire from a FHIR StructureDefinition/profile. The target version is set from a dropdown in the builder toolbar; version is auto-detected on import from `meta.fhirVersion`.
+Lets you build questionnaire logic visually, test it against patient data, and import/export FHIR R4/R4B/R5 JSON, REDCap CSV or XLSForm (ODK / KoboToolbox), or generate a draft questionnaire from a FHIR StructureDefinition/profile. The target version is set from a dropdown in the builder toolbar; version is auto-detected on import from `meta.fhirVersion`.
 
 The right-side **preview panel is a live SDC-compliant runtime**: it executes FHIRPath expressions, resolves `enableWhen` / `enableWhenExpression`, evaluates `calculatedExpression` and `initialExpression` chains against an injected Patient resource, and produces a valid `QuestionnaireResponse`. Import an existing QR to resume a partially-filled session. The builder and the runtime are always in sync — edits to item logic are immediately reflected in the live form.
 
@@ -108,6 +108,7 @@ All samples live in `sampledata/` and are listed in `sampledata/library.json`. L
 | `sdc-variables-demo.fhir.json` | SDC questionnaire-level variables + `calculatedExpression`. |
 | `expression-builder-showcase.fhir.json` | Calculations and Show When built from many kinds of expression-builder blocks (open a calculated field → Build…), including "elements where…". |
 | `patient-scenario-*.fhir.json` | Load + select a patient preset + Re-init to test `initialExpression` / `enableWhenExpression`. |
+| `xlsform-health-intake.xlsx` / `.fhir.json` | An XLSForm workbook (groups, a repeat, conditions, a BMI calculation, constraints, a slider) and its FHIR conversion. |
 | `redcap-clinical-demo.fhir.json` | Converted from a REDCap Data Dictionary, including branching logic and calculations. |
 | `sd-demo-patient.json` | A FHIR **StructureDefinition** (not a Questionnaire) — pick "Generate draft" to build a Questionnaire from it. |
 | `r4b-demo.fhir.json`, `r5-demo.fhir.json` | R4B / R5 documents. |
@@ -144,6 +145,8 @@ The ready-made questionnaire templates in `templates/` (PHQ-9, PHQ-2, GAD-7, GAD
 Sample files sourced from HL7 Implementation Guides are published under Creative Commons Attribution 4.0 (CC BY 4.0). Source URLs are preserved in each file's `url` field.
 
 ### Vendored JavaScript libraries
+
+`lib/fflate.esm.js` is built from [fflate](https://github.com/101arrowz/fflate) (reads and writes the `.xlsx` ZIP container for XLSForm import/export), licensed under the [MIT License](https://github.com/101arrowz/fflate/blob/master/LICENSE). Rebuild it with `npm run vendor:fflate`.
 
 `lib/cql-execution.esm.js` and `lib/cql-exec-fhir.esm.js` are built from [cql-execution](https://www.npmjs.com/package/cql-execution) and [cql-exec-fhir](https://www.npmjs.com/package/cql-exec-fhir), both licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0).
 

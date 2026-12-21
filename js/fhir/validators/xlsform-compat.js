@@ -1,0 +1,63 @@
+// ── XLSForm Compatibility Validator ──
+// Reports what an XLSForm cannot hold before export. Off by default; the XLSForm export flow enables it for the report.
+import { Validator } from './base.js';
+import { FHIR } from '../urls/fhir.js';
+import { APP_URL } from '../urls/app.js';
+import { BUILDER_VERSION_EXTENSION_URL } from '../format-registry.js';
+import { toSheets } from '../converters/xlsform/from-fhir.js';
+
+const XL = APP_URL.xlsformNs;
+// what the exporter writes; any other extension is reported
+const EXPORTED_EXTS = new Set([FHIR.itemControl, FHIR.hidden, FHIR.hiddenSdc, FHIR.minValue, FHIR.maxValue, FHIR.sliderStepValue, FHIR.minLength, FHIR.regex, FHIR.calculatedExpression, FHIR.constraint, FHIR.initialExpression, FHIR.mimeType, FHIR.enableWhenExpression]);
+const isOurs = (url) => typeof url === 'string' && (url.startsWith(XL) || url === BUILDER_VERSION_EXTENSION_URL);
+const WRITTEN_CONTROLS = new Set(['slider', 'drop-down', 'help']); // item controls the exporter turns into something
+
+function walk(items, cb) { for (const i of items || []) { cb(i); walk(i.item, cb); } }
+
+export class XLSFormCompatValidator extends Validator {
+  constructor() {
+    super();
+    this.enabled = false;
+  }
+
+  get id()   { return 'xlsform-compat'; }
+  get name() { return 'XLSForm Compatibility'; }
+  get type() { return 'local'; }
+
+  // eslint-disable-next-line no-unused-vars
+  async _run(questJson, tree, values) {
+    if (!questJson) return [];
+    const issues = [];
+    const warn = (nodeId, message) => issues.push({ severity: 'warning', nodeId, message });
+
+    walk(questJson.item, (item) => {
+      const id = item.linkId || '(unknown)';
+      const label = item.text || id;
+      if (item.type === 'reference') warn(id, `"${label}": type "reference" has no XLSForm equivalent — exported as a text question.`);
+      if (item.type === 'quantity')  warn(id, `"${label}": type "quantity" (value + unit) has no XLSForm equivalent — exported as a text question.`);
+      if (item.type === 'url')       warn(id, `"${label}": type "url" has no XLSForm equivalent — exported as a text question.`);
+      if (item.code?.length) warn(id, `"${label}": item.code has no XLSForm equivalent and is dropped.`);
+      for (const e of item.extension || []) {
+        if (e?.url && !EXPORTED_EXTS.has(e.url) && !isOurs(e.url)) warn(id, `"${label}": extension "${e.url.split('/').pop()}" has no XLSForm equivalent and is dropped.`);
+      }
+      for (const e of item.extension || []) {
+        if (e?.url !== FHIR.itemControl) continue;
+        for (const k of e.valueCodeableConcept?.coding || []) {
+          const usable = (k.code === 'slider' && item.type === 'integer') || (k.code === 'drop-down' && item.type === 'choice' && !item.repeats) || k.code === 'help';
+          if (k.code && !(WRITTEN_CONTROLS.has(k.code) && usable)) warn(id, `"${label}": the item control "${k.code}" has no XLSForm equivalent for this question and is dropped.`);
+        }
+      }
+      for (const field of ['prefix', 'definition']) if (item[field]) warn(id, `"${label}": item.${field} has no XLSForm equivalent and is dropped.`);
+    });
+
+    for (const e of questJson.extension || []) {
+      if (e?.url && !isOurs(e.url)) warn('', `Questionnaire extension "${e.url.split('/').pop()}" has no XLSForm equivalent and is dropped.`);
+    }
+    const metadata = ['description', 'publisher', 'useContext', 'purpose', 'copyright', 'contact'].filter((f) => questJson[f]);
+    if (metadata.length) warn('', `Questionnaire ${metadata.join(', ')} have no XLSForm equivalent and are dropped (the title and version are kept).`);
+    const otherContained = (questJson.contained || []).filter((r) => r.resourceType !== 'ValueSet');
+    if (otherContained.length) warn('', `Contained ${[...new Set(otherContained.map((r) => r.resourceType))].join(', ')} resources have no XLSForm equivalent and are dropped.`);
+    toSheets(questJson, { issues });
+    return issues;
+  }
+}
