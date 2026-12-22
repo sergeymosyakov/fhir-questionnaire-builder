@@ -10,7 +10,7 @@
     },
     {
       "url": "http://fhir-qb.app/xlsform/headers",
-      "valueString": "{\"label\":\"\",\"hint\":\"\",\"choices_label\":\"\",\"v\":2,\"survey_order\":[\"type\",\"name\",\"label\",\"hint\",\"required\",\"relevant\",\"calculation\",\"constraint\",\"constraint_message\",\"default\",\"appearance\",\"parameters\",\"repeat_count\",\"label::French (fr)\",\"hint::French (fr)\",\"image\",\"choice_filter\"],\"settings_order\":[\"form_title\",\"form_id\",\"version\",\"default_language\"],\"choices_order\":[\"list_name\",\"name\",\"label\",\"label::French (fr)\",\"region\"]}"
+      "valueString": "{\"label\":\"\",\"hint\":\"\",\"choices_label\":\"\",\"v\":2,\"survey_order\":[\"type\",\"name\",\"label\",\"hint\",\"required\",\"relevant\",\"calculation\",\"constraint\",\"constraint_message\",\"default\",\"appearance\",\"parameters\",\"repeat_count\",\"read_only\",\"label::French (fr)\",\"hint::French (fr)\",\"image\",\"choice_filter\"],\"settings_order\":[\"form_title\",\"form_id\",\"version\",\"default_language\"],\"choices_order\":[\"list_name\",\"name\",\"label\",\"label::French (fr)\",\"region\"]}"
     },
     {
       "url": "http://fhir-qb.app/xlsform/choices",
@@ -712,6 +712,73 @@
                   }
                 ]
               }
+            }
+          ]
+        },
+        {
+          "linkId": "school",
+          "text": "School",
+          "type": "string",
+          "_text": {
+            "extension": [
+              {
+                "url": "http://hl7.org/fhir/StructureDefinition/translation",
+                "extension": [
+                  {
+                    "url": "lang",
+                    "valueCode": "fr"
+                  },
+                  {
+                    "url": "content",
+                    "valueString": "École"
+                  }
+                ]
+              }
+            ]
+          },
+          "extension": [
+            {
+              "url": "http://fhir-qb.app/xlsform/read_only",
+              "valueString": "${age} >= 18"
+            },
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-enableWhenExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "(((%resource.repeat(item).where(linkId='age').answer.first().select(valueDecimal | valueInteger) >= 18)) ~ true).not()"
+              }
+            },
+            {
+              "url": "http://fhir-qb.app/xlsform/read_only_toggle",
+              "valueString": "(((%resource.repeat(item).where(linkId='age').answer.first().select(valueDecimal | valueInteger) >= 18)) ~ true).not()"
+            },
+            {
+              "url": "http://fhir-qb.app/xlsform/extra",
+              "valueString": "{\"label::French (fr)\":\"École\"}"
+            },
+            {
+              "url": "http://fhir-qb.app/xlsform/translated_cols",
+              "valueString": "[\"label::French (fr)\"]"
+            }
+          ],
+          "item": [
+            {
+              "linkId": "school-help",
+              "text": "Hidden for adults (a read_only condition becomes a show condition)",
+              "type": "display",
+              "extension": [
+                {
+                  "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+                  "valueCodeableConcept": {
+                    "coding": [
+                      {
+                        "system": "http://hl7.org/fhir/questionnaire-item-control",
+                        "code": "help"
+                      }
+                    ]
+                  }
+                }
+              ]
             }
           ]
         },

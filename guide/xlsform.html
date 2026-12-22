@@ -180,7 +180,15 @@ question or a group becomes its help text. A <code>required</code> cell that hol
 question is not marked required. Instead a rule is added that fails while the condition
 holds and the question is empty; exporting turns it back into the <code>required</code> cell. A
 condition that cannot be written as FHIRPath is kept as text and reported, and the
-question stays optional.</li>
+question stays optional.
+A <code>read_only</code> cell that holds a condition (such as <code>${age} &lt; 18</code>) means &quot;the question
+is visible but locked while this is true&quot;. FHIR cannot lock a question by a condition
+(its read-only flag is only yes or no), so the question is <strong>hidden</strong> while the
+condition holds and shown when it does not (also while the answers it reads are still
+empty); this is reported on import. (The builder&#39;s preview shows such a question dimmed rather than removed.) Exporting turns it back into the <code>read_only</code> cell.
+Keep in mind that a hidden question&#39;s answer is not kept, so a value that is meant to
+stay visible but locked needs a plain <code>read_only</code> of <code>yes</code>. A condition that cannot be
+written as FHIRPath is kept as text, reported, and the question stays editable.</li>
 <li><strong>Default values</strong> — a default answer is kept. A default that is a calculation, such
 as <code>today()</code>, <code>now()</code> or <code>${weight} + 1</code>, is worked out once, when the form opens,
 from the answers present at that moment (so <code>${weight} + 1</code> stays empty while
