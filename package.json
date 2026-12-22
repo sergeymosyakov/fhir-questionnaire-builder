@@ -41,7 +41,7 @@
     "events": "^3.3.0",
     "fflate": "^0.8.4",
     "fhir-structuremap-js": "^1.2.1",
-    "fhirpath": "^5.2.3",
+    "fhirpath": "^6.0.0",
     "globals": "^17.15.0",
     "jsdom": "^31.3.0",
     "marked": "^18.4.0",
