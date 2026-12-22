@@ -4,6 +4,7 @@
 import { rawOptsToPairs } from '../utils.js';
 import { fhirModel } from '../fhir/fhir-model.js';
 import { createMedia } from './media-element.js';
+import { splitCodes, joinCodes } from '../fhir/checklist-codec.js';
 
 // The node's own answer options as [{code, display}].
 export function _nodeOpts(node) {
@@ -12,7 +13,11 @@ export function _nodeOpts(node) {
 
 // Options from the answer-source expression (answerExpression / candidateExpression) against the FHIRPath context;
 // without one: the expanded external value set (_vsCache, [] until expandAll ran), else the node's own options.
-export function _evalAnswerOpts(node, fpCtx) {
+export function _evalAnswerOpts(node, fpCtx, qr = fpCtx?.qr) {
+  return toggledOpts(node, sourceOpts(node, fpCtx), fpCtx, qr);
+}
+
+function sourceOpts(node, fpCtx) {
   const expr = node._answerExpression || node._candidateExpression;
   if (!expr) {
     if (node._answerValueSet && !node._answerValueSet.startsWith('#')) {
@@ -22,6 +27,38 @@ export function _evalAnswerOpts(node, fpCtx) {
   }
   if (!fpCtx || !fpCtx.fp || !fpCtx.qr) return _nodeOpts(node);
   return _evalExpr(node, expr, fpCtx);
+}
+
+// The code an answer option is known by (the value of a toggle's `option`, or of an answerOption).
+const optionCode = (v) => { // as rawOptsToPairs reads an option: a coding by its code, else its display
+  if (v.valueCoding) return String(v.valueCoding.code || v.valueCoding.display || '');
+  for (const k of ['valueString', 'valueInteger', 'valueDate', 'valueTime']) if (v[k] !== undefined) return String(v[k]);
+  return String(v.valueReference?.reference ?? v.valueReference ?? '');
+};
+
+/** The stored answer of a choice question with the codes that are no longer offered taken out; undefined when none is left. Free text (open-choice) and any answer that is not a plain code string are kept. */
+export function keepOffered(node, value, opts) {
+  if (typeof value !== 'string' || value === '' || node.itemType === 'open-choice') return value; // free text is no option
+  const offered = new Set(opts.map((o) => String(o.code)));
+  if (node.itemType === 'checklist') {
+    const codes = splitCodes(value);
+    const kept = codes.filter((c) => offered.has(c));
+    return kept.length === codes.length ? value : kept.length ? joinCodes(kept) : undefined;
+  }
+  return offered.has(value) ? value : undefined;
+}
+
+// answerOptionsToggleExpression: an option is offered only while the expression of its toggle is true (an expression that fails does not hide it).
+function toggledOpts(node, opts, fpCtx, qr) {
+  const toggles = node._optionToggles;
+  if (!toggles?.length || !fpCtx?.fp || !qr) return opts;
+  const hidden = new Set();
+  for (const { options, expression } of toggles) {
+    let on;
+    try { on = fpCtx.fp.evaluate(qr, expression.expression, { ...fpCtx.env, resource: qr }, fhirModel())[0] === true; } catch { on = true; }
+    if (!on) for (const o of options) hidden.add(optionCode(o));
+  }
+  return hidden.size ? opts.filter((o) => !hidden.has(String(o.code))) : opts;
 }
 
 // Swap each option's display for its translation in the active language (key: linkId__code); codes stay untouched.

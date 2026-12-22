@@ -1,0 +1,104 @@
+{
+  "resourceType": "Questionnaire",
+  "id": "choice-filter-in-repeating-group",
+  "title": "Options that depend on an answer in a repeating group",
+  "status": "active",
+  "item": [
+    {
+      "linkId": "trips",
+      "text": "Trip",
+      "type": "group",
+      "repeats": true,
+      "item": [
+        {
+          "linkId": "region",
+          "text": "Region",
+          "type": "choice",
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "north",
+                "display": "North"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "south",
+                "display": "South"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "city",
+          "text": "Town",
+          "type": "choice",
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "alpha",
+                "display": "Alpha"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "beta",
+                "display": "Beta"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "gamma",
+                "display": "Gamma"
+              }
+            }
+          ],
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-answerOptionsToggleExpression",
+              "extension": [
+                {
+                  "url": "option",
+                  "valueCoding": {
+                    "code": "alpha"
+                  }
+                },
+                {
+                  "url": "option",
+                  "valueCoding": {
+                    "code": "beta"
+                  }
+                },
+                {
+                  "url": "expression",
+                  "valueExpression": {
+                    "language": "text/fhirpath",
+                    "expression": "(%resource.repeat(item).where(linkId='region').answer.first().valueCoding.code = 'north')"
+                  }
+                }
+              ]
+            },
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-answerOptionsToggleExpression",
+              "extension": [
+                {
+                  "url": "option",
+                  "valueCoding": {
+                    "code": "gamma"
+                  }
+                },
+                {
+                  "url": "expression",
+                  "valueExpression": {
+                    "language": "text/fhirpath",
+                    "expression": "(%resource.repeat(item).where(linkId='region').answer.first().valueCoding.code = 'south')"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

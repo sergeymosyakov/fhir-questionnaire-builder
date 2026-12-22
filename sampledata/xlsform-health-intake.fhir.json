@@ -10,11 +10,11 @@
     },
     {
       "url": "http://fhir-qb.app/xlsform/headers",
-      "valueString": "{\"label\":\"\",\"hint\":\"\",\"choices_label\":\"\",\"v\":2,\"survey_order\":[\"type\",\"name\",\"label\",\"hint\",\"required\",\"relevant\",\"calculation\",\"constraint\",\"constraint_message\",\"default\",\"appearance\",\"parameters\",\"repeat_count\",\"label::French (fr)\",\"hint::French (fr)\"],\"settings_order\":[\"form_title\",\"form_id\",\"version\",\"default_language\"],\"choices_order\":[\"list_name\",\"name\",\"label\",\"label::French (fr)\"]}"
+      "valueString": "{\"label\":\"\",\"hint\":\"\",\"choices_label\":\"\",\"v\":2,\"survey_order\":[\"type\",\"name\",\"label\",\"hint\",\"required\",\"relevant\",\"calculation\",\"constraint\",\"constraint_message\",\"default\",\"appearance\",\"parameters\",\"repeat_count\",\"label::French (fr)\",\"hint::French (fr)\",\"image\",\"choice_filter\"],\"settings_order\":[\"form_title\",\"form_id\",\"version\",\"default_language\"],\"choices_order\":[\"list_name\",\"name\",\"label\",\"label::French (fr)\",\"region\"]}"
     },
     {
       "url": "http://fhir-qb.app/xlsform/choices",
-      "valueString": "{\"extras\":{\"sex\":[{\"name\":\"female\",\"more\":{\"label::French (fr)\":\"Femme\"},\"tr\":[\"label::French (fr)\"]},{\"name\":\"male\",\"more\":{\"label::French (fr)\":\"Homme\"},\"tr\":[\"label::French (fr)\"]},{\"name\":\"other\",\"more\":{\"label::French (fr)\":\"Autre\"},\"tr\":[\"label::French (fr)\"]}],\"yes_no\":[{\"name\":\"yes\",\"more\":{\"label::French (fr)\":\"Oui\"},\"tr\":[\"label::French (fr)\"]},{\"name\":\"no\",\"more\":{\"label::French (fr)\":\"Non\"},\"tr\":[\"label::French (fr)\"]}],\"symptoms\":[{\"name\":\"cough\",\"more\":{\"label::French (fr)\":\"Toux\"},\"tr\":[\"label::French (fr)\"]},{\"name\":\"fever\",\"more\":{\"label::French (fr)\":\"Fièvre\"},\"tr\":[\"label::French (fr)\"]},{\"name\":\"fatigue\",\"more\":{\"label::French (fr)\":\"Fatigue\"},\"tr\":[\"label::French (fr)\"]},{\"name\":\"headache\",\"more\":{\"label::French (fr)\":\"Mal de tête\"},\"tr\":[\"label::French (fr)\"]}]},\"unused\":[]}"
+      "valueString": "{\"extras\":{\"sex\":[{\"name\":\"female\",\"more\":{\"label::French (fr)\":\"Femme\"},\"tr\":[\"label::French (fr)\"]},{\"name\":\"male\",\"more\":{\"label::French (fr)\":\"Homme\"},\"tr\":[\"label::French (fr)\"]},{\"name\":\"other\",\"more\":{\"label::French (fr)\":\"Autre\"},\"tr\":[\"label::French (fr)\"]}],\"yes_no\":[{\"name\":\"yes\",\"more\":{\"label::French (fr)\":\"Oui\"},\"tr\":[\"label::French (fr)\"]},{\"name\":\"no\",\"more\":{\"label::French (fr)\":\"Non\"},\"tr\":[\"label::French (fr)\"]}],\"region\":[{\"name\":\"north\",\"more\":{}},{\"name\":\"south\",\"more\":{}}],\"city\":[{\"name\":\"alpha\",\"more\":{\"region\":\"north\"}},{\"name\":\"beta\",\"more\":{\"region\":\"north\"}},{\"name\":\"gamma\",\"more\":{\"region\":\"south\"}}],\"symptoms\":[{\"name\":\"cough\",\"more\":{\"label::French (fr)\":\"Toux\"},\"tr\":[\"label::French (fr)\"]},{\"name\":\"fever\",\"more\":{\"label::French (fr)\":\"Fièvre\"},\"tr\":[\"label::French (fr)\"]},{\"name\":\"fatigue\",\"more\":{\"label::French (fr)\":\"Fatigue\"},\"tr\":[\"label::French (fr)\"]},{\"name\":\"headache\",\"more\":{\"label::French (fr)\":\"Mal de tête\"},\"tr\":[\"label::French (fr)\"]}]},\"unused\":[]}"
     }
   ],
   "item": [
@@ -40,6 +40,18 @@
         ]
       },
       "extension": [
+        {
+          "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-itemMedia",
+          "valueAttachment": {
+            "contentType": "image/svg+xml",
+            "url": "favicon.svg",
+            "title": "favicon.svg"
+          }
+        },
+        {
+          "url": "http://fhir-qb.app/xlsform/media_col",
+          "valueString": "image"
+        },
         {
           "url": "http://fhir-qb.app/xlsform/extra",
           "valueString": "{\"label::French (fr)\":\"Formulaire d'accueil santé — répondez à toutes les questions que vous pouvez.\"}"
@@ -385,6 +397,145 @@
             {
               "url": "http://fhir-qb.app/xlsform/translated_cols",
               "valueString": "[\"label::French (fr)\"]"
+            }
+          ]
+        },
+        {
+          "linkId": "region",
+          "text": "Region where you live",
+          "type": "choice",
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "north",
+                "display": "North"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "south",
+                "display": "South"
+              }
+            }
+          ],
+          "extension": [
+            {
+              "url": "http://fhir-qb.app/xlsform/list",
+              "valueString": "region"
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/questionnaire-item-control",
+                    "code": "drop-down"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://fhir-qb.app/xlsform/appearance",
+              "valueString": "minimal"
+            }
+          ]
+        },
+        {
+          "linkId": "city",
+          "text": "Town (only the towns of your region)",
+          "type": "choice",
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "alpha",
+                "display": "Alpha"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "beta",
+                "display": "Beta"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "gamma",
+                "display": "Gamma"
+              }
+            }
+          ],
+          "extension": [
+            {
+              "url": "http://fhir-qb.app/xlsform/list",
+              "valueString": "city"
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://hl7.org/fhir/questionnaire-item-control",
+                    "code": "drop-down"
+                  }
+                ]
+              }
+            },
+            {
+              "url": "http://fhir-qb.app/xlsform/appearance",
+              "valueString": "minimal"
+            },
+            {
+              "url": "http://fhir-qb.app/xlsform/choice_filter",
+              "valueString": "region = ${region}"
+            },
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-answerOptionsToggleExpression",
+              "extension": [
+                {
+                  "url": "option",
+                  "valueCoding": {
+                    "code": "alpha",
+                    "display": "Alpha"
+                  }
+                },
+                {
+                  "url": "option",
+                  "valueCoding": {
+                    "code": "beta",
+                    "display": "Beta"
+                  }
+                },
+                {
+                  "url": "expression",
+                  "valueExpression": {
+                    "language": "text/fhirpath",
+                    "expression": "('north' = (%resource.repeat(item).where(linkId='region').answer.first().valueCoding.code).combine('').first())"
+                  }
+                }
+              ]
+            },
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-answerOptionsToggleExpression",
+              "extension": [
+                {
+                  "url": "option",
+                  "valueCoding": {
+                    "code": "gamma",
+                    "display": "Gamma"
+                  }
+                },
+                {
+                  "url": "expression",
+                  "valueExpression": {
+                    "language": "text/fhirpath",
+                    "expression": "('south' = (%resource.repeat(item).where(linkId='region').answer.first().valueCoding.code).combine('').first())"
+                  }
+                }
+              ]
+            },
+            {
+              "url": "http://fhir-qb.app/xlsform/choice_filter_toggles",
+              "valueString": "[{\"expression\":\"('north' = (%resource.repeat(item).where(linkId='region').answer.first().valueCoding.code).combine('').first())\",\"codes\":[\"alpha\",\"beta\"]},{\"expression\":\"('south' = (%resource.repeat(item).where(linkId='region').answer.first().valueCoding.code).combine('').first())\",\"codes\":[\"gamma\"]}]"
             }
           ]
         },

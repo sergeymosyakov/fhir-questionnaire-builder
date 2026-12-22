@@ -80,6 +80,28 @@ test.describe('XLSForm import', () => {
     await expect(helper).toHaveClass(/lform-waiting/);
   });
 
+  test('an image column is the media of its question and shows in the preview', async ({ page }) => {
+    await start(page);
+    await loadXlsform(page, SAMPLE_XLSX);
+    await expect(page.locator('[data-preview-id="intro"]')).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('[data-preview-id="intro"]').getByTestId('preview-item-media')).toHaveAttribute('src', /favicon\.svg$/);
+  });
+
+  test('a choice_filter offers only the options of the answer it reads', async ({ page }) => {
+    await start(page);
+    await loadXlsform(page, SAMPLE_XLSX);
+    await expect(page.locator('[data-preview-id="region"]')).toBeVisible({ timeout: 15_000 });
+    await page.locator('[data-preview-id="city"] .sc-trigger').click();
+    await expect(page.locator('.oc-opt')).toHaveCount(0); // no region yet: no town is offered
+    await page.locator('[data-preview-id="region"] .sc-trigger').click();
+    await page.locator('.oc-opt', { hasText: 'North' }).click();
+    await commitInputAndRender(page);
+    await page.locator('[data-preview-id="city"] .sc-trigger').click();
+    await expect(page.locator('.oc-opt', { hasText: 'Alpha' })).toBeVisible();
+    await expect(page.locator('.oc-opt', { hasText: 'Beta' })).toBeVisible();
+    await expect(page.locator('.oc-opt', { hasText: 'Gamma' })).toHaveCount(0);
+  });
+
   test('the French columns are translations: the language menu switches the labels and the options', async ({ page }) => {
     await start(page);
     await loadXlsform(page, SAMPLE_XLSX);

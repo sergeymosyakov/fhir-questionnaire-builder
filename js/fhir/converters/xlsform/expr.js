@@ -26,8 +26,8 @@ function tokenize(src) {
   return out;
 }
 
-/** AST: {k:'ref',name} {k:'str',v} {k:'num',v} {k:'self'} {k:'bin',op,l,r} {k:'neg',e} {k:'call',name,args} */
-export function parseExpr(text) {
+/** AST: {k:'ref',name} {k:'str',v} {k:'num',v} {k:'self'} {k:'bin',op,l,r} {k:'neg',e} {k:'call',name,args}; with opts.columns a bare name is {k:'col',name} (a column of the choices row, as in choice_filter) */
+export function parseExpr(text, opts = {}) {
   const toks = tokenize(String(text ?? ''));
   if (!toks || !toks.length) return null;
   let i = 0;
@@ -50,7 +50,7 @@ export function parseExpr(text) {
     if (t.t === 'op' && t.v === '-') return { k: 'neg', e: primary() };
     if (t.t === 'op' && t.v === '.') return { k: 'self' };
     if (t.t === 'id') {
-      if (!isOp('(')) fail();
+      if (!isOp('(')) { if (opts.columns) return { k: 'col', name: t.v }; fail(); }
       i++;
       const args = [];
       if (!isOp(')')) { args.push(or()); while (isOp(',')) { i++; args.push(or()); } }
@@ -194,6 +194,49 @@ const TEXT_ARGS = { 'string-length': [0], 'normalize-space': [0], regex: [0], su
 // functions XLSForm / ODK defines, translated or not: any other name followed by brackets is plain text
 const KNOWN_FUNCTIONS = new Set(['today', 'now', 'not', 'if', 'round', 'number', 'string', 'pow', 'min', 'max', 'string-length', 'regex', 'starts-with', 'ends-with', 'contains', 'normalize-space', 'concat', 'coalesce', 'substr', 'date', 'selected', 'count-selected', 'count', 'sum', 'true', 'false', 'abs', 'sqrt', 'ceiling', 'floor', 'int', 'exp', 'log', 'log10', 'sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'atan2', 'pi', 'random', 'uuid', 'once', 'pulldata', 'decimal-date-time', 'decimal-time', 'count-non-empty', 'exp10', 'digest', 'format-date', 'format-date-time', 'boolean', 'boolean-from-string', 'position', 'indexed-repeat', 'join', 'translate', 'substring-before', 'substring-after', 'avg', 'selected-at', 'weighted-checklist', 'checklist', 'area', 'distance']);
 const BOOL_CALLS = new Set(['not', 'selected', 'contains', 'starts-with', 'ends-with', 'regex', 'true', 'false']);
+
+/** The expression with each column name replaced by the value of that column in the option row; null when a column is missing. */
+export function bindColumns(ast, row) {
+  const go = (n) => {
+    switch (n.k) {
+      case 'col': {
+        const v = row[n.name.toLowerCase()];
+        return v === undefined ? null : { k: 'str', v: String(v) }; // a cell is text: `1` and `01` differ, a comparison with a number still reads it as one
+      }
+      case 'bin': { const [l, r] = [go(n.l), go(n.r)]; return l && r ? { ...n, l, r } : null; }
+      case 'neg': { const x = go(n.e); return x ? { ...n, e: x } : null; }
+      case 'call': { const args = n.args.map(go); return args.every(Boolean) ? { ...n, args } : null; }
+      default: return n;
+    }
+  };
+  return ast && go(ast);
+}
+
+/**
+ * A choice_filter as answer-option toggles: for every option of the list the filter, read with that option's columns, as FHIRPath;
+ * options with the same FHIRPath share one toggle. Null when the filter, or its form for any option, has no FHIRPath form.
+ * @returns {{ expression: string, codes: string[] }[] | null}
+ */
+export function choiceToggles(filterText, optionRows, ctx) {
+  const ast = parseExpr(filterText, { columns: true });
+  if (!ast || !isBoolean(ast)) return null;
+  const groups = new Map();
+  for (const row of optionRows) {
+    if (row.name === undefined || row.name === '') continue;
+    const bound = bindColumns(ast, row);
+    const fp = bound && toFhirPath(bound, ctx);
+    if (!fp) return null;
+    if (!groups.has(fp)) groups.set(fp, []);
+    groups.get(fp).push(String(row.name));
+  }
+  return groups.size ? [...groups].map(([expression, codes]) => ({ expression, codes })) : null;
+}
+
+/** The answer-option toggles an item carries, as { expression, codes } in file order. */
+export const togglesOf = (item, url) => (item.extension || []).filter((e) => e?.url === url).map((e) => ({
+  expression: e.extension?.find((x) => x.url === 'expression')?.valueExpression?.expression ?? '',
+  codes: (e.extension || []).filter((x) => x.url === 'option').map((x) => String(x.valueCoding?.code ?? '')),
+}));
 
 /** Key of the constraint that carries a conditional `required` (so the export can tell it from a constraint of the user's). */
 export const requiredKey = (name) => {

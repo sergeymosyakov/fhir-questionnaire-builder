@@ -11,6 +11,8 @@ const survey = [
   ['date', 'visit_date', 'Visit date', '', 'yes', '', '', '. <= today() + 30', 'The visit cannot be more than 30 days ahead', 'today()'],
   ['integer', 'age', 'Age in years', '', 'yes', '', '', '. >= 0 and . <= 120', 'Age must be between 0 and 120'],
   ['select_one sex', 'sex', 'Sex', '', '', '', '', '', '', '', 'minimal'],
+  ['select_one region', 'region', 'Region where you live', '', '', '', '', '', '', '', 'minimal'],
+  ['select_one city', 'city', 'Town (only the towns of your region)', '', '', '', '', '', '', '', 'minimal'],
   ['select_one yes_no', 'pregnant', 'Are you pregnant?', '', '', "${sex} = 'female' and ${age} >= 12"],
   ['text', 'guardian', 'Parent or guardian name', 'Needed for anyone under 18', '${age} < 18'],
   ['text', 'helper', 'Name of the person helping you', '', '', "${age} < 18 or ${age} >= 75 and ${full_name} != ''"],
@@ -45,6 +47,8 @@ const choices = [
   ['list_name', 'name', 'label'],
   ['sex', 'female', 'Female'], ['sex', 'male', 'Male'], ['sex', 'other', 'Other'],
   ['yes_no', 'yes', 'Yes'], ['yes_no', 'no', 'No'],
+  ['region', 'north', 'North'], ['region', 'south', 'South'],
+  ['city', 'alpha', 'Alpha'], ['city', 'beta', 'Beta'], ['city', 'gamma', 'Gamma'],
   ['symptoms', 'cough', 'Cough'], ['symptoms', 'fever', 'Fever'], ['symptoms', 'fatigue', 'Fatigue'], ['symptoms', 'headache', 'Headache'],
 ];
 const settings = [['form_title', 'form_id', 'version', 'default_language'], ['Health intake (XLSForm)', 'health_intake', '1', 'English (en)']];
@@ -60,8 +64,13 @@ const FR_CHOICE = { female: 'Femme', male: 'Homme', other: 'Autre', yes: 'Oui', 
 const width = survey[0].length;
 survey[0].push('label::French (fr)', 'hint::French (fr)');
 for (const row of survey.slice(1)) { while (row.length < width) row.push(''); row.push(FR[row[1]] ?? '', FR_HINT[row[1]] ?? ''); }
-choices[0].push('label::French (fr)');
-for (const row of choices.slice(1)) row.push(FR_CHOICE[row[1]] ?? '');
+survey[0].push('image'); // the media file of a row: the note shows the app's own icon
+for (const row of survey.slice(1)) row.push(row[1] === 'intro' ? 'favicon.svg' : '');
+survey[0].push('choice_filter'); // the towns offered depend on the region chosen
+for (const row of survey.slice(1)) row.push(row[1] === 'city' ? 'region = ${region}' : '');
+choices[0].push('label::French (fr)', 'region');
+const REGION_OF = { alpha: 'north', beta: 'north', gamma: 'south' }; // the region column the filter reads
+for (const row of choices.slice(1)) row.push(FR_CHOICE[row[1]] ?? '', REGION_OF[row[1]] ?? '');
 
 writeFileSync('sampledata/xlsform-health-intake.xlsx', writeWorkbook([{ name: 'survey', rows: survey }, { name: 'choices', rows: choices }, { name: 'settings', rows: settings }]));
 const parsed = { survey: rowsToObjects(survey), choices: rowsToObjects(choices), settings: rowsToObjects(settings).rows[0] };

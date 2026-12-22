@@ -2,6 +2,7 @@
 import { _rc as _defaultRc, withLatestCtx, usablePending } from './preview/render-ctx.js';
 import { BaseNode } from './nodes/index.js';
 import { GroupNode } from './nodes/group-node.js';
+import { _evalAnswerOpts, keepOffered } from './nodes/choice-helpers.js';
 import { AppEvents, EventState } from './events.js';
 import { highlightJson } from './utils.js';
 import { evaluateNode } from './eval.js';
@@ -352,7 +353,26 @@ export class PreviewForm {
     };
   }
 
-  _reCalc() {
+  // An answer that a toggle no longer offers (the region changed, so the town is gone) is dropped, as XLSForm does; true when one was. Questions inside repeats are left alone.
+  _dropHiddenAnswers() {
+    let dropped = false;
+    const walk = (nodes) => {
+      for (const n of nodes) {
+        // only a question whose options are its own list: an external value set may not be expanded yet, an expression or a calculation may give the value back
+        const own = !n._answerExpression && !n._candidateExpression && !n._calculatedExpr && !n._readOnly && !(n._answerValueSet && !n._answerValueSet.startsWith('#'));
+        if (own && n._optionToggles?.length && n.type === 'item') {
+          const value = this._answerStore.get(n.id);
+          const kept = keepOffered(n, value, _evalAnswerOpts(n, this._lastCtx, this._lastCtx.qr));
+          if (kept !== value) { if (kept === undefined) this._answerStore.remove(n.id); else this._answerStore.set(n.id, kept); dropped = true; }
+        }
+        if (n.children?.length && !n.repeats) walk(n.children);
+      }
+    };
+    walk(this._tree);
+    return dropped;
+  }
+
+  _reCalc(depth = 0) {
     if (fhirpath) {
       let qr, envVars;
       const base = buildFHIRObject(this._session.questDoc);
@@ -384,6 +404,7 @@ export class PreviewForm {
       // Stash so the next _asyncRender (triggered by RESPONSE_CHANGED) can reuse
       // this result instead of running evalCalcNodes a second time.
       ctx.entryChanges = this._entryChanges;
+      if (depth < 3 && this._dropHiddenAnswers()) return this._reCalc(depth + 1); // the answers changed: calculate again
       this._pendingCtx = ctx;
       return ctx;
     }
@@ -416,6 +437,8 @@ export class PreviewForm {
       fhirBase: this._fhirBase(),
       corsProxy: this._session.config?.corsProxy ?? serverConfig.get(CONFIG_KEYS.CORS_PROXY),
       _fpCtx: this._lastCtx,
+      instancePath: _rc.instancePath, // the repeat entry this control is built for: its options read that entry's answers
+      qrAt: (pth) => _rc.qrAt(pth),
       activeLanguage: _rc.activeLanguage,
       translations: _rc.translations,
       questMeta: this._session.questDoc.meta, // for the questionnaire-level terminology server
@@ -505,10 +528,13 @@ export class PreviewForm {
     // ── Signature: nodesSig (which nodes visible + rendering-relevant properties) ────
     // Include display-affecting properties so any builder-side change forces a full
     // rebuild even when the visible node set is unchanged.
+    // the options a question offers when they depend on answers (an answer expression, option toggles): a control is built with them, so a change rebuilds it
+    const optSig = visible.filter(r => r.node._optionToggles?.length || r.node._answerExpression || r.node._candidateExpression)
+      .map(r => `${r.node.id}:${_evalAnswerOpts(r.node, this._lastCtx, ctx.qr).map(o => o.code).join(',')}`).join('|');
     const nodesSig  = visible.map(r => {
       const n = r.node;
       return `${n.id}|${n.title ?? ''}|${n.itemType ?? ''}|${n.mandatory ?? ''}|${n.logicWithParent ?? ''}|${n._prefix ?? ''}|${n._choiceOrientation ?? ''}|${n._previewCollapsed ? 'c' : 'e'}`;
-    }).join('\0');
+    }).join('\0') + '\0\0' + optSig;
     const repNodes  = results.filter(r => r.visible && r.node.repeats);
     const curCounts = new Map(repNodes.map(r => [r.node.id, this._answerStore.data[r.node.id]?.length ?? 1]));
     // Also track JSON size of instance data so enableWhen changes INSIDE instances
@@ -617,6 +643,7 @@ export class PreviewForm {
         const inputs = Array.from(row.querySelectorAll('input, textarea, select'));
         focusInfo = {
           previewId:  row.dataset.previewId,
+          trigger:    activeEl.classList?.contains('sc-trigger'), // a custom select has no input to find again
           inputIndex: inputs.indexOf(activeEl),
           selStart:   activeEl.selectionStart,
           selEnd:     activeEl.selectionEnd,
@@ -644,7 +671,8 @@ export class PreviewForm {
 
     if (focusInfo) {
       const row = lform.querySelector('[data-preview-id="' + CSS.escape(focusInfo.previewId) + '"]');
-      if (row) {
+      if (row && focusInfo.trigger) row.querySelector('.sc-trigger')?.focus();
+      else if (row) {
         const inputs = Array.from(row.querySelectorAll('input, textarea, select'));
         const el = inputs[focusInfo.inputIndex];
         if (el) {
