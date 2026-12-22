@@ -5,6 +5,7 @@
 import { parseExpr, toEnableWhen, toFhirPath, requiredWhenPath, requiredKey } from './expr.js';
 import { classifyType, xlsTypeFor, COLUMNS, TODAY, MAX_NAME, fixedRepeatCount } from './types.js';
 import { writeWorkbook } from './xlsx.js';
+import { langColumn } from './lang.js';
 import { FHIR } from '../../urls/fhir.js';
 import { APP_URL } from '../../urls/app.js';
 
@@ -25,10 +26,26 @@ const isHidden = (item) => !!(fhirExt(item, FHIR.hidden) || fhirExt(item, FHIR.h
 const hasControl = (item, code) => !!fhirExt(item, FHIR.itemControl)?.valueCodeableConcept?.coding?.some((k) => k.code === code);
 const isHelp = (c) => c.type === 'display' && c.extension?.some((e) => e.url === FHIR.itemControl && e.valueCodeableConcept?.coding?.some((k) => k.code === 'help'));
 
-/** One answerOption → { name, label }, or null when it has no value XLSForm can hold. */
+// the translations of a text: { language code: text }
+const translationsIn = (extensions) => {
+  const out = Object.create(null);
+  for (const e of extensions || []) {
+    if (e?.url !== FHIR.translation) continue;
+    const lang = e.extension?.find((x) => x.url === 'lang')?.valueCode;
+    const content = e.extension?.find((x) => x.url === 'content')?.valueString;
+    if (typeof lang === 'string' && lang && content != null) out[lang] = String(content);
+  }
+  return out;
+};
+
+/** One answerOption → { name, label, tr? }, or null when it has no value XLSForm can hold. */
 function optionOf(o) {
   const vc = o.valueCoding;
-  if (vc) { const name = vc.code || vc.display; return name ? { name: String(name), label: String(vc.display || vc.code) } : null; }
+  if (vc) {
+    const name = vc.code || vc.display;
+    const tr = translationsIn(o._valueCoding?._display?.extension);
+    return name ? { name: String(name), label: String(vc.display || vc.code), ...(Object.keys(tr).length ? { tr: { ...tr } } : {}) } : null;
+  }
   const v = o.valueString ?? o.valueInteger ?? o.valueDecimal ?? o.valueDate ?? o.valueTime;
   return v === undefined || v === '' ? null : { name: String(v), label: String(v) };
 }
@@ -223,9 +240,23 @@ export function toSheets(q, opts = {}) {
         else note('warning', item.linkId, 'An enableWhenExpression that did not come from an XLSForm condition has no XLSForm form and is not exported.');
       }
       const stale = xlExt(item, 'was_display') && item.type !== 'display'; // a note that became a question: its hint/required/read_only extras are not the question's
-      for (const [k, v] of Object.entries(safeJson(xlExt(item, 'extra'), {}))) {
+      // the other languages: the kept columns, with the text of the translations (a language removed in the builder is no column); a new language is a new column
+      const trs = { label: translationsIn(item._text?.extension), hint: translationsIn(kids.find(isHelp)?._text?.extension) };
+      const translated = new Set(safeJson(xlExt(item, 'translated_cols'), []).filter((c) => typeof c === 'string' && Object.hasOwn(trs, langColumn(c)?.base)));
+      const covered = { label: new Set(), hint: new Set() };
+      for (let [k, v] of Object.entries(safeJson(xlExt(item, 'extra'), {}))) {
+        const lc = translated.has(k) ? langColumn(k) : null;
+        if (lc) { covered[lc.base].add(lc.code); if (!Object.hasOwn(trs[lc.base], lc.code)) continue; v = trs[lc.base][lc.code]; }
         if (stale && ['hint', 'required', 'required_message', 'read_only'].includes(k.toLowerCase().split('::')[0])) { note('warning', item.linkId, `The column "${k}" belonged to a note; "${item.linkId}" is no longer one, so it is not exported.`); continue; }
         if (!safeCol(k)) continue; row[k] = typeof v === 'string' ? v : String(v ?? ''); if (!COLUMNS.includes(k)) extraCols.add(k); } // a message column with no condition comes back as the plain column
+      for (const base of ['label', 'hint']) {
+        for (const [code, text] of Object.entries(trs[base])) {
+          const col = `${base}::${code}`;
+          const there = Object.keys(row).some((c) => langColumn(c)?.base === base && langColumn(c).code === code); // this language already has a column (the shown one included)
+          if (covered[base].has(code) || there || !safeCol(col)) continue;
+          row[col] = text; extraCols.add(col);
+        }
+      }
     };
 
     if (isGroup) {
@@ -404,7 +435,20 @@ export function toSheets(q, opts = {}) {
     for (const o of options) {
       const at = pool.findIndex((e) => e.name === o.name);
       const e = at >= 0 ? pool.splice(at, 1)[0] : {};
-      const more = e.more && typeof e.more === 'object' && !Array.isArray(e.more) ? e.more : {};
+      const more = { ...(e.more && typeof e.more === 'object' && !Array.isArray(e.more) ? e.more : {}) };
+      // the other languages of the label come from the option's translations; one removed in the builder is no column, a new one is a new column
+      const seen = new Set();
+      for (const col of Array.isArray(e.tr) ? e.tr : []) {
+        const lc = typeof col === 'string' ? langColumn(col) : null;
+        if (!lc?.code) continue;
+        seen.add(lc.code);
+        if (o.tr && Object.hasOwn(o.tr, lc.code)) more[col] = o.tr[lc.code]; else delete more[col];
+      }
+      const present = new Set([...Object.keys(more), safeCol(e.lc), safeCol(headers.choices_label)].map((c) => (c ? langColumn(c)?.code : undefined)).filter(Boolean)); // the shown language and the ones kept
+      for (const [code, text] of Object.entries(o.tr || {})) {
+        const col = `label::${code}`;
+        if (!seen.has(code) && !present.has(code) && more[col] === undefined && safeCol(col)) more[col] = text;
+      }
       for (const k of Object.keys(more)) choiceExtraCols.add(k);
       // the label returns to the translation column it came from, else (a new option) to the sheet's translation column
       const target = safeCol(e.lc) || safeCol(headers.choices_label) || 'label';

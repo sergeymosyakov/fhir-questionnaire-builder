@@ -80,6 +80,20 @@ test.describe('XLSForm import', () => {
     await expect(helper).toHaveClass(/lform-waiting/);
   });
 
+  test('the French columns are translations: the language menu switches the labels and the options', async ({ page }) => {
+    await start(page);
+    await loadXlsform(page, SAMPLE_XLSX);
+    await expect(page.locator('[data-preview-id="full_name"]')).toBeVisible({ timeout: 15_000 });
+    await page.getByTestId('lang-menu-btn').click();
+    await expect(page.getByTestId('lang-menu-item-fr')).toBeVisible();
+    await page.getByTestId('lang-menu-item-fr').click();
+    await expect(page.locator('[data-preview-id="full_name"]')).toContainText('Nom complet');
+    await expect(page.locator('[data-preview-id="about"]')).toContainText('À propos de vous');
+    await page.locator('[data-preview-id="smoker"] .sc-trigger').click();
+    await expect(page.locator('.oc-opt', { hasText: 'Oui' })).toBeVisible();
+    await expect(page.locator('.oc-opt', { hasText: 'Yes' })).toHaveCount(0);
+  });
+
   test('a required that is a condition applies while it holds', async ({ page }) => {
     await start(page);
     await loadXlsform(page, SAMPLE_XLSX);
