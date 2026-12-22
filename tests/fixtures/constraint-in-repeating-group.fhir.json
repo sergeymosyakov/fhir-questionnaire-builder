@@ -1,0 +1,79 @@
+{
+  "resourceType": "Questionnaire",
+  "id": "constraint-in-repeating-group",
+  "title": "Constraints in repeating groups",
+  "status": "active",
+  "item": [
+    {
+      "linkId": "meds",
+      "text": "Medication",
+      "type": "group",
+      "repeats": true,
+      "item": [
+        {
+          "linkId": "dose",
+          "text": "Dose",
+          "type": "integer",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-constraint",
+              "extension": [
+                {
+                  "url": "key",
+                  "valueId": "dose-positive"
+                },
+                {
+                  "url": "severity",
+                  "valueCode": "error"
+                },
+                {
+                  "url": "expression",
+                  "valueString": "%resource.repeat(item).where(linkId='dose').answer.empty() or %resource.repeat(item).where(linkId='dose').answer.first().value > 0"
+                },
+                {
+                  "url": "human",
+                  "valueString": "Dose must be positive"
+                }
+              ]
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-constraint",
+              "extension": [
+                {
+                  "url": "key",
+                  "valueId": "dose-total"
+                },
+                {
+                  "url": "severity",
+                  "valueCode": "error"
+                },
+                {
+                  "url": "expression",
+                  "valueString": "%whole.repeat(item).where(linkId='dose').answer.empty() or %whole.repeat(item).where(linkId='dose').answer.value.sum() <= 100"
+                },
+                {
+                  "url": "human",
+                  "valueString": "All doses together must not exceed 100"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "linkId": "note",
+          "text": "Note",
+          "type": "string",
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-enableWhenExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%resource.repeat(item).where(linkId='dose').answer.first().value > 0"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

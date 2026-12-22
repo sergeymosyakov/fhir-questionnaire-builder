@@ -6,3 +6,11 @@ export async function commitInput(page) {
   await page.getByTestId('preview-search-input').click();
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 }
+
+// commitInput, then waits for the form to finish rendering, so the next edit never lands in the middle of a render.
+export async function commitInputAndRender(page) {
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  const rendered = page.evaluate(() => new Promise((r) => document.addEventListener('preview:render-done', r, { once: true })));
+  await page.getByTestId('preview-search-input').click();
+  await rendered;
+}

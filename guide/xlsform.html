@@ -194,9 +194,8 @@ comparisons such as <code>${age} &gt;= 18</code>, <code>selected(${symptoms}, &#
 (<code>${name} != &#39;&#39;</code>), and several of these joined by only <code>and</code> or only <code>or</code>. Other
 true/false conditions — those that mix <code>and</code> with <code>or</code>, compare two answers or use
 text functions such as <code>string-length</code> — become a condition written as an expression
-(an &quot;enable when&quot; expression). This is not done when the condition reads an answer
-inside a repeat, because such an expression would read the first entry for every
-entry. A condition that
+(an &quot;enable when&quot; expression). This is not done yet when the condition reads an answer
+inside a repeat. A condition that
 uses a function with no equivalent (for example <code>decimal-date-time</code>) is kept as text
 and reported: the question is always shown.</li>
 <li><strong>Calculations (<code>calculation</code>)</strong> — arithmetic over other numeric answers, <code>round</code>,

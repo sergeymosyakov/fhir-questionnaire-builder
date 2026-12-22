@@ -46,9 +46,8 @@ FHIR:
   (`${name} != ''`), and several of these joined by only `and` or only `or`. Other
   true/false conditions — those that mix `and` with `or`, compare two answers or use
   text functions such as `string-length` — become a condition written as an expression
-  (an "enable when" expression). This is not done when the condition reads an answer
-  inside a repeat, because such an expression would read the first entry for every
-  entry. A condition that
+  (an "enable when" expression). This is not done yet when the condition reads an answer
+  inside a repeat. A condition that
   uses a function with no equivalent (for example `decimal-date-time`) is kept as text
   and reported: the question is always shown.
 - **Calculations (`calculation`)** — arithmetic over other numeric answers, `round`,

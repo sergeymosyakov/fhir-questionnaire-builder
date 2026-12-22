@@ -53,8 +53,8 @@ export function createWrap() {
 // A descendant item is "relevant" to a container's aggregate pass/fail icon only
 // when it carries an enforceable rule (or is a quantity left half-filled); otherwise the
 // "ALL/ANY items" badge and the child AND/OR separators are meaningless and suppressed.
-export function isRelevantItem(node, rc) {
-  return rc.hasEnforceableRule(node) || (node.itemType === 'quantity' && !rc.calcFormOk(node));
+export function isRelevantItem(node, rc, path) {
+  return rc.hasEnforceableRule(node) || (node.itemType === 'quantity' && !rc.calcFormOk(node, path));
 }
 
 // Safe allowlist for node._renderStyle lives in the shared js/fhir/render-style.js parser.
@@ -259,9 +259,10 @@ export class BaseNode {
       if (rc.showExplain) {
         hint.classList.add('preview-condition-hint--explain');
         const expr = this.enableWhenExpression;
+        const path = rc.instancePath;
         hint.addEventListener('click', e => {
           e.stopPropagation();
-          if (rc.lastCtx.fp) explainModal.show(expr, rc.lastCtx.fp, rc.lastCtx.qr, rc.lastCtx.env);
+          this._explain(expr, rc, path);
         });
       }
     } else {
@@ -444,7 +445,7 @@ export class BaseNode {
     if (this._calculatedExpr) return false;
     return rc.visible.some(r =>
       r.node.type === 'item' && !r.disabled && !r.hidden &&
-      isDescendant(r.node.id, this) && isRelevantItem(r.node, rc));
+      isDescendant(r.node.id, this) && isRelevantItem(r.node, rc, r.path));
   }
 
   // Build linkId tag (same structure for all node types).
@@ -477,6 +478,14 @@ export class BaseNode {
       setTimeout(() => { tag.textContent = this.id; }, 1200);
     });
     return tag;
+  }
+
+  // Explain `expr` as evaluated at repeat entry `path` (the response and %resource of that entry).
+  _explain(expr, rc, path) {
+    const { fp } = rc.lastCtx;
+    if (!fp) return;
+    const qr = rc.qrAt(path);
+    explainModal.show(expr, fp, qr, { ...rc.ctx.envVars, resource: qr }); // the variables of the same render as the response
   }
 
   // Apply XHTML / markdown / plain text to label element.
@@ -577,9 +586,8 @@ export class BaseNode {
         if (rc.showExplain) {
           hint.classList.add('preview-condition-hint--explain');
           const expr = this.enableWhenExpression;
-          hint.addEventListener('click', () => {
-            if (rc.lastCtx.fp) explainModal.show(expr, rc.lastCtx.fp, rc.lastCtx.qr, rc.lastCtx.env);
-          });
+          const path = rc.instancePath;
+          hint.addEventListener('click', () => this._explain(expr, rc, path));
         }
       } else {
         hint.dataset.tipTitle = 'Visibility condition';

@@ -9,7 +9,6 @@ import { uiStr } from '../preview/render-ctx.js';
 import { BaseNode, applyRenderStyle } from './base-node.js';
 import { parseOptions } from '../utils.js';
 import { createMedia } from './media-element.js';
-import * as explainModal from '../ui/modals/explain-modal.js';
 import { answerText } from '../fhir/open-choice-value.js';
 
 export class ItemNode extends BaseNode {
@@ -69,7 +68,7 @@ export class ItemNode extends BaseNode {
   _evalCondition(res, rc) {
     const { ctx, cEnv } = rc;
     const constraintPass = this.constraint?.length
-      ? rc.evalConstraints(this, ctx.fp, ctx.qr, cEnv) : true;
+      ? rc.evalConstraints(this, ctx.fp, rc.qrAt(rc.instancePath), cEnv) : true;
     const formOk = rc.calcFormOk(this);
     const hasCondition = this.itemType !== 'display' && rc.showsCheckIcon(this); // shares its rule list with the group aggregate
     const displayOk = res.ok && formOk && constraintPass;
@@ -150,7 +149,7 @@ export class ItemNode extends BaseNode {
     const isPatient = rc.previewMode === 'patient';
     if (isPatient) return;
     const { ctx, cEnv } = rc;
-    const constraintOk = rc.evalConstraints(this, ctx.fp, ctx.qr, cEnv);
+    const constraintOk = rc.evalConstraints(this, ctx.fp, rc.qrAt(rc.instancePath), cEnv);
     const cb = document.createElement('span');
     cb.className = 'preview-constraint-badge' + (constraintOk ? '' : ' preview-constraint-badge--fail');
     const msgs = this.constraint.filter(c => c.severity === 'error').map(c => c.human || c.expression || c.key).filter(Boolean);
@@ -163,9 +162,8 @@ export class ItemNode extends BaseNode {
     if (firstExpr && rc.showExplain) {
       cb.classList.add('preview-condition-hint--explain');
       cb.dataset.tipBody += '\n\nClick to explain.';
-      cb.addEventListener('click', () => {
-        if (rc.lastCtx.fp) explainModal.show(firstExpr, rc.lastCtx.fp, rc.lastCtx.qr, rc.lastCtx.env);
-      });
+      const path = rc.instancePath;
+      cb.addEventListener('click', () => this._explain(firstExpr, rc, path));
     }
     row.appendChild(cb);
   }
@@ -345,9 +343,8 @@ export class ItemNode extends BaseNode {
       badge.dataset.tipSpec  = 'SDC';
       if (rc.showExplain) {
         const expr = this._calculatedExpr;
-        badge.addEventListener('click', () => {
-          if (rc.lastCtx.fp) explainModal.show(expr, rc.lastCtx.fp, rc.lastCtx.qr, rc.lastCtx.env);
-        });
+        const path = rc.instancePath;
+        badge.addEventListener('click', () => this._explain(expr, rc, path));
       }
     } else {
       const s = rc.getValue(this.id);
@@ -379,9 +376,8 @@ export class ItemNode extends BaseNode {
     badge.dataset.tipFhir  = 'Questionnaire.item.extension[sdc-questionnaire-calculatedExpression].valueExpression';
     badge.dataset.tipSpec  = 'SDC';
     const expr = this._calculatedExpr;
-    badge.addEventListener('click', () => {
-      if (rc.lastCtx.fp) explainModal.show(expr, rc.lastCtx.fp, rc.lastCtx.qr, rc.lastCtx.env);
-    });
+    const path = rc.instancePath;
+    badge.addEventListener('click', () => this._explain(expr, rc, path));
   }
 
   // Override _appendRow to also disable hidden-item inputs.

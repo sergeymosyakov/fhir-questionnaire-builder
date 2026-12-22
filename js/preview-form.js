@@ -1,15 +1,15 @@
 // ── Right panel: reactive preview form ─────────────────────────────────────────
-import { _rc as _defaultRc } from './preview/render-ctx.js';
+import { _rc as _defaultRc, withLatestCtx } from './preview/render-ctx.js';
 import { BaseNode } from './nodes/index.js';
 import { GroupNode } from './nodes/group-node.js';
 import { AppEvents, EventState } from './events.js';
 import { highlightJson } from './utils.js';
 import { evaluateNode } from './eval.js';
 import { buildQR } from './fhir/qr-builder.js';
-import { evalCalcNodes, buildVarEnv, evalInitialExprNodes, buildCalcCache } from './fhir/calc.js';
+import { evalCalcNodes, buildVarEnv, evalInitialExprNodes, buildCalcCache, entryQR, answersSnapshot, withWhole } from './fhir/calc.js';
 import { buildFHIRObject } from './fhir/export.js';
 import { titlesOf } from './fhir/expr-builder/describe-expression.js';
-import { calcFormOk, isMandatory, evalConstraints, hasEnforceableRule, showsCheckIcon } from './fhir/form-checks.js';
+import { calcFormOk, isMandatory, evalConstraints, hasEnforceableRule, showsCheckIcon, scopedQR } from './fhir/form-checks.js';
 import { importQRAnswers } from './fhir/qr-import.js';
 import { populateFromServer, populateSummary } from './fhir/sdc-populate.js';
 import { exploreLinksHtml } from './ui/explore-links.js';
@@ -79,6 +79,7 @@ export class PreviewForm {
     _rc.buildControl     = (node, iconEl, cb) => this._buildControl(node, iconEl, cb);
     _rc.isMandatory      = isMandatory;
     _rc.evalConstraints  = evalConstraints;
+    _rc.qrAt             = function (path) { return scopedQR(this.ctx, path); };
     _rc.hasEnforceableRule = hasEnforceableRule;
     _rc.showsCheckIcon     = showsCheckIcon;
 
@@ -91,8 +92,9 @@ export class PreviewForm {
       this._calcFormOk    = (node, path) => calcFormOk(node, answerStore, path);
       _rc.instancePath    = [];
       _rc.translations    = questDoc.translations;
-      _rc.calcFormOk      = node => this._calcFormOk(node, _rc.instancePath);
-      _rc.updateGroupIcons = () => GroupNode.updateAll(_rc);
+      _rc.calcFormOk      = (node, path = _rc.instancePath) => this._calcFormOk(node, path);
+      // icons follow the answers as they stand now, not those of the last render
+      _rc.updateGroupIcons = () => GroupNode.updateAll(withLatestCtx(_rc, this._pendingCtx));
       _rc.getValue        = id => answerStore.get(id, _rc.instancePath);
       _rc.getAll          = id => answerStore.getAll(id, _rc.instancePath);
       _rc.set             = (id, v) => answerStore.set(id, v, _rc.instancePath);
@@ -103,6 +105,7 @@ export class PreviewForm {
       _rc.evalChildren    = (children, p) => {
         const r = [];
         for (const ch of children) evaluateNode(ch, _rc.ctx, r, false, p);
+        for (const e of r) e.path = p; // the entry each result belongs to, for per-entry constraints
         return r;
       };
     };
@@ -246,7 +249,7 @@ export class PreviewForm {
     const qr = buildQR(base, this._answerStore.toValueMap(), this._answerStore.codingResolver(this._tree));
     if (!silent) progress.show('Evaluating variables…');
     await _yield();
-    const envVars = buildVarEnv(this._questVariables, qr, fhirpath);
+    const envVars = withWhole(buildVarEnv(this._questVariables, qr, fhirpath), qr);
     if (!silent) progress.show('Evaluating CQL expressions…');
     await _yield();
     const questJson = buildFHIRObject(this._session.questDoc);
@@ -307,6 +310,44 @@ export class PreviewForm {
     this._asyncRender(++this._renderVersion);
   }
 
+  // Results of every item inside a repeat entry (each carries its entry `path`); the form-level results hold none of them.
+  _entryResultsOf(visible) {
+    const out = [];
+    const walk = (results, parentPath) => {
+      for (const r of results) {
+        if (!r.repeating) continue;
+        const count = this._answerStore.instanceCount(r.node.id, parentPath);
+        for (let idx = 0; idx < count; idx++) {
+          const path = [...parentPath, { id: r.node.id, idx }];
+          const inside = this._rc.evalChildren(r.node.children, path);
+          out.push(...inside);
+          walk(inside, path);
+        }
+      }
+    };
+    walk(visible, []);
+    return out;
+  }
+
+  // Group icons and the form badge from the newest evaluation: a keystroke during this render has already produced a newer one than `ctx`.
+  _refreshStatus(visible, ctx, statusBadge) {
+    const latest = this._pendingCtx ?? ctx;
+    GroupNode.updateAll(withLatestCtx(this._rc, this._pendingCtx));
+    statusBadge.update({ visible, ctx: latest, entryResults: this._entryResultsOf(visible) });
+  }
+
+  // path → the response holding just that repeat entry, from a copy of the answers taken now; built on first use
+  _entryQRs(base) {
+    const cache = new Map();
+    const values = answersSnapshot(this._answerStore.toValueMap());
+    const resolve = this._answerStore.codingResolver(this._tree);
+    return (path) => {
+      const key = JSON.stringify(path);
+      if (!cache.has(key)) cache.set(key, entryQR(base, values, resolve, path));
+      return cache.get(key);
+    };
+  }
+
   _reCalc() {
     if (fhirpath) {
       let qr, envVars;
@@ -318,6 +359,7 @@ export class PreviewForm {
         qr = buildQR(base, this._answerStore.toValueMap(), this._answerStore.codingResolver(this._tree), { itemText: true });
         envVars = buildVarEnv(this._questVariables, qr, fhirpath);
       }
+      envVars = withWhole(envVars, qr);
       const calcMap = this._answerStore.toValueMap();
       // Reuse cached dep-graph order (stable until questionnaire structure changes).
       if (!this._calcCache) {
@@ -334,7 +376,7 @@ export class PreviewForm {
       // Keeps calc badges/controls current even on the fast render path below,
       // which skips rebuilding controls when the visible node set is unchanged.
       this._bus.dispatch(AppEvents.REFRESH_CALC_BADGES);
-      const ctx = { answerStore: this._answerStore, fp: fhirpath, qr, envVars };
+      const ctx = { answerStore: this._answerStore, fp: fhirpath, qr, envVars, qrFor: this._entryQRs(base) };
       // Stash so the next _asyncRender (triggered by RESPONSE_CHANGED) can reuse
       // this result instead of running evalCalcNodes a second time.
       this._pendingCtx = ctx;
@@ -490,8 +532,7 @@ export class PreviewForm {
           iconEl.className   = displayOk ? 'icon-ok' : 'icon-fail';
           iconEl.textContent = displayOk ? '\u2713' : '\u2717';
         }
-        GroupNode.updateAll(_rc);
-        statusBadge.update({ visible, ctx });
+        this._refreshStatus(visible, ctx, statusBadge);
         search.refresh();
         this._updateJsonView();
         progress.hide();
@@ -547,8 +588,7 @@ export class PreviewForm {
         iconEl.className   = displayOk ? 'icon-ok' : 'icon-fail';
         iconEl.textContent = displayOk ? '\u2713' : '\u2717';
       }
-      GroupNode.updateAll(_rc);
-      statusBadge.update({ visible, ctx });
+      this._refreshStatus(visible, ctx, statusBadge);
       search.refresh();
       this._updateJsonView();
       progress.hide();
@@ -608,8 +648,7 @@ export class PreviewForm {
       }
     }
 
-    GroupNode.updateAll(_rc);
-    statusBadge.update({ visible, ctx });
+    this._refreshStatus(visible, ctx, statusBadge);
     search.refresh();
     this._updateJsonView();
     // Rebuild language menu in case translations changed (e.g. after translate modal apply)

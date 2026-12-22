@@ -5,7 +5,7 @@
 // [data-mount] nodes and re-exports update() so existing callers keep working.
 import { AppEvents, EventState } from '../events.js';
 import { defaultBus } from '../core/events/bus.js';
-import { isMandatory, calcFormOk, evalConstraints, CHECKABLE_TYPES, hasValueRule } from '../fhir/form-checks.js';
+import { isMandatory, calcFormOk, evalConstraints, scopedQR, CHECKABLE_TYPES, hasValueRule } from '../fhir/form-checks.js';
 
 export class StatusBadge {
   /**
@@ -38,7 +38,7 @@ export class StatusBadge {
   /** Remove the document-level (outside-click) listener this badge owns. */
   destroy() { this._ac.abort(); }
 
-  update({ visible, ctx }) {
+  update({ visible, ctx, entryResults = [] }) {
     if (!this._btn) return;
 
     const store = this._getStore();
@@ -46,7 +46,6 @@ export class StatusBadge {
 
     const anyVisible = visible.length > 0;
     const fp   = ctx?.fp   ?? null;
-    const qr   = ctx?.qr   ?? null;
     const cEnv = ctx?.envVars ?? {};
 
     const activeItems = visible.filter(r => !r.disabled && !r.hidden && r.node.type === 'item');
@@ -62,9 +61,12 @@ export class StatusBadge {
     const hasCalc    = calcItems.length > 0;
     const calcAllOk  = calcItems.every(r => store?.get(r.node.id) === true);
 
-    const constraintItems   = activeItems.filter(r => r.node.constraint?.length);
+    // an item inside a repeat entry is judged on that entry's own answers
+    const entryItems        = entryResults.filter(r => r.visible && !r.disabled && !r.hidden && r.node.type === 'item');
+    const constraintItems   = [...activeItems, ...entryItems].filter(r => r.node.constraint?.length);
+    const constraintOk      = r => evalConstraints(r.node, fp, scopedQR(ctx, r.path), cEnv);
     const hasConstraints    = constraintItems.length > 0;
-    const constraintsAllOk  = constraintItems.every(r => evalConstraints(r.node, fp, qr, cEnv));
+    const constraintsAllOk  = constraintItems.every(constraintOk);
 
     const rangeItems = activeItems.filter(r =>
       !isMandatory(r.node) && (hasValueRule(r.node) || store?.get(r.node.id)?.incomplete ||
@@ -94,7 +96,7 @@ export class StatusBadge {
     const failingItems = [
       ...mandatoryItems.filter(r => !r.ok || !calcFormOk(r.node, store)).map(r => ({ title: r.node.title, id: r.node.id })),
       ...calcItems.filter(r => store?.get(r.node.id) !== true).map(r => ({ title: r.node.title, id: r.node.id })),
-      ...constraintItems.filter(r => !evalConstraints(r.node, fp, qr, cEnv)).map(r => ({ title: r.node.title, id: r.node.id })),
+      ...constraintItems.filter(r => !constraintOk(r)).map(r => ({ title: r.path?.length ? `${r.node.title} (entry ${r.path.at(-1).idx + 1})` : r.node.title, id: r.node.id })),
       ...rangeItems.filter(r => !calcFormOk(r.node, store)).map(r => ({ title: r.node.title, id: r.node.id })),
     ];
 
