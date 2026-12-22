@@ -1,9 +1,6 @@
 // Writes sampledata/odm-demographics.fhir.json from sampledata/odm-demographics.xml. Run: node scripts/gen-odm-sample.mjs
 import { readFileSync, writeFileSync } from 'node:fs';
-import { JSDOM } from 'jsdom';
-
-globalThis.DOMParser = new JSDOM().window.DOMParser; // the converter reads the XML with the browser's parser
-const { parseOdm, validateOdm, toFHIR } = await import('../js/fhir/converters/odm/index.js');
+import { parseOdm, validateOdm, toFHIR } from '../js/fhir/converters/odm/index.js';
 
 const odm = parseOdm(readFileSync('sampledata/odm-demographics.xml', 'utf8'));
 const issues = validateOdm(odm);

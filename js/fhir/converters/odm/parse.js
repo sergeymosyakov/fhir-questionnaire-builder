@@ -1,8 +1,8 @@
-// ── CDISC ODM 1.3 (XML) → a plain model of the first MetaDataVersion ──
+// ── CDISC ODM 1.3 (XML) → a plain model of the first MetaDataVersion (read with ./xml.js: no DOM) ──
+import { parseXml } from './xml.js';
+
 // parseOdm(text) → { odmVersion, fileOid, study, mdv, events, forms, itemGroups: Map, items: Map, codeLists: Map, methods: Set, conditions: Set }
 // Texts are [{ lang, text }] in file order. Throws an Error with a message for the user when the text is not an ODM file.
-
-const XML_NS = 'http://www.w3.org/XML/1998/namespace';
 
 const kids = (el, name) => (el ? [...el.children].filter((c) => c.localName === name) : []);
 const kid = (el, name) => kids(el, name)[0];
@@ -13,7 +13,7 @@ const byOrder = (a, b) => a.order - b.order; // a stable sort keeps the file ord
 
 /** The TranslatedText children of an element (`<Question>`, `<Description>`, `<Decode>`, `<ErrorMessage>`). */
 function textsOf(el) {
-  return kids(el, 'TranslatedText').map((t) => ({ lang: (t.getAttributeNS(XML_NS, 'lang') || t.getAttribute('xml:lang') || '').trim(), text: (t.textContent || '').trim() })).filter((t) => t.text);
+  return kids(el, 'TranslatedText').map((t) => ({ lang: (t.getAttribute('xml:lang') || '').trim(), text: (t.textContent || '').trim() })).filter((t) => t.text);
 }
 
 // attributes the model has no field for travel with their element, so they come back on export
@@ -30,9 +30,7 @@ function extraAttrs(el, kind) {
 }
 
 export function parseOdm(text) {
-  const doc = new DOMParser().parseFromString(String(text ?? ''), 'application/xml');
-  if (doc.getElementsByTagName('parsererror').length || !doc.documentElement) throw new Error('The file is not valid XML.');
-  const root = doc.documentElement;
+  const root = parseXml(text);
   if (root.localName !== 'ODM') throw new Error('The file is XML, but not a CDISC ODM file (the root element is not ODM).');
   const study = kid(root, 'Study');
   if (!study) throw new Error('The ODM file has no Study.');

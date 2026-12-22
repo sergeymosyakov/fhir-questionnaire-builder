@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 // CDISC ODM 1.3 import and export: parseOdm → toFHIR, and toOdm back.
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';

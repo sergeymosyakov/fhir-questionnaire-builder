@@ -219,7 +219,7 @@
             },
             {
               "url": "http://fhir-qb.app/odm/codelist",
-              "valueString": "{\"oid\":\"CL.SEX\",\"name\":\"Sex\",\"dataType\":\"text\",\"enumerated\":[false,false,false],\"attrs\":{}}"
+              "valueString": "{\"oid\":\"CL.SEX\",\"name\":\"Sex\",\"dataType\":\"text\",\"enumerated\":[],\"attrs\":{}}"
             }
           ]
         },
@@ -307,7 +307,7 @@
       "extension": [
         {
           "url": "http://fhir-qb.app/odm/itemgroup",
-          "valueString": "{\"oid\":\"IG.DM\",\"name\":\"DM\",\"hasDescription\":true,\"attrs\":{\"Domain\":\"DM\"}}"
+          "valueString": "{\"oid\":\"IG.DM\",\"name\":\"DM\",\"hasDescription\":true,\"refMandatory\":true,\"attrs\":{\"Domain\":\"DM\"}}"
         }
       ]
     },
@@ -361,7 +361,7 @@
             },
             {
               "url": "http://fhir-qb.app/odm/codelist",
-              "valueString": "{\"oid\":\"CL.AESEV\",\"name\":\"Severity\",\"dataType\":\"text\",\"enumerated\":[true,true,true],\"attrs\":{}}"
+              "valueString": "{\"oid\":\"CL.AESEV\",\"name\":\"Severity\",\"dataType\":\"text\",\"enumerated\":[\"MILD\",\"MODERATE\",\"SEVERE\"],\"attrs\":{}}"
             }
           ]
         },
@@ -409,7 +409,7 @@
       "extension": [
         {
           "url": "http://fhir-qb.app/odm/itemgroup",
-          "valueString": "{\"oid\":\"IG.AE\",\"name\":\"AE\",\"hasDescription\":true,\"attrs\":{\"Domain\":\"AE\"}}"
+          "valueString": "{\"oid\":\"IG.AE\",\"name\":\"AE\",\"hasDescription\":true,\"refMandatory\":false,\"attrs\":{\"Domain\":\"AE\"}}"
         }
       ]
     }
@@ -417,11 +417,11 @@
   "extension": [
     {
       "url": "http://fhir-qb.app/odm/study",
-      "valueString": "{\"fileOid\":\"ODM.DEMO.1\",\"odmVersion\":\"1.3.2\",\"study\":{\"oid\":\"S.DEMO\",\"name\":\"Demographics and adverse events\",\"description\":\"A small clinical-data-capture form: demographics, then a repeating adverse-event log.\",\"protocolName\":\"DEMO-001\"},\"mdv\":{\"oid\":\"MDV.1\",\"name\":\"Version 1\",\"description\":\"\"},\"events\":[{\"oid\":\"SE.SCREEN\",\"name\":\"Screening\",\"repeating\":\"No\",\"type\":\"Scheduled\",\"formRefs\":[{\"oid\":\"F.DM\",\"order\":1,\"mandatory\":\"Yes\"}]}],\"defaultLanguage\":\"en\"}"
+      "valueString": "{\"fileOid\":\"ODM.DEMO.1\",\"odmVersion\":\"1.3.2\",\"study\":{\"oid\":\"S.DEMO\",\"name\":\"Demographics and adverse events\",\"description\":\"A small clinical-data-capture form: demographics, then a repeating adverse-event log.\",\"protocolName\":\"DEMO-001\"},\"mdv\":{\"oid\":\"MDV.1\",\"name\":\"Version 1\",\"description\":\"\"},\"events\":[{\"oid\":\"SE.SCREEN\",\"name\":\"Screening\",\"repeating\":\"No\",\"type\":\"Scheduled\",\"formRefs\":[{\"oid\":\"F.DM\",\"order\":1,\"mandatory\":\"Yes\"}]}],\"defaultLanguage\":\"en\",\"units\":[],\"title\":\"Demographics and adverse events (ODM)\",\"description\":\"A small clinical-data-capture form: demographics, then a repeating adverse-event log.\"}"
     },
     {
       "url": "http://fhir-qb.app/odm/form",
-      "valueString": "{\"oid\":\"F.DM\",\"name\":\"Demographics and adverse events\",\"repeating\":false,\"hasDescription\":true,\"attrs\":{}}"
+      "valueString": "{\"oid\":\"F.DM\",\"name\":\"Demographics and adverse events\",\"repeating\":false,\"hasDescription\":true,\"description\":[{\"lang\":\"en\",\"text\":\"Demographics and adverse events\"},{\"lang\":\"fr\",\"text\":\"Démographie et événements indésirables\"}],\"attrs\":{}}"
     }
   ],
   "description": "A small clinical-data-capture form: demographics, then a repeating adverse-event log."

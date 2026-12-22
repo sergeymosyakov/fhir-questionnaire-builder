@@ -322,7 +322,8 @@ Split out of `docs/CONTEXT.md` (see that file for the rest of the architecture d
 | `js/fhir/converters/xlsform/to-fhir.js` | `toFHIR(parsed, opts) → Questionnaire`; originals kept in `fhir-qb.app/xlsform/*` extensions |
 | `js/fhir/converters/xlsform/from-fhir.js` | `toSheets(q)` / `fromFHIR(q) → .xlsx bytes`; stored originals are written back only while they still match |
 | `js/fhir/converters/xlsform/index.js` | Re-exports the converter and registers `XLSFormCompatValidator` |
-| `js/fhir/converters/odm/parse.js` | `parseOdm(xmlText) → { study, mdv, events, forms, itemGroups, items, codeLists, … }` — the first MetaDataVersion of a CDISC ODM 1.3 file (browser `DOMParser`); throws for a text that is not ODM |
+| `js/fhir/converters/odm/xml.js` | `parseXml(text)` — a small XML reader with no DOM and no DTD (DOCTYPE refused, only predefined and numeric character references): elements with `localName`, `children`, `textContent`, `getAttribute`; throws for text that is not well-formed |
+| `js/fhir/converters/odm/parse.js` | `parseOdm(xmlText) → { study, mdv, events, forms, itemGroups, items, codeLists, … }` — the first MetaDataVersion of a CDISC ODM 1.3 file (read with `xml.js`); throws for a text that is not ODM |
 | `js/fhir/converters/odm/validate.js` | `validateOdm(model) → Issue[]` — no form, references to undefined groups/items/code lists, calculations and conditions that are not converted, external lists, unsupported data types |
 | `js/fhir/converters/odm/to-fhir.js` | `toFHIR(model, opts) → Questionnaire` — forms/item groups/items/code lists, range checks as questionnaire-constraint (`rangeCheckPath`), other languages as translations; originals kept in `fhir-qb.app/odm/*` extensions |
 | `js/fhir/converters/odm/from-fhir.js` | `toOdm(q, { issues?, now? }) → ODM 1.3.2 XML` (exported as `fromFHIR`) — one study/event/form, item groups (nested groups flattened), items, code lists; stored originals written back while they still hold |
@@ -714,6 +715,7 @@ Split out of `docs/CONTEXT.md` (see that file for the rest of the architecture d
 | `tests/xlsform-choice-filter.test.js` | Unit tests — choice_filter → answer-option toggles (parsing with column names, binding, grouping, export) |
 | `tests/answer-options-toggle.test.js` | Unit tests — the answerOptionsToggleExpression item extension and the options the preview offers |
 | `tests/item-media-roundtrip.test.js` | Unit tests — itemMedia kept on questions, notes and groups |
+| `tests/odm-xml.test.js` | Unit tests — the XML reader (attributes, entities, CDATA, namespaces, refused input, DOCTYPE) |
 | `tests/odm.test.js` | Unit tests — ODM parse, validation, import, export and the round trip of the sample |
 | `tests/xlsform-translations.test.js` | Unit tests — XLSForm language columns are FHIR translations (label, hint, options) and come back from them (edited, removed, added) |
 | `tests/status-badge-entries.test.js` | Unit tests — the form PASS/FAIL badge counts constraints, required and range rules of items inside repeat entries, each on its own entry |
