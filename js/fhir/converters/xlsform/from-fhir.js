@@ -228,6 +228,11 @@ export function toSheets(q, opts = {}) {
       if (unconv.has('read_only') && !item.readOnly) row.read_only = xlExt(item, 'read_only') || '';
       const origRel = xlExt(item, 'relevant');
       const ewe = fhirExt(item, FHIR.enableWhenExpression)?.valueExpression?.expression;
+      const lockText = xlExt(item, 'read_only');
+      const lockExpr = xlExt(item, 'read_only_toggle');
+      const locked = !!lockText && !!lockExpr && ewe === lockExpr; // the read_only condition travels inside the show condition while that is unchanged
+      if (locked && !item.readOnly) row.read_only = lockText;
+      else if (lockExpr && !item.readOnly) note('warning', item.linkId, 'The show condition made from the read_only condition was changed, so read_only is not exported.');
       if (item.enableWhen?.length) {
         const now = { enableWhen: item.enableWhen, ...(item.enableBehavior ? { enableBehavior: item.enableBehavior } : {}) };
         const was = origRel ? toEnableWhen(parseExpr(origRel), { typeOf }) : null;
@@ -237,8 +242,9 @@ export function toSheets(q, opts = {}) {
         else if (generated) row.relevant = generated;
         else note('warning', item.linkId, 'An enableWhen condition could not be written as relevant.');
         if (unconv.has('relevant') && origRel) note('warning', item.linkId, 'The condition text kept from the XLSForm import is replaced by the conditions set in the builder.');
-      } else if (origRel && unconv.has('relevant') && !ewe) row.relevant = origRel;
-      if (ewe) {
+      } else if (origRel && unconv.has('relevant') && (!ewe || locked)) row.relevant = origRel;
+      if (locked && xlExt(item, 'read_only_merged')) row.relevant = row.relevant && row.relevant !== origRel ? `(${row.relevant}) and (${origRel})` : origRel; // FHIR needs the rules and the expression to hold
+      else if (ewe && !locked) {
         // the condition text from the import, while it still gives this FHIRPath; FHIR needs both the rules and the expression to hold
         if (sameFhirPath(origRel, ewe, { typeOf, repeatChain: typeOf(item.linkId)?.chain })) row.relevant = row.relevant && row.relevant !== origRel ? `(${row.relevant}) and (${origRel})` : origRel;
         else note('warning', item.linkId, 'An enableWhenExpression that did not come from an XLSForm condition has no XLSForm form and is not exported.');

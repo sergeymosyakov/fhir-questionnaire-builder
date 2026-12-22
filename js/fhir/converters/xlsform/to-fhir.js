@@ -131,6 +131,7 @@ export function toFHIR(parsed, opts = {}) {
     const noLabel = !label; // the name stands in for a missing label; the exporter leaves it out again
     const extensions = [];
     const keep = (name, value) => { if (value) extensions.push(xl(name, value)); };
+    let lockWhen = null; // a read_only condition
     const unconverted = []; // columns whose text has no FHIR form: only these may be written back on export
 
     if (c.kind === 'begin-group' || c.kind === 'begin-repeat') {
@@ -169,10 +170,7 @@ export function toFHIR(parsed, opts = {}) {
       }
       if (c.scalar === 'hidden' || c.scalar === 'calculate') extensions.push(ext(FHIR.hidden, 'Boolean', true));
       if (c.scalar === 'calculate' || isTrue(r.read_only)) item.readOnly = true;
-      else if (r.read_only && parseBool(r.read_only) === null) {
-        keep('read_only', r.read_only); unconverted.push('read_only');
-        note('warning', r.__row, r.name, `read_only "${r.read_only}" is a condition, which FHIR cannot hold: it is kept but the question is editable.`);
-      }
+      else if (r.read_only && parseBool(r.read_only) === null) { keep('read_only', r.read_only); lockWhen = r.read_only; } // FHIR cannot lock a question by a condition: it is hidden while the condition holds, below
       if (c.scalar === 'calculate' && !label) item.text = r.name;
       if (c.scalar === 'calculate') item.type = types.get(r.name).type;
       if (['image', 'audio', 'video'].includes(c.scalar)) extensions.push(ext(FHIR.mimeType, 'Code', { image: 'image/*', audio: 'audio/*', video: 'video/*' }[c.scalar]));
@@ -270,6 +268,25 @@ export function toFHIR(parsed, opts = {}) {
         const fp = isBoolean(ast) ? toFhirPath(ast, { typeOf, repeatChain: chains.get(r) }) : null; // a text or number would never read as true in the preview
         if (fp) extensions.push({ url: FHIR.enableWhenExpression, valueExpression: { language: 'text/fhirpath', expression: fp } });
         else { unconverted.push('relevant'); note('warning', r.__row, r.name, `relevant "${r.relevant}" could not be converted to an enableWhen or FHIRPath condition: it is kept but the question is always shown.`); }
+      }
+    }
+
+    if (lockWhen) {
+      const roAst = parseExpr(lockWhen);
+      const roFp = isBoolean(roAst) ? toFhirPath(roAst, { typeOf, repeatChain: chains.get(r) }) : null;
+      if (roFp) {
+        const shown = `((${roFp}) ~ true).not()`; // an empty condition does not lock
+        const own = extensions.find((e) => e.url === FHIR.enableWhenExpression);
+        const expression = own ? `(${own.valueExpression.expression}) and ${shown}` : shown;
+        if (own) { own.valueExpression.expression = expression; keep('read_only_merged', '1'); }
+        else extensions.push({ url: FHIR.enableWhenExpression, valueExpression: { language: 'text/fhirpath', expression } });
+        keep('read_only_toggle', expression);
+        note('info', r.__row, r.name, `read_only "${lockWhen}" is applied as a show condition: FHIR cannot lock a question by a condition, so the question is hidden while it holds.`);
+        if (r.required && parseBool(r.required) !== false) note('warning', r.__row, r.name, `read_only "${lockWhen}" hides a question that is also required: a hidden question cannot be answered.`);
+        if (lockWhen.includes('${' + r.name + '}')) note('warning', r.__row, r.name, `read_only "${lockWhen}" reads the question itself: it disappears as soon as the condition holds.`);
+      } else {
+        unconverted.push('read_only');
+        note('warning', r.__row, r.name, `read_only "${lockWhen}" is a condition that could not be converted: it is kept but the question is editable.`);
       }
     }
 

@@ -32,6 +32,14 @@ FHIR:
   holds and the question is empty; exporting turns it back into the `required` cell. A
   condition that cannot be written as FHIRPath is kept as text and reported, and the
   question stays optional.
+  A `read_only` cell that holds a condition (such as `${age} < 18`) means "the question
+  is visible but locked while this is true". FHIR cannot lock a question by a condition
+  (its read-only flag is only yes or no), so the question is **hidden** while the
+  condition holds and shown when it does not (also while the answers it reads are still
+  empty); this is reported on import. (The builder's preview shows such a question dimmed rather than removed.) Exporting turns it back into the `read_only` cell.
+  Keep in mind that a hidden question's answer is not kept, so a value that is meant to
+  stay visible but locked needs a plain `read_only` of `yes`. A condition that cannot be
+  written as FHIRPath is kept as text, reported, and the question stays editable.
 - **Default values** — a default answer is kept. A default that is a calculation, such
   as `today()`, `now()` or `${weight} + 1`, is worked out once, when the form opens,
   from the answers present at that moment (so `${weight} + 1` stays empty while

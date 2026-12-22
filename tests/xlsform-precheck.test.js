@@ -512,7 +512,7 @@ describe('fourth review round', () => {
     expect(survey(q, { issues }).find((r) => r.name === 'n').constraint).toBe('');
     expect(issues.some((i) => i.nodeId === 'n')).toBe(true);
   });
-  it('a read_only condition is kept and reported', () => {
+  it('a read_only condition is applied as a show condition and reported', () => {
     const { q, issues } = toQ([['type', 'name', 'label', 'read_only'], ['text', 'a', 'A', "${b}='x'"], ['text', 'b', 'B']]);
     expect(issues.some((i) => i.nodeId === 'a' && /read_only/.test(i.message))).toBe(true);
     expect(survey(q).find((r) => r.name === 'a').read_only).toBe("${b}='x'");

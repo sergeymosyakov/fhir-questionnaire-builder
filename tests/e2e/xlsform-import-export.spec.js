@@ -145,6 +145,20 @@ test.describe('XLSForm import', () => {
     await expect(badge).not.toHaveClass(/preview-constraint-badge--fail/);
   });
 
+  test('a read_only condition hides the question while it holds', async ({ page }) => {
+    await start(page);
+    await loadXlsform(page, SAMPLE_XLSX);
+    await expect(page.locator('[data-preview-id="full_name"]')).toBeVisible({ timeout: 15_000 });
+    const school = page.locator('[data-preview-id="school"]');
+    await expect(school).not.toHaveClass(/lform-waiting/);
+    await page.locator('[data-preview-id="age"] input').first().fill('40');
+    await commitInputAndRender(page);
+    await expect(school).toHaveClass(/lform-waiting/); // the builder preview shows a disabled question dimmed
+    await page.locator('[data-preview-id="age"] input').first().fill('10');
+    await commitInputAndRender(page);
+    await expect(school).not.toHaveClass(/lform-waiting/);
+  });
+
   test('a condition inside a repeat follows its own entry', async ({ page }) => {
     await start(page);
     await loadXlsform(page, SAMPLE_XLSX);

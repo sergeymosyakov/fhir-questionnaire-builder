@@ -4,7 +4,7 @@ import { writeWorkbook, rowsToObjects } from '../js/fhir/converters/xlsform/xlsx
 import { toFHIR } from '../js/fhir/converters/xlsform/to-fhir.js';
 
 const survey = [
-  ['type', 'name', 'label', 'hint', 'required', 'relevant', 'calculation', 'constraint', 'constraint_message', 'default', 'appearance', 'parameters', 'repeat_count'],
+  ['type', 'name', 'label', 'hint', 'required', 'relevant', 'calculation', 'constraint', 'constraint_message', 'default', 'appearance', 'parameters', 'repeat_count', 'read_only'],
   ['note', 'intro', 'Health intake — please answer every question you can.'],
   ['begin group', 'about', 'About you'],
   ['text', 'full_name', 'Full name', 'As on your ID', 'yes'],
@@ -15,6 +15,7 @@ const survey = [
   ['select_one city', 'city', 'Town (only the towns of your region)', '', '', '', '', '', '', '', 'minimal'],
   ['select_one yes_no', 'pregnant', 'Are you pregnant?', '', '', "${sex} = 'female' and ${age} >= 12"],
   ['text', 'guardian', 'Parent or guardian name', 'Needed for anyone under 18', '${age} < 18'],
+  ['text', 'school', 'School', 'Hidden for adults (a read_only condition becomes a show condition)', '', '', '', '', '', '', '', '', '', '${age} >= 18'],
   ['text', 'helper', 'Name of the person helping you', '', '', "${age} < 18 or ${age} >= 75 and ${full_name} != ''"],
   ['calculate', 'summary', 'Summary', '', '', '', "concat(${full_name}, ' (', ${age}, ')')"],
   ['end group'],
@@ -56,7 +57,7 @@ const settings = [['form_title', 'form_id', 'version', 'default_language'], ['He
 // French: the labels (and the hint of the name) travel as translations
 const FR = {
   intro: "Formulaire d'accueil santé — répondez à toutes les questions que vous pouvez.", about: 'À propos de vous', full_name: 'Nom complet', visit_date: 'Date de la visite',
-  age: 'Âge en années', sex: 'Sexe', guardian: 'Nom du parent ou tuteur', body: 'Mesures', height_cm: 'Taille (cm)', weight_kg: 'Poids (kg)', habits: 'Habitudes',
+  age: 'Âge en années', sex: 'Sexe', guardian: 'Nom du parent ou tuteur', school: 'École', body: 'Mesures', height_cm: 'Taille (cm)', weight_kg: 'Poids (kg)', habits: 'Habitudes',
   smoker: 'Fumez-vous ?', medicines: 'Médicaments que vous prenez', medicine: 'Nom du médicament', dose_mg: 'Dose (mg)', symptoms: 'Symptômes actuels',
 };
 const FR_HINT = { full_name: "Comme sur votre pièce d'identité", guardian: 'Nécessaire pour toute personne de moins de 18 ans' };
