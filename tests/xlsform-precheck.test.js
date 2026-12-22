@@ -322,8 +322,8 @@ describe('second review round', () => {
       'xl/_rels/workbook.xml.rels': '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="x" Target="worksheets/sheet1.xml"/></Relationships>',
       'xl/worksheets/sheet1.xml': `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${rowsXml}</sheetData></worksheet>`,
     };
-    expect(() => readWorkbook(writeZip(files))).toThrow(/too large/); // millions of cells would not finish within the 5 s timeout
-  }, 5000);
+    expect(() => readWorkbook(writeZip(files))).toThrow(/too large/); // millions of cells would not finish within the 20 s timeout (0.8 s alone, 12 s seen on a loaded machine)
+  }, 20000);
 });
 
 describe('third review round', () => {

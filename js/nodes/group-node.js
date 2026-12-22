@@ -7,6 +7,7 @@ import { GTableRenderer } from './gtable-renderer.js';
 //   _collapsible, _renderXhtml, _renderStyle, _prefix, _definition,
 //   _codes, _supportLinks, _hidden, _designNote, _unknownExtensions, _helpText
 import { BaseNode, isRelevantItem } from './base-node.js';
+import { iconKey, pruneEntryIcons } from './group-icons.js';
 import { isDescendant } from '../utils.js';
 
 export class GroupNode extends BaseNode {
@@ -55,9 +56,7 @@ export class GroupNode extends BaseNode {
 
   // ── Re-evaluate pass/fail icon for this group after a value change ────────
   // Called by GroupNode.updateAll() (wired as rc.updateGroupIcons in preview-form.js), which iterates groupIconMap.
-  refreshIcon(rc) {
-    const entry = rc.groupIconMap.get(this.id);
-    if (!entry) return;
+  refreshIcon(rc, entry) {
     const { icon, descendants, path } = entry;
     const { ctx } = rc;
     // Calculated group: its own expression drives it, children are irrelevant.
@@ -190,7 +189,7 @@ export class GroupNode extends BaseNode {
     const descendants = rc.visible.filter(r =>
       r.node.type === 'item' && !r.disabled && !r.hidden && isDescendant(r.node.id, this)
     );
-    if (iconEl) rc.groupIconMap.set(this.id, { icon: iconEl, descendants, node: this, path: rc.instancePath });
+    if (iconEl) rc.groupIconMap.set(iconKey(this.id, rc.instancePath), { icon: iconEl, descendants, node: this, path: rc.instancePath }); // one per entry of a repeat
 
     if (this._previewCollapsed) return;
 
@@ -213,6 +212,7 @@ export class GroupNode extends BaseNode {
   // own instance path so values / enableWhen / validation are scoped per entry.
   _renderInstances(target, rc) {
     const parentPath = rc.instancePath || [];
+    pruneEntryIcons(rc, this.id, parentPath);
     const min = (this._minOccurs && this._minOccurs > 0) ? this._minOccurs : 1;
     let count = rc.instanceCount(this.id, parentPath);
     while (count < min) { rc.addInstance(this.id, parentPath); count++; }
@@ -273,8 +273,8 @@ export class GroupNode extends BaseNode {
   // Refresh pass/fail icons on every rendered group.
   // Called from preview-form.js via _rc.updateGroupIcons after a value change.
   static updateAll(rc) {
-    for (const [, { node }] of rc.groupIconMap.entries()) {
-      node.refreshIcon(rc);
+    for (const entry of rc.groupIconMap.values()) {
+      entry.node.refreshIcon(rc, entry);
     }
   }
 

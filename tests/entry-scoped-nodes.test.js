@@ -7,7 +7,7 @@ vi.mock('../js/ui/modals/explain-modal.js', () => ({ show, showAudit: vi.fn() })
 
 const { ItemNode } = await import('../js/nodes/item-node.js');
 const { GroupNode } = await import('../js/nodes/group-node.js');
-const { withLatestCtx } = await import('../js/preview/render-ctx.js');
+const { withLatestCtx, usablePending } = await import('../js/preview/render-ctx.js');
 
 const P0 = [{ id: 'meds', idx: 0 }];
 const P1 = [{ id: 'meds', idx: 1 }];
@@ -82,17 +82,57 @@ describe('GroupNode in a repeat entry', () => {
     const qty = Object.assign(new ItemNode({ title: 'q' }), { id: 'q', itemType: 'quantity', children: [] });
     const icon = document.createElement('span');
     const g = group();
-    rc.groupIconMap = new Map([['g', { icon, descendants: [{ node: qty, ok: true, path: P1 }], node: g, path: P1 }]]);
-    g.refreshIcon(rc);
+    rc.groupIconMap = new Map([['g\u0000x', { icon, descendants: [{ node: qty, ok: true, path: P1 }], node: g, path: P1 }]]);
+    GroupNode.updateAll(rc);
     expect(rc.formPaths).toContain(P1);
   });
   it('refreshIcon re-judges a calculated group on the entry it was registered for', () => {
     const rc = rcFor([]);
     const icon = document.createElement('span');
     const g = group({ _calculatedExpr: '1', constraint });
-    rc.groupIconMap = new Map([['g', { icon, descendants: [], node: g, path: P1 }]]);
-    g.refreshIcon(rc);
+    rc.groupIconMap = new Map([['g\u0000x', { icon, descendants: [], node: g, path: P1 }]]);
+    GroupNode.updateAll(rc);
     expect(rc.calls).toEqual([{ id: 'g', qr: 'qr-1' }]);
+  });
+});
+
+describe('group icons of the entries of a repeat', () => {
+  it('each entry keeps its own icon, judged on its own answers', () => {
+    const rc = rcFor([]);
+    const g = Object.assign(new GroupNode({ title: 'g' }), { id: 'g', children: [], _calculatedExpr: '1', constraint });
+    const icon0 = document.createElement('span');
+    const icon1 = document.createElement('span');
+    rc.groupIconMap = new Map([['g\u0000a', { icon: icon0, descendants: [], node: g, path: P0 }], ['g\u0000b', { icon: icon1, descendants: [], node: g, path: P1 }]]);
+    GroupNode.updateAll(rc);
+    expect(rc.calls).toEqual([{ id: 'g', qr: 'qr-0' }, { id: 'g', qr: 'qr-1' }]);
+  });
+});
+
+describe('group icon registration', () => {
+  it('registers one record per entry, with the path it was rendered for', () => {
+    const rc = rcFor(P0, { groupIconMap: new Map() });
+    const g = Object.assign(new GroupNode({ title: 'g' }), { id: 'g', children: [item()], _previewCollapsed: true });
+    const icon0 = document.createElement('span');
+    g._renderChildren({ _iconEl: icon0 }, document.createElement('div'), rc);
+    rc.instancePath = P1;
+    const icon1 = document.createElement('span');
+    g._renderChildren({ _iconEl: icon1 }, document.createElement('div'), rc);
+    expect(rc.groupIconMap.size).toBe(2);
+    expect([...rc.groupIconMap.values()].map((e) => [e.icon, e.path])).toEqual([[icon0, P0], [icon1, P1]]);
+  });
+});
+
+describe('a stashed evaluation context', () => {
+  it('is used while no entry was added or removed after it was built', () => {
+    const ctx = { entryChanges: 2 };
+    expect(usablePending(ctx, 2)).toBe(ctx);
+  });
+  it('is dropped once an entry was added or removed: it indexes entries that moved', () => {
+    expect(usablePending({ entryChanges: 2 }, 3)).toBeNull();
+  });
+  it('is nothing when there is none', () => {
+    expect(usablePending(null, 0)).toBeNull();
+    expect(usablePending(undefined, 0)).toBeNull();
   });
 });
 
@@ -101,7 +141,7 @@ describe('group icons while typing', () => {
     const rc = rcFor([]);
     const icon = document.createElement('span');
     const g = Object.assign(new GroupNode({ title: 'g' }), { id: 'g', children: [], _calculatedExpr: '1', constraint });
-    rc.groupIconMap = new Map([['g', { icon, descendants: [], node: g, path: P1 }]]);
+    rc.groupIconMap = new Map([['g\u0000x', { icon, descendants: [], node: g, path: P1 }]]);
     const latest = { fp: {}, qr: 'newer', envVars: {}, qrs: new Map([[JSON.stringify(P1), 'newer-qr-1']]) };
     GroupNode.updateAll(withLatestCtx(rc, latest));
     expect(rc.calls).toEqual([{ id: 'g', qr: 'newer-qr-1' }]);

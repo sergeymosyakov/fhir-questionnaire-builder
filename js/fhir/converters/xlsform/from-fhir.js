@@ -112,8 +112,8 @@ export function toSheets(q, opts = {}) {
   const note = (severity, nodeId, message) => issues.push({ severity, nodeId: nodeId || '', message });
 
   const types = new Map();
-  const mark = (items, inRepeat) => { for (const i of items || []) { types.set(i.linkId, { type: i.type, repeats: !!i.repeats, ack: classifyType(xlExt(i, 'type') || '').scalar === 'acknowledge', inRepeat, codes: (i.answerOption || []).map((o) => String(o.valueCoding?.code ?? '')) }); mark(i.item, inRepeat || (i.type === 'group' && !!i.repeats)); } };
-  mark(q.item, false);
+  const mark = (items, chain) => { for (const i of items || []) { types.set(i.linkId, { type: i.type, repeats: !!i.repeats, ack: classifyType(xlExt(i, 'type') || '').scalar === 'acknowledge', inRepeat: chain.length > 0, chain, codes: (i.answerOption || []).map((o) => String(o.valueCoding?.code ?? '')) }); mark(i.item, i.type === 'group' && i.repeats ? [...chain, i.linkId] : chain); } };
+  mark(q.item, []);
   const typeOf = (n) => types.get(n);
 
   // XLSForm needs one name per choice, and no space in the name of a select_multiple choice
@@ -215,7 +215,7 @@ export function toSheets(q, opts = {}) {
       } else if (origRel && unconv.has('relevant') && !ewe) row.relevant = origRel;
       if (ewe) {
         // the condition text from the import, while it still gives this FHIRPath; FHIR needs both the rules and the expression to hold
-        if (sameFhirPath(origRel, ewe, { typeOf, noRepeatRefs: true })) row.relevant = row.relevant && row.relevant !== origRel ? `(${row.relevant}) and (${origRel})` : origRel;
+        if (sameFhirPath(origRel, ewe, { typeOf, repeatChain: typeOf(item.linkId)?.chain })) row.relevant = row.relevant && row.relevant !== origRel ? `(${row.relevant}) and (${origRel})` : origRel;
         else note('warning', item.linkId, 'An enableWhenExpression that did not come from an XLSForm condition has no XLSForm form and is not exported.');
       }
       const stale = xlExt(item, 'was_display') && item.type !== 'display'; // a note that became a question: its hint/required/read_only extras are not the question's

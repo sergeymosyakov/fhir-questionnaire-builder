@@ -68,15 +68,18 @@ export function toFHIR(parsed, opts = {}) {
 
   // question name → FHIR type, so expressions can be read before the question is built
   const types = new Map();
-  let repeatDepth = 0;
+  const open = []; // the groups open at this row, as the tree is built below: any end row closes the innermost one, a begin row without a name opens none
+  const chains = new Map(); // row → the repeats around it, outermost first (a repeat group's own row is outside it)
   for (const r of survey.rows) {
     const c = classifyType(r.type);
-    const inRepeat = repeatDepth > 0;
+    const chain = open.filter((g) => g.repeat).map((g) => g.name);
+    const inRepeat = chain.length > 0;
+    chains.set(r, chain);
     const calcType = () => { const ast = parseExpr(r.calculation); return (ast && resultType(ast, (n) => types.get(n))) || (calculatesText(r.calculation) ? 'string' : c.fhirType); };
-    if (c.kind === 'item' && r.name) types.set(r.name, { type: c.scalar === 'calculate' ? calcType() : c.fhirType, repeats: !!c.repeats, ack: c.scalar === 'acknowledge', inRepeat, codes: c.list ? (lists.get(c.list) || []).map((o) => String(o.name)) : undefined });
-    else if ((c.kind === 'begin-group' || c.kind === 'begin-repeat') && r.name) types.set(r.name, { type: 'group', inRepeat });
-    if (c.kind === 'begin-repeat') repeatDepth++;
-    else if (c.kind === 'end-repeat' && repeatDepth) repeatDepth--;
+    if (c.kind === 'item' && r.name) types.set(r.name, { type: c.scalar === 'calculate' ? calcType() : c.fhirType, repeats: !!c.repeats, ack: c.scalar === 'acknowledge', inRepeat, chain, codes: c.list ? (lists.get(c.list) || []).map((o) => String(o.name)) : undefined });
+    else if ((c.kind === 'begin-group' || c.kind === 'begin-repeat') && r.name) types.set(r.name, { type: 'group', inRepeat, chain });
+    if (c.kind === 'end-group' || c.kind === 'end-repeat') open.pop();
+    else if ((c.kind === 'begin-group' || c.kind === 'begin-repeat') && r.name) open.push({ name: r.name, repeat: c.kind === 'begin-repeat' });
   }
   // a calculate may read one defined below it: type them again now that every question is known
   for (let again = true, pass = 0; again && pass <= survey.rows.length; pass++) { // a chain of calculates settles in as many passes as it is long
@@ -223,7 +226,7 @@ export function toFHIR(parsed, opts = {}) {
         if (parsedRelevant.enableBehavior) item.enableBehavior = parsedRelevant.enableBehavior;
       } else {
         const ast = parseExpr(r.relevant);
-        const fp = isBoolean(ast) ? toFhirPath(ast, { typeOf, noRepeatRefs: true }) : null; // a text or number would never read as true in the preview
+        const fp = isBoolean(ast) ? toFhirPath(ast, { typeOf, repeatChain: chains.get(r) }) : null; // a text or number would never read as true in the preview
         if (fp) extensions.push({ url: FHIR.enableWhenExpression, valueExpression: { language: 'text/fhirpath', expression: fp } });
         else { unconverted.push('relevant'); note('warning', r.__row, r.name, `relevant "${r.relevant}" could not be converted to an enableWhen or FHIRPath condition: it is kept but the question is always shown.`); }
       }

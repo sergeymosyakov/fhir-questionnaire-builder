@@ -14,6 +14,7 @@
 //               own renderer (stacked, gtable, header/footer, etc.) recursively.
 
 import { BaseNode } from './base-node.js';
+import { pruneEntryIcons } from './group-icons.js';
 
 export class GTableRenderer {
   /** @param {import('./group-node.js').GroupNode} group */
@@ -123,6 +124,7 @@ export class GTableRenderer {
   // ── Repeating rows: one <tr> per instance ────────────────────────────────
   _renderRepeatingRows(tbody, rc, instancePath) {
     const group = this._group;
+    pruneEntryIcons(rc, group.id, instancePath);
     const min = (group._minOccurs != null && group._minOccurs > 0) ? group._minOccurs : 1;
     let count = rc.instanceCount(group.id, instancePath);
     while (count < min) { rc.addInstance(group.id, instancePath); count++; }

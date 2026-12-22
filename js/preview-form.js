@@ -1,5 +1,5 @@
 // ── Right panel: reactive preview form ─────────────────────────────────────────
-import { _rc as _defaultRc, withLatestCtx } from './preview/render-ctx.js';
+import { _rc as _defaultRc, withLatestCtx, usablePending } from './preview/render-ctx.js';
 import { BaseNode } from './nodes/index.js';
 import { GroupNode } from './nodes/group-node.js';
 import { AppEvents, EventState } from './events.js';
@@ -68,6 +68,7 @@ export class PreviewForm {
     this._renderTimer    = null;   // debounce handle for RESPONSE_CHANGED
     this._calcCache      = null;   // { nodeMap, order } — cached dep-graph, invalidated on REINIT_FORM
     this._pendingCtx     = null;   // result of last _reCalc(), consumed by next _asyncRender
+    this._entryChanges   = 0;      // entries added or removed so far: a pending context built before one indexes entries that moved
     this._lastVisibleSig = null;   // nodesSig\trepSig fingerprint; fast/partial path when unchanged
     this._lastRepCounts  = null;   // Map<nodeId, length> — used by partial rebuild to detect which row changed
     this._lastRepDataSz  = null;   // Map<nodeId, JSON hash> — detects data changes inside instances (e.g. enableWhen in gtable)
@@ -94,14 +95,14 @@ export class PreviewForm {
       _rc.translations    = questDoc.translations;
       _rc.calcFormOk      = (node, path = _rc.instancePath) => this._calcFormOk(node, path);
       // icons follow the answers as they stand now, not those of the last render
-      _rc.updateGroupIcons = () => GroupNode.updateAll(withLatestCtx(_rc, this._pendingCtx));
+      _rc.updateGroupIcons = () => GroupNode.updateAll(withLatestCtx(_rc, this._pending()));
       _rc.getValue        = id => answerStore.get(id, _rc.instancePath);
       _rc.getAll          = id => answerStore.getAll(id, _rc.instancePath);
       _rc.set             = (id, v) => answerStore.set(id, v, _rc.instancePath);
       _rc.remove          = id => answerStore.remove(id, _rc.instancePath);
       _rc.instanceCount   = (id, p) => answerStore.instanceCount(id, p);
-      _rc.addInstance     = (id, p) => answerStore.addInstance(id, p);
-      _rc.removeInstance  = (id, i, p) => answerStore.removeInstance(id, i, p);
+      _rc.addInstance     = (id, p) => { this._entryChanges++; return answerStore.addInstance(id, p); };
+      _rc.removeInstance  = (id, i, p) => { this._entryChanges++; answerStore.removeInstance(id, i, p); };
       _rc.evalChildren    = (children, p) => {
         const r = [];
         for (const ch of children) evaluateNode(ch, _rc.ctx, r, false, p);
@@ -329,10 +330,13 @@ export class PreviewForm {
     return out;
   }
 
+  // The stashed context, unless entries were added or removed after it was built
+  _pending() { return usablePending(this._pendingCtx, this._entryChanges); }
+
   // Group icons and the form badge from the newest evaluation: a keystroke during this render has already produced a newer one than `ctx`.
   _refreshStatus(visible, ctx, statusBadge) {
-    const latest = this._pendingCtx ?? ctx;
-    GroupNode.updateAll(withLatestCtx(this._rc, this._pendingCtx));
+    const latest = this._pending() ?? ctx;
+    GroupNode.updateAll(withLatestCtx(this._rc, this._pending()));
     statusBadge.update({ visible, ctx: latest, entryResults: this._entryResultsOf(visible) });
   }
 
@@ -379,6 +383,7 @@ export class PreviewForm {
       const ctx = { answerStore: this._answerStore, fp: fhirpath, qr, envVars, qrFor: this._entryQRs(base) };
       // Stash so the next _asyncRender (triggered by RESPONSE_CHANGED) can reuse
       // this result instead of running evalCalcNodes a second time.
+      ctx.entryChanges = this._entryChanges;
       this._pendingCtx = ctx;
       return ctx;
     }
@@ -454,7 +459,7 @@ export class PreviewForm {
     const { search, statusBadge, languageMenu } = this._chrome;
     // Reuse the context stashed by the last _reCalc() call (e.g. from a node's
     // _reCalc callback) so we don't run evalCalcNodes a second time per change.
-    const ctx = this._pendingCtx || this._reCalc();
+    const ctx = this._pending() || this._reCalc();
     this._pendingCtx = null;
     await _yield();
     if (version !== this._renderVersion) { progress.hide(); return; }

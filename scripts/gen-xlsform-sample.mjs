@@ -30,6 +30,7 @@ const survey = [
   ['begin repeat', 'medicines', 'Medicines you take'],
   ['text', 'medicine', 'Medicine name', '', 'yes'],
   ['integer', 'dose_mg', 'Dose (mg)', '', '', '', '', '. > 0', 'The dose must be above zero'],
+  ['text', 'dose_reason', 'Why this dose?', '', '', "${dose_mg} > 500 or ${dose_mg} < 5 and string-length(${medicine}) > 2"],
   ['end repeat'],
   ['begin repeat', 'contacts', 'Emergency contacts (two)', '', '', '', '', '', '', '', '', '', '2'],
   ['text', 'contact_name', 'Contact name'],

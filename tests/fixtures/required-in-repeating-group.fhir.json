@@ -1,0 +1,21 @@
+{
+  "resourceType": "Questionnaire",
+  "id": "required-in-repeating-group",
+  "title": "Required items in repeating groups",
+  "status": "active",
+  "item": [
+    {
+      "linkId": "meds",
+      "text": "Medication",
+      "type": "group",
+      "repeats": true,
+      "item": [
+        { "linkId": "name", "text": "Name", "type": "string", "required": true },
+        { "linkId": "dose", "text": "Dose", "type": "integer", "extension": [
+          { "url": "http://hl7.org/fhir/StructureDefinition/minValue", "valueInteger": 1 },
+          { "url": "http://hl7.org/fhir/StructureDefinition/maxValue", "valueInteger": 10 }
+        ] }
+      ]
+    }
+  ]
+}
