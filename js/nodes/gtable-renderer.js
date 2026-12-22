@@ -195,7 +195,7 @@ export class GTableRenderer {
   // Shows small icon badges in the column <th> for properties that are the same
   // for every row: enableWhen condition, readOnly, calculatedExpression,
   // constraint, support links.
-  _buildColIndicators(th, ch, _rc) {
+  _buildColIndicators(th, ch, rc) {
     // enableWhen / enableWhenExpression → 👁️
     if (ch.enableWhen?.length || ch.enableWhenExpression) {
       const ind = document.createElement('span');
@@ -236,7 +236,7 @@ export class GTableRenderer {
 
     // constraint → ⚠️
     if (ch.constraint?.length) {
-      const msgs = ch.constraint.map(c => c.human || c.expression || c.key).filter(Boolean);
+      const msgs = ch.constraint.map(c => ch.constraintMessage(c, rc) || c.expression || c.key).filter(Boolean);
       const ind = document.createElement('span');
       ind.className    = 'gtable-col-ind';
       ind.textContent  = '⚠️';

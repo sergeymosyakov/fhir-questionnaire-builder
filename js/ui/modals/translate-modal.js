@@ -115,7 +115,7 @@ export class TranslateModal extends Modal {
   // ── Load existing translations for editing (skips API) ────────────────────
   _loadExisting(lang) {
     const qd    = this._questDoc;
-    const store = qd.translations?.[lang] ?? { title: '', items: {}, opts: {}, ui: {} };
+    const store = qd.translations?.[lang] ?? { title: '', items: {}, opts: {}, ui: {}, msgs: {} };
     const entries = [];
 
     if (qd.meta.title) entries.push({ key: '__title__', original: qd.meta.title, translated: store.title || '' });
@@ -136,6 +136,7 @@ export class TranslateModal extends Modal {
             entries.push({ key, original: display, isOpt: true, translated: store.opts[key] ?? '' });
           }
         }
+        for (const { key, human } of _constraintMessages(node)) entries.push({ key, original: human, isMsg: true, translated: _own(store.msgs, key) ?? '' });
         walk(node.children || []);
       }
     }
@@ -180,6 +181,7 @@ export class TranslateModal extends Modal {
         for (const { code, display } of opts) {
           if (display) entries.push({ key: node.id + '__' + code, original: display, isOpt: true });
         }
+        for (const { key, human } of _constraintMessages(node)) entries.push({ key, original: human, isMsg: true });
         walk(node.children || []);
       }
     }
@@ -338,6 +340,7 @@ export class TranslateModal extends Modal {
     if (!qd.translations[lang].ui)       qd.translations[lang].ui       = {};
     if (!qd.translations[lang].xhtml)    qd.translations[lang].xhtml    = {};
     if (!qd.translations[lang].markdown) qd.translations[lang].markdown = {};
+    if (!qd.translations[lang].msgs)     qd.translations[lang].msgs     = {};
     const store = qd.translations[lang];
 
     for (const row of this._reviewRows) {
@@ -348,6 +351,8 @@ export class TranslateModal extends Modal {
         store.ui[row.key.slice(6)] = val;   // strip '__ui__' prefix
       } else if (row.isOpt) {
         store.opts[row.key] = val;
+      } else if (row.isMsg) {
+        if (val.trim()) store.msgs[row.key] = val; else delete store.msgs[row.key];  // the message of a constraint, keyed by item and rule; a blank one is no translation
       } else if (row.isXhtml) {
         store.xhtml[row.key] = val;  // translated XHTML
       } else if (row.isMarkdown) {
@@ -364,6 +369,11 @@ export class TranslateModal extends Modal {
   // Modal lifecycle — no built-in apply button; actions are in the review footer
   _apply()  { /* handled by _applyTranslations */ }
   _cancel() { this.close(); }
+}
+
+// ── Helper: the messages of a node's constraints, keyed as translations[lang].msgs ──
+function _constraintMessages(node) {
+  return (node.constraint || []).filter(c => c.key && c.human).map(c => ({ key: node.id + '__' + c.key, human: c.human }));
 }
 
 // ── Helper: extract answer option codes + labels from a node ─────────────────

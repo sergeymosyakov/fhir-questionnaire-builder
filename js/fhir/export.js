@@ -424,7 +424,7 @@ function _exportTranslations(q, translations) {
         const human = (c.extension || []).find(s => s.url === 'human');
         if (!key || !human) continue;
         const msgExts = langs
-          .filter(l => translations[l].msgs && Object.hasOwn(translations[l].msgs, fi.linkId + '__' + key) && translations[l].msgs[fi.linkId + '__' + key] != null)
+          .filter(l => translations[l].msgs && Object.hasOwn(translations[l].msgs, fi.linkId + '__' + key) && translations[l].msgs[fi.linkId + '__' + key])
           .map(l => _translationExt(l, translations[l].msgs[fi.linkId + '__' + key]));
         if (msgExts.length) human._valueString = { ...(human._valueString || {}), extension: _mergeTranslationExts(human._valueString?.extension || [], msgExts) };
       }

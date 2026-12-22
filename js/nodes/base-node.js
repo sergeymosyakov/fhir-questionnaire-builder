@@ -488,6 +488,13 @@ export class BaseNode {
     explainModal.show(expr, fp, qr, { ...rc.ctx.envVars, resource: qr }); // the variables of the same render as the response
   }
 
+  /** The message of one of this node's constraints in the language shown (its translation, else the message as written). */
+  constraintMessage(c, rc) {
+    const msgs = rc?.activeLanguage ? rc.translations?.[rc.activeLanguage]?.msgs : null;
+    const key = this.id + '__' + c.key;
+    return (msgs && Object.hasOwn(msgs, key) && msgs[key]) || c.human; // a blank translation is no translation
+  }
+
   // Apply XHTML / markdown / plain text to label element.
   // Priority: rendering-xhtml > rendering-markdown > translation > plain text.
   _applyLabelContent(el, rc) {

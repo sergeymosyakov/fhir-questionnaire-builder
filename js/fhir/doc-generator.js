@@ -59,12 +59,13 @@ function flags(node) {
   return f.join(' ');
 }
 
-// kind: 'title' | 'item' | 'opt' — matches questDoc.translations' three text stores.
+// kind: 'title' | 'item' | 'opt' | 'msg' — matches questDoc.translations' text stores.
 function translationsFor(kind, key, translations) {
   const out = [];
   for (const [lang, store] of Object.entries(translations || {})) {
     const text = kind === 'title' ? store.title
       : kind === 'item' ? store.items?.[key]
+      : kind === 'msg' ? (store.msgs && Object.hasOwn(store.msgs, key) ? store.msgs[key] : undefined)
       : store.opts?.[key];
     if (text) out.push({ lang, label: LANGUAGES_MAP.get(lang) || lang, text });
   }
@@ -271,6 +272,7 @@ function walkNode(node, linkIdMap, translations, fp, depth, out, contained) {
     unknownExtensionCount: node._unknownExtensions?.length || null,
     constraints: (node.constraint || []).map(c => ({
       key: c.key, severity: c.severity, human: c.human, expression: c.expression,
+      translations: translationsFor('msg', node.id + '__' + c.key, translations),
     })),
     options: rawOptsToPairs(node._rawAnswerOptions).map(o => ({
       ...o,

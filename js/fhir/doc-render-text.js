@@ -156,6 +156,7 @@ function renderItem(entry, headPrefix, detailIndent) {
   out += renderAnswerSource(entry.answerSource, detailIndent);
   for (const c of entry.constraints) {
     out += `${detailIndent}    Constraint [${c.severity}] ${c.human || c.key}: ${c.expression}\n`;
+    out += renderTranslations(c.translations || [], detailIndent + '  ');
   }
   for (const o of entry.options) {
     const mediaTag = o.answerMedia ? ` [${o.answerMedia.title || o.answerMedia.contentType || 'media'}]` : '';
