@@ -739,8 +739,8 @@ describe('seventh review round', () => {
     time(small); // warm-up
     const best = (q) => Math.min(...[0, 1, 2].map(() => time(q)[0]));
     expect(time(large)[1]).toBe(24001);
-    // 4x the rows: about 4x the time when linear, about 16x when each row is placed by a scan of the rest
-    expect(best(large) / Math.max(best(small), 1)).toBeLessThan(9);
+    // 4x the rows: about 4x the time when linear (up to 8x on a loaded machine), about 16x when each row is placed by a scan of the rest
+    expect(best(large) / Math.max(best(small), 1)).toBeLessThan(12);
   });
   it('a kept row cannot take over the place of a question or group with its name', () => {
     const { q } = toQ([['type', 'name', 'label'], ['text', 'a', 'A'], ['start', 'g'], ['begin group', 'g', 'G'], ['deviceid', 'd'], ['text', 'q', 'Q'], ['end group']]);

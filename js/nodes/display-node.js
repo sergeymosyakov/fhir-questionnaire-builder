@@ -109,6 +109,7 @@ export class DisplayNode extends ItemNode {
     body.appendChild(label);
     this._buildSupportLinks(body, rc);
     this._buildVisHint(body, rc);
+    this._buildItemMedia(body);
     row.appendChild(body);
     // display items have no badges or controls
   }

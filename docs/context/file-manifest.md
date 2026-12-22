@@ -317,6 +317,7 @@ Split out of `docs/CONTEXT.md` (see that file for the rest of the architecture d
 | `js/fhir/converters/xlsform/types.js` | XLSForm row type ↔ FHIR item type classification |
 | `js/fhir/converters/xlsform/expr.js` | XLSForm (XPath subset) expression parser → `toEnableWhen` / `toFhirPath` |
 | `js/fhir/converters/xlsform/lang.js` | `langCode(suffix)` / `langColumn(col)` — the BCP 47 code of a translation column (`label::French (fr)` → `fr`) |
+| `js/fhir/converters/xlsform/media.js` | `mediaOf(row)` / `contentTypeOf(kind, file)` / `columnFor(contentType)` — the media columns of a row and the MIME type of a file name |
 | `js/fhir/converters/xlsform/validate.js` | `validateXlsform(parsed) → Issue[]` — missing sheets/columns, unknown lists, duplicate names, unclosed groups |
 | `js/fhir/converters/xlsform/to-fhir.js` | `toFHIR(parsed, opts) → Questionnaire`; originals kept in `fhir-qb.app/xlsform/*` extensions |
 | `js/fhir/converters/xlsform/from-fhir.js` | `toSheets(q)` / `fromFHIR(q) → .xlsx bytes`; stored originals are written back only while they still match |
@@ -702,6 +703,10 @@ Split out of `docs/CONTEXT.md` (see that file for the rest of the architecture d
 | `tests/e2e/check-form.spec.js` | Settings ▾ → Check my form on a healthy and a broken PHQ-9 |
 | `tests/entry-scoped-expressions.test.js` | Unit tests — constraint and `enableWhenExpression` inside a repeating group read their own entry (`scopedQR`, `entryQR`, nested repeats, fallback to the whole response) |
 | `tests/group-icons.test.js` | Unit tests — per-entry group icon keys and pruning |
+| `tests/xlsform-media.test.js` | Unit tests — media columns ↔ itemMedia, export compatibility report |
+| `tests/xlsform-choice-filter.test.js` | Unit tests — choice_filter → answer-option toggles (parsing with column names, binding, grouping, export) |
+| `tests/answer-options-toggle.test.js` | Unit tests — the answerOptionsToggleExpression item extension and the options the preview offers |
+| `tests/item-media-roundtrip.test.js` | Unit tests — itemMedia kept on questions, notes and groups |
 | `tests/xlsform-translations.test.js` | Unit tests — XLSForm language columns are FHIR translations (label, hint, options) and come back from them (edited, removed, added) |
 | `tests/status-badge-entries.test.js` | Unit tests — the form PASS/FAIL badge counts constraints, required and range rules of items inside repeat entries, each on its own entry |
 | `tests/entry-scoped-nodes.test.js` | Unit tests — item/group nodes judge constraints and explain on the repeat entry their result belongs to (`rc.qrAt(path)`, `groupIconMap` path) |

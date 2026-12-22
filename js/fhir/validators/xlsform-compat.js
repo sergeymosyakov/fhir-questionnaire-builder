@@ -6,10 +6,13 @@ import { APP_URL } from '../urls/app.js';
 import { BUILDER_VERSION_EXTENSION_URL } from '../format-registry.js';
 import { toSheets } from '../converters/xlsform/from-fhir.js';
 import { fixedRepeatCount } from '../converters/xlsform/types.js';
+import { togglesOf } from '../converters/xlsform/expr.js';
 
 const XL = APP_URL.xlsformNs;
 // what the exporter writes; any other extension is reported
-const EXPORTED_EXTS = new Set([FHIR.itemControl, FHIR.hidden, FHIR.hiddenSdc, FHIR.minValue, FHIR.maxValue, FHIR.sliderStepValue, FHIR.minLength, FHIR.regex, FHIR.calculatedExpression, FHIR.constraint, FHIR.initialExpression, FHIR.mimeType, FHIR.enableWhenExpression]);
+const EXPORTED_EXTS = new Set([FHIR.itemControl, FHIR.hidden, FHIR.hiddenSdc, FHIR.minValue, FHIR.maxValue, FHIR.sliderStepValue, FHIR.minLength, FHIR.regex, FHIR.calculatedExpression, FHIR.constraint, FHIR.initialExpression, FHIR.mimeType, FHIR.enableWhenExpression, FHIR.itemMedia]);
+const parse = (text) => { try { const v = JSON.parse(text); return Array.isArray(v) ? v : []; } catch { return []; } };
+const stableToggles = (list) => JSON.stringify(list.map(({ expression, codes }) => [expression, codes]));
 const isOurs = (url) => typeof url === 'string' && (url.startsWith(XL) || url === BUILDER_VERSION_EXTENSION_URL);
 const WRITTEN_CONTROLS = new Set(['slider', 'drop-down', 'help']); // item controls the exporter turns into something
 
@@ -39,8 +42,11 @@ export class XLSFormCompatValidator extends Validator {
       if (item.type === 'url')       warn(id, `"${label}": type "url" has no XLSForm equivalent — exported as a text question.`);
       if (item.code?.length) warn(id, `"${label}": item.code has no XLSForm equivalent and is dropped.`);
       const fixedRepeat = fixedRepeatCount(item) !== undefined; // written as repeat_count
+      const made = (item.extension || []).find((e) => e?.url === XL + 'choice_filter_toggles')?.valueString; // the toggles that came from a choice_filter go back as its text, while unchanged
+      const keptFilter = !!made && stableToggles(togglesOf(item, FHIR.answerOptionsToggleExpression)) === stableToggles(parse(made));
       for (const e of item.extension || []) {
         if (fixedRepeat && (e?.url === FHIR.minOccurs || e?.url === FHIR.maxOccurs)) continue;
+        if (keptFilter && e?.url === FHIR.answerOptionsToggleExpression) continue;
         if (e?.url && !EXPORTED_EXTS.has(e.url) && !isOurs(e.url)) warn(id, `"${label}": extension "${e.url.split('/').pop()}" has no XLSForm equivalent and is dropped.`);
       }
       for (const e of item.extension || []) {

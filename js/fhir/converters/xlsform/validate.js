@@ -60,7 +60,6 @@ export function validateXlsform(parsed) {
     if (c.kind === 'begin-group' || c.kind === 'begin-repeat') stack.push({ ...c, name: id, row: r.__row });
     if (c.list !== undefined) {
       if (!lists.has(c.list)) add('error', r.__row, id, `List "${c.list}" is not in the choices sheet.`);
-      else if (r.choice_filter) add('warning', r.__row, id, 'choice_filter is kept but not applied: all choices are always offered.');
     }
   }
   for (const open of stack) add('error', open.row, open.name, `"${open.name}" is never closed.`);

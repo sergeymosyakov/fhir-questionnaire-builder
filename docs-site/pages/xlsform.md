@@ -75,6 +75,17 @@ are not imported and not written back; the report names them. The file is checke
 loads, and every row that cannot be represented is listed in a report so you know what
 to review.
 
+- **Filtered choices (`choice_filter`)** — a filter such as `region = ${region}` (a column
+  of the choices sheet compared with an earlier answer) offers each option only while its
+  condition holds: with a region chosen, only the towns of that region are listed, and
+  none is listed before a region is chosen. Each option's condition is written as an
+  answer-option toggle; a filter with no FHIRPath form is kept as text and reported, and
+  all choices are offered. Exporting writes the filter back to `choice_filter`.
+- **Media (`image`, `audio`, `video`, `media::image` …)** — the file named in a media
+  column becomes the picture, sound or video of that question or note (first of image,
+  audio, video when several are given; the file name is the address, so it shows in the
+  preview when the file sits next to the builder or the name is a web address).
+  Exporting writes the file name back to the same column.
 - **Languages** — the plain `label` (or the column of the `default_language` in the
   settings sheet) is the text shown; every other language column that names its language
   (`label::French (fr)`, `label::fr`, `hint::French (fr)`, and the same on the choices

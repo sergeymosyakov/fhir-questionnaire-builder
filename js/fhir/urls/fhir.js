@@ -72,6 +72,7 @@ export const FHIR = {
   enableWhenExpression: SDC + '/sdc-questionnaire-enableWhenExpression',
   answerExpression:     SDC + '/sdc-questionnaire-answerExpression',
   candidateExpression:  SDC + '/sdc-questionnaire-candidateExpression',
+  answerOptionsToggleExpression: SDC + '/sdc-questionnaire-answerOptionsToggleExpression',
   launchContext:        SDC + '/sdc-questionnaire-launchContext',
   itemMedia:            SDC + '/sdc-questionnaire-itemMedia',
   answerMedia:          SDC + '/sdc-questionnaire-itemAnswerMedia',

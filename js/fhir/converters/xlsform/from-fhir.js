@@ -2,10 +2,11 @@
 // toSheets(questJson, { issues? }) → { survey, choices, settings } as rows; fromFHIR(questJson) → .xlsx bytes.
 // A stored original (see to-fhir.js) is written back only while it still means what the questionnaire says,
 // or when it never had a FHIR form; a field the user removed in the builder stays removed.
-import { parseExpr, toEnableWhen, toFhirPath, requiredWhenPath, requiredKey } from './expr.js';
+import { parseExpr, toEnableWhen, toFhirPath, requiredWhenPath, requiredKey, togglesOf } from './expr.js';
 import { classifyType, xlsTypeFor, COLUMNS, TODAY, MAX_NAME, fixedRepeatCount } from './types.js';
 import { writeWorkbook } from './xlsx.js';
 import { langColumn } from './lang.js';
+import { columnFor } from './media.js';
 import { FHIR } from '../../urls/fhir.js';
 import { APP_URL } from '../../urls/app.js';
 
@@ -240,6 +241,13 @@ export function toSheets(q, opts = {}) {
         else note('warning', item.linkId, 'An enableWhenExpression that did not come from an XLSForm condition has no XLSForm form and is not exported.');
       }
       const stale = xlExt(item, 'was_display') && item.type !== 'display'; // a note that became a question: its hint/required/read_only extras are not the question's
+      // the media of the question comes back in the column it came from (a new one in the column of its kind)
+      const att = fhirExt(item, FHIR.itemMedia)?.valueAttachment;
+      if (att?.url) {
+        const col = safeCol(xlExt(item, 'media_col')) || columnFor(att.contentType);
+        if (/^data:/i.test(att.url)) note('warning', item.linkId, 'The media of this item is stored in the questionnaire itself; XLSForm keeps media in separate files, so it is not exported.');
+        else if (!row[col]) { row[col] = String(att.url); if (!COLUMNS.includes(col)) extraCols.add(col); }
+      }
       // the other languages: the kept columns, with the text of the translations (a language removed in the builder is no column); a new language is a new column
       const trs = { label: translationsIn(item._text?.extension), hint: translationsIn(kids.find(isHelp)?._text?.extension) };
       const translated = new Set(safeJson(xlExt(item, 'translated_cols'), []).filter((c) => typeof c === 'string' && Object.hasOwn(trs, langColumn(c)?.base)));
@@ -314,6 +322,11 @@ export function toSheets(q, opts = {}) {
 
     row.appearance = appearanceFor(item, row.type);
     row.choice_filter = xlExt(item, 'choice_filter') || '';
+    const madeToggles = xlExt(item, 'choice_filter_toggles'); // the filter went into the toggles: it is written only while they are as they were made
+    if (row.choice_filter && madeToggles && stable(togglesOf(item, FHIR.answerOptionsToggleExpression)) !== stable(safeJson(madeToggles, []).map(({ expression, codes }) => ({ expression, codes })))) {
+      note('warning', item.linkId, `The answer-option toggles of "${item.linkId}" were changed after the import, so its choice_filter is not exported.`);
+      row.choice_filter = '';
+    }
     row.parameters = parametersFor(item, row.type);
     if (item.readOnly && row.type !== 'calculate') row.read_only = 'yes';
     common();

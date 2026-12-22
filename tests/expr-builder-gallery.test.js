@@ -497,7 +497,7 @@ describe('resolveGalleryPattern — date and lab patterns', () => {
       }
     }
     expect(checked).toBeGreaterThan(150);
-  }, 30000);
+  });
 
   it('days-between-dates: exact edge cases and negative spans', () => {
     const d = (start, end) => calc('days-between-dates', { start: ['d', start], end: ['d', end] });

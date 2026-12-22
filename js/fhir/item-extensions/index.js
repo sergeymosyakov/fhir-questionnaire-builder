@@ -14,6 +14,7 @@ import './calculated-expression.js';
 import './initial-expression.js';
 import './answer-expression.js';
 import './candidate-expression.js';
+import './answer-options-toggle-expression.js';
 import './item-control.js';
 import './rendering-style.js';
 import './rendering-xhtml.js';

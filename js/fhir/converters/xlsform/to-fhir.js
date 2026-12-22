@@ -6,8 +6,9 @@
 //   required_message, constraint_message, extra (JSON of columns the importer has no field for), unconverted (JSON list of the
 //   columns whose text could not become FHIR, so the exporter may write them back), settings and choices (on the Questionnaire)
 import { classifyType, isTrue, parseBool, calculatesText, KNOWN_COLUMNS, TODAY, WHOLE_NUMBER, MAX_FIXED_REPEAT } from './types.js';
-import { parseExpr, toEnableWhen, toFhirPath, isExpression, isBoolean, resultType, requiredWhenPath, requiredKey } from './expr.js';
+import { parseExpr, toEnableWhen, toFhirPath, isExpression, isBoolean, resultType, requiredWhenPath, requiredKey, choiceToggles } from './expr.js';
 import { langColumn } from './lang.js';
+import { mediaOf, contentTypeOf } from './media.js';
 import { FHIR } from '../../urls/fhir.js';
 import { APP_URL } from '../../urls/app.js';
 
@@ -179,6 +180,19 @@ export function toFHIR(parsed, opts = {}) {
       if (['barcode', 'hidden', 'calculate', 'range', 'acknowledge', 'image', 'audio', 'video', 'file', 'int'].includes(c.scalar) || c.fhirType === 'open-choice') keep('type', r.type);
       keep('appearance', r.appearance);
       keep('choice_filter', r.choice_filter);
+      if (r.choice_filter && c.list !== undefined && lists.has(c.list)) { // the options a filter offers: answer-option toggles, one per distinct condition
+        const toggles = choiceToggles(r.choice_filter, lists.get(c.list), { typeOf, repeatChain: chains.get(r) });
+        if (toggles) {
+          for (const { expression, codes } of toggles) {
+            extensions.push({ url: FHIR.answerOptionsToggleExpression, extension: [
+              ...codes.map((code) => ({ url: 'option', valueCoding: { code, display: pick(lists.get(c.list).find((o) => String(o.name) === code) || {}, 'label', lang) || code } })),
+              { url: 'expression', valueExpression: { language: 'text/fhirpath', expression } },
+            ] });
+          }
+          keep('choice_filter_toggles', JSON.stringify(toggles)); // what the filter became: the export writes the filter back only while the toggles still say that
+          note('info', r.__row, r.name, `choice_filter "${r.choice_filter}" is applied: each option is offered while its condition holds.`);
+        } else note('warning', r.__row, r.name, `choice_filter "${r.choice_filter}" could not be converted: it is kept but all choices are always offered.`);
+      }
       keep('parameters', r.parameters);
 
       // default
@@ -262,8 +276,13 @@ export function toFHIR(parsed, opts = {}) {
     // columns with no field here (bind::*, media::*, other languages, …) travel as they are
     const hint = pick(r, 'hint', lang);
     const extra = Object.create(null); // a column may be called "constructor" or "__proto__"
+    const media = mediaOf(r); // the image, audio or video of the question: questionnaire-itemMedia
+    if (media) {
+      extensions.push(ext(FHIR.itemMedia, 'Attachment', { contentType: contentTypeOf(media.kind, media.file), url: media.file, title: media.file }));
+      keep('media_col', survey.names?.[media.col] ?? media.col);
+    }
     for (const [col, v] of Object.entries(r)) {
-      if (col === '__row' || v === '') continue;
+      if (col === '__row' || v === '' || (media && col === media.col)) continue;
       // a message column whose condition column is empty has nowhere else to go
       const isGroup = c.kind === 'begin-group' || c.kind === 'begin-repeat';
       const orphanMessage = (col === 'required_message' && !(isTrue(r.required) || (r.required && parseBool(r.required) === null))) || (col === 'constraint_message' && !r.constraint);

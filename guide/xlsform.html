@@ -223,6 +223,17 @@ are not imported and not written back; the report names them. The file is checke
 loads, and every row that cannot be represented is listed in a report so you know what
 to review.</p>
 <ul>
+<li><strong>Filtered choices (<code>choice_filter</code>)</strong> — a filter such as <code>region = ${region}</code> (a column
+of the choices sheet compared with an earlier answer) offers each option only while its
+condition holds: with a region chosen, only the towns of that region are listed, and
+none is listed before a region is chosen. Each option&#39;s condition is written as an
+answer-option toggle; a filter with no FHIRPath form is kept as text and reported, and
+all choices are offered. Exporting writes the filter back to <code>choice_filter</code>.</li>
+<li><strong>Media (<code>image</code>, <code>audio</code>, <code>video</code>, <code>media::image</code> …)</strong> — the file named in a media
+column becomes the picture, sound or video of that question or note (first of image,
+audio, video when several are given; the file name is the address, so it shows in the
+preview when the file sits next to the builder or the name is a web address).
+Exporting writes the file name back to the same column.</li>
 <li><strong>Languages</strong> — the plain <code>label</code> (or the column of the <code>default_language</code> in the
 settings sheet) is the text shown; every other language column that names its language
 (<code>label::French (fr)</code>, <code>label::fr</code>, <code>hint::French (fr)</code>, and the same on the choices

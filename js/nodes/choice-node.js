@@ -48,7 +48,7 @@ export class ChoiceNode extends ItemNode {
     const wrap = createWrap();
 
     let selected = getValue(node.id) || '';
-    let opts     = translateOpts(node, _evalAnswerOpts(node, ctx._fpCtx), ctx);
+    let opts     = translateOpts(node, _evalAnswerOpts(node, ctx._fpCtx, ctx.qrAt?.(ctx.instancePath)), ctx);
     // Repeating select: hide codes already chosen in sibling rows (keep own).
     if (node.repeats) {
       opts = filterSiblingSelected(opts, selected, siblingSelectedCodes(baseRowId(node.id), node.id, getValue));
@@ -335,7 +335,7 @@ export class RadioNode extends ItemNode {
     const { getValue, setValue, onChange, _reCalc } = ctx;
     const wrap = createWrap();
 
-    const opts = translateOpts(node, _evalAnswerOpts(node, ctx._fpCtx), ctx);
+    const opts = translateOpts(node, _evalAnswerOpts(node, ctx._fpCtx, ctx.qrAt?.(ctx.instancePath)), ctx);
     if (!opts.length) {
       const msg = document.createElement('span');
       msg.className = 'radio-no-opts';
@@ -403,7 +403,7 @@ export class OpenChoiceNode extends ItemNode {
     const { getValue, setValue, onChange, _reCalc } = ctx;
     const wrap = createWrap();
 
-    const parsed = translateOpts(node, _evalAnswerOpts(node, ctx._fpCtx), ctx);
+    const parsed = translateOpts(node, _evalAnswerOpts(node, ctx._fpCtx, ctx.qrAt?.(ctx.instancePath)), ctx);
 
     const box = document.createElement('div');
     box.className = 'oc-wrap';
@@ -543,7 +543,7 @@ export class ChecklistNode extends ItemNode {
     const { getValue, setValue, onChange, _reCalc } = ctx;
     const wrap = createWrap();
 
-    const opts = translateOpts(node, _evalAnswerOpts(node, ctx._fpCtx), ctx);
+    const opts = translateOpts(node, _evalAnswerOpts(node, ctx._fpCtx, ctx.qrAt?.(ctx.instancePath)), ctx);
     if (!opts.length) {
       const msg = document.createElement('span');
       msg.className = 'radio-no-opts';
