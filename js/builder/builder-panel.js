@@ -2,6 +2,7 @@
 // Encapsulates builder tree rendering, renumbering, collapse/expand, DnD, and
 // FHIR calc recalculation.  Created once by builder/index.js.
 import { AppEvents, EventState } from '../events.js';
+import { getFhirpath } from '../core/fhirpath.js';
 import { buildQR } from '../fhir/qr-builder.js';
 import { evalCalcNodes, buildCalcCache } from '../fhir/calc.js';
 import { GroupNode } from '../nodes/group-node.js';
@@ -16,7 +17,7 @@ import * as progress from '../ui/progress.js';
 import { RenumberControl } from '../ui/renumber-control.js';
 import { dropStaleCards, nextChildId } from './builder-helpers.js';
 
-const fhirpath = typeof window !== 'undefined' ? window.fhirpath : null;
+const fhirpath = getFhirpath() ?? null;
 
 export class BuilderPanel {
   constructor() {

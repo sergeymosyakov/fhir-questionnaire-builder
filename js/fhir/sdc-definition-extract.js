@@ -1,5 +1,5 @@
 import { FHIR } from './urls/fhir.js';
-import { fhirModel } from './fhir-model.js';
+import { fhirModel, getFhirpath } from '../core/fhirpath.js';
 import { isUnsafeKey } from '../utils.js';
 // ── SDC Definition-based extraction ──────────────────────────────────────────
 // Pure transformation: Questionnaire + QuestionnaireResponse → Bundle of FHIR
@@ -303,7 +303,7 @@ function _inferResourceType(groupItem) {
 }
 
 const defaultEvaluate = (expression, context, qr) =>
-  (typeof window !== 'undefined' && window.fhirpath ? window.fhirpath.evaluate(context, { base: 'QuestionnaireResponse.item', expression }, { resource: qr, context }, fhirModel()) : null);
+  (getFhirpath()?.evaluate(context, { base: 'QuestionnaireResponse.item', expression }, { resource: qr, context }, fhirModel()) ?? null);
 
 function entryFor({ resource, params, context }, qr, evaluate, warnings) {
   const run = (name, expression) => {

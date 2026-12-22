@@ -9,9 +9,8 @@
 // The referenced StructureMap must be a `#id` local reference resolving to a
 // Questionnaire.contained[] resource (added via the Contained Resources panel) —
 // there is no server to fetch an external canonical URL from.
-import { StructureMapDocument } from '../../lib/fhir-structuremap-js.esm.js';
 import { FHIR } from './urls/fhir.js';
-import { createStructureMapEngine } from './structuremap-engine.js';
+import { createStructureMapEngine, parseStructureMap } from './structuremap-engine.js';
 
 function resolveContainedStructureMap(contained, canonical) {
   if (!canonical || !canonical.startsWith('#')) return null;
@@ -49,7 +48,7 @@ export function structureMapPopulate(questJson, sourceResource, { engine = creat
 
   let doc;
   try {
-    doc = StructureMapDocument.fromJSON(sm);
+    doc = parseStructureMap(sm);
   } catch (e) {
     return { qr: null, warnings: [`Could not parse StructureMap: ${e.message}`] };
   }

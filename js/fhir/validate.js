@@ -3,6 +3,7 @@
 // Returns an array of { severity: 'error'|'warning', nodeId, message }.
 
 import { buildDepGraph, detectCycles } from './dep-graph.js';
+import { getFhirpath } from '../core/fhirpath.js';
 import { emitsAnswerOptions } from './import-helpers.js';
 import { splitCodes } from './checklist-codec.js';
 import { itemExtensions } from './item-extensions/index.js';
@@ -63,7 +64,7 @@ function _checkFhirPath(expr, fp) {
 }
 
 /** @param {{ fp?: object }} [opts] the FHIRPath engine for the syntax checks; defaults to the page's, and without one they are skipped */
-export function validateTree(tree, _values = {}, questMeta = null, { fp = typeof window !== 'undefined' ? window.fhirpath : undefined } = {}) {
+export function validateTree(tree, _values = {}, questMeta = null, { fp = getFhirpath() } = {}) {
   const issues = [];
   const target = questMeta?.fhirTarget ?? 'R4';
 

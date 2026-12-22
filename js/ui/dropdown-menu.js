@@ -1,4 +1,5 @@
 import { AppEvents } from '../events.js';
+import { sanitizeHtml } from '../core/html-sanitizer.js';
 
 // ── DropdownMenu base class ───────────────────────────────────────────────────
 // Subclass this to build a .load-wrap button+menu dropdown.
@@ -20,7 +21,8 @@ import { AppEvents } from '../events.js';
 //   tipFhir/tipSpec   — FHIR path / spec badge for tooltip
 
 function _setHtml(el, html) {
-  if (window.DOMPurify) el.innerHTML = window.DOMPurify.sanitize(html);
+  const safe = sanitizeHtml(html);
+  if (safe != null) el.innerHTML = safe;
   else el.textContent = html;
 }
 

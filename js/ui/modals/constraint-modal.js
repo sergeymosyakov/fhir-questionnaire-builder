@@ -3,6 +3,7 @@ import { MODAL_REGISTRY } from './modal-registry.js';
 import { Modal } from './modal-base.js';
 import * as explainModal from './explain-modal.js';
 import { AppEvents, EventState } from '../../events.js';
+import { getFhirpath } from '../../core/fhirpath.js';
 import { createCustomSelect } from '../custom-select.js';
 import { nodePickerModal } from './node-picker-modal.js';
 
@@ -146,7 +147,7 @@ class ConstraintModal extends Modal {
       explainBtn.dataset.tipTitle = 'Evaluate expression';
       explainBtn.dataset.tipBody  = 'Evaluate the FHIRPath expression and show the result tree';
       explainBtn.onclick = () => {
-        const fp = window.fhirpath;
+        const fp = getFhirpath();
         const { qr, env } = _previewCtx || {};
         if (fp && exprInp.value.trim()) explainModal.show(exprInp.value.trim(), fp, qr, env);
       };

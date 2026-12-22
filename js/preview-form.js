@@ -20,10 +20,11 @@ import { serverConfig, CONFIG_KEYS } from './fhir/server-config.js';
 import { ensureLoggedIn } from './fhir/oauth-client.js';
 import { startScheduler } from './fhir/oauth-scheduler.js';
 import { defaultSession } from './core/session.js';
+import { getFhirpath } from './core/fhirpath.js';
 
 import './ui/modals/explain-modal.js';
 
-const fhirpath = window.fhirpath;
+const fhirpath = getFhirpath();
 
 function _yield() {
   if (typeof document !== 'undefined' && document.hidden) {

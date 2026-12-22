@@ -1,5 +1,6 @@
 import { DropdownMenu } from '../dropdown-menu.js';
 import { AppEvents, EventState } from '../../events.js';
+import { getFhirpath } from '../../core/fhirpath.js';
 import * as qrExportModal from '../modals/qr-export-modal.js';
 import * as obsExportModal from '../modals/obs-export-modal.js';
 import { saveFormatModal } from '../modals/save-format-modal.js';
@@ -140,7 +141,7 @@ export class SaveMenu extends DropdownMenu {
       variables:    this._questDoc.variables,
       contained:    this._questDoc.contained,
       translations: this._questDoc.translations,
-      fp:           window.fhirpath,
+      fp:           getFhirpath(),
     });
     try {
       sessionStorage.setItem(DOCS_STORAGE_KEY, JSON.stringify(doc));
