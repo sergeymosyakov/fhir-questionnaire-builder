@@ -94,6 +94,13 @@ to review.
   translation back into its column; a language removed in the builder is no longer a
   column and a language added there becomes a new column named by its code. A column
   whose language has no code (for example `label::Klingon`) is kept as it is.
+  The message of a rule is translated the same way: `constraint_message::French (fr)`
+  is a translation of the message shown when the constraint fails, and so is
+  `required_message::French (fr)` for a `required` that holds a condition (the rule
+  made from it has a message to translate). The preview shows the message in the
+  language chosen, in the tooltip of the constraint badge of a question (not yet in table columns or the generated documentation, and the builder has no field to edit these translations). A plain `required` of
+  `yes` has no rule and no message in FHIR, so its `required_message` columns are kept
+  as they are and not translated.
 
 Columns the builder has no field for (for example `bind::…` or media columns), the extra columns of the choices sheet, answer lists that
 no question uses, and the text of every condition, calculation and constraint are stored

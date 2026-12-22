@@ -6,7 +6,7 @@
 //   required_message, constraint_message, extra (JSON of columns the importer has no field for), unconverted (JSON list of the
 //   columns whose text could not become FHIR, so the exporter may write them back), settings and choices (on the Questionnaire)
 import { classifyType, isTrue, parseBool, calculatesText, KNOWN_COLUMNS, TODAY, WHOLE_NUMBER, MAX_FIXED_REPEAT } from './types.js';
-import { parseExpr, toEnableWhen, toFhirPath, isExpression, isBoolean, resultType, requiredWhenPath, requiredKey, choiceToggles } from './expr.js';
+import { parseExpr, toEnableWhen, toFhirPath, isExpression, isBoolean, resultType, requiredWhenPath, requiredKey, constraintKey, choiceToggles } from './expr.js';
 import { langColumn } from './lang.js';
 import { mediaOf, contentTypeOf } from './media.js';
 import { FHIR } from '../../urls/fhir.js';
@@ -231,7 +231,7 @@ export function toFHIR(parsed, opts = {}) {
         keep('constraint_message', pick(r, 'constraint_message', lang));
         if (fp) {
           extensions.push({ url: FHIR.constraint, extension: [
-            { url: 'key', valueId: `xf-${r.name}`.replace(/[^A-Za-z0-9\-.]/g, '-').slice(0, 64) },
+            { url: 'key', valueId: constraintKey(r.name) },
             { url: 'severity', valueCode: 'error' },
             { url: 'expression', valueString: `%resource.repeat(item).where(linkId='${r.name}').answer.empty() or ${fp}` },
             ...(pick(r, 'constraint_message', lang) ? [{ url: 'human', valueString: pick(r, 'constraint_message', lang) }] : []),
@@ -303,7 +303,16 @@ export function toFHIR(parsed, opts = {}) {
     const labelTrs = translationsOf(r, 'label', survey.names, lang).filter((x) => Object.hasOwn(extra, x.col));
     const hintTrs = hint && item.type !== 'display' ? translationsOf(r, 'hint', survey.names, lang).filter((x) => Object.hasOwn(extra, x.col)) : [];
     if (labelTrs.length) item._text = { extension: labelTrs.map((x) => translationExt(x.code, x.text)) };
-    if (labelTrs.length || hintTrs.length) keep('translated_cols', JSON.stringify([...labelTrs, ...hintTrs].map((x) => x.col)));
+    // the other languages of a rule's message are translations of its `human` text (a plain `required` has no rule to hold them)
+    const humanTrs = (base, key) => {
+      const trs = translationsOf(r, base, survey.names, lang).filter((x) => Object.hasOwn(extra, x.col));
+      const human = extensions.find((e) => e.url === FHIR.constraint && e.extension?.some((x) => x.url === 'key' && x.valueId === key))?.extension.find((x) => x.url === 'human');
+      if (!human || !trs.length) return [];
+      human._valueString = { extension: trs.map((x) => translationExt(x.code, x.text)) };
+      return trs;
+    };
+    const messageTrs = item.type === 'group' || item.type === 'display' ? [] : [...humanTrs('constraint_message', constraintKey(r.name)), ...humanTrs('required_message', requiredKey(r.name))];
+    if (labelTrs.length || hintTrs.length || messageTrs.length) keep('translated_cols', JSON.stringify([...labelTrs, ...hintTrs, ...messageTrs].map((x) => x.col)));
     if (unconverted.length) keep('unconverted', JSON.stringify(unconverted));
     if (noLabel) keep('no_label', '1');
     const hintCol = pickCol(r, 'hint', lang);

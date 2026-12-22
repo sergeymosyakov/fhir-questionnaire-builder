@@ -238,6 +238,9 @@ export const togglesOf = (item, url) => (item.extension || []).filter((e) => e?.
   codes: (e.extension || []).filter((x) => x.url === 'option').map((x) => String(x.valueCoding?.code ?? '')),
 }));
 
+/** Key of the constraint made from an XLSForm `constraint`. */
+export const constraintKey = (name) => `xf-${name}`.replace(/[^A-Za-z0-9\-.]/g, '-').slice(0, 64);
+
 /** Key of the constraint that carries a conditional `required` (so the export can tell it from a constraint of the user's). */
 export const requiredKey = (name) => {
   const safe = String(name).replace(/[^A-Za-z0-9\-.]/g, '-');

@@ -64,6 +64,9 @@ const FR_CHOICE = { female: 'Femme', male: 'Homme', other: 'Autre', yes: 'Oui', 
 const width = survey[0].length;
 survey[0].push('label::French (fr)', 'hint::French (fr)');
 for (const row of survey.slice(1)) { while (row.length < width) row.push(''); row.push(FR[row[1]] ?? '', FR_HINT[row[1]] ?? ''); }
+const FR_MESSAGE = { visit_date: 'La visite ne peut pas avoir lieu plus de 30 jours à l\'avance', age: "L'âge doit être compris entre 0 et 120" }; // the message of a rule, translated
+survey[0].push('constraint_message::French (fr)');
+for (const row of survey.slice(1)) row.push(FR_MESSAGE[row[1]] ?? '');
 survey[0].push('image'); // the media file of a row: the note shows the app's own icon
 for (const row of survey.slice(1)) row.push(row[1] === 'intro' ? 'favicon.svg' : '');
 survey[0].push('choice_filter'); // the towns offered depend on the region chosen
