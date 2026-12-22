@@ -4,6 +4,7 @@
 import { FHIR } from '../../urls/fhir.js';
 import { defaultRangeMessage } from './to-fhir.js';
 import { APP_URL } from '../../urls/app.js';
+import { xpathOf } from './expression.js';
 
 const NS = APP_URL.odmNs;
 const ODM_NS = 'http://www.cdisc.org/ns/odm/v1.3';
@@ -19,6 +20,23 @@ const indent = (xml) => xml.split('\n').map((l) => `  ${l}`).join('\n');
 const parse = (text, fallback) => { try { const v = JSON.parse(text); return v && typeof v === 'object' ? v : fallback; } catch { return fallback; } };
 const stored = (node, name, fallback = null) => { const e = node?.extension?.find((x) => x.url === NS + name); return e ? parse(e.valueString, fallback) : fallback; };
 const fhirExt = (node, url) => (node?.extension || []).filter((e) => e.url === url);
+const ODM_OPS = new Set(['=', '!=', '<', '>', '<=', '>=']);
+const quoted = (s) => (!String(s).includes("'") ? `'${s}'` : !String(s).includes('"') ? `"${s}"` : null); // XPath 1.0 has no escape
+// one enableWhen condition as ODM text (item OIDs by name), or null when it has no such form
+function whenPart(w, oidOf) {
+  const oid = oidOf.get(w.question);
+  if (!oid) return null;
+  const ref = /^[A-Za-z_][A-Za-z0-9_.]*$/.test(oid) ? oid : `\${${oid}}`;
+  if (w.operator === 'exists') return `${ref} ${w.answerBoolean === false ? '=' : '!='} ''`;
+  if (!ODM_OPS.has(w.operator)) return null;
+  const v = w.answerInteger ?? w.answerDecimal;
+  const value = v !== undefined ? String(v) : w.answerBoolean !== undefined ? `${w.answerBoolean}()` : w.answerString !== undefined ? quoted(w.answerString) : w.answerCoding?.code !== undefined ? quoted(w.answerCoding.code) : null;
+  return value === null ? null : `${ref} ${w.operator} ${value}`;
+}
+const whenText = (item, oidOf) => {
+  const parts = (item.enableWhen || []).map((w) => whenPart(w, oidOf));
+  return parts.length && parts.every((p) => p !== null) ? parts.map((p) => `(${p})`).join(item.enableBehavior === 'any' ? ' or ' : ' and ') : null;
+};
 
 // FHIR type → ODM data type
 const DATA_TYPE = { string: 'text', text: 'text', integer: 'integer', decimal: 'float', date: 'date', time: 'time', dateTime: 'datetime', boolean: 'boolean', url: 'URI' };
@@ -47,17 +65,80 @@ export function toOdm(q, opts = {}) {
   const tt = (list, pad) => list.map((t) => `${pad}<TranslatedText${t.lang ? ` xml:lang="${esc(t.lang)}"` : ''}>${esc(t.text)}</TranslatedText>`).join('\n');
   const wrap = (tag, list, pad, attrs = '') => (list.length ? `${pad}<${tag}${attrs}>\n${tt(list, pad + '  ')}\n${pad}</${tag}>` : '');
 
-  const used = { form: new Set(), group: new Set(), item: new Set(), list: new Set() };
+  const used = { form: new Set(), group: new Set(), item: new Set(), list: new Set(), method: new Set(), cond: new Set() };
   // a stored OID is kept as it was (ODM allows any text); one made here is a valid name; a second use gets a suffix
   const unique = (kind, wanted, stored1 = false) => { const base = stored1 ? String(wanted) : id(wanted); let v = base; for (let n = 2; used[kind].has(v); n++) v = `${base}_${n}`; used[kind].add(v); return v; };
   const attrsOf = (extra) => Object.entries(extra || {}).map(([k, v]) => ` ${esc(k)}="${esc(v)}"`).join('');
 
   const itemDefs = []; const codeLists = []; const listKeys = new Map();
+  const oidOf = new Map(); // linkId → the OID its ItemDef got
+  const defs = { method: new Map(), cond: new Map() }; // key → { oid, xml: () => text }
+  // a MethodDef or ConditionDef as one definition per distinct content; its text is made at the end (a condition may name an item exported later)
+  const defOid = (kind, def, text = () => def.formal) => {
+    const key = stable({ oid: def.oid, name: def.name, type: def.type, description: def.description, formal: def.formal ?? null });
+    const hit = defs[kind].get(key);
+    if (hit) return hit.oid;
+    const oid = unique(kind, def.oid, true);
+    defs[kind].set(key, { oid, def, text });
+    return oid;
+  };
+  const defXml = (kind, { oid, def, text }) => {
+    const tag = kind === 'method' ? 'MethodDef' : 'ConditionDef';
+    const description = def.description?.length ? def.description : [{ lang: defLang, text: def.name || oid }];
+    const formal = (text() || []).map((f) => `      <FormalExpression Context="${esc(f.context || 'XPath')}">${esc(f.text)}</FormalExpression>`);
+    const type = kind === 'method' ? ` Type="${esc(def.type || 'Computation')}"` : '';
+    return `    <${tag} OID="${esc(oid)}" Name="${esc(oneLine(def.name || oid))}"${type}>\n${wrap('Description', description, '      ')}${formal.length ? `\n${formal.join('\n')}` : ''}\n    </${tag}>`;
+  };
+
+  // the calculation an item brought from ODM, while the questionnaire still says what it said
+  const methodFor = (item, sameKind) => {
+    const m = stored(item, 'method', null);
+    const calc = fhirExt(item, FHIR.calculatedExpression)[0]?.valueExpression?.expression;
+    if (!m?.def) return null;
+    if (!sameKind) { warn(item.linkId, `The type of "${item.linkId}" was changed, so its imported calculation is not exported.`); return null; }
+    if (m.fp ? calc !== m.fp : calc) return null; // changed, removed or (for one that was never applied) replaced in the builder: the calculation made there is reported as dropped
+    return defOid('method', m.def);
+  };
+  // the collection condition: the imported one while unchanged, joined with the show-when conditions of the builder; one made of them otherwise
+  const conditionFor = (item, what) => {
+    const c = stored(item, 'condition', null);
+    const ewe = fhirExt(item, FHIR.enableWhenExpression)[0]?.valueExpression?.expression;
+    const has = !!item.enableWhen?.length;
+    const stillThere = !!c?.def && (c.fp ? ewe === c.fp : !ewe);
+    const holds = stillThere && (!has || !!xpathOf(c.def)); // a condition in another language cannot be joined to one made in the builder
+    if (stillThere && !holds) warn(item.linkId, `The imported collection condition of ${what} "${item.linkId}" is written in ${c.def.formal?.[0]?.context || 'another language'} and cannot be joined to the show-when condition made in the builder: only the show-when condition is exported.`);
+    const lost = (ewe && !holds) ? 'the FHIRPath show-when condition' : null;
+    if (lost) warn(item.linkId, `For ${what} "${item.linkId}" ${lost} has no ODM form here and is not exported.`);
+    if (!has) return holds ? defOid('cond', c.def) : null;
+    const base = holds ? xpathOf(c.def) : null;
+    const name = `${item.linkId} not shown`;
+    const def = { oid: holds ? c.def.oid : id(`CD.${item.linkId}`), name: holds ? c.def.name : name, type: '', description: holds ? c.def.description : [{ lang: defLang, text: `${what[0].toUpperCase()}${what.slice(1)} "${item.linkId}" is not collected unless its show-when condition holds.` }] };
+    let missing = false;
+    const oid = defOid('cond', { ...def, formal: [{ context: 'XPath', text: `${base ? `(${base.text}) or ` : ''}when:${item.linkId}:${stable(item.enableWhen)}` }] }, () => {
+      const when = whenText(item, oidOf);
+      if (when === null) { missing = true; return []; }
+      return [{ context: 'XPath', text: `${base ? `(${base.text}) or ` : ''}not(${when})` }];
+    });
+    deferredChecks.push(() => { if (missing) warn(item.linkId, `For ${what} "${item.linkId}" the show-when condition has no ODM form here (a question it reads is not exported, or its answer is of a type ODM text cannot compare): it is not exported.`); });
+    return oid;
+  };
+  const deferredChecks = [];
   const itemGroups = []; // { oid, xml }
 
   const listFor = (item, dt) => {
     const meta1 = stored(item, 'codelist', null);
     const opts1 = (item.answerOption || []).map((o) => ({ code: String(o.valueCoding?.code ?? o.valueString ?? o.valueInteger ?? ''), display: String(o.valueCoding?.display ?? o.valueCoding?.code ?? o.valueString ?? o.valueInteger ?? ''), tr: translationsOf(o, 'coding') })).filter((o) => o.code !== '');
+    const href = typeof item.answerValueSet === 'string' && /^https?:\/\//i.test(item.answerValueSet) ? item.answerValueSet : null;
+    if (!opts1.length && href) { // a value set on a server: an external code list
+      const key = `${meta1?.oid ?? ''}\u0000${href}`;
+      if (listKeys.has(key)) return listKeys.get(key);
+      const oid = unique('list', meta1?.oid ?? `CL.${item.linkId}`, !!meta1?.oid);
+      listKeys.set(key, oid);
+      const e = meta1?.external && meta1.external.href === href ? meta1.external : { href };
+      const attrs = ['dictionary', 'version', 'ref', 'href'].filter((k) => e[k]).map((k) => ` ${k === 'dictionary' ? 'Dictionary' : k === 'version' ? 'Version' : k}="${esc(e[k])}"`).join('');
+      codeLists.push(`    <CodeList OID="${esc(oid)}" Name="${esc(oneLine(meta1?.name || item.text || item.linkId))}" DataType="${esc(dt)}"${attrsOf(meta1?.attrs)}>\n      <ExternalCodeList${attrs}/>\n    </CodeList>`);
+      return oid;
+    }
     if (!opts1.length) { warn(item.linkId, `"${item.linkId}" has no answer option with a code${item.answerValueSet ? ' (its options come from a value set)' : ''}: ODM needs a code list with entries, so it is exported without one.`); return null; }
     const key = `${meta1?.oid ?? ''}\u0000${stable(opts1)}`;
     if (listKeys.has(key)) return listKeys.get(key);
@@ -78,6 +159,7 @@ export function toOdm(q, opts = {}) {
     const type = item.type;
     if (type === 'display') { warn(item.linkId, `"${item.linkId}" is a note: ODM has no static text, so it is not exported.`); return; }
     const oid = unique('item', m?.oid ?? `I.${item.linkId}`, !!m?.oid);
+    oidOf.set(item.linkId, oid);
     const choice = type === 'choice' || type === 'open-choice';
     const was = FHIR_OF[String(m?.dataType).toLowerCase()];
     const sameKind = m && (was === type || (was === 'string' && type === 'text') || (choice && stored(item, 'codelist'))); // a long text and a short one are both ODM text
@@ -87,8 +169,9 @@ export function toOdm(q, opts = {}) {
     const length = sameKind && m.length !== undefined ? m.length : item.maxLength;
     const digits = fhirExt(item, FHIR.maxDecimalPlaces)[0]?.valueInteger ?? (sameKind ? m?.significantDigits : undefined);
     const dropped = [];
-    if (item.enableWhen?.length || fhirExt(item, FHIR.enableWhenExpression).length) dropped.push('the show-when condition');
-    if (fhirExt(item, FHIR.calculatedExpression).length) dropped.push('the calculation');
+    const methodOid = methodFor(item, sameKind);
+    const conditionOid = conditionFor(item, 'the question');
+    if (fhirExt(item, FHIR.calculatedExpression).length && !methodOid) dropped.push('the calculation');
     if (item.repeats) dropped.push(choice ? 'the possibility to give several answers' : 'the repetition of the question');
     if (dropped.length) warn(item.linkId, `For "${item.linkId}" ${dropped.join(' and ')} ${dropped.length > 1 ? 'have' : 'has'} no ODM form here and ${dropped.length > 1 ? 'are' : 'is'} not exported.`);
 
@@ -130,20 +213,21 @@ export function toOdm(q, opts = {}) {
     ].filter(Boolean);
     const attrs = `OID="${esc(oid)}" Name="${esc(m?.name ?? id(item.linkId))}" DataType="${esc(dataType)}"${length !== undefined && length !== null && length !== '' ? ` Length="${esc(length)}"` : ''}${digits !== undefined && digits !== null ? ` SignificantDigits="${esc(digits)}"` : ''}${attrsOf(m?.attrs)}`;
     itemDefs.push(body.length ? `    <ItemDef ${attrs}>\n${body.join('\n')}\n    </ItemDef>` : `    <ItemDef ${attrs}/>`);
-    return `        <ItemRef ItemOID="${esc(oid)}" OrderNumber="${ref.n}" Mandatory="${item.required ? 'Yes' : 'No'}"/>`;
+    return `        <ItemRef ItemOID="${esc(oid)}" OrderNumber="${ref.n}" Mandatory="${item.required ? 'Yes' : 'No'}"${methodOid ? ` MethodOID="${esc(methodOid)}"` : ''}${conditionOid ? ` CollectionExceptionConditionOID="${esc(conditionOid)}"` : ''}/>`;
   };
 
   // a group and, after it, the groups nested in it (ODM item groups do not nest)
   const emitGroup = (g, fallbackName, out) => {
     const m = stored(g, 'itemgroup', null);
-    if (g.enableWhen?.length || fhirExt(g, FHIR.enableWhenExpression).length) warn(g.linkId, `For the group "${g.linkId}" the show-when condition has no ODM form here and is not exported.`);
+    const conditionOid = conditionFor(g, 'the group');
     const oid = unique('group', m?.oid ?? `IG.${g.linkId}`, !!m?.oid);
     const own = []; const nested = [];
     for (const c of g.item || []) (c.type === 'group' ? nested : own).push(c);
     const refs = own.map((c) => emitItem(c, { n: 0 })).filter(Boolean).map((x, i) => x.replace(/OrderNumber="\d+"/, `OrderNumber="${i + 1}"`));
     const description = (m ? m.hasDescription : g.text && g.text !== fallbackName) ? wrap('Description', texts(g.text, g), '      ') : '';
-    out.push({ oid, mandatory: m?.refMandatory ?? true, xml: `    <ItemGroupDef OID="${esc(oid)}" Name="${esc(m?.name ?? fallbackName ?? id(g.linkId))}" Repeating="${g.repeats ? 'Yes' : 'No'}"${attrsOf(m?.attrs)}>\n${[description, ...refs].filter((x) => x !== '').join('\n')}\n    </ItemGroupDef>` });
-    for (const n of nested) { warn(n.linkId, `The group "${n.linkId}" is nested in "${g.linkId}"; ODM item groups do not nest, so it is exported as a group of its own.`); emitGroup(n, undefined, out); }
+    out.push({ oid, conditionOid, mandatory: m?.refMandatory ?? true, xml: `    <ItemGroupDef OID="${esc(oid)}" Name="${esc(m?.name ?? fallbackName ?? id(g.linkId))}" Repeating="${g.repeats ? 'Yes' : 'No'}"${attrsOf(m?.attrs)}>\n${[description, ...refs].filter((x) => x !== '').join('\n')}\n    </ItemGroupDef>` });
+    const gated = g.enableWhen?.length || fhirExt(g, FHIR.enableWhenExpression).length ? ` (the condition of "${g.linkId}" does not apply to it any more)` : '';
+    for (const n of nested) { warn(n.linkId, `The group "${n.linkId}" is nested in "${g.linkId}"; ODM item groups do not nest, so it is exported as a group of its own${gated}.`); emitGroup(n, undefined, out); }
     return out;
   };
 
@@ -211,15 +295,16 @@ export function toOdm(q, opts = {}) {
     ...forms.flatMap((f) => [
       `      <FormDef OID="${esc(f.oid)}" Name="${esc(f.name)}" Repeating="${f.repeating ? 'Yes' : 'No'}"${attrsOf(f.attrs)}>`,
       ...(f.description ? [f.description] : []),
-      ...f.refs.map((g, i) => `        <ItemGroupRef ItemGroupOID="${esc(g.oid)}" OrderNumber="${i + 1}" Mandatory="${g.mandatory ? 'Yes' : 'No'}"/>`),
+      ...f.refs.map((g, i) => `        <ItemGroupRef ItemGroupOID="${esc(g.oid)}" OrderNumber="${i + 1}" Mandatory="${g.mandatory ? 'Yes' : 'No'}"${g.conditionOid ? ` CollectionExceptionConditionOID="${esc(g.conditionOid)}"` : ''}/>`),
       '      </FormDef>',
     ]),
-    ...[...itemGroups.map((g) => g.xml), ...itemDefs, ...codeLists].map(indent),
+    ...[...itemGroups.map((g) => g.xml), ...itemDefs, ...codeLists, ...[...defs.method.values()].map((d) => defXml('method', d)), ...[...defs.cond.values()].map((d) => defXml('cond', d))].map(indent),
     '    </MetaDataVersion>',
     '  </Study>',
     '</ODM>',
     '',
   ];
+  deferredChecks.forEach((check) => check());
   const extras = [...new Set((q.extension || []).map((e) => e?.url).filter((u) => u && !u.startsWith(NS) && !u.endsWith('builder-target-version')))];
   if (extras.length) warn('', `Questionnaire extension(s) ${extras.map((u) => `"${u.split('/').pop()}"`).join(', ')} have no ODM form and are not exported.`);
   const metadata = ['publisher', 'useContext', 'purpose', 'copyright', 'contact'].filter((f) => q[f]);

@@ -116,6 +116,16 @@ test.describe('XLSForm import', () => {
     await expect(page.locator('.oc-opt', { hasText: 'Yes' })).toHaveCount(0);
   });
 
+  test('the message of a rule is shown in the language chosen', async ({ page }) => {
+    await start(page);
+    await loadXlsform(page, SAMPLE_XLSX);
+    const badge = page.locator('[data-preview-id="age"] .preview-constraint-badge').first();
+    await expect(badge).toHaveAttribute('data-tip-body', /Age must be between 0 and 120/, { timeout: 15_000 });
+    await page.getByTestId('lang-menu-btn').click();
+    await page.getByTestId('lang-menu-item-fr').click();
+    await expect(page.locator('[data-preview-id="age"] .preview-constraint-badge').first()).toHaveAttribute('data-tip-body', /L'âge doit être compris entre 0 et 120/);
+  });
+
   test('a required that is a condition applies while it holds', async ({ page }) => {
     await start(page);
     await loadXlsform(page, SAMPLE_XLSX);

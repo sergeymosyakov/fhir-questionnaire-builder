@@ -1,7 +1,7 @@
 // ── CDISC ODM 1.3 (XML) → a plain model of the first MetaDataVersion (read with ./xml.js: no DOM) ──
 import { parseXml } from './xml.js';
 
-// parseOdm(text) → { odmVersion, fileOid, study, mdv, events, forms, itemGroups: Map, items: Map, codeLists: Map, methods: Set, conditions: Set }
+// parseOdm(text, { mdv? (the OID of the MetaDataVersion to read; the first by default) }) → { odmVersion, fileOid, study, mdv, events, forms, itemGroups: Map, items: Map, codeLists: Map, methods: Map, conditions: Map }
 // Texts are [{ lang, text }] in file order. Throws an Error with a message for the user when the text is not an ODM file.
 
 const kids = (el, name) => (el ? [...el.children].filter((c) => c.localName === name) : []);
@@ -29,12 +29,20 @@ function extraAttrs(el, kind) {
   return out;
 }
 
-export function parseOdm(text) {
+// a MethodDef or ConditionDef: its description and its formal expressions (each in the language named by Context)
+const definitionOf = (el) => ({
+  oid: attr(el, 'OID'), name: attr(el, 'Name') || attr(el, 'OID'), type: attr(el, 'Type') || '', description: textsOf(kid(el, 'Description')),
+  formal: kids(el, 'FormalExpression').map((f) => ({ context: (attr(f, 'Context') || '').trim(), text: (f.textContent || '').trim() })).filter((f) => f.text),
+});
+const externalOf = (el) => (el ? { dictionary: attr(el, 'Dictionary'), version: attr(el, 'Version'), ref: attr(el, 'ref'), href: attr(el, 'href') } : null);
+
+export function parseOdm(text, opts = {}) {
   const root = parseXml(text);
   if (root.localName !== 'ODM') throw new Error('The file is XML, but not a CDISC ODM file (the root element is not ODM).');
   const study = kid(root, 'Study');
   if (!study) throw new Error('The ODM file has no Study.');
-  const mdvEl = kid(study, 'MetaDataVersion');
+  const mdvEls = kids(study, 'MetaDataVersion');
+  const mdvEl = (opts.mdv && mdvEls.find((m) => attr(m, 'OID') === opts.mdv)) || mdvEls[0];
   if (!mdvEl) throw new Error('The ODM file has no MetaDataVersion (no form definitions).');
   const globals = kid(study, 'GlobalVariables');
 
@@ -66,12 +74,22 @@ export function parseOdm(text) {
     if (codeLists.has(oid)) duplicates.push(`CodeList "${oid}"`);
     const entries = [...el.children].filter((c) => c.localName === 'CodeListItem' || c.localName === 'EnumeratedItem');
     codeLists.set(oid, {
-      oid, name: attr(el, 'Name') || oid, dataType: (attr(el, 'DataType') || 'text').trim(), external: !!kid(el, 'ExternalCodeList'),
+      oid, name: attr(el, 'Name') || oid, dataType: (attr(el, 'DataType') || 'text').trim(), external: externalOf(kid(el, 'ExternalCodeList')),
       items: entries.map((c) => ({ coded: attr(c, 'CodedValue') ?? '', decode: c.localName === 'CodeListItem' ? textsOf(kid(c, 'Decode')) : [], enumerated: c.localName === 'EnumeratedItem' })),
       attrs: extraAttrs(el, 'CodeList'),
     });
   }
 
+  const defsOf = (tag) => { // an OID defined twice: the last definition is used
+    const out = new Map();
+    for (const el of kids(mdvEl, tag)) {
+      const oid = attr(el, 'OID');
+      if (!oid) continue;
+      if (out.has(oid)) duplicates.push(`${tag} "${oid}"`);
+      out.set(oid, definitionOf(el));
+    }
+    return out;
+  };
   const itemGroups = new Map();
   for (const el of kids(mdvEl, 'ItemGroupDef')) {
     const oid = attr(el, 'OID');
@@ -87,7 +105,7 @@ export function parseOdm(text) {
   const seenForms = new Set();
   const forms = kids(mdvEl, 'FormDef').filter((el) => attr(el, 'OID')).map((el) => { if (seenForms.has(attr(el, 'OID'))) duplicates.push(`FormDef "${attr(el, 'OID')}"`); seenForms.add(attr(el, 'OID')); return el; }).map((el) => ({
     oid: attr(el, 'OID'), name: attr(el, 'Name') || attr(el, 'OID'), repeating: yes(attr(el, 'Repeating')), description: textsOf(kid(el, 'Description')),
-    itemGroupRefs: kids(el, 'ItemGroupRef').map((r) => ({ oid: attr(r, 'ItemGroupOID'), order: order(r), mandatory: yes(attr(r, 'Mandatory')) })).sort(byOrder),
+    itemGroupRefs: kids(el, 'ItemGroupRef').map((r) => ({ oid: attr(r, 'ItemGroupOID'), order: order(r), mandatory: yes(attr(r, 'Mandatory')), conditionOid: attr(r, 'CollectionExceptionConditionOID') })).sort(byOrder),
     attrs: extraAttrs(el, 'FormDef'),
   }));
 
@@ -102,8 +120,7 @@ export function parseOdm(text) {
     mdv: { oid: attr(mdvEl, 'OID') || '', name: attr(mdvEl, 'Name') || '', description: attr(mdvEl, 'Description') || '' },
     events, forms, itemGroups, items, codeLists, duplicates,
     units: kids(kid(study, 'BasicDefinitions'), 'MeasurementUnit').map((u) => ({ oid: attr(u, 'OID') || '', name: attr(u, 'Name') || '', symbol: textsOf(kid(u, 'Symbol')) })).filter((u) => u.oid),
-    methods: new Set(kids(mdvEl, 'MethodDef').map((m) => attr(m, 'OID'))),
-    conditions: new Set(kids(mdvEl, 'ConditionDef').map((m) => attr(m, 'OID'))),
-    formCount: kids(mdvEl, 'FormDef').length, studyCount: kids(root, 'Study').length, mdvCount: kids(study, 'MetaDataVersion').length,
+    methods: defsOf('MethodDef'), conditions: defsOf('ConditionDef'),
+    formCount: kids(mdvEl, 'FormDef').length, studyCount: kids(root, 'Study').length, mdvCount: mdvEls.length, mdvs: mdvEls.map((m) => ({ oid: attr(m, 'OID') || '', name: attr(m, 'Name') || '', description: attr(m, 'Description') || '' })),
   };
 }

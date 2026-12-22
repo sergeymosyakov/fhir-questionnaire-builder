@@ -152,7 +152,13 @@ export class ItemNode extends BaseNode {
     const constraintOk = rc.evalConstraints(this, ctx.fp, rc.qrAt(rc.instancePath), cEnv);
     const cb = document.createElement('span');
     cb.className = 'preview-constraint-badge' + (constraintOk ? '' : ' preview-constraint-badge--fail');
-    const msgs = this.constraint.filter(c => c.severity === 'error').map(c => c.human || c.expression || c.key).filter(Boolean);
+    const lang = rc.activeLanguage;
+    const said = (c) => { // the message in the language shown, when it has been translated
+      const store = lang && rc.translations?.[lang]?.msgs;
+      const k = this.id + '__' + c.key;
+      return store && Object.hasOwn(store, k) ? store[k] : c.human;
+    };
+    const msgs = this.constraint.filter(c => c.severity === 'error').map(c => said(c) || c.expression || c.key).filter(Boolean);
     this._constraintBadge = cb;
     this._constraintTip = msgs.length ? msgs.join('\n') : 'questionnaire-constraint on this item';
     this._paintConstraintBadge(constraintOk);

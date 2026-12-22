@@ -29,7 +29,7 @@ describe('parseOdm', () => {
     expect(odm.forms.map((f) => f.oid)).toEqual(['F.DM']);
     expect(odm.forms[0].itemGroupRefs.map((r) => r.oid)).toEqual(['IG.DM', 'IG.AE']);
     expect(odm.itemGroups.get('IG.AE')).toMatchObject({ repeating: true, attrs: { Domain: 'AE' } });
-    expect([...odm.items.keys()]).toHaveLength(10);
+    expect([...odm.items.keys()]).toHaveLength(11);
     expect(odm.items.get('I.AGE').rangeChecks).toHaveLength(2);
     expect(odm.items.get('I.AGE').rangeChecks[0]).toMatchObject({ comparator: 'GE', softHard: 'Hard', values: ['18'] });
     expect(odm.codeLists.get('CL.SEX').items.map((x) => x.coded)).toEqual(['F', 'M', 'U']);
@@ -61,7 +61,7 @@ describe('toFHIR', () => {
   const { q, issues } = conv();
   it('makes the groups of the form, in order, with the repeating one repeating', () => {
     expect(q.item.map((i) => [i.linkId, i.type, !!i.repeats])).toEqual([['IG.DM', 'group', false], ['IG.AE', 'group', true]]);
-    expect(find(q.item, 'IG.DM').item.map((i) => i.linkId)).toEqual(['I.SUBJID', 'I.AGE', 'I.SEX', 'I.BRTHDTC', 'I.WEIGHT', 'I.CONSENT']);
+    expect(find(q.item, 'IG.DM').item.map((i) => i.linkId)).toEqual(['I.SUBJID', 'I.AGE', 'I.SEX', 'I.BRTHDTC', 'I.WEIGHT', 'I.CONSENT', 'I.AGEMONTHS']);
   });
   it('maps the data types, mandatory and lengths', () => {
     const t = (id) => find(q.item, id);
@@ -258,7 +258,8 @@ describe('toOdm: a questionnaire that did not come from ODM', () => {
   it('says what it could not write', () => {
     const msg = issues.map((i) => `${i.nodeId}: ${i.message}`).join('\n');
     expect(msg).toMatch(/note.*no static text/);
-    expect(msg).toMatch(/age.*show-when condition/);
+    expect(msg).not.toMatch(/age.*show-when condition/); // a show-when of the builder is written as a collection condition
+    expect(xml).toContain('CollectionExceptionConditionOID="CD.age"');
     expect(msg).toMatch(/b.*nested in "a".*group of its own/);
     expect(msg).toMatch(/pick.*free answer/);
     expect(msg).toMatch(/photo.*exported as text/);
@@ -308,7 +309,7 @@ describe('review fixes: valid output, safe expressions, identifiers kept', () =>
     expect(xml).not.toContain('<CodeListRef');
     expect(issues.some((i) => i.nodeId === 'c' && /no answer option with a code/.test(i.message))).toBe(true);
     const viaSet = [];
-    expect(back(basic({ answerValueSet: 'http://example.org/vs' }), viaSet)).not.toContain('<CodeList');
+    expect(back(basic({ answerValueSet: '#contained' }), viaSet)).not.toContain('<CodeList');
     expect(viaSet.some((i) => /value set/.test(i.message))).toBe(true);
   });
   it('an option without a code is skipped, the others keep their own kind (enumerated or decoded)', () => {

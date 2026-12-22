@@ -257,7 +257,14 @@ sheet) becomes a translation of the question, its help text or the answer option
 the preview&#39;s language menu can switch to it. Exporting writes the text of each
 translation back into its column; a language removed in the builder is no longer a
 column and a language added there becomes a new column named by its code. A column
-whose language has no code (for example <code>label::Klingon</code>) is kept as it is.</li>
+whose language has no code (for example <code>label::Klingon</code>) is kept as it is.
+The message of a rule is translated the same way: <code>constraint_message::French (fr)</code>
+is a translation of the message shown when the constraint fails, and so is
+<code>required_message::French (fr)</code> for a <code>required</code> that holds a condition (the rule
+made from it has a message to translate). The preview shows the message in the
+language chosen, in the tooltip of the constraint badge of a question (not yet in table columns or the generated documentation, and the builder has no field to edit these translations). A plain <code>required</code> of
+<code>yes</code> has no rule and no message in FHIR, so its <code>required_message</code> columns are kept
+as they are and not translated.</li>
 </ul>
 <p>Columns the builder has no field for (for example <code>bind::…</code> or media columns), the extra columns of the choices sheet, answer lists that
 no question uses, and the text of every condition, calculation and constraint are stored

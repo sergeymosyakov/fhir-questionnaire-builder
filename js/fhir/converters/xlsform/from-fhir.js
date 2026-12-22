@@ -2,7 +2,7 @@
 // toSheets(questJson, { issues? }) → { survey, choices, settings } as rows; fromFHIR(questJson) → .xlsx bytes.
 // A stored original (see to-fhir.js) is written back only while it still means what the questionnaire says,
 // or when it never had a FHIR form; a field the user removed in the builder stays removed.
-import { parseExpr, toEnableWhen, toFhirPath, requiredWhenPath, requiredKey, togglesOf } from './expr.js';
+import { parseExpr, toEnableWhen, toFhirPath, requiredWhenPath, requiredKey, constraintKey, togglesOf } from './expr.js';
 import { classifyType, xlsTypeFor, COLUMNS, TODAY, MAX_NAME, fixedRepeatCount } from './types.js';
 import { writeWorkbook } from './xlsx.js';
 import { langColumn } from './lang.js';
@@ -226,6 +226,9 @@ export function toSheets(q, opts = {}) {
     const origReq = xlExt(item, 'required');
     const reqRule = origReq && !item.required ? (item.extension || []).find((e) => e.url === FHIR.constraint && e.extension?.find((x) => x.url === 'key')?.valueId === requiredKey(item.linkId)) : null;
     const condRequired = !!reqRule && reqRule.extension.find((x) => x.url === 'expression')?.valueString === requiredWhenPath(item.linkId, parseExpr(origReq), { typeOf, repeatChain: typeOf(item.linkId)?.chain });
+    // the translations of the message of a rule: { language code: text }
+    const messageTrs = (key) => translationsIn((item.extension || []).find((e) => e.url === FHIR.constraint && e.extension?.some((x) => x.url === 'key' && x.valueId === key))?.extension.find((x) => x.url === 'human')?._valueString?.extension);
+    const messages = { constraint_message: messageTrs(constraintKey(item.linkId)), required_message: condRequired ? messageTrs(requiredKey(item.linkId)) : {} };
     const common = () => {
       const impliedByCount = xlExt(item, 'required_implied') && fixedRepeatCount(item) !== undefined;
       if (item.required && xlExt(item, 'required_implied') && !impliedByCount) note('warning', item.linkId, 'This repeat was required only because of its repeat_count, which no longer applies; it is exported as required.');
@@ -264,9 +267,9 @@ export function toSheets(q, opts = {}) {
         else if (!row[col]) { row[col] = String(att.url); if (!COLUMNS.includes(col)) extraCols.add(col); }
       }
       // the other languages: the kept columns, with the text of the translations (a language removed in the builder is no column); a new language is a new column
-      const trs = { label: translationsIn(item._text?.extension), hint: translationsIn(kids.find(isHelp)?._text?.extension) };
+      const trs = { label: translationsIn(item._text?.extension), hint: translationsIn(kids.find(isHelp)?._text?.extension), ...messages };
       const translated = new Set(safeJson(xlExt(item, 'translated_cols'), []).filter((c) => typeof c === 'string' && Object.hasOwn(trs, langColumn(c)?.base)));
-      const covered = { label: new Set(), hint: new Set() };
+      const covered = { label: new Set(), hint: new Set(), constraint_message: new Set(), required_message: new Set() };
       for (let [k, v] of Object.entries(safeJson(xlExt(item, 'extra'), {}))) {
         const lc = translated.has(k) ? langColumn(k) : null;
         if (lc) { covered[lc.base].add(lc.code); if (!Object.hasOwn(trs[lc.base], lc.code)) continue; v = trs[lc.base][lc.code]; }
@@ -400,6 +403,14 @@ export function toSheets(q, opts = {}) {
       if (col && row[what]) { row[col] = row[what]; row[what] = ''; extraCols.add(col); }
       const mirror = safeCol(xlExt(item, what + '_mirror'));
       if (mirror && (row[what] || (col && row[col]))) { row[mirror] = row[what] || row[col]; extraCols.add(mirror); }
+      // another language of a message the question exports gets a column of its own
+      if (what === 'constraint_message' ? row.constraint : row.required) {
+        for (const [code, text] of Object.entries(messages[what])) {
+          const named = `${what}::${code}`;
+          if (Object.keys(row).some((c) => langColumn(c)?.base === what && langColumn(c).code === code) || !safeCol(named)) continue;
+          row[named] = text; extraCols.add(named);
+        }
+      }
     }
 
     if (item.repeats && !CHOICE_TYPES.has(item.type)) note('warning', item.linkId, 'A repeating question that is not a group cannot be written as a repeat; it is exported as a single question.');
