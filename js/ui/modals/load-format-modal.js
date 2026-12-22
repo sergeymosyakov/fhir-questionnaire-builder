@@ -17,6 +17,7 @@ import { parseCSV, validateCSV, toFHIR } from '../../fhir/converters/redcap/inde
 import { parseXlsform, validateXlsform, toFHIR as xlsformToFHIR } from '../../fhir/converters/xlsform/index.js';
 import { parseOdm, validateOdm, toFHIR as odmToFHIR } from '../../fhir/converters/odm/index.js';
 import { applyStructureDefinition } from '../../fhir/sd-import.js';
+import { odmVersionModal } from './odm-version-modal.js';
 
 const LS_KEY = 'fhirqb-load-format';
 
@@ -197,7 +198,14 @@ class LoadFormatModal extends Modal {
     this.close();
     progress.show('Reading ' + file.name + '\u2026');
     try {
-      const odm = parseOdm(await file.text());
+      const text = await file.text();
+      let odm = parseOdm(text);
+      if (odm.mdvs.length > 1) {
+        progress.hide();
+        const mdv = await odmVersionModal.open(odm.mdvs);
+        if (mdv === null) return;
+        if (mdv !== odm.mdv.oid) odm = parseOdm(text, { mdv });
+      }
       progress.hide();
       const issues = validateOdm(odm);
       if (issues.some(i => i.severity === 'error')) {

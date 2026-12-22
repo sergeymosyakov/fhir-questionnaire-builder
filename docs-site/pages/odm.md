@@ -27,8 +27,26 @@ pick your file. The converter maps ODM concepts to FHIR:
   intervals, binary data) become text questions and are reported.
 - **Code lists** — a question that refers to a code list becomes a choice question with
   one option per entry; the decoded text is the label and the coded value the code. A
-  list kept in an external dictionary has no options here and the question is a plain
-  text, reported.
+  list kept in an external dictionary that gives a web address (`href`) becomes a
+  choice question that takes its answers from the value set at that address. An
+  external list with only a dictionary name and no address has no options here: the
+  question is a plain text, reported.
+- **Versions** — when the study has several versions of its definitions
+  (`MetaDataVersion`), you are asked which one to import. Only that one is imported and
+  written back; the others are left out, and the report says so.
+- **Calculations** — a question that has a calculation (`MethodDef`) written in XPath
+  (or with no language named) becomes a calculated, read-only question. In the formula
+  the questions are named by their identifiers (OIDs), for example `I.AGE * 12`, and
+  the usual operators and functions work (`+ - * div`, comparisons, `and`/`or`, `round`,
+  `concat`, `not`). A formula in another language (Python, SAS), one that names
+  a question the file does not define, or one whose result is not the type of the
+  question is not applied: it is kept, reported, and written back as it was.
+- **Collection conditions** — a question or group with a collection condition
+  (`ConditionDef`, written in XPath) is shown **unless** the condition holds: ODM says
+  when a question is *not* collected, FHIR says when it is shown. While an answer the
+  condition reads is still empty the question is shown. A condition in another language,
+  or one that is not a true/false test, is kept and reported, and the question is
+  always shown.
 - **Range checks** — each check (`GE`, `GT`, `LE`, `LT`, `EQ`, `NE`, `IN`, `NOTIN`)
   becomes a rule on the answer, with the error message of the check. A **hard** check is
   an error that fails the form; a **soft** check is a warning. An empty answer passes.
@@ -38,9 +56,8 @@ pick your file. The converter maps ODM concepts to FHIR:
 - **What is kept** — study, form, group and item attributes the builder has no field for,
   aliases (such as SDTM names) and the study events are stored with the form so an
   export writes them back.
-- **What is not converted** — calculations (`MethodDef`), collection conditions
-  (`ConditionDef`) and measurement-unit definitions are not converted; the report names
-  them and the question is always shown.
+- **What is not converted** — measurement-unit definitions, and definitions no question
+  uses (an unused `MethodDef` or `ConditionDef`); the report names them.
 
 ## Exporting to ODM
 
@@ -55,11 +72,24 @@ lists what ODM cannot hold; you can export anyway.
   in the builder (minimum and maximum) become hard range checks. A rule from an imported
   range check is written back as that check while it still says what it said; a rule you
   added yourself has no ODM form and is reported.
-- **Not exported** — notes (ODM has no static text), conditions on when a question is
-  shown, calculations, and attachment, reference and quantity answers (written as text)
-  are reported.
+- **Show conditions** — a condition on when a question or group is shown is written as a
+  collection condition: ODM text that says when the question is *not* collected
+  (`not(...)`, with the questions named by their identifiers). A condition that came
+  from an ODM file is written back as it was while it is unchanged; conditions added in
+  the builder are joined to it. A condition with no ODM form (a date answer, a
+  condition written as FHIRPath) is reported and not exported.
+- **Calculations** — a calculation that came from an ODM file is written back as its
+  `MethodDef` while the calculation is unchanged. A calculation made in the builder has
+  no ODM form and is reported.
+- **Value sets** — a choice question that takes its answers from a value set on a
+  server (a web address) is written with an external code list pointing there.
+- **Not exported** — notes (ODM has no static text), calculations made in the builder,
+  and attachment, reference and quantity answers (written as text) are reported.
 - **Names** — the identifiers of the file (OIDs) are the ones it came from; a question
   made in the builder gets an identifier made from its link id.
 
-Treat the round trip as lossless for what the converter reads. A file with calculations
-or collection conditions loses them.
+Treat the round trip as lossless for what the converter reads. The exceptions: a
+formula in a language other than XPath comes back as it was but does nothing in the
+builder, and a calculation or condition you change in the builder is not written back as
+it was (the report says so). A calculation or condition inside a repeating group is
+worked out per entry in this builder; other FHIR software may read the first entry only.

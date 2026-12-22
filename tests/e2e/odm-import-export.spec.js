@@ -10,6 +10,7 @@
 //   prompt-save            "Save" in the filename prompt
 //   lang-menu-btn / lang-menu-item-fr   preview language switcher and its French entry
 //   status-badge-btn       PASS/FAIL pill of the preview
+//   odmVersionModal / odm-version-select / odm-version-import-btn / odm-version-cancel-btn   which MetaDataVersion to import
 // Preview answers ([data-preview-id]) and the constraint badge are the sanctioned preview exceptions.
 
 import path from 'node:path';
@@ -61,6 +62,52 @@ test.describe('ODM import', () => {
     await expect(age.locator('.preview-constraint-badge').first()).not.toHaveClass(/preview-constraint-badge--fail/);
   });
 
+  test('a calculation fills its question and a collection condition dims the notes of a mild event', async ({ page }) => {
+    await start(page);
+    await loadOdm(page, SAMPLE_XML);
+    const age = page.locator('[data-preview-id="I.AGE"]');
+    await expect(age).toBeVisible({ timeout: 15_000 });
+    await age.locator('input').first().fill('30');
+    await commitInputAndRender(page);
+    await expect(page.locator('[data-preview-id="I.AGEMONTHS"]')).toContainText('360');
+    const notes = page.locator('[data-preview-id="I.AENOTE"]').first();
+    await expect(notes).not.toHaveClass(/lform-waiting/);
+    await page.locator('[data-preview-id="I.AESEV"] .sc-trigger').first().click();
+    await page.locator('.oc-opt', { hasText: 'MILD' }).click();
+    await commitInputAndRender(page);
+    await expect(notes).toHaveClass(/lform-waiting/); // the builder preview shows an excluded question dimmed
+  });
+
+  test('a file with several versions asks which one to import; cancelling imports nothing', async ({ page }) => {
+    const version = (n) => `<MetaDataVersion OID="M${n}" Name="Version ${n}"><FormDef OID="F${n}" Name="F${n}"><ItemGroupRef ItemGroupOID="G${n}" OrderNumber="1"/></FormDef><ItemGroupDef OID="G${n}" Name="G${n}"><ItemRef ItemOID="Q${n}" OrderNumber="1"/></ItemGroupDef><ItemDef OID="Q${n}" Name="Q${n}" DataType="text"><Question><TranslatedText xml:lang="en">Question ${n}</TranslatedText></Question></ItemDef></MetaDataVersion>`;
+    const file = { name: 'two.xml', mimeType: 'application/xml', buffer: Buffer.from(`<?xml version="1.0"?><ODM xmlns="http://www.cdisc.org/ns/odm/v1.3" ODMVersion="1.3.2" FileOID="F" FileType="Snapshot" CreationDateTime="2026-01-01T00:00:00Z"><Study OID="S"><GlobalVariables><StudyName>T</StudyName></GlobalVariables>${version(1)}${version(2)}</Study></ODM>`) };
+    await start(page);
+    await loadOdm(page, file);
+    await expect(page.getByTestId('odmVersionModal')).toBeVisible();
+    await page.getByTestId('odm-version-cancel-btn').click();
+    await expect(page.getByTestId('odmVersionModal')).toBeHidden();
+    await expect(page.locator('[data-preview-id="Q1"]')).toHaveCount(0);
+    await loadOdm(page, file);
+    await pickCustomSelect(page, 'odm-version-select', 'M2');
+    await page.getByTestId('odm-version-import-btn').click();
+    await expect(page.locator('[data-preview-id="Q2"]')).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('[data-preview-id="Q1"]')).toHaveCount(0);
+  });
+
+  test('a collection condition in a repeating group follows its own entry', async ({ page }) => {
+    await start(page);
+    await loadOdm(page, SAMPLE_XML);
+    await expect(page.locator('[data-preview-id="I.AGE"]')).toBeVisible({ timeout: 15_000 });
+    await page.locator('[data-rg-group="IG.AE"]').getByTestId('rg-add-btn').first().click();
+    await expect(page.locator('[data-rg-group="IG.AE"] > .rg-inst')).toHaveCount(2);
+    const second = page.locator('[data-rg-group="IG.AE"] > .rg-inst').nth(1);
+    await second.locator('[data-preview-id="I.AESEV"] .sc-trigger').click();
+    await page.locator('.oc-opt', { hasText: 'MILD' }).click();
+    await commitInputAndRender(page);
+    await expect(page.locator('[data-rg-group="IG.AE"] > .rg-inst').nth(1).locator('[data-preview-id="I.AENOTE"]')).toHaveClass(/lform-waiting/);
+    await expect(page.locator('[data-rg-group="IG.AE"] > .rg-inst').nth(0).locator('[data-preview-id="I.AENOTE"]')).not.toHaveClass(/lform-waiting/);
+  });
+
   test('the French texts of the file are translations the language menu switches to', async ({ page }) => {
     await start(page);
     await loadOdm(page, SAMPLE_XML);
@@ -97,7 +144,7 @@ test.describe('ODM export', () => {
     expect(file.suggestedFilename()).toMatch(/\.xml$/i);
     const xml = readFileSync(await file.path(), 'utf8');
     expect(xml).toContain('<ODM xmlns="http://www.cdisc.org/ns/odm/v1.3" ODMVersion="1.3.2"');
-    for (const piece of ['<FormDef OID="F.DM"', '<ItemGroupDef OID="IG.AE" Name="AE" Repeating="Yes"', '<ItemDef OID="I.AGE" Name="AGE" DataType="integer"', '<RangeCheck Comparator="GE" SoftHard="Hard">', '<CodeList OID="CL.SEX"', 'xml:lang="fr"']) expect(xml).toContain(piece);
+    for (const piece of ['<FormDef OID="F.DM"', '<ItemGroupDef OID="IG.AE" Name="AE" Repeating="Yes"', '<ItemDef OID="I.AGE" Name="AGE" DataType="integer"', '<RangeCheck Comparator="GE" SoftHard="Hard">', '<CodeList OID="CL.SEX"', '<MethodDef OID="M.AGEMONTHS"', '<ConditionDef OID="C.MILD"', 'MethodOID="M.AGEMONTHS"', 'CollectionExceptionConditionOID="C.MILD"', 'xml:lang="fr"']) expect(xml).toContain(piece);
   });
 
   test('exporting something ODM cannot hold shows the compatibility report', async ({ page }) => {

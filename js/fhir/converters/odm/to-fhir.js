@@ -3,6 +3,7 @@
 // (valueString, JSON) so the export can write it back: study (study, events, form), itemgroup, item, codelist, rangechecks.
 import { isKnownType, isPartialType } from './validate.js';
 import { langColumn } from '../xlsform/lang.js';
+import { methodPath, conditionPath } from './expression.js';
 import { FHIR } from '../../urls/fhir.js';
 import { APP_URL } from '../../urls/app.js';
 
@@ -70,12 +71,15 @@ export function toFHIR(odm, opts = {}) {
   const usedIds = new Set();
   const uniqueId = (oid) => { let id = oid; for (let n = 2; usedIds.has(id); n++) id = `${oid}_${n}`; usedIds.add(id); return id; };
 
+  const firstLink = new Map(); // item OID → the linkId of its first copy: what a formula means by the OID
+  const pending = []; // calculations and collection conditions, translated once every question has its type
   const shared = (oid, what) => { if (usedIds.has(oid)) note('info', oid, `The ${what} "${oid}" is used more than once: each use becomes a copy of its own.`); };
   const buildItem = (ref) => {
     const d = odm.items.get(ref.oid);
     if (!d) return null;
     shared(d.oid, 'item');
     const linkId = uniqueId(d.oid);
+    if (!firstLink.has(d.oid)) firstLink.set(d.oid, linkId);
     const list = d.codeListOid ? odm.codeLists.get(d.codeListOid) : null;
     const dt = d.dataType.toLowerCase();
     let type = TYPES[dt] ?? 'string';
@@ -95,6 +99,12 @@ export function toFHIR(odm, opts = {}) {
       });
       extension.push(odmExt('codelist', { oid: list.oid, name: list.name, dataType: list.dataType, enumerated: list.items.filter((x) => x.enumerated).map((x) => x.coded), attrs: list.attrs }));
     }
+    else if (list?.external && /^https?:\/\//i.test(list.external.href || '')) { // an external list with a web address is a value set
+      item.type = 'choice';
+      item.answerValueSet = list.external.href;
+      extension.push(odmExt('codelist', { oid: list.oid, name: list.name, dataType: list.dataType, external: list.external, attrs: list.attrs }));
+      note('info', linkId, `The external code list of "${linkId}" is used as the value set ${list.external.href}.`);
+    }
     if (item.type === 'string' && Number.isFinite(length) && length > 0) item.maxLength = length;
     if (item.type === 'decimal' && d.significantDigits !== undefined && Number.isFinite(Number(d.significantDigits))) extension.push({ url: FHIR.maxDecimalPlaces, valueInteger: Number(d.significantDigits) });
     // RangeCheck → a rule over the answer (a Soft check is a warning); the originals are kept to write back
@@ -111,6 +121,8 @@ export function toFHIR(odm, opts = {}) {
     });
     if (checks.length) extension.push(odmExt('rangechecks', checks));
     item.extension = extension;
+    if (ref.methodOid) pending.push({ item, kind: 'method', oid: ref.methodOid });
+    if (ref.conditionOid) pending.push({ item, kind: 'condition', oid: ref.conditionOid });
     if (isPartialType(dt)) note('warning', linkId, `Data type "${d.dataType}" of "${linkId}" has no FHIR counterpart: it is a text question.`);
     else if (!isKnownType(dt)) note('warning', linkId, `Data type "${d.dataType}" of "${linkId}" is not supported: it is a text question.`);
     return item;
@@ -125,6 +137,7 @@ export function toFHIR(odm, opts = {}) {
     Object.assign(item, withText(g.description));
     if (g.repeating) item.repeats = true;
     item.extension = [odmExt('itemgroup', { oid: g.oid, name: g.name, hasDescription: g.description.length > 0, refMandatory: ref.mandatory, attrs: g.attrs })];
+    if (ref.conditionOid) pending.push({ item, kind: 'condition', oid: ref.conditionOid });
     return item;
   };
 
@@ -144,8 +157,35 @@ export function toFHIR(odm, opts = {}) {
       item: f.itemGroupRefs.map(buildGroup).filter(Boolean), extension: [odmExt('formdef', formMeta(f))],
     }));
   }
-  if (odm.methods.size) note('info', '', `${odm.methods.size} calculation definition(s) (MethodDef) are not converted.`);
-  if (odm.conditions.size) note('info', '', `${odm.conditions.size} condition definition(s) (ConditionDef) are not converted.`);
+
+  // calculations and collection conditions: FHIRPath where the formula can be told, else kept to write back
+  const typeAt = new Map(); const chainAt = new Map();
+  const walk = (items, chain) => {
+    for (const it of items) {
+      chainAt.set(it.linkId, chain);
+      if (it.type === 'group') { typeAt.set(it.linkId, { type: 'group', inRepeat: chain.length > 0, chain }); walk(it.item || [], it.repeats ? [...chain, it.linkId] : chain); }
+      else typeAt.set(it.linkId, { type: it.type, repeats: !!it.repeats, inRepeat: chain.length > 0, chain });
+    }
+  };
+  walk(q.item, []);
+  const used = new Set();
+  for (const p of pending) {
+    const def = (p.kind === 'method' ? odm.methods : odm.conditions).get(p.oid);
+    if (!def) continue;
+    used.add(`${p.kind}:${p.oid}`);
+    const ctx = { linkIdOf: (oid) => firstLink.get(oid), typeOf: (n) => typeAt.get(n), repeatChain: chainAt.get(p.item.linkId) ?? [], self: p.item.linkId };
+    const r = p.kind === 'method' ? methodPath(def, p.item.type, ctx) : conditionPath(def, ctx);
+    p.item.extension.push(odmExt(p.kind, { def, fp: r.fp ?? null }));
+    const what = p.kind === 'method' ? `calculation "${def.oid}"` : `collection condition "${def.oid}"`;
+    if (!r.fp) { note('warning', p.item.linkId, `The ${what} of "${p.item.linkId}" is kept but not applied: ${r.reason}.`); continue; }
+    if (p.kind === 'method') { p.item.extension.push({ url: FHIR.calculatedExpression, valueExpression: { language: 'text/fhirpath', expression: r.fp } }); p.item.readOnly = true; }
+    else p.item.extension.push({ url: FHIR.enableWhenExpression, valueExpression: { language: 'text/fhirpath', expression: r.fp } });
+    note('info', p.item.linkId, `The ${what} of "${p.item.linkId}" is applied${p.kind === 'condition' ? ': the question is shown unless the condition holds' : ''}.`);
+  }
+  for (const [kind, defs] of [['method', odm.methods], ['condition', odm.conditions]]) {
+    const unused = [...defs.keys()].filter((oid) => !used.has(`${kind}:${oid}`));
+    if (unused.length) note('info', '', `The ${kind === 'method' ? 'MethodDef' : 'ConditionDef'} ${unused.map((o) => `"${o}"`).join(', ')} is not used by any item and is not converted.`);
+  }
   if (!q.extension.length) delete q.extension;
   return q;
 }

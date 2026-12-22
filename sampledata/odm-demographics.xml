@@ -33,6 +33,7 @@
         <ItemRef ItemOID="I.BRTHDTC" OrderNumber="4" Mandatory="No"/>
         <ItemRef ItemOID="I.WEIGHT" OrderNumber="5" Mandatory="No"/>
         <ItemRef ItemOID="I.CONSENT" OrderNumber="6" Mandatory="Yes"/>
+        <ItemRef ItemOID="I.AGEMONTHS" OrderNumber="7" Mandatory="No" MethodOID="M.AGEMONTHS"/>
       </ItemGroupDef>
       <ItemGroupDef OID="IG.AE" Name="AE" Repeating="Yes" Domain="AE">
         <Description>
@@ -42,7 +43,7 @@
         <ItemRef ItemOID="I.AETERM" OrderNumber="1" Mandatory="Yes"/>
         <ItemRef ItemOID="I.AESEV" OrderNumber="2" Mandatory="Yes"/>
         <ItemRef ItemOID="I.AESTDTC" OrderNumber="3" Mandatory="No"/>
-        <ItemRef ItemOID="I.AENOTE" OrderNumber="4" Mandatory="No"/>
+        <ItemRef ItemOID="I.AENOTE" OrderNumber="4" Mandatory="No" CollectionExceptionConditionOID="C.MILD"/>
       </ItemGroupDef>
       <ItemDef OID="I.SUBJID" Name="SUBJID" DataType="text" Length="12" SDSVarName="SUBJID">
         <Question>
@@ -86,6 +87,9 @@
       <ItemDef OID="I.CONSENT" Name="CONSENT" DataType="boolean">
         <Question><TranslatedText xml:lang="en">The participant gave written consent</TranslatedText></Question>
       </ItemDef>
+      <ItemDef OID="I.AGEMONTHS" Name="AGEMONTHS" DataType="integer">
+        <Question><TranslatedText xml:lang="en">Age (months)</TranslatedText></Question>
+      </ItemDef>
       <ItemDef OID="I.AETERM" Name="AETERM" DataType="text" Length="200">
         <Question><TranslatedText xml:lang="en">Adverse event (term)</TranslatedText></Question>
       </ItemDef>
@@ -115,6 +119,14 @@
         <EnumeratedItem CodedValue="MODERATE"/>
         <EnumeratedItem CodedValue="SEVERE"/>
       </CodeList>
+      <MethodDef OID="M.AGEMONTHS" Name="Age in months" Type="Computation">
+        <Description><TranslatedText xml:lang="en">The age in years times twelve.</TranslatedText></Description>
+        <FormalExpression Context="XPath">I.AGE * 12</FormalExpression>
+      </MethodDef>
+      <ConditionDef OID="C.MILD" Name="Mild event">
+        <Description><TranslatedText xml:lang="en">A mild event needs no notes.</TranslatedText></Description>
+        <FormalExpression Context="XPath">I.AESEV = 'MILD'</FormalExpression>
+      </ConditionDef>
     </MetaDataVersion>
   </Study>
 </ODM>
