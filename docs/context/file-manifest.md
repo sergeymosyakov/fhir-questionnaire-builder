@@ -310,7 +310,8 @@ Split out of `docs/CONTEXT.md` (see that file for the rest of the architecture d
 | `js/fhir/converters/redcap/from-fhir.js` | `fromFHIR(questJson) → CSV string` — FHIR → REDCap CSV; if `redcap/*` extensions present → exact round-trip; otherwise best-effort with branching/choices reconstruction |
 | `js/core/fhirpath.js` | The only module that reads the fhirpath.js globals: `getFhirpath()` (undefined until the script loads), `fhirModel()` (R4 model) |
 | `js/core/html-sanitizer.js` | The only module that knows the HTML sanitiser (DOMPurify): `canSanitize()`, `sanitizeHtml(html)` → string, or null when it is not loaded |
-| `js/core/markdown.js` | The only module that knows the Markdown library (marked): `renderMarkdownInline(md)` → sanitised HTML, or null when the parser or sanitiser is not loaded |
+| `js/core/markdown.js` | The only module that knows the Markdown library (marked) in the browser: `renderMarkdownInline(md)` / `renderMarkdown(md)` → sanitised HTML, or null when the parser or sanitiser is not loaded (the docs viewer uses the block one) |
+| `js/core/markdown-static.js` | The only module that imports the `marked` package, for the Node-side page generator (`js/fhir/docs-pages.js`): `createMarkdown(options)` → `{ parse, tokens }` |
 | `js/core/archive.js` | The only module that knows the ZIP library (fflate): `readZip(bytes) → Map`, `writeZip(files) → bytes`, `bytesToText`, `textToBytes`; caps unpacked size; a test fails when anything else imports the library |
 | `js/fhir/converters/xlsform/xlsx.js` | Minimal `.xlsx` reader/writer — `readWorkbook(bytes)`, `writeWorkbook(sheets)`, `rowsToObjects(rows)`; text cells only |
 | `js/fhir/converters/xlsform/parse.js` | `parseXlsform(bytes) → { survey, choices, settings }` |
