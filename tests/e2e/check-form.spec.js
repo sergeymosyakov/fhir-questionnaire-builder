@@ -23,6 +23,8 @@ import { test, expect } from '@playwright/test';
 import { loadFixtureFile } from './helpers/load-fixture.js';
 import { openDropdownItem } from './helpers/dropdown.js';
 
+test.describe.configure({ timeout: 90_000 }); // the check runs every answer set in the page: the 30 s waits below must fit inside the test
+
 const TEMPLATE = path.resolve('templates/phq-9.template.json');
 
 async function load(page, file, ready = 'phq9-severity') {

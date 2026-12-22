@@ -413,7 +413,7 @@ Split out of `docs/CONTEXT.md` (see that file for the rest of the architecture d
 | `sampledata/choice-column-demo.fhir.json` | **Choice Column Demo** — `sdc-questionnaire-choiceColumn`: multi-column dropdown display for choice items; medication selector (3 columns: code/display/system with widths) and condition selector (2 columns: ICD-10 code/description) |
 | `docs/FHIR-MAPPING.md` | Full FHIR ↔ internal model mapping + not-supported list |
 | `package.json` | Node dev tooling — Vitest (`npm test`) + Playwright (`npm run test:e2e`); `serve` devDep used by Playwright webServer |
-| `vitest.config.js` | Vitest config — node environment, `tests/**/*.test.js` |
+| `vitest.config.js` | Vitest config — node environment, `tests/**/*.test.js`, `testTimeout` 60 s (a loaded CI machine must not fail a slow scenario; a short explicit timeout guards a "must be quick" test) |
 | `playwright.config.js` | Playwright config — Chromium only with `--headless=new` (new headless mode, consistent with headed timing), `testDir: tests/e2e`, `retries: 2` on CI, auto-starts local `serve` (via `node node_modules/.bin/serve`); reporters: `html` (open:never) + `list` |
 | `tests/e2e/perf/large-questionnaire.spec.js` | Performance regression suite (tagged `@perf`) — loads the real WHO EmCare fixture (226 items) + a generated depth-8/250-item calc-chain form; measures `builder:render-done`/`preview:render-done` timing and asserts render under a generous ceiling (gross-regression gate). Run separately in the CI `perf` job |
 | `tests/e2e/check-page.spec.js` | E2E — Form Check page: file/paste check, progress, refusal, Back to Builder, Open in builder, Save reference file |
