@@ -135,18 +135,23 @@ test.describe('XLSForm import', () => {
     await expect(badge).not.toHaveClass(/preview-constraint-badge--fail/);
   });
 
-  test('a read_only condition hides the question while it holds', async ({ page }) => {
+  test('a read_only condition swaps the question for a read-only copy of its answer', async ({ page }) => {
     await start(page);
     await loadXlsform(page, SAMPLE_XLSX);
     await expect(page.locator('[data-preview-id="full_name"]')).toBeVisible({ timeout: 15_000 });
     const school = page.locator('[data-preview-id="school"]');
+    const copy = page.locator('[data-preview-id="school__locked"]');
     await expect(school).not.toHaveClass(/lform-waiting/);
-    await page.locator('[data-preview-id="age"] input').first().fill('40');
-    await commitInputAndRender(page);
-    await expect(school).toHaveClass(/lform-waiting/); // the builder preview shows a disabled question dimmed
     await page.locator('[data-preview-id="age"] input').first().fill('10');
     await commitInputAndRender(page);
-    await expect(school).not.toHaveClass(/lform-waiting/);
+    await school.locator('textarea, input').first().fill('Oak School');
+    await commitInputAndRender(page);
+    await expect(copy).toHaveClass(/lform-waiting/); // the builder preview shows a question that is not shown dimmed
+    await page.locator('[data-preview-id="age"] input').first().fill('40');
+    await commitInputAndRender(page);
+    await expect(school).toHaveClass(/lform-waiting/);
+    await expect(copy).not.toHaveClass(/lform-waiting/);
+    await expect(copy).toContainText('Oak School');
   });
 
   test('a condition inside a repeat follows its own entry', async ({ page }) => {

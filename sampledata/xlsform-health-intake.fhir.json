@@ -759,6 +759,10 @@
             {
               "url": "http://fhir-qb.app/xlsform/translated_cols",
               "valueString": "[\"label::French (fr)\"]"
+            },
+            {
+              "url": "http://fhir-qb.app/xlsform/read_only_mirror_id",
+              "valueString": "school__locked"
             }
           ],
           "item": [
@@ -779,6 +783,49 @@
                   }
                 }
               ]
+            }
+          ]
+        },
+        {
+          "linkId": "school__locked",
+          "text": "School",
+          "type": "string",
+          "readOnly": true,
+          "_text": {
+            "extension": [
+              {
+                "url": "http://hl7.org/fhir/StructureDefinition/translation",
+                "extension": [
+                  {
+                    "url": "lang",
+                    "valueCode": "fr"
+                  },
+                  {
+                    "url": "content",
+                    "valueString": "École"
+                  }
+                ]
+              }
+            ]
+          },
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%resource.repeat(item).where(linkId='school').answer.first().valueString"
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-enableWhenExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "((%resource.repeat(item).where(linkId='age').answer.first().select(valueDecimal | valueInteger) >= 18)) ~ true"
+              }
+            },
+            {
+              "url": "http://fhir-qb.app/xlsform/read_only_mirror",
+              "valueString": "school"
             }
           ]
         },

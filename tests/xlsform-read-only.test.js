@@ -13,6 +13,68 @@ const find = (items, id) => items.find((i) => i.linkId === id);
 const ewe = (item) => item.extension?.find((e) => e.url === FHIR.enableWhenExpression)?.valueExpression.expression;
 const back = (q, issues = []) => { const rows = toSheets(q, { issues }).survey; return Object.fromEntries(rows.slice(1).map((r) => [r[rows[0].indexOf('name')], { read_only: '', relevant: '', ...Object.fromEntries(rows[0].map((h, i) => [h, r[i]])) }])); };
 
+const ewes = (item) => item.extension.filter((e) => e.url === FHIR.enableWhenExpression);
+const evalAt = (expr, answers) => { const qr = { resourceType: 'QuestionnaireResponse', item: Object.entries(answers).map(([linkId, v]) => ({ linkId, answer: [typeof v === 'number' ? { valueInteger: v } : { valueString: v }] })) }; return fhirpath.evaluate(qr, expr, { resource: qr, rootResource: qr })[0]; };
+
+describe('the read-only copy', () => {
+  const rows = [['integer', 'age', 'Age', '', ''], ['text', 'guardian', 'Guardian', '', '${age} < 18']];
+  it('follows the question and is shown while the condition holds', () => {
+    const { q } = conv(rows);
+    expect(q.item.map((i) => i.linkId)).toEqual(['age', 'guardian', 'guardian__locked']);
+    const copy = find(q.item, 'guardian__locked');
+    expect(copy).toMatchObject({ type: 'string', text: 'Guardian', readOnly: true });
+    const shown = ewe(copy);
+    expect([evalAt(shown, { age: 10 }), evalAt(shown, { age: 30 }), evalAt(shown, {})]).toEqual([true, false, false]);
+    expect(evalAt(ewe({ extension: [copy.extension.find((e) => e.url === FHIR.calculatedExpression)].map((e) => ({ url: FHIR.enableWhenExpression, valueExpression: e.valueExpression })) }), { guardian: 'Pat' })).toBe('Pat');
+    const main = ewe(find(q.item, 'guardian'));
+    expect([evalAt(main, { age: 10 }), evalAt(main, { age: 30 })]).toEqual([false, true]); // exactly one of the two is shown
+  });
+  it('is not a row of the sheet; the question gets its read_only back', () => {
+    const { q } = conv(rows);
+    const out = back(q);
+    expect(Object.keys(out)).toEqual(['age', 'guardian']);
+    expect(out.guardian.read_only).toBe('${age} < 18');
+  });
+  it('is a question of its own once the question no longer carries the condition', () => {
+    const { q } = conv(rows);
+    find(q.item, 'guardian').extension.find((e) => e.url === FHIR.enableWhenExpression).valueExpression.expression = 'true';
+    expect(Object.keys(back(q))).toContain('guardian__locked');
+  });
+  it('shows only while the question\'s own show condition holds', () => {
+    const { q } = conv([['integer', 'age', 'Age', '', ''], ['text', 'zip', 'Zip', '', ''], ['text', 'g', 'G', '${age} > 5', '${age} < 18'], ['text', 'h', 'H', 'string-length(${zip}) > 2', '${age} < 18']]);
+    expect(find(q.item, 'g__locked').enableWhen).toEqual(find(q.item, 'g').enableWhen);
+    expect(ewe(find(q.item, 'h__locked'))).toMatch(/length\(\)/);
+    const out = back(q);
+    expect(out.g).toMatchObject({ relevant: '${age} > 5', read_only: '${age} < 18' });
+    expect(out.h).toMatchObject({ relevant: 'string-length(${zip}) > 2', read_only: '${age} < 18' });
+    expect(Object.keys(out)).toEqual(['age', 'zip', 'g', 'h']);
+  });
+  it('is not made for a choice, which a calculation cannot copy: the question is hidden instead', () => {
+    const { q, issues } = conv([['integer', 'age', 'Age', '', ''], ['select_one yn', 'c', 'C', '', '${age} < 18']]);
+    expect(find(q.item, 'c__locked')).toBeUndefined();
+    expect(ewes(find(q.item, 'c'))).toHaveLength(1);
+    expect(issues.some((i) => i.nodeId === 'c' && /hidden while it holds/.test(i.message))).toBe(true);
+  });
+  it('is not made inside a repeat or for a hidden question: those are hidden instead', () => {
+    const rep = conv([['begin repeat', 'rp', 'R', '', ''], ['integer', 'age', 'Age', '', ''], ['text', 'g', 'G', '', '${age} < 18'], ['end repeat', '', '', '', '']]).q;
+    expect(find(find(rep.item, 'rp').item, 'g__locked')).toBeUndefined();
+    expect(ewes(find(find(rep.item, 'rp').item, 'g'))).toHaveLength(1);
+    const hid = conv([['integer', 'age', 'Age', '', ''], ['hidden', 'h', 'H', '', '${age} < 18']]).q;
+    expect(find(hid.item, 'h__locked')).toBeUndefined();
+  });
+  it('a copy whose question was renamed or removed is exported as a question of its own, with a warning', () => {
+    const { q } = conv(rows);
+    q.item = q.item.filter((i) => i.linkId !== 'guardian');
+    const issues = [];
+    expect(Object.keys(back(q, issues))).toContain('guardian__locked');
+    expect(issues.some((i) => i.nodeId === 'guardian__locked' && /read-only copy of "guardian"/.test(i.message))).toBe(true);
+  });
+  it('takes a name that is free', () => {
+    const { q } = conv([['integer', 'age', 'Age', '', ''], ['text', 'g', 'G', '', '${age} < 18'], ['text', 'g__locked', 'Mine', '', '']]);
+    expect(q.item.map((i) => i.linkId)).toEqual(['age', 'g', 'g__locked-2', 'g__locked']);
+  });
+});
+
 describe('conditional read_only', () => {
   const rows = [['integer', 'age', 'Age', '', ''], ['text', 'guardian', 'Guardian', '', '${age} < 18']];
   it('hides the question while the condition holds, shows it when false or empty', () => {
@@ -26,9 +88,9 @@ describe('conditional read_only', () => {
     expect(at(30)).toBe(true);
     expect(at(undefined)).toBe(true);
   });
-  it('is reported and written back as read_only', () => {
+  it('is reported, and written back as read_only without the copy', () => {
     const { q, issues } = conv(rows);
-    expect(issues.some((i) => i.nodeId === 'guardian' && /hidden while it holds/.test(i.message))).toBe(true);
+    expect(issues.some((i) => i.nodeId === 'guardian' && /read-only copy of its answer/.test(i.message))).toBe(true);
     const out = back(q);
     expect(out.guardian.read_only).toBe('${age} < 18');
     expect(out.guardian.relevant).toBe('');
