@@ -229,6 +229,7 @@ function walkNode(node, linkIdMap, translations, fp, depth, out, contained) {
       : (node._initialValue !== undefined ? [formatInitialValue(node._initialValue)] : null),
     disabledDisplay: node._disabledDisplay || null,
     designNote: node._designNote || null,
+    readOnlyWhen: node._readOnlyExpr || null,
     itemControl: node._itemControl || null,
     choiceOrientation: node._choiceOrientation || null,
     displayCategory: node._displayCategory || null,

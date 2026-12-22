@@ -233,6 +233,11 @@ export function nodeToFHIRItem(node) {
 
   // que-9: display items cannot have readOnly (R4 invariant)
   if (node._readOnly && !itemInvariants.forbids(node, 'readOnly')) fhirItem.readOnly = true;
+  // a read-only condition (SDC: cqf-expression on readOnly); the static value stays as the default
+  if (node._readOnlyExpr && !itemInvariants.forbids(node, 'readOnly')) {
+    fhirItem.readOnly = !!node._readOnly;
+    fhirItem._readOnly = { extension: [{ url: FHIR.cqfExpression, valueExpression: { language: 'text/fhirpath', expression: node._readOnlyExpr } }] };
+  }
   if (node._disabledDisplay) fhirItem.disabledDisplay = node._disabledDisplay;
   // que-6: display items cannot have repeats (R4 invariant)
   if ((node.repeats || node.itemType === 'checklist') && !itemInvariants.forbids(node, 'repeats')) fhirItem.repeats = true;

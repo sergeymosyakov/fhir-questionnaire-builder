@@ -83,6 +83,9 @@ export class ItemNode extends BaseNode {
     return el;
   }
 
+  // Read-only now: marked read-only, or its read-only condition (cqf-expression) holds for the answers as they stand.
+  _lockedNow(res) { return !!this._readOnly || !!res?.readOnly; }
+
   // ── Row content: label + badges + control ─────────────────────────────────
   _buildRowContent(row, res, rc) {
     const isPatient = rc.previewMode === 'patient';
@@ -90,7 +93,7 @@ export class ItemNode extends BaseNode {
     // Cell mode (inside gtable): skip label and design-mode badges, render control only.
     if (rc.cellMode) {
       this._buildControl(row, res, rc);
-      this._buildReadOnlyValue(row, rc);
+      this._buildReadOnlyValue(row, res, rc);
       return;
     }
     const label = this._buildLabel(res, rc);
@@ -98,7 +101,7 @@ export class ItemNode extends BaseNode {
 
     // Required star goes inside the label; optional badge goes outside after.
     let optionalBadge = null;
-    if (this.itemType !== 'display' && !this._readOnly) {
+    if (this.itemType !== 'display' && !this._lockedNow(res)) {
       if (this.mandatory === false) {
         if (!isPatient) {
           optionalBadge = document.createElement('span');
@@ -133,11 +136,11 @@ export class ItemNode extends BaseNode {
     this._buildSupportLinks(body, rc);
     this._buildVisHint(body, rc);
     this._buildConstraintBadge(body, rc);
-    this._buildReadOnlyBadge(body, rc);
+    this._buildReadOnlyBadge(body, res, rc);
     this._buildInitialBadge(body, rc);
     this._buildItemMedia(body);
     this._buildControl(body, res, rc);
-    this._buildReadOnlyValue(body, rc);
+    this._buildReadOnlyValue(body, res, rc);
     this._buildCalcBadge(body, res, rc);
     row.appendChild(body);
     // Collapse toggle inserts itself as row.firstChild (before the icon strip).
@@ -183,16 +186,17 @@ export class ItemNode extends BaseNode {
     this._paintConstraintBadge(rc.evalConstraints(this, rc.ctx.fp, rc.qrAt(rc.instancePath), rc.cEnv));
   }
 
-  _buildReadOnlyBadge(row, rc) {
+  _buildReadOnlyBadge(row, res, rc) {
     if (rc.previewMode === 'patient') return;
-    if (!this._readOnly || this._calculatedExpr) return;
+    if (!this._lockedNow(res) || this._calculatedExpr) return;
     const rb = document.createElement('span');
     rb.className = 'preview-meta-badge';
     rb.textContent = '\uD83D\uDD12 read-only';
     rb.dataset.tipTitle = 'Read-only field';
-    rb.dataset.tipBody  = 'This field is marked readOnly in the FHIR Questionnaire. It cannot be edited by the user.';
-    rb.dataset.tipFhir  = 'Questionnaire.item.readOnly';
-    rb.dataset.tipSpec  = 'R4';
+    const byCondition = !this._readOnly && !!this._readOnlyExpr;
+    rb.dataset.tipBody  = byCondition ? 'This field is read-only while its read-only condition holds: ' + this._readOnlyExpr : 'This field is marked readOnly in the FHIR Questionnaire. It cannot be edited by the user.';
+    rb.dataset.tipFhir  = byCondition ? 'Questionnaire.item._readOnly.extension[cqf-expression]' : 'Questionnaire.item.readOnly';
+    rb.dataset.tipSpec  = byCondition ? 'SDC' : 'R4';
     row.appendChild(rb);
   }
 
@@ -221,7 +225,7 @@ export class ItemNode extends BaseNode {
 
   // Build interactive control (or repeat controls).
   _buildControl(row, res, rc) {
-    if (this._readOnly) return;
+    if (this._lockedNow(res)) return;
     // Multi-select controls (checkbox / checklist) express repeats via their own
     // multiple selection — supportsRepeat() is false for them, so no "Add another".
     if (this.repeats && this.supportsRepeat()) {
@@ -327,8 +331,8 @@ export class ItemNode extends BaseNode {
     return wrap;
   }
 
-  _buildReadOnlyValue(row, rc) {
-    if (!this._readOnly || this._calculatedExpr) return;
+  _buildReadOnlyValue(row, res, rc) {
+    if (!this._lockedNow(res) || this._calculatedExpr) return;
     const val = rc.getValue(this.id);
     const vb = document.createElement('span');
     vb.className = 'preview-readonly-value';

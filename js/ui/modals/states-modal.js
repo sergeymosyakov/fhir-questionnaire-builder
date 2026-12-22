@@ -52,7 +52,7 @@ class StatesModal extends Modal {
     if (!this._pending) return;
     const { node, statesLink, setActive } = this._pending;
     node.applyPatch(this._buildPayload());
-    const anyActive = node.mandatory === true || !!node._readOnly || !!node._hidden || node._observationExtract != null || !!node._collapsible || !!node._usageMode || !!node._signatureRequired?.length || !!node._isSubject;
+    const anyActive = node.mandatory === true || !!node._readOnly || !!node._readOnlyExpr || !!node._hidden || node._observationExtract != null || !!node._collapsible || !!node._usageMode || !!node._signatureRequired?.length || !!node._isSubject;
     setActive(statesLink, anyActive);
     document.dispatchEvent(new CustomEvent(AppEvents.CALC_RECALC_REQUESTED));
     this._cancel();

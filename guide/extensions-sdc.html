@@ -167,6 +167,10 @@ This page explains, in plain terms, what each group of features does for you.</p
 <ul>
 <li><strong>Calculated answers</strong> — fill a read-only field automatically from other
 answers, e.g. compute BMI from height and weight (<code>calculatedExpression</code>).</li>
+<li><strong>Read-only while a condition holds</strong> — lock a field only when another answer
+says so, e.g. a guardian name that is read-only for adults. Set it in <strong>States →
+Read-only when</strong> with a formula (a <code>cqf-expression</code> on <code>readOnly</code>). While the
+condition is true the field shows its value and cannot be edited.</li>
 <li><strong>Initial values from an expression</strong> — pre-fill an answer when the form opens,
 e.g. today&#39;s date or a value pulled from the patient (<code>initialExpression</code>). Can
 also name a <code>define</code> from an external CQL Library instead of a FHIRPath formula

@@ -2,6 +2,7 @@
 // No side-effects, no state imports. Used by import-item.js and import.js.
 import { itemExtensions } from './item-extensions/index.js';
 import { flattenExpansion } from './expansion.js';
+import { FHIR } from './urls/fhir.js';
 export function _collectUnknownExtensions(fhirItem) {
   const unknown = (fhirItem.extension || []).filter(e => itemExtensions.isPassThrough(e, fhirItem)); // what no extension class takes stays as written
   return unknown.length ? unknown.map(e => JSON.parse(JSON.stringify(e))) : null;
@@ -103,6 +104,12 @@ export function humanEnableWhen(enableWhen, enableBehavior, linkIdMap) {
 
 // Operator names older converters wrote; FHIR R4 defines only the symbols
 const LEGACY_OPERATORS = { equal: '=', 'not-equal': '!=', 'greater-than': '>', 'less-than': '<', 'greater-or-equal': '>=', 'less-or-equal': '<=' };
+
+// The FHIRPath of a cqf-expression carried by a primitive (`_readOnly`, `_valueInteger`), or ''.
+export function cqfExpressionOf(primitive) {
+  const e = (primitive?.extension || []).find(x => x.url === FHIR.cqfExpression)?.valueExpression;
+  return e && (!e.language || /fhirpath/i.test(e.language)) && typeof e.expression === 'string' ? e.expression.trim() : '';
+}
 
 // Apply enableWhen and enableBehavior to a node from a FHIR item (the enableWhenExpression extension is read with the other extensions)
 export function applyVisibility(node, fhirItem, linkIdMap) {

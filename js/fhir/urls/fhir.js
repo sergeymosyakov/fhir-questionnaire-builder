@@ -65,6 +65,7 @@ export const FHIR = {
   artifactCopyrightLabel:   SD + '/artifact-copyrightLabel',
   replaces:             SD + '/replaces',
   cqfLibrary:           SD + '/cqf-library',
+  cqfExpression:        SD + '/cqf-expression',
 
   // ── SDC (sdc-questionnaire-*) extensions ──────────────────────────────────
   calculatedExpression: SDC + '/sdc-questionnaire-calculatedExpression',

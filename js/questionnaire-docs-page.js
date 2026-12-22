@@ -250,6 +250,12 @@ function renderItem(entry) {
   const tt = translationList(entry.translations);
   if (tt) children.push(tt);
   if (entry.appearance) children.push(renderAppearance(entry.appearance));
+  if (entry.readOnlyWhen) {
+    const p = el('p', { className: 'qdoc-detail' });
+    p.appendChild(document.createTextNode('\uD83D\uDD12 Read-only when: '));
+    p.appendChild(el('code', { className: 'qdoc-code', text: entry.readOnlyWhen, testid: 'qdoc-readonly-when' }));
+    children.push(p);
+  }
   if (entry.designNote) {
     children.push(el('div', { className: 'qdoc-appearance', testid: 'qdoc-design-note' }, [
       el('span', { className: 'qdoc-appearance-label', text: '\uD83D\uDCDD Design note: ' }),

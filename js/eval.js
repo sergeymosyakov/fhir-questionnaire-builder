@@ -147,6 +147,18 @@ function isNodeVisible(node, ctx, path) {
   return true;
 }
 
+// A read-only condition (cqf-expression on readOnly): true while its FHIRPath is true. Not true (empty, error) means editable.
+function isReadOnlyNow(node, ctx, path) {
+  if (!node._readOnlyExpr || node._readOnly || node.itemType === 'display' || !ctx.fp || !ctx.qr) return false;
+  try {
+    const qr = scopedQR(ctx, path);
+    return ctx.fp.evaluate(qr, node._readOnlyExpr, { resource: qr, ...(ctx.envVars || {}) }, fhirModel())[0] === true;
+  } catch (e) {
+    console.warn(`The read-only condition of "${node.id}" failed to evaluate:`, e.message);
+    return false;
+  }
+}
+
 // evaluateNode handles external conditions (enableWhen / enableWhenExpression).
 // Form-value checks (calcFormOk) are applied separately in the preview renderer
 // so that typing in a control does NOT trigger a full DOM rebuild on each input event.
@@ -175,7 +187,7 @@ export function evaluateNode(node, ctx, results, _insideHidden = false, path = [
   }
 
   if (node.type === 'item') {
-    results.push({ node, visible: true, ok: true });
+    results.push({ node, visible: true, ok: true, readOnly: isReadOnlyNow(node, ctx, path) });
     if (node.children?.length) {
       for (const ch of node.children) evaluateNode(ch, ctx, results, false, path);
     }

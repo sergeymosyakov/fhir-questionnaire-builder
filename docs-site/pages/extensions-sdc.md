@@ -18,6 +18,10 @@ These make a form *react* to what the user enters (all powered by
 
 - **Calculated answers** — fill a read-only field automatically from other
   answers, e.g. compute BMI from height and weight (`calculatedExpression`).
+- **Read-only while a condition holds** — lock a field only when another answer
+  says so, e.g. a guardian name that is read-only for adults. Set it in **States →
+  Read-only when** with a formula (a `cqf-expression` on `readOnly`). While the
+  condition is true the field shows its value and cannot be edited.
 - **Initial values from an expression** — pre-fill an answer when the form opens,
   e.g. today's date or a value pulled from the patient (`initialExpression`). Can
   also name a `define` from an external CQL Library instead of a FHIRPath formula

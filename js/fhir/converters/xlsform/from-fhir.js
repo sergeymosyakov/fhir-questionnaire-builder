@@ -181,17 +181,8 @@ export function toSheets(q, opts = {}) {
   let needsYesNo = false;
 
   const newRow = (o) => Object.assign(Object.create(null), o); // a column may be called "constructor"
-  // the read-only copy made for a read_only condition is not a question of the sheet while the question still carries that condition
-  const isMirror = (item, siblings) => {
-    const target = xlExt(item, 'read_only_mirror');
-    const main = target && siblings.find((s) => s.linkId === target);
-    if (!main || main.type !== item.type || xlExt(main, 'read_only_mirror_id') !== item.linkId) return false;
-    const ewe = fhirExt(main, FHIR.enableWhenExpression)?.valueExpression?.expression;
-    return !!ewe && ewe === xlExt(main, 'read_only_toggle');
-  };
   const emit = (item) => {
     if (typeof item.linkId !== 'string' || !item.linkId) { note('warning', '', 'An item without a linkId is not exported.'); return; }
-    if (xlExt(item, 'read_only_mirror')) note('warning', item.linkId, `"${item.linkId}" was made as the read-only copy of "${xlExt(item, 'read_only_mirror')}" and no longer goes with it: it is exported as a question of its own.`);
     const row = newRow({ name: item.linkId, label: item.text || '' });
     const kids = item.item || [];
     const helps = kids.filter(isHelp);
@@ -239,9 +230,10 @@ export function toSheets(q, opts = {}) {
       const ewe = fhirExt(item, FHIR.enableWhenExpression)?.valueExpression?.expression;
       const lockText = xlExt(item, 'read_only');
       const lockExpr = xlExt(item, 'read_only_toggle');
-      const locked = !!lockText && !!lockExpr && ewe === lockExpr; // the read_only condition travels inside the show condition while that is unchanged
+      const roExpr = (item._readOnly?.extension || []).find((e) => e.url === FHIR.cqfExpression)?.valueExpression?.expression;
+      const locked = !!lockText && !!lockExpr && roExpr === lockExpr; // the read_only condition is the read-only condition of the question, while that is unchanged
       if (locked && !item.readOnly) row.read_only = lockText;
-      else if (lockExpr && !item.readOnly) note('warning', item.linkId, 'The show condition made from the read_only condition was changed, so read_only is not exported.');
+      else if (lockExpr && !item.readOnly) note('warning', item.linkId, 'The condition made from the read_only condition was changed, so read_only is not exported.');
       if (item.enableWhen?.length) {
         const now = { enableWhen: item.enableWhen, ...(item.enableBehavior ? { enableBehavior: item.enableBehavior } : {}) };
         const was = origRel ? toEnableWhen(parseExpr(origRel), { typeOf }) : null;
@@ -251,9 +243,8 @@ export function toSheets(q, opts = {}) {
         else if (generated) row.relevant = generated;
         else note('warning', item.linkId, 'An enableWhen condition could not be written as relevant.');
         if (unconv.has('relevant') && origRel) note('warning', item.linkId, 'The condition text kept from the XLSForm import is replaced by the conditions set in the builder.');
-      } else if (origRel && unconv.has('relevant') && (!ewe || locked)) row.relevant = origRel;
-      if (locked && xlExt(item, 'read_only_merged')) row.relevant = row.relevant && row.relevant !== origRel ? `(${row.relevant}) and (${origRel})` : origRel; // FHIR needs the rules and the expression to hold
-      else if (ewe && !locked) {
+      } else if (origRel && unconv.has('relevant') && !ewe) row.relevant = origRel;
+      if (ewe) {
         // the condition text from the import, while it still gives this FHIRPath; FHIR needs both the rules and the expression to hold
         if (sameFhirPath(origRel, ewe, { typeOf, repeatChain: typeOf(item.linkId)?.chain })) row.relevant = row.relevant && row.relevant !== origRel ? `(${row.relevant}) and (${origRel})` : origRel;
         else note('warning', item.linkId, 'An enableWhenExpression that did not come from an XLSForm condition has no XLSForm form and is not exported.');
@@ -300,7 +291,7 @@ export function toSheets(q, opts = {}) {
       if (item.readOnly) note('warning', item.linkId, `The group "${item.linkId}" is read-only; that is not exported.`);
       common();
       rows.push(row);
-      for (const c of kids) if (!isHelp(c) && !isMirror(c, kids)) emit(c);
+      for (const c of kids) if (!isHelp(c)) emit(c);
       rows.push(newRow({ type: item.repeats ? 'end repeat' : 'end group', name: item.linkId }));
       return;
     }
@@ -419,9 +410,9 @@ export function toSheets(q, opts = {}) {
     if (initExpr && !written) note('warning', item.linkId, 'This initial expression has no XLSForm form and is not exported.');
     rows.push(row);
     // a question nested under a question has no XLSForm form: it follows its parent as a sibling
-    for (const c of kids) if (!isHelp(c) && !isMirror(c, kids)) { note('warning', c.linkId, `"${c.linkId}" is nested under the question "${item.linkId}"; XLSForm cannot nest it, so it is exported right after.`); emit(c); }
+    for (const c of kids) if (!isHelp(c)) { note('warning', c.linkId, `"${c.linkId}" is nested under the question "${item.linkId}"; XLSForm cannot nest it, so it is exported right after.`); emit(c); }
   };
-  for (const it of q.item || []) if (!isMirror(it, q.item)) emit(it);
+  for (const it of q.item || []) emit(it);
 
   // yes/no list: shared when it matches, otherwise a name of its own
   const yesNo = needsYesNo ? takeList('yes_no', [{ name: 'yes', label: 'Yes' }, { name: 'no', label: 'No' }]) : null;
