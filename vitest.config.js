@@ -3,6 +3,7 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   test: {
     environment: 'node',
+    testTimeout: 60_000, // slow scenarios stay green on a loaded CI machine; a hang still fails
     include: ['tests/**/*.test.js'],
     setupFiles: ['./tests/setup.js'],
     coverage: {

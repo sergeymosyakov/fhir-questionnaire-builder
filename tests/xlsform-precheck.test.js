@@ -196,12 +196,10 @@ describe('the .xlsx reader stays bounded and reads what Excel writes', () => {
     'xl/_rels/workbook.xml.rels': '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="x" Target="worksheets/sheet1.xml"/></Relationships>',
     'xl/worksheets/sheet1.xml': `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${sheet}</sheetData></worksheet>`,
   });
-  it('a row or column far beyond the .xlsx limits is refused at once', () => {
-    const t = Date.now();
+  it('a row or column far beyond the .xlsx limits is refused at once', () => { // a scan or allocation would not finish within its 5 s timeout
     expect(() => readWorkbook(wb('<row r="50000000"><c r="A50000000" t="inlineStr"><is><t>x</t></is></c></row>'))).toThrow(/too large/);
     expect(() => readWorkbook(wb('<row r="1"><c r="ZZZZZ1" t="inlineStr"><is><t>x</t></is></c></row>'))).toThrow(/too large/);
-    expect(Date.now() - t).toBeLessThan(2000);
-  });
+  }, 5000);
   it('exponent numbers, error cells and cells without a reference', () => {
     const [s] = readWorkbook(wb('<row r="1"><c r="A1"><v>1E-3</v></c><c r="B1" t="e"><v>#N/A</v></c><c t="inlineStr"><is><t>after</t></is></c></row>'));
     expect(s.rows[0]).toEqual(['0.001', '', 'after']);
@@ -324,10 +322,8 @@ describe('second review round', () => {
       'xl/_rels/workbook.xml.rels': '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="x" Target="worksheets/sheet1.xml"/></Relationships>',
       'xl/worksheets/sheet1.xml': `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${rowsXml}</sheetData></worksheet>`,
     };
-    const t = Date.now();
-    expect(() => readWorkbook(writeZip(files))).toThrow(/too large/);
-    expect(Date.now() - t).toBeLessThan(8000);
-  });
+    expect(() => readWorkbook(writeZip(files))).toThrow(/too large/); // millions of cells would not finish within the 5 s timeout
+  }, 5000);
 });
 
 describe('third review round', () => {
@@ -383,10 +379,8 @@ describe('third review round', () => {
       'xl/worksheets/sheet1.xml': '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>type</t></is></c><c r="B1" t="inlineStr"><is><t>name</t></is></c></row></sheetData></worksheet>',
       'xl/worksheets/big.xml': `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${sheet1}</sheetData></worksheet>`,
     };
-    const t = Date.now();
-    expect(parseXlsform(writeZip(files)).survey.rows).toEqual([]);
-    expect(Date.now() - t).toBeLessThan(2000);
-  });
+    expect(parseXlsform(writeZip(files)).survey.rows).toEqual([]); // a full scan of every copy would not finish within the 5 s timeout
+  }, 5000);
   it('a wide header with one far row is refused before it is built', () => {
     const wide = '<row r="1"><c r="A1" t="inlineStr"><is><t>type</t></is></c><c r="XFD1" t="inlineStr"><is><t>x</t></is></c></row><row r="80000"><c r="A80000" t="inlineStr"><is><t>text</t></is></c></row>';
     const files = {
@@ -727,14 +721,19 @@ describe('seventh review round', () => {
   const toQ = (s, c, st) => { const issues = []; return { q: toFHIR(rawBook(s, c, st), { issues }), issues }; };
 
   it('many kept rows are placed in one pass', () => {
-    const items = []; const skipped = [];
-    for (let i = 0; i < 12000; i++) { items.push({ linkId: `q${i}`, type: 'string', text: 'Q' }); skipped.push({ after: `q${i}`, row: { type: 'start', name: `s${i}` } }); }
-    const q = { resourceType: 'Questionnaire', status: 'draft', item: items, extension: [{ url: 'http://fhir-qb.app/xlsform/skipped_rows', valueString: JSON.stringify(skipped) }] };
-    const t = Date.now();
-    const out = toSheets(q).survey;
-    expect(out).toHaveLength(24001);
-    expect(Date.now() - t).toBeLessThan(4000); // placing them one by one needs well over 10 s here
-  }, 20000);
+    const build = (n) => {
+      const items = []; const skipped = [];
+      for (let i = 0; i < n; i++) { items.push({ linkId: `q${i}`, type: 'string', text: 'Q' }); skipped.push({ after: `q${i}`, row: { type: 'start', name: `s${i}` } }); }
+      return { resourceType: 'Questionnaire', status: 'draft', item: items, extension: [{ url: 'http://fhir-qb.app/xlsform/skipped_rows', valueString: JSON.stringify(skipped) }] };
+    };
+    const time = (q) => { const t = performance.now(); const out = toSheets(q).survey; return [performance.now() - t, out.length]; };
+    const [small, large] = [build(3000), build(12000)];
+    time(small); // warm-up
+    const best = (q) => Math.min(...[0, 1, 2].map(() => time(q)[0]));
+    expect(time(large)[1]).toBe(24001);
+    // 4x the rows: about 4x the time when linear, about 16x when each row is placed by a scan of the rest
+    expect(best(large) / Math.max(best(small), 1)).toBeLessThan(9);
+  });
   it('a kept row cannot take over the place of a question or group with its name', () => {
     const { q } = toQ([['type', 'name', 'label'], ['text', 'a', 'A'], ['start', 'g'], ['begin group', 'g', 'G'], ['deviceid', 'd'], ['text', 'q', 'Q'], ['end group']]);
     expect(survey(q).map((r) => `${r.type}:${r.name}`)).toEqual(['text:a', 'start:g', 'begin group:g', 'deviceid:d', 'text:q', 'end group:g']);

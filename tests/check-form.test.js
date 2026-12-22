@@ -70,15 +70,13 @@ describe('check my form', () => {
     expect(sev.seen).not.toContain('Moderate depression');
   });
 
-  it('finds no problems in any shipped template', async () => {
-    const names = fs.readdirSync(DIR).filter((f) => f.endsWith('.template.json')).map((f) => f.replace('.template.json', ''));
+  const TEMPLATES = fs.readdirSync(DIR).filter((f) => f.endsWith('.template.json')).map((f) => f.replace('.template.json', ''));
+  it('ships a set of templates to check', () => { expect(TEMPLATES.length).toBeGreaterThan(10); });
+  it.each(TEMPLATES)('finds no problems in the %s template', async (name) => {
+    const { calcs, unshown } = await run(read(name));
     const lines = [];
-    for (const name of names) {
-      const { calcs, unshown } = await run(read(name));
-      for (const u of unshown) lines.push(`${name}/${u.id}: never shown`);
-      for (const c of calcs) if (c.status === 'unreachable' || c.status === 'no-result') lines.push(`${name}/${c.id}: ${c.status} ${c.missed ?? ''}`);
-    }
+    for (const u of unshown) lines.push(`${name}/${u.id}: never shown`);
+    for (const c of calcs) if (c.status === 'unreachable' || c.status === 'no-result') lines.push(`${name}/${c.id}: ${c.status} ${c.missed ?? ''}`);
     expect(lines).toEqual([]);
-    expect(names.length).toBeGreaterThan(10);
-  }, 120000);
+  });
 });

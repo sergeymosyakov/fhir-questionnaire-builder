@@ -46,6 +46,7 @@ Domain rules live in scoped instruction files (auto-loaded by their `applyTo` gl
 |------|-------------------|----------|
 | [instructions/js-architecture.instructions.md](instructions/js-architecture.instructions.md) | `js/**` | OOP/DI/DRY, event-driven comms (AppEvents/EventState/detail-less/no-tick), `app.js` composition root, 500-line & UI-behavior-class rules, no inline styles, custom-select, tooltips, `innerHTML`/URL security, toasts, textarea rows |
 | [instructions/fhir.instructions.md](instructions/fhir.instructions.md) | `js/**`, `docs/**`, `help.html`, `sampledata/**` | Mandatory FHIR tooltips, implemented→remove-from-Not-Supported/ROADMAP, `help.html` sync, sample-data requirement, two-layer preview validation |
+| [instructions/unit-tests.instructions.md](instructions/unit-tests.instructions.md) | `tests/**/*.test.js` | No wall-clock assertions (per-test timeout, scaling ratio), the 60 s global timeout, split slow tests |
 | [instructions/e2e.instructions.md](instructions/e2e.instructions.md) | `tests/e2e/**` | `data-testid` selector policy, flaky-test patterns, fixture validity, no silent workarounds |
 | [skills/add-fhir-extension/SKILL.md](skills/add-fhir-extension/SKILL.md) | on-demand | End-to-end recipe for adding a FHIR field/extension/SDC feature |
 | [skills/feature-workflow/SKILL.md](skills/feature-workflow/SKILL.md) | on-demand | Standard issue → branch → implement/validate → commit → push → PR-with-auto-merge → close-out flow for any feature/fix |
