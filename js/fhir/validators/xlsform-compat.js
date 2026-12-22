@@ -5,6 +5,7 @@ import { FHIR } from '../urls/fhir.js';
 import { APP_URL } from '../urls/app.js';
 import { BUILDER_VERSION_EXTENSION_URL } from '../format-registry.js';
 import { toSheets } from '../converters/xlsform/from-fhir.js';
+import { fixedRepeatCount } from '../converters/xlsform/types.js';
 
 const XL = APP_URL.xlsformNs;
 // what the exporter writes; any other extension is reported
@@ -37,7 +38,9 @@ export class XLSFormCompatValidator extends Validator {
       if (item.type === 'quantity')  warn(id, `"${label}": type "quantity" (value + unit) has no XLSForm equivalent — exported as a text question.`);
       if (item.type === 'url')       warn(id, `"${label}": type "url" has no XLSForm equivalent — exported as a text question.`);
       if (item.code?.length) warn(id, `"${label}": item.code has no XLSForm equivalent and is dropped.`);
+      const fixedRepeat = fixedRepeatCount(item) !== undefined; // written as repeat_count
       for (const e of item.extension || []) {
+        if (fixedRepeat && (e?.url === FHIR.minOccurs || e?.url === FHIR.maxOccurs)) continue;
         if (e?.url && !EXPORTED_EXTS.has(e.url) && !isOurs(e.url)) warn(id, `"${label}": extension "${e.url.split('/').pop()}" has no XLSForm equivalent and is dropped.`);
       }
       for (const e of item.extension || []) {

@@ -29,15 +29,32 @@ FHIR:
   question or a group becomes its help text. A `required` cell that holds a condition
   rather than yes/no cannot be held by FHIR: the question is optional and the text is
   kept and reported.
-- **Default values** — a default answer is kept (a date default of `today()` fills in
-  the current date).
+- **Default values** — a default answer is kept. A default that is a calculation, such
+  as `today()`, `now()` or `${weight} + 1`, is worked out once, when the form opens,
+  from the answers present at that moment (so `${weight} + 1` stays empty while
+  `weight` is empty). A default that cannot be converted is kept as text and
+  reported; it is not put into the field.
+- **Fixed number of repeats (`repeat_count`)** — `repeat_count` with a plain number
+  from 1 to 100 (for example `2`) sets the repeat to exactly that many entries. The group is also
+  marked required, because FHIR allows a minimum number of entries only on a required
+  item; exporting writes the number back to `repeat_count` and does not add a `required`
+  column. A `repeat_count` that is calculated from another answer, is `0`, is above 100, or
+  sits on a repeat whose `required` cell is a condition is not applied: the text is
+  kept and reported, and the repeat has no fixed size.
 - **Conditions (`relevant`)** — simple conditions become "show when" rules:
   comparisons such as `${age} >= 18`, `selected(${symptoms}, 'cough')`, "is answered"
-  (`${name} != ''`), and several of these joined by only `and` or only `or`. A
-  condition that mixes `and` with `or`, or uses other functions, is too complex: the
-  question is always shown and the original text is kept.
+  (`${name} != ''`), and several of these joined by only `and` or only `or`. Other
+  true/false conditions — those that mix `and` with `or`, compare two answers or use
+  text functions such as `string-length` — become a condition written as an expression
+  (an "enable when" expression). This is not done when the condition reads an answer
+  inside a repeat, because such an expression would read the first entry for every
+  entry. A condition that
+  uses a function with no equivalent (for example `decimal-date-time`) is kept as text
+  and reported: the question is always shown.
 - **Calculations (`calculation`)** — arithmetic over other numeric answers, `round`,
-  `if`, `min`/`max`, `today()` and the like become a calculated expression. A
+  `if`, `min`/`max`, `today()`, text functions (`concat`, `substr`, `string-length`,
+  `starts-with`, `ends-with`, `contains`, `normalize-space`, `coalesce`), and counts and
+  totals over answers (`count`, `sum`, `count-selected`) become a calculated expression. A
   calculation of type `calculate` is a hidden, read-only value. A calculation that
   cannot be converted is kept as text and reported.
 - **Constraints (`constraint`)** — rules such as `. >= 0 and . <= 120` become answer

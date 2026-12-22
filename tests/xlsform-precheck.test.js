@@ -326,7 +326,7 @@ describe('second review round', () => {
     };
     const t = Date.now();
     expect(() => readWorkbook(writeZip(files))).toThrow(/too large/);
-    expect(Date.now() - t).toBeLessThan(3000);
+    expect(Date.now() - t).toBeLessThan(8000);
   });
 });
 

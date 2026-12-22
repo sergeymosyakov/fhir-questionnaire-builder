@@ -1,14 +1,27 @@
 // ── XLSForm row types ↔ FHIR item types ──
 // Shared by the importer, the exporter and the validator.
 
+import { FHIR } from '../../urls/fhir.js';
+
 const TRUE_WORDS  = new Set(['yes', 'true', 'true()', '1', 'y']);
 const FALSE_WORDS = new Set(['no', 'false', 'false()', '0', 'n']);
 /** XLSForm yes/no cell → true | false | null (null: something else, e.g. an expression). */
 export const parseBool = (v) => { const t = String(v ?? '').trim().toLowerCase(); return TRUE_WORDS.has(t) ? true : FALSE_WORDS.has(t) ? false : null; };
 export const isTrue = (v) => parseBool(v) === true;
 export const TODAY = 'today()';
+export const WHOLE_NUMBER = /^\d+$/;
+export const MAX_FIXED_REPEAT = 100; // a larger count would render that many entries at once
+const occurs = (item, url) => item.extension?.find((e) => e.url === url)?.valueInteger;
+/** The number of entries of a repeating group whose minOccurs equals its maxOccurs (1 to MAX_FIXED_REPEAT), else undefined. */
+export const fixedRepeatCount = (item) => {
+  const min = occurs(item, FHIR.minOccurs);
+  return item.type === 'group' && item.repeats && min >= 1 && min <= MAX_FIXED_REPEAT && min === occurs(item, FHIR.maxOccurs) ? min : undefined;
+};
 /** A `calculate` whose expression builds text (quotes, concat) holds a string, not a number. */
-export const calculatesText = (expr) => /['"]|\bconcat\(/.test(expr || '');
+const NUMBER_FN = /^\s*(string-length|number|int|round|abs|ceiling|floor|sqrt|pow|exp|log10?|count|sum|count-selected|min|max|avg|decimal-date-time)\(/;
+const TEXT_FN = /^\s*(concat|substr|string|normalize-space)\(/;
+// the outermost function decides the type; otherwise any quoted text or concat means text
+export const calculatesText = (expr) => { const e = expr || ''; return !NUMBER_FN.test(e) && (TEXT_FN.test(e) || /['"]|\bconcat\(/.test(e)); };
 
 // survey columns the converter maps itself (in export order); the rest are kept verbatim for the round trip
 export const COLUMNS = ['type', 'name', 'label', 'hint', 'required', 'required_message', 'relevant', 'calculation', 'constraint', 'constraint_message', 'default', 'appearance', 'choice_filter', 'repeat_count', 'read_only', 'parameters'];

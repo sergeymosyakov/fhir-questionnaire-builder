@@ -10,7 +10,7 @@
     },
     {
       "url": "http://fhir-qb.app/xlsform/headers",
-      "valueString": "{\"label\":\"\",\"hint\":\"\",\"choices_label\":\"\",\"survey_order\":[\"type\",\"name\",\"label\",\"hint\",\"required\",\"relevant\",\"calculation\",\"constraint\",\"constraint_message\",\"default\",\"appearance\",\"parameters\"],\"settings_order\":[\"form_title\",\"form_id\",\"version\"],\"choices_order\":[\"list_name\",\"name\",\"label\"]}"
+      "valueString": "{\"label\":\"\",\"hint\":\"\",\"choices_label\":\"\",\"survey_order\":[\"type\",\"name\",\"label\",\"hint\",\"required\",\"relevant\",\"calculation\",\"constraint\",\"constraint_message\",\"default\",\"appearance\",\"parameters\",\"repeat_count\"],\"settings_order\":[\"form_title\",\"form_id\",\"version\"],\"choices_order\":[\"list_name\",\"name\",\"label\"]}"
     },
     {
       "url": "http://fhir-qb.app/xlsform/choices",
@@ -199,6 +199,51 @@
             {
               "url": "http://fhir-qb.app/xlsform/relevant",
               "valueString": "${sex} = 'female' and ${age} >= 12"
+            }
+          ]
+        },
+        {
+          "linkId": "helper",
+          "text": "Name of the person helping you",
+          "type": "string",
+          "extension": [
+            {
+              "url": "http://fhir-qb.app/xlsform/relevant",
+              "valueString": "${age} < 18 or ${age} >= 75 and ${full_name} != ''"
+            },
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-enableWhenExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "((%resource.repeat(item).where(linkId='age').answer.first().select(valueDecimal | valueInteger) < 18) or ((%resource.repeat(item).where(linkId='age').answer.first().select(valueDecimal | valueInteger) >= 75) and %resource.repeat(item).where(linkId='full_name').answer.exists()))"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "summary",
+          "text": "Summary",
+          "type": "string",
+          "readOnly": true,
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-hidden",
+              "valueBoolean": true
+            },
+            {
+              "url": "http://fhir-qb.app/xlsform/type",
+              "valueString": "calculate"
+            },
+            {
+              "url": "http://fhir-qb.app/xlsform/calculation",
+              "valueString": "concat(${full_name}, ' (', ${age}, ')')"
+            },
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "((%resource.repeat(item).where(linkId='full_name').answer.first().valueString).toString() & ' (' & (%resource.repeat(item).where(linkId='age').answer.first().select(valueDecimal | valueInteger)).toString() & ')')"
+              }
             }
           ]
         }
@@ -578,6 +623,56 @@
         }
       ],
       "repeats": true
+    },
+    {
+      "linkId": "contacts",
+      "text": "Emergency contacts (two)",
+      "type": "group",
+      "item": [
+        {
+          "linkId": "contact_name",
+          "text": "Contact name",
+          "type": "string"
+        }
+      ],
+      "repeats": true,
+      "required": true,
+      "extension": [
+        {
+          "url": "http://fhir-qb.app/xlsform/repeat_count",
+          "valueString": "2"
+        },
+        {
+          "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-minOccurs",
+          "valueInteger": 2
+        },
+        {
+          "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-maxOccurs",
+          "valueInteger": 2
+        },
+        {
+          "url": "http://fhir-qb.app/xlsform/required_implied",
+          "valueString": "1"
+        }
+      ]
+    },
+    {
+      "linkId": "filled_at",
+      "text": "Form opened at",
+      "type": "dateTime",
+      "extension": [
+        {
+          "url": "http://fhir-qb.app/xlsform/default",
+          "valueString": "now()"
+        },
+        {
+          "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+          "valueExpression": {
+            "language": "text/fhirpath",
+            "expression": "now()"
+          }
+        }
+      ]
     },
     {
       "linkId": "referral",
