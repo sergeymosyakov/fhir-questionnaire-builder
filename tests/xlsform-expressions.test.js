@@ -235,6 +235,20 @@ describe('empty answers and operand types follow XLSForm', () => {
     for (const x of ['${age} > 1', 'not(${age} = 2)', "selected(${sym}, 'a')", '${a} = 1 or ${b} = 2']) expect(isBoolean(parseExpr(x)), x).toBe(true);
     for (const x of ['${age}', 'string-length(${name})', '${age} + 0', 'if(${age} > 1, 1, 0)']) expect(isBoolean(parseExpr(x)), x).toBe(false);
   });
+  it('a reference inside a repeat is read only from the same repeat or one inside it', () => {
+    const typeOf = (n) => ({ a: { type: 'integer', inRepeat: true, chain: ['g'] }, b: { type: 'integer', inRepeat: true, chain: ['g', 'h'] }, c: { type: 'integer', inRepeat: true, chain: ['k'] }, y: { type: 'integer' } })[n];
+    const fp = (x, repeatChain) => toFhirPath(parseExpr(x), { typeOf, repeatChain });
+    expect(fp('${a} > 1', ['g'])).not.toBeNull();
+    expect(fp('${a} > 1', ['g', 'h'])).not.toBeNull(); // a repeat inside it reads the outer entry
+    expect(fp('${b} > 1', ['g', 'h'])).not.toBeNull();
+    expect(fp('${b} > 1', ['g'])).toBeNull();          // an inner repeat's answer from the outer entry: which one?
+    expect(fp('${a} > 1', [])).toBeNull();
+    expect(fp('${a} > 1', ['k'])).toBeNull();
+    expect(fp('${c} > 1', ['g'])).toBeNull();
+    expect(fp('${y} > 1', ['g'])).not.toBeNull();
+    expect(fp('${a} > 1', undefined)).not.toBeNull(); // no chain given: calculations and constraints are not restricted
+    expect(toFhirPath(parseExpr('${n} > 1'), { typeOf: () => ({ type: 'integer', inRepeat: true }), repeatChain: ['g'] })).toBeNull(); // a question that says nothing of its repeat is not guessed
+  });
   it('a reference inside a repeat can be refused for form-wide expressions', () => {
     const c = { typeOf: (n) => ({ x: { type: 'integer', inRepeat: true }, y: { type: 'integer' } })[n], noRepeatRefs: true };
     expect(toFhirPath(parseExpr('${x} > 1'), c)).toBeNull();
@@ -243,10 +257,47 @@ describe('empty answers and operand types follow XLSForm', () => {
   });
 });
 
+describe('a condition inside a repeat is read per entry', () => {
+  const { q } = conv([
+    ['begin repeat', 'meds', 'Meds', '', '', '', '', '2'], ['integer', 'dose', 'Dose'], ['text', 'note', 'Note'],
+    ['text', 'why', 'Why', '', '${dose} > 50 or string-length(${note}) > 3 and ${dose} < 0'],
+    ['begin repeat', 'times', 'Times', '', '', '', '', '2'], ['text', 'inner', 'Inner', '', '${dose} > 5 or string-length(${note}) > 3'], ['end repeat'],
+    ['end repeat'],
+  ]);
+  const expr = (id) => ext(find(q.item, id), 'enableWhenExpression')?.valueExpression.expression;
+  const on = (id, entry) => { // the expression on the response reduced to one entry, as the preview evaluates it
+    const meds = { resourceType: 'QuestionnaireResponse', item: [{ linkId: 'meds', item: entry.map((a) => ({ linkId: a[0], answer: [a[1]] })) }] };
+    return fhirpath.evaluate(meds, expr(id), { resource: meds });
+  };
+  it('is an expression for a row of that repeat, and for a repeat inside it', () => {
+    expect(expr('why')).toContain("linkId='dose'");
+    expect(expr('inner')).toContain("linkId='dose'");
+  });
+  it('reads its own entry: 60 shows it, 5 does not', () => {
+    const entry = (dose) => [['dose', { valueInteger: dose }], ['note', { valueString: 'ab' }]];
+    expect(on('why', entry(60))).toEqual([true]);
+    expect(on('why', entry(5))).toEqual([false]);
+  });
+  it('is still exported when an end group row closes a repeat', () => { // the tree and the chain close the same group
+    const { q: odd } = conv([
+      ['begin repeat', 'r', 'R', '', '', '', '', '2'], ['integer', 'in_r', 'In'], ['end group'],
+      ['text', 'after', 'After', '', '${in_r} > 1 or ${in_r} < 0 and string-length(${in_r}) > 0'],
+    ]);
+    expect(ext(find(odd.item, 'after'), 'enableWhenExpression')).toBeUndefined(); // outside the repeat
+    expect(row(odd, 'after').relevant).toBe('${in_r} > 1 or ${in_r} < 0 and string-length(${in_r}) > 0');
+  });
+  it('is exported back as the condition text', () => {
+    expect(row(q, 'why').relevant).toBe('${dose} > 50 or string-length(${note}) > 3 and ${dose} < 0');
+    expect(row(q, 'inner').relevant).toBe('${dose} > 5 or string-length(${note}) > 3');
+  });
+});
+
 describe('what the import does not convert stays text', () => {
   const { q, issues } = conv([
     ['integer', 'n', 'N'], ['text', 't', 'T'],
-    ['begin repeat', 'r', 'R', '', '', '', '', '2'], ['integer', 'in_r', 'In repeat'], ['text', 'after_in', 'After', '', '${in_r} > 1 or ${in_r} < 0 and ${n} = 5'], ['end repeat'],
+    ['begin repeat', 'r', 'R', '', '', '', '', '2'], ['integer', 'in_r', 'In repeat'], ['text', 'after_in', 'After', '', '${in_r} > 1 or ${in_r} < 0 and ${n} = 5'], ['text', 'dflt_in', 'D', '', '', '', '${in_r} + 1'], ['end repeat'],
+    ['text', 'out', 'Out', '', '${in_r} > 1 or ${in_r} < 0 and ${n} = 5'],
+    ['begin repeat', 'r2', 'R2', '', '', '', '', '2'], ['text', 'other', 'Other', '', '${in_r} > 1 or ${in_r} < 0 and ${n} = 5'], ['end repeat'],
     ['text', 'flat', 'Flat', '', '${t}'],
     ['text', 'num_rel', 'Num', '', 'string-length(${t})'],
     ['text', 'dflt', 'Dflt', '', '', '', '${nope}'],
@@ -256,10 +307,20 @@ describe('what the import does not convert stays text', () => {
     ['begin repeat', 'cond', 'Cond', '${n} = 1', '', '', '', '2'], ['text', 'c1', 'C'], ['end repeat'],
     ['begin group', 'plain_group', 'Group', '', '', '', '', '3'], ['text', 'g1', 'G'], ['end group'],
   ]);
-  it('a condition on an answer inside a repeat is not turned into a form-wide expression', () => {
-    expect(ext(find(q.item, 'after_in'), 'enableWhenExpression')).toBeUndefined();
-    expect(issues.some((i) => i.nodeId === 'after_in' && /always shown/.test(i.message))).toBe(true);
-    expect(row(q, 'after_in').relevant).toBe('${in_r} > 1 or ${in_r} < 0 and ${n} = 5');
+  it('a condition on an answer of its own repeat becomes an expression that is read per entry', () => {
+    const e = ext(find(q.item, 'after_in'), 'enableWhenExpression');
+    expect(e?.valueExpression.expression).toContain("linkId='in_r'");
+    expect(issues.some((i) => i.nodeId === 'after_in' && /always shown/.test(i.message))).toBe(false);
+  });
+  it.each(['out', 'other'])('a condition on an answer inside a repeat is kept as text from outside that repeat (%s)', (id) => {
+    expect(ext(find(q.item, id), 'enableWhenExpression')).toBeUndefined();
+    expect(issues.some((i) => i.nodeId === id && /always shown/.test(i.message))).toBe(true);
+    expect(row(q, id).relevant).toBe('${in_r} > 1 or ${in_r} < 0 and ${n} = 5');
+  });
+  it('a default that reads an answer inside a repeat is still not applied: it is not evaluated per entry', () => {
+    expect(find(q.item, 'dflt_in').initial).toBeUndefined();
+    expect(ext(find(q.item, 'dflt_in'), 'initialExpression')).toBeUndefined();
+    expect(row(q, 'dflt_in').default).toBe('${in_r} + 1');
   });
   it('a condition that is a text or a number, not true/false, is kept as text and said', () => {
     for (const id of ['flat', 'num_rel']) {

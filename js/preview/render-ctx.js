@@ -19,7 +19,7 @@ export function createRenderCtx() {
     resultMap:    null,      // Map(id → evalResult)
     cEnv:         {},        // ctx.envVars || {}
     visible:      [],        // visible eval results
-    groupIconMap: null,      // Map of group id → { icon, descendants, node }
+    groupIconMap: null,      // Map of group id + entry path → { icon, descendants, node, path }
     previewMode:  'preview', // current preview mode string
 
     // Stable refs — set once by the renderer constructor:
@@ -76,3 +76,6 @@ export function uiStr(key, rc) {
 
 /** `rc` reading the answers as they stand now (`latest`, the newest evaluation context), without touching the one the last render used. */
 export const withLatestCtx = (rc, latest) => (latest ? Object.assign(Object.create(rc), { ctx: latest, cEnv: latest.envVars }) : rc);
+
+/** The stashed evaluation context, unless entries were added or removed after it was built (it would index entries that moved). */
+export const usablePending = (pending, entryChanges) => (pending && pending.entryChanges === entryChanges ? pending : null);

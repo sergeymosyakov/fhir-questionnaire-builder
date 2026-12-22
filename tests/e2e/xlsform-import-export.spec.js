@@ -80,6 +80,21 @@ test.describe('XLSForm import', () => {
     await expect(helper).toHaveClass(/lform-waiting/);
   });
 
+  test('a condition inside a repeat follows its own entry', async ({ page }) => {
+    await start(page);
+    await loadXlsform(page, SAMPLE_XLSX);
+    await expect(page.locator('[data-preview-id="full_name"]')).toBeVisible({ timeout: 15_000 });
+    await page.getByTestId('rg-add-btn').first().click();
+    const entry = (i) => page.locator('[data-rg-group="medicines"] > .rg-inst').nth(i);
+    await expect(page.locator('[data-rg-group="medicines"] > .rg-inst')).toHaveCount(2);
+    await entry(0).locator('[data-preview-id="dose_mg"] input').fill('800');
+    await commitInput(page);
+    await entry(1).locator('[data-preview-id="dose_mg"] input').fill('100');
+    await commitInput(page);
+    await expect(entry(0).locator('[data-preview-id="dose_reason"]')).not.toHaveClass(/lform-waiting/);
+    await expect(entry(1).locator('[data-preview-id="dose_reason"]')).toHaveClass(/lform-waiting/);
+  });
+
   test('a workbook without a survey sheet is refused', async ({ page }) => {
     await start(page);
     const bad = Buffer.from(writeWorkbook([{ name: 'other', rows: [['a']] }]));

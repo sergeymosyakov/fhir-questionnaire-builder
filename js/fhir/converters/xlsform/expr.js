@@ -153,6 +153,7 @@ export function toEnableWhen(ast, ctx) {
 
 // ── FHIRPath ────────────────────────────────────────────────────────────────
 // ctx: { typeOf, self?, noRepeatRefs? (refuse a question inside a repeat: a default is not evaluated per entry),
+//        repeatChain? (the repeats around the row this is for: it may read a question of those repeats, not of another one),
 //        legacy? (the first release's output, to recognise text stored by it) }
 const NUMBER_TYPES = ['integer', 'decimal'];
 const TEXT_TYPES = ['string', 'text', 'url', 'choice'];
@@ -161,11 +162,13 @@ const rowsOf = (name) => `%resource.repeat(item).where(linkId='${name}')`;
 const answersOf = (name) => `${rowsOf(name)}.answer`;
 const VALUE_OF = { string: 'valueString', text: 'valueString', url: 'valueString', date: 'valueDate', dateTime: 'valueDateTime', time: 'valueTime', boolean: 'valueBoolean' };
 const AS_DATE = { date: '.toDate()', dateTime: '.toDateTime()', time: '.toTime()' };
+// A question inside a repeat is read per entry only from a row that sits in the same repeat (or deeper): from anywhere else it would be ambiguous.
+const refusesRepeat = (q, ctx) => !!q?.inRepeat && (!!ctx.noRepeatRefs || (!!ctx.repeatChain && !(Array.isArray(q.chain) && q.chain.every((g, i) => ctx.repeatChain[i] === g))));
 const refPath = (name, q, ctx) => {
   if (!q) return null;
   if (!ctx.legacy) {
     if (q.ack || q.repeats) return null; // an acknowledge holds "OK", a select_multiple several codes
-    if (ctx.noRepeatRefs && q.inRepeat) return null;
+    if (refusesRepeat(q, ctx)) return null;
   }
   if (NUMBER_TYPES.includes(q.type)) return varRef(name);
   if (VALUE_OF[q.type]) return `${answersOf(name)}.first().${VALUE_OF[q.type]}${ctx.legacy ? '' : AS_DATE[q.type] || ''}`;
@@ -215,7 +218,7 @@ export function toFhirPath(ast, ctx) {
   const selfName = (n) => (n.k === 'ref' ? n.name : n.k === 'self' ? ctx.self : null);
   const typeOfNode = (n) => ctx.typeOf(selfName(n))?.type;
   const isDateCall = (n) => n.k === 'call' && ['today', 'now', 'date'].includes(n.name);
-  const inRepeat = (name) => modern && ctx.noRepeatRefs && ctx.typeOf(name)?.inRepeat;
+  const inRepeat = (name) => modern && refusesRepeat(ctx.typeOf(name), ctx);
   const orEmpty = (x) => (modern ? `(${x}).combine('').first()` : x); // XPath reads a missing text as ''
   const numberLiteral = (n) => (n.k === 'num' ? n.v : n.k === 'neg' && n.e.k === 'num' ? `-${n.e.v}` : null);
   const textish = (m) => TEXT_TYPES.includes(typeOfNode(m)) || (m.k === 'call' && TEXT_VALUED.has(m.name));

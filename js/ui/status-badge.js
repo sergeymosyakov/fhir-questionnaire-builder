@@ -48,7 +48,11 @@ export class StatusBadge {
     const fp   = ctx?.fp   ?? null;
     const cEnv = ctx?.envVars ?? {};
 
-    const activeItems = visible.filter(r => !r.disabled && !r.hidden && r.node.type === 'item');
+    // an item inside a repeat entry is judged on that entry's own answers
+    const entryItems  = entryResults.filter(r => r.visible && !r.disabled && !r.hidden && r.node.type === 'item');
+    const activeItems = [...visible.filter(r => !r.disabled && !r.hidden && r.node.type === 'item'), ...entryItems];
+    const storeOf     = r => (r.path?.length ? { get: id => store.get(id, r.path) } : store);
+    const formOk      = r => calcFormOk(r.node, store, r.path);
 
     const mandatoryItems = activeItems.filter(r =>
       isMandatory(r.node) && CHECKABLE_TYPES.has(r.node.itemType)
@@ -59,22 +63,20 @@ export class StatusBadge {
       r.node._calculatedExpr && r.node._readOnly && r.node.itemType === 'checkbox'
     );
     const hasCalc    = calcItems.length > 0;
-    const calcAllOk  = calcItems.every(r => store?.get(r.node.id) === true);
+    const calcAllOk  = calcItems.every(r => storeOf(r).get(r.node.id) === true);
 
-    // an item inside a repeat entry is judged on that entry's own answers
-    const entryItems        = entryResults.filter(r => r.visible && !r.disabled && !r.hidden && r.node.type === 'item');
-    const constraintItems   = [...activeItems, ...entryItems].filter(r => r.node.constraint?.length);
+    const constraintItems   = activeItems.filter(r => r.node.constraint?.length);
     const constraintOk      = r => evalConstraints(r.node, fp, scopedQR(ctx, r.path), cEnv);
     const hasConstraints    = constraintItems.length > 0;
     const constraintsAllOk  = constraintItems.every(constraintOk);
 
     const rangeItems = activeItems.filter(r =>
-      !isMandatory(r.node) && (hasValueRule(r.node) || store?.get(r.node.id)?.incomplete ||
+      !isMandatory(r.node) && (hasValueRule(r.node) || storeOf(r).get(r.node.id)?.incomplete ||
         // an unanswered optional url/reference/attachment cannot fail, so it adds no criterion
-        (store?.get(r.node.id) && (r.node.itemType === 'url' || r.node.referenceResource || r.node._maxFileSizeMB !== undefined)))
+        (storeOf(r).get(r.node.id) && (r.node.itemType === 'url' || r.node.referenceResource || r.node._maxFileSizeMB !== undefined)))
     );
     const hasRange   = rangeItems.length > 0;
-    const rangeAllOk = rangeItems.every(r => calcFormOk(r.node, store));
+    const rangeAllOk = rangeItems.every(formOk);
 
     const hasCriteria = hasMandatory || hasCalc || hasConstraints || hasRange;
 
@@ -84,8 +86,8 @@ export class StatusBadge {
       return;
     }
 
-    const formItemsOk = visible.filter(r => !r.disabled && !r.hidden).every(res => {
-      if (res.node.type === 'item') return res.ok && calcFormOk(res.node, store);
+    const formItemsOk = [...visible.filter(r => !r.disabled && !r.hidden), ...entryItems].every(res => {
+      if (res.node.type === 'item') return res.ok && formOk(res);
       return res.ok;
     });
     const finalOk = (hasMandatory ? formItemsOk : true) && (hasCalc ? calcAllOk : true) &&
@@ -93,11 +95,12 @@ export class StatusBadge {
       (!hasRange || rangeAllOk) &&
       hasCriteria;
 
+    const titled = r => ({ title: r.path?.length ? `${r.node.title} (entry ${r.path.map((s) => s.idx + 1).join('.')})` : r.node.title, id: r.node.id });
     const failingItems = [
-      ...mandatoryItems.filter(r => !r.ok || !calcFormOk(r.node, store)).map(r => ({ title: r.node.title, id: r.node.id })),
-      ...calcItems.filter(r => store?.get(r.node.id) !== true).map(r => ({ title: r.node.title, id: r.node.id })),
-      ...constraintItems.filter(r => !constraintOk(r)).map(r => ({ title: r.path?.length ? `${r.node.title} (entry ${r.path.at(-1).idx + 1})` : r.node.title, id: r.node.id })),
-      ...rangeItems.filter(r => !calcFormOk(r.node, store)).map(r => ({ title: r.node.title, id: r.node.id })),
+      ...mandatoryItems.filter(r => !r.ok || !formOk(r)).map(titled),
+      ...calcItems.filter(r => storeOf(r).get(r.node.id) !== true).map(titled),
+      ...constraintItems.filter(r => !constraintOk(r)).map(titled),
+      ...rangeItems.filter(r => !formOk(r)).map(titled),
     ];
 
     this._wrap.style.display = 'inline-flex';

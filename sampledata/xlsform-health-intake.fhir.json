@@ -10,7 +10,7 @@
     },
     {
       "url": "http://fhir-qb.app/xlsform/headers",
-      "valueString": "{\"label\":\"\",\"hint\":\"\",\"choices_label\":\"\",\"survey_order\":[\"type\",\"name\",\"label\",\"hint\",\"required\",\"relevant\",\"calculation\",\"constraint\",\"constraint_message\",\"default\",\"appearance\",\"parameters\",\"repeat_count\"],\"settings_order\":[\"form_title\",\"form_id\",\"version\"],\"choices_order\":[\"list_name\",\"name\",\"label\"]}"
+      "valueString": "{\"label\":\"\",\"hint\":\"\",\"choices_label\":\"\",\"v\":2,\"survey_order\":[\"type\",\"name\",\"label\",\"hint\",\"required\",\"relevant\",\"calculation\",\"constraint\",\"constraint_message\",\"default\",\"appearance\",\"parameters\",\"repeat_count\"],\"settings_order\":[\"form_title\",\"form_id\",\"version\"],\"choices_order\":[\"list_name\",\"name\",\"label\"]}"
     },
     {
       "url": "http://fhir-qb.app/xlsform/choices",
@@ -620,6 +620,24 @@
               ]
             }
           ]
+        },
+        {
+          "linkId": "dose_reason",
+          "text": "Why this dose?",
+          "type": "string",
+          "extension": [
+            {
+              "url": "http://fhir-qb.app/xlsform/relevant",
+              "valueString": "${dose_mg} > 500 or ${dose_mg} < 5 and string-length(${medicine}) > 2"
+            },
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-enableWhenExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "((%resource.repeat(item).where(linkId='dose_mg').answer.first().select(valueDecimal | valueInteger) > 500) or ((%resource.repeat(item).where(linkId='dose_mg').answer.first().select(valueDecimal | valueInteger) < 5) and (((%resource.repeat(item).where(linkId='medicine').answer.first().valueString).combine('').first()).length() > 2)))"
+              }
+            }
+          ]
         }
       ],
       "repeats": true
@@ -649,6 +667,10 @@
         {
           "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-maxOccurs",
           "valueInteger": 2
+        },
+        {
+          "url": "http://fhir-qb.app/xlsform/repeat_count_applied",
+          "valueString": "1"
         },
         {
           "url": "http://fhir-qb.app/xlsform/required_implied",
