@@ -289,7 +289,7 @@ function walkNode(node, linkIdMap, translations, fp, depth, out, contained) {
 /**
  * Build the full documentation model for the current questionnaire.
  * @param {{tree:object[], questMeta:object, values:object, variables:object[], contained:object[], translations:object, fp:object}} deps
- *   fp — injected FHIRPath instance (window.fhirpath); optional, enables the
+ *   fp — injected FHIRPath instance (getFhirpath()); optional, enables the
  *   human-readable expression interpretation when supplied.
  */
 export function generateQuestionnaireDoc({ tree, questMeta, values, variables, contained, translations, fp }) {

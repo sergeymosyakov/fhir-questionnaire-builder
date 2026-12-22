@@ -2,6 +2,7 @@
 // data-testid registry: checkFormModal (backdrop), check-form-summary, check-form-row (data-status), check-form-nav-btn, check-form-report-btn, check-form-progress
 import { Modal } from './modal-base.js';
 import { AppEvents, EventState } from '../../events.js';
+import { getFhirpath } from '../../core/fhirpath.js';
 import { buildFHIRObject } from '../../fhir/export.js';
 import { checkForm } from '../../fhir/check/reachability.js';
 import { showWarn } from '../toast.js';
@@ -37,7 +38,7 @@ class CheckFormModal extends Modal {
     try {
       const questDoc = EventState.get(AppEvents.APP_CONTEXT_READY).questDoc;
       const base = buildFHIRObject();
-      const result = await checkForm({ tree: questDoc.tree, base, fp: window.fhirpath, variables: questDoc.variables,
+      const result = await checkForm({ tree: questDoc.tree, base, fp: getFhirpath(), variables: questDoc.variables,
         onProgress: (done, total) => {
           if (this._run !== run) return;
           bar.max = total;

@@ -44,9 +44,13 @@ injection.
 - **Simple/Advanced view mode is a pure CSS layer** — `SimpleMode` (`js/ui/simple-mode.js`) only toggles the `builder--simple` class on `[data-mount="left-panel"]` and persists the choice; it never re-renders the builder. Any mode-conditional UI must therefore be **rendered always** and shown/hidden via CSS (`.builder--simple .foo { display: … }`) — **never** re-render nodes or branch on the mode inside `buildBuilder()` in response to `BUILDER_VIEW_MODE_CHANGE`. Advanced-only node action links (the ones that open modals) carry `data-role="advanced-ctrl"` (set by `makeActionLink`) and are hidden in Simple mode by a single CSS rule.
 - **Per-node actions live in the ⚙ gear menu** — add/delete/copy/paste and similar node-level actions belong in the node's `NodeGearMenu` (`js/ui/node-gear-menu.js`), not as standalone title-row icons. Add new per-node actions via `gear.addItem(label, testid, onClick, {destructive?, disabled?})`. Core node *attributes* (title, answer type) may still render inline in the card — the gear menu is for *actions*, not fields.
 
+## Third-party libraries
+
+- **One adapter per vendored library** — each library in `lib/` is reached from exactly one module of ours (`js/core/fhirpath.js`, `html-sanitizer.js`, `markdown.js`, `archive.js`; `js/auth/supabase-client.js`, `js/fhir/cql-engine.js`, `js/fhir/structuremap-engine.js`), so replacing a library touches one file. Never read `window.fhirpath` / `window.marked` / `window.DOMPurify` or import from `lib/` elsewhere; `tests/library-adapters.test.js` fails when something does. A new library gets its own adapter and a guard entry.
+
 ## Security
 
-- **`innerHTML`** — never assign unsanitized external or user-supplied content to `innerHTML`. Any HTML string from outside the codebase (FHIR `_renderXhtml`, imported JSON, etc.) must be wrapped in `DOMPurify.sanitize(...)` (`window.DOMPurify` from `lib/dompurify.min.js`). Clearing a container with `el.innerHTML = ''` is always safe.
+- **`innerHTML`** — never assign unsanitized external or user-supplied content to `innerHTML`. Any HTML string from outside the codebase (FHIR `_renderXhtml`, imported JSON, etc.) must go through `sanitizeHtml(...)` from `js/core/html-sanitizer.js` (the only module that touches DOMPurify; it returns null when the library is not loaded — fall back to `textContent`). Clearing a container with `el.innerHTML = ''` is always safe.
 - **URL matching** — never decide trust/routing by substring-matching a full URL string (`url.includes('host')`, `url.toString().includes(...)`). A substring check matches attacker-controlled URLs like `https://host.evil.com` and is flagged by CodeQL ("Incomplete URL substring sanitization"). Always parse the URL and compare the exact `hostname` (`new URL(u).hostname === 'tx.fhir.org'`). Applies to app code, the CORS worker allow-list, and Playwright `page.route` predicates alike.
 
 ## Comments & commits — lean, essence only

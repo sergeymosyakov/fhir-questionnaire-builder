@@ -45,7 +45,7 @@ See [context/file-manifest.md](context/file-manifest.md) for the full per-file r
 - **ES Modules** — `import/export` between files; requires HTTP server (`npx serve .` or GitHub Pages)
 - **Vanilla JS DOM** — left panel (builder) constructed imperatively
 - **Event-driven rendering** — cross-module communication via `AppEvents` custom events; preview re-renders on `RESPONSE_CHANGED`, `REINIT_FORM`, etc.
-- **FHIRPath** — `window.fhirpath` (global, `lib/fhirpath.min.js`, vendored at `npm run vendor:fhirpath` / `vendor:fhirpath:r4` after a version bump — no CDN, CSP blocks arbitrary script hosts); used in `enableWhenExpression`, `calculatedExpression`, `evalConstraints`, and `buildVarEnv`
+- **FHIRPath** — `getFhirpath()` from `js/core/fhirpath.js` (the only reader of the `window.fhirpath` global, `lib/fhirpath.min.js`, vendored at `npm run vendor:fhirpath` / `vendor:fhirpath:r4` after a version bump — no CDN, CSP blocks arbitrary script hosts); used in `enableWhenExpression`, `calculatedExpression`, `evalConstraints`, and `buildVarEnv`
 - **StructureMap execution** — [`fhir-structuremap-js`](https://github.com/sergeymosyakov/fhir-structuremap-js), a real FML/StructureMap engine, vendored at `lib/fhir-structuremap-js.esm.js` (`npm run vendor:structuremap` to rebuild after a version bump — not loaded from a CDN, CSP's `script-src` only allows `'self'`); executes `sdc-questionnaire-targetStructureMap` for **Save ▾ → StructureMap Extract** and `sdc-questionnaire-sourceStructureMap` for **Answers ▾ → Fill via StructureMap** (fetches the source resource from the FHIR Base Server, then runs the map in-browser — no server-side `$populate` support required)
 - **CQL execution** — [`cql-execution`](https://github.com/cqframework/cql-execution) + [`cql-exec-fhir`](https://github.com/cqframework/cql-exec-fhir), vendored at `lib/cql-execution.esm.js` / `lib/cql-exec-fhir.esm.js` (`npm run vendor:cql` / `vendor:cql-fhir`, lazy dynamic-imported — no CDN); resolves `initialExpression` fields with `language: text/cql-identifier` against a `#id` contained `Library`'s embedded precompiled ELM (`cqf-library` extension) — self-contained/offline only, see `docs/FHIR-MAPPING.md` "CQL execution"
 - **Playwright** — E2E test suite (Chromium); CI via GitHub Actions (`npx playwright test`)
@@ -114,7 +114,7 @@ rawFhir           // { value: null } — original FHIR JSON after import
 // FHIR-imported nodes also carry:
 _enableWhenText  // human-readable enableWhen label (e.g. "«Q» = Yes AND «Q2» = No")
 _renderStyle     // raw CSS string from FHIR _text.extension[rendering-style]
-_renderXhtml     // raw XHTML string from FHIR _text.extension[rendering-xhtml] (rendered via `DOMPurify.sanitize()` in preview; editable in the Appearance modal)
+_renderXhtml     // raw XHTML string from FHIR _text.extension[rendering-xhtml] (rendered via `sanitizeHtml()` in preview; editable in the Appearance modal)
 _calculatedExpr  // FHIRPath string (SDC calculatedExpression)
 _initialExpr     // FHIRPath string (SDC initialExpression) — evaluated once on import + Re-init
 _readOnly        // boolean — FHIR item.readOnly
@@ -204,7 +204,7 @@ _shortText         // string — sdc-questionnaire-shortText ext; abbreviated la
 - `questionnaire-constraint` extensions → `node.constraint[]`
 - `type:group` → group node; `type:boolean` → `itemType:'checkbox'`; `type:choice` → `itemType:'select'` or `'radio'` (if `questionnaire-itemControl: radio-button`) or `'checklist'` (if `check-box`); `autocomplete`/`drop-down`/`text-area`/`text-box`/`spinner`/`slider`/`lookup` → stored as `node._itemControl`
 - `_text.extension[rendering-style]` → `_renderStyle` (applied as inline CSS in preview)
-- `_text.extension[rendering-xhtml]` → `_renderXhtml` (rendered via `DOMPurify.sanitize()` + `innerHTML` in preview; editable in Appearance modal)
+- `_text.extension[rendering-xhtml]` → `_renderXhtml` (rendered via `sanitizeHtml()` + `innerHTML` in preview; editable in Appearance modal)
 - `item.prefix` → `node._prefix` (amber badge in preview; editable in builder; exported back)
 - `item.code[]` → `node._codes` (preserved as-is; exported back unchanged)
 - `item.repeats` → `node.repeats` (multi-row input; not for checkbox/display)

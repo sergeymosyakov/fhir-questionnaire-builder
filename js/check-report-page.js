@@ -4,6 +4,7 @@ import { AppEvents } from './events.js';
 import { highlightJson } from './utils.js';
 import { runCheck } from './fhir/check/run-check.js';
 import { putHandoff } from './core/questionnaire-handoff.js';
+import { getFhirpath } from './core/fhirpath.js';
 import { buildReferenceBundle, hasReference } from './fhir/check/reference-bundle.js';
 import { downloadJSON } from './fhir/download.js';
 import { CheckUpload } from './ui/check-upload.js';
@@ -234,7 +235,7 @@ document.addEventListener(AppEvents.CHECK_SOURCE_PROVIDED, async (e) => {
   reportRoot.replaceChildren(emptyState);
   try {
     const report = await runCheck(e.detail.text, {
-      fp: window.fhirpath,
+      fp: getFhirpath(),
       onProgress: (done, total) => document.dispatchEvent(new CustomEvent(AppEvents.CHECK_PROGRESS, { detail: { done, total } })),
     });
     document.dispatchEvent(new CustomEvent(AppEvents.CHECK_REPORT_READY, { detail: { report } }));
@@ -260,7 +261,7 @@ document.addEventListener(AppEvents.COMPARE_SOURCES_PROVIDED, async (e) => {
   reportRoot.replaceChildren(emptyState);
   try {
     const report = await compareToReference({
-      reference: e.detail.reference, current: e.detail.current, tryGenerated: e.detail.tryGenerated, fp: window.fhirpath,
+      reference: e.detail.reference, current: e.detail.current, tryGenerated: e.detail.tryGenerated, fp: getFhirpath(),
       onProgress: (done, total) => document.dispatchEvent(new CustomEvent(AppEvents.COMPARE_PROGRESS, { detail: { done, total } })),
     });
     document.dispatchEvent(new CustomEvent(AppEvents.COMPARE_REPORT_READY, { detail: { report } }));

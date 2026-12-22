@@ -6,6 +6,8 @@ import * as explainModal from '../ui/modals/explain-modal.js';
 import { uiStr } from '../preview/render-ctx.js';
 import { AppEvents } from '../events.js';
 import { defaultBus } from '../core/events/bus.js';
+import { sanitizeHtml } from '../core/html-sanitizer.js';
+import { renderMarkdownInline } from '../core/markdown.js';
 import { compareValue } from '../eval.js';
 import { isDescendant, isUnsafeKey } from '../utils.js';
 import { parseRenderStyle } from '../fhir/render-style.js';
@@ -127,7 +129,7 @@ export class BaseNode {
   // triggerCalcRecalc → dispatch AppEvents.CALC_RECALC_REQUESTED
   // formatSeg     → import numberingService from js/builder/numbering-service.js
   // copyNode/paste → dispatch NODE_COPY/PASTE_*_REQUESTED → CopyPaste handles it
-  // domPurify/marked → window.DOMPurify / window.marked (loaded from lib/)
+  // sanitising / markdown → js/core/html-sanitizer.js, js/core/markdown.js
   // leftPanelBody → document.querySelector('.left-panel-body') (stable DOM element)
 
   /** True when CopyPaste has something in the clipboard. Updated via CLIPBOARD_CHANGED event. */
@@ -480,21 +482,20 @@ export class BaseNode {
   // Apply XHTML / markdown / plain text to label element.
   // Priority: rendering-xhtml > rendering-markdown > translation > plain text.
   _applyLabelContent(el, rc) {
-    const domPurify = window.DOMPurify;
-    const marked    = window.marked;
     const lang = rc?.activeLanguage;
     // Translation stores are plain objects keyed by linkId; never read inherited members
     const own = store => (store && Object.hasOwn(store, this.id) ? store[this.id] : undefined);
     const tr = lang && rc?.translations?.[lang];
     // 1. Translated XHTML (per-language rich text)
     if (own(tr?.xhtml) != null) {
-      el.innerHTML = domPurify ? domPurify.sanitize(tr.xhtml[this.id]) : '';
+      el.innerHTML = sanitizeHtml(tr.xhtml[this.id]) ?? '';
       return;
     }
     // 2. Translated Markdown (per-language)
     if (own(tr?.markdown) != null) {
       const md = tr.markdown[this.id];
-      if (domPurify && marked) el.innerHTML = domPurify.sanitize(marked.parseInline(md));
+      const html = renderMarkdownInline(md);
+      if (html != null) el.innerHTML = html;
       else el.textContent = md;
       return;
     }
@@ -504,13 +505,11 @@ export class BaseNode {
       return;
     }
     // 3. Original rendering-xhtml / rendering-markdown / plain title
-    if (this._renderXhtml && domPurify) {
-      el.innerHTML = domPurify.sanitize(this._renderXhtml);
-    } else if (this._renderMarkdown && domPurify && marked) {
-      el.innerHTML = domPurify.sanitize(marked.parseInline(this._renderMarkdown));
-    } else {
-      el.textContent = this.title;
-    }
+    const xhtml = this._renderXhtml ? sanitizeHtml(this._renderXhtml) : null;
+    const md = xhtml == null && this._renderMarkdown ? renderMarkdownInline(this._renderMarkdown) : null;
+    if (xhtml != null) el.innerHTML = xhtml;
+    else if (md != null) el.innerHTML = md;
+    else el.textContent = this.title;
   }
 
   // Build the label element. Overridden in GroupNode, ItemNode, DisplayNode.
