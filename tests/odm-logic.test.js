@@ -61,13 +61,15 @@ describe('MethodDef → calculatedExpression', () => {
     expect(xml).toContain('<FormalExpression Context="Python">a + b</FormalExpression>');
     expect(xml).toContain('MethodOID="M.SUM"');
   });
-  it('is not written once the calculation was changed or removed in the builder', () => {
+  it('a calculation changed in the builder is written as that calculation; a removed one is not written', () => {
     const changed = conv(calcFile('XPath', 'I.A + I.B')).q;
     find(changed.item, 'I.SUM').extension.find((e) => e.url === FHIR.calculatedExpression).valueExpression.expression = '1';
     const issues = [];
     const xml = back(changed, issues);
-    expect(xml).not.toContain('MethodDef');
-    expect(issues.some((i) => i.nodeId === 'I.SUM' && /calculation/.test(i.message))).toBe(true);
+    expect(formalOf(xml)).toEqual(['1']);
+    expect(xml).toContain('Context="FHIRPath"');
+    expect(xml).not.toContain('I.A + I.B');
+    expect(issues.some((i) => i.nodeId === 'I.SUM' && /replaced in the builder/.test(i.message))).toBe(true);
     const removed = conv(calcFile('XPath', 'I.A + I.B')).q;
     find(removed.item, 'I.SUM').extension = find(removed.item, 'I.SUM').extension.filter((e) => e.url !== FHIR.calculatedExpression);
     expect(back(removed)).not.toContain('MethodDef');
@@ -143,12 +145,48 @@ describe('ConditionDef → show condition', () => {
     find(q.item, 'G').enableWhen = [{ question: 'I.A', operator: '=', answerInteger: 1 }];
     expect(back(q)).toMatch(/<ItemGroupRef [^>]*CollectionExceptionConditionOID="CD\.G"/);
   });
-  it('a FHIRPath show-when that did not come from ODM is reported', () => {
+  it('a FHIRPath show-when that did not come from ODM is written as it is and reads back', () => {
     const q = conv(wrapOdm(FORM('<ItemRef ItemOID="I.A" OrderNumber="1"/><ItemRef ItemOID="I.T" OrderNumber="2"/>') + ITEMS)).q;
-    find(q.item, 'I.T').extension = [...(find(q.item, 'I.T').extension || []), { url: FHIR.enableWhenExpression, valueExpression: { language: 'text/fhirpath', expression: 'true' } }];
+    const expression = "%resource.repeat(item).where(linkId='I.A').answer.first().valueInteger > 5";
+    find(q.item, 'I.T').extension = [...(find(q.item, 'I.T').extension || []), { url: FHIR.enableWhenExpression, valueExpression: { language: 'text/fhirpath', expression } }];
+    const xml = back(q);
+    expect(xml).toContain('Context="FHIRPath"');
+    expect(formalOf(xml)[0]).toContain("linkId='I.A'");
+    const again = ext(find(conv(xml).q.item, 'I.T'), FHIR.enableWhenExpression);
+    expect([at(again, { 'I.A': 9 }), at(again, { 'I.A': 1 })]).toEqual([true, false]);
+  });
+});
+
+describe('FHIRPath formulas', () => {
+  it('a calculation made in the builder names its questions by OID and reads back as the same calculation', () => {
+    const q = { resourceType: 'Questionnaire', status: 'draft', title: 'T', item: [
+      { linkId: 'w', type: 'integer', text: 'W' },
+      { linkId: 'h', type: 'integer', text: 'H' },
+      { linkId: 'x y', type: 'integer', text: 'X', readOnly: true, extension: [{ url: FHIR.calculatedExpression, valueExpression: { language: 'text/fhirpath', expression: "%resource.repeat(item).where(linkId='w').answer.first().valueInteger * %resource.repeat(item).where(linkId='h').answer.first().valueInteger" } }] },
+    ] };
+    const xml = back(q);
+    expect(formalOf(xml)[0]).toContain("linkId='I.w'");
+    expect(formalOf(xml)[0]).toContain("linkId='I.h'");
+    expect(xml).toContain('<MethodDef OID="M.x_y"');
+    const again = ext(find(conv(xml).q.item, 'I.x_y'), FHIR.calculatedExpression);
+    expect(at(again, { 'I.w': 3, 'I.h': 4 })).toBe(12);
+  });
+  it('every form of a question reference is rewritten to the OID, and one that is not exported is reported', () => {
+    const q = { resourceType: 'Questionnaire', status: 'draft', title: 'T', item: [
+      { linkId: 'a', type: 'integer', text: 'A' }, { linkId: 'b', type: 'integer', text: 'B' }, { linkId: 'n', type: 'display', text: 'Note' },
+      { linkId: 'c', type: 'boolean', text: 'C', readOnly: true, extension: [{ url: FHIR.calculatedExpression, valueExpression: { language: 'text/fhirpath', expression: "%resource.repeat(item).where(linkId='a' or 'b').answer.value.anyTrue() or %resource.repeat(item).where( linkId  =  'a' ).exists() or %resource.repeat(item).where(linkId='n').exists()" } }] },
+    ] };
     const issues = [];
-    back(q, issues);
-    expect(issues.some((i) => i.nodeId === 'I.T' && /FHIRPath show-when/.test(i.message))).toBe(true);
+    const text = formalOf(back(q, issues))[0];
+    expect(text).toContain("linkId='I.a' or 'I.b'");
+    expect(text).toContain("linkId  =  'I.a'");
+    expect(text).toContain("linkId='n'");
+    expect(issues.some((i) => i.nodeId === 'c' && /reads the question "n", which is not exported/.test(i.message))).toBe(true);
+  });
+  it('an imported FHIRPath formula is applied as it is', () => {
+    const { q } = conv(calcFile('FHIRPath', "%resource.repeat(item).where(linkId='I.A').answer.first().valueInteger + 1"));
+    expect(at(ext(find(q.item, 'I.SUM'), FHIR.calculatedExpression), { 'I.A': 4 })).toBe(5);
+    expect(find(q.item, 'I.SUM').readOnly).toBe(true);
   });
 });
 
@@ -180,13 +218,13 @@ describe('ExternalCodeList → answerValueSet', () => {
 });
 
 describe('what the builder changed is not silently overruled', () => {
-  it('a calculation added to a question whose imported formula was never applied is reported, not replaced by the old one', () => {
+  it('a calculation added to a question whose imported formula was never applied replaces it, with a warning', () => {
     const q = conv(calcFile('Python', 'a + b')).q;
     find(q.item, 'I.SUM').extension.push({ url: FHIR.calculatedExpression, valueExpression: { language: 'text/fhirpath', expression: '5' } });
     const issues = [];
     const xml = back(q, issues);
-    expect(xml).not.toContain('MethodDef');
-    expect(issues.some((i) => i.nodeId === 'I.SUM' && /calculation/.test(i.message))).toBe(true);
+    expect(formalOf(xml)).toEqual(['5']);
+    expect(issues.some((i) => i.nodeId === 'I.SUM' && /replaced in the builder/.test(i.message))).toBe(true);
   });
   it('a show-when added next to an imported condition in another language says the original is not exported', () => {
     const q = conv(condFile('SAS', 'a < 18')).q;
@@ -196,11 +234,13 @@ describe('what the builder changed is not silently overruled', () => {
     expect(issues.some((i) => i.nodeId === 'I.T' && /written in SAS/.test(i.message))).toBe(true);
     expect(formalOf(xml)).toEqual(['not((I.A = 1))']);
   });
-  it('a changed type drops the imported calculation with a warning', () => {
+  it('a changed type drops the imported formula with a warning; the calculation itself is written as FHIRPath', () => {
     const q = conv(calcFile('XPath', 'I.A + I.B')).q;
     find(q.item, 'I.SUM').type = 'string';
     const issues = [];
-    expect(back(q, issues)).not.toContain('MethodDef');
+    const xml = back(q, issues);
+    expect(xml).toContain('Context="FHIRPath"');
+    expect(xml).not.toContain('I.A + I.B');
     expect(issues.some((i) => i.nodeId === 'I.SUM' && /type of "I.SUM" was changed/.test(i.message))).toBe(true);
   });
   it('a condition made in the builder gets a valid OID, and a formula with no Context is written as XPath', () => {

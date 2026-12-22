@@ -147,6 +147,29 @@ test.describe('ODM export', () => {
     for (const piece of ['<FormDef OID="F.DM"', '<ItemGroupDef OID="IG.AE" Name="AE" Repeating="Yes"', '<ItemDef OID="I.AGE" Name="AGE" DataType="integer"', '<RangeCheck Comparator="GE" SoftHard="Hard">', '<CodeList OID="CL.SEX"', '<MethodDef OID="M.AGEMONTHS"', '<ConditionDef OID="C.MILD"', 'MethodOID="M.AGEMONTHS"', 'CollectionExceptionConditionOID="C.MILD"', 'xml:lang="fr"']) expect(xml).toContain(piece);
   });
 
+  test('a calculation made in the builder is exported as a FHIRPath formula', async ({ page }) => {
+    await start(page);
+    await loadFixtureFile(page, { name: 'q.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({
+      resourceType: 'Questionnaire', status: 'draft',
+      item: [
+        { linkId: 'w', type: 'integer', text: 'W' },
+        { linkId: 'x', type: 'integer', text: 'Double W', readOnly: true, extension: [{ url: 'http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression', valueExpression: { language: 'text/fhirpath', expression: "%resource.repeat(item).where(linkId='w').answer.first().valueInteger * 2" } }] },
+      ],
+    })) });
+    await expect(page.locator('[data-preview-id="w"]')).toBeVisible({ timeout: 10_000 });
+    await openDropdownItem(page, 'export-btn', 'export-quest-item');
+    await pickCustomSelect(page, 'save-format-select', 'odm');
+    await page.getByTestId('saveFormatModalApply').click();
+    const download = page.waitForEvent('download', { timeout: 15_000 });
+    await expect(page.getByTestId('prompt-save')).toBeVisible({ timeout: 10_000 });
+    await page.getByTestId('prompt-save').click();
+    const xml = readFileSync(await (await download).path(), 'utf8');
+    expect(xml).toContain('<MethodDef OID="M.x"');
+    expect(xml).toContain('Context="FHIRPath"');
+    expect(xml).toContain("linkId='I.w'");
+    expect(xml).toContain('MethodOID="M.x"');
+  });
+
   test('exporting something ODM cannot hold shows the compatibility report', async ({ page }) => {
     await start(page);
     await loadFixtureFile(page, { name: 'q.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({
