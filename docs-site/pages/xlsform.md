@@ -113,7 +113,7 @@ to review.
   is a translation of the message shown when the constraint fails, and so is
   `required_message::French (fr)` for a `required` that holds a condition (the rule
   made from it has a message to translate). The preview shows the message in the
-  language chosen, in the tooltip of the constraint badge of a question or a table column. The **Translate questionnaire** dialog lists these messages too, so they can be written or edited in the builder, and the generated documentation lists them. Renaming the key of a constraint keeps its translations. A plain `required` of
+  language chosen, in the tooltip of the constraint badge of a question or a table column. The **Translate questionnaire** dialog lists these messages too, so they can be written or edited in the builder, and the generated documentation lists them. Renaming the key of a constraint keeps its translations, removing a rule drops them, and **Copy to…** in the Constraints dialog copies the translations with the rules. A plain `required` of
   `yes` has no rule and no message in FHIR, so its `required_message` columns are kept
   as they are and not translated.
 

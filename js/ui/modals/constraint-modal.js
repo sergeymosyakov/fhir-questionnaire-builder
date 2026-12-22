@@ -46,8 +46,9 @@ class ConstraintModal extends Modal {
   _openCopyTo() {
     if (!this._pending) return;
     const patch = this._buildPayload();
-    const { node } = this._pending;
+    const { node, draft } = this._pending;
     nodePickerModal.open(node.id, (ids) => {
+      this._copyMessageTranslations(node, draft, ids);
       document.dispatchEvent(new CustomEvent(AppEvents.COPY_TO_NODES, {
         detail: { ids, patch, nodeType: 'item' },
       }));
@@ -65,6 +66,20 @@ class ConstraintModal extends Modal {
     setActive(constraintLink, draft.length > 0);
     document.dispatchEvent(new CustomEvent(AppEvents.CALC_RECALC_REQUESTED));
     this._cancel();
+  }
+
+  // Copy to…: the targets get the rules and, with them, the translated messages (those of their own old rules are dropped, as their rules are replaced)
+  _copyMessageTranslations(source, draft, ids) {
+    const questDoc = EventState.get(AppEvents.APP_CONTEXT_READY)?.questDoc;
+    const find = (nodes, id) => { for (const n of nodes || []) { if (n.id === id) return n; const f = find(n.children, id); if (f) return f; } return null; };
+    for (const store of Object.values(questDoc?.translations || {})) {
+      if (!store.msgs) continue;
+      const mine = draft.filter(c => c.key && c.__was && Object.hasOwn(store.msgs, source.id + '__' + c.__was)).map(c => [c.key, store.msgs[source.id + '__' + c.__was]]);
+      for (const id of ids) {
+        for (const old of find(questDoc.tree, id)?.constraint || []) delete store.msgs[id + '__' + old.key];
+        for (const [key, text] of mine) store.msgs[id + '__' + key] = text;
+      }
+    }
   }
 
   // the translated messages follow their rule: moved when its key was renamed (all renames at once, so swaps and chains work), dropped when the rule was removed

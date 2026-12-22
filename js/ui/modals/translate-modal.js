@@ -136,7 +136,7 @@ export class TranslateModal extends Modal {
             entries.push({ key, original: display, isOpt: true, translated: store.opts[key] ?? '' });
           }
         }
-        for (const { key, human } of _constraintMessages(node)) entries.push({ key, original: human, isMsg: true, translated: _own(store.msgs, key) ?? '' });
+        for (const { key, human } of constraintMessagesOf(node, store)) entries.push({ key, original: human, isMsg: true, translated: _own(store.msgs, key) ?? '' });
         walk(node.children || []);
       }
     }
@@ -181,7 +181,7 @@ export class TranslateModal extends Modal {
         for (const { code, display } of opts) {
           if (display) entries.push({ key: node.id + '__' + code, original: display, isOpt: true });
         }
-        for (const { key, human } of _constraintMessages(node)) entries.push({ key, original: human, isMsg: true });
+        for (const { key, human } of constraintMessagesOf(node)) entries.push({ key, original: human, isMsg: true });
         walk(node.children || []);
       }
     }
@@ -372,8 +372,9 @@ export class TranslateModal extends Modal {
 }
 
 // ── Helper: the messages of a node's constraints, keyed as translations[lang].msgs ──
-function _constraintMessages(node) {
-  return (node.constraint || []).filter(c => c.key && c.human).map(c => ({ key: node.id + '__' + c.key, human: c.human }));
+// a rule with no message is listed only when its language already has a translation of it (so that it can be seen and cleared)
+export function constraintMessagesOf(node, store = null) {
+  return (node.constraint || []).filter(c => c.key && (c.human || (store && _own(store.msgs, node.id + '__' + c.key)))).map(c => ({ key: node.id + '__' + c.key, human: c.human || '' }));
 }
 
 // ── Helper: extract answer option codes + labels from a node ─────────────────
