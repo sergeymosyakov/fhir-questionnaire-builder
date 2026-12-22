@@ -285,6 +285,29 @@
               "valueString": "{\"oid\":\"I.CONSENT\",\"name\":\"CONSENT\",\"dataType\":\"boolean\",\"attrs\":{},\"aliases\":[],\"units\":[],\"hasQuestion\":true}"
             }
           ]
+        },
+        {
+          "linkId": "I.AGEMONTHS",
+          "text": "Age (months)",
+          "type": "integer",
+          "extension": [
+            {
+              "url": "http://fhir-qb.app/odm/item",
+              "valueString": "{\"oid\":\"I.AGEMONTHS\",\"name\":\"AGEMONTHS\",\"dataType\":\"integer\",\"attrs\":{},\"aliases\":[],\"units\":[],\"hasQuestion\":true}"
+            },
+            {
+              "url": "http://fhir-qb.app/odm/method",
+              "valueString": "{\"def\":{\"oid\":\"M.AGEMONTHS\",\"name\":\"Age in months\",\"type\":\"Computation\",\"description\":[{\"lang\":\"en\",\"text\":\"The age in years times twelve.\"}],\"formal\":[{\"context\":\"XPath\",\"text\":\"I.AGE * 12\"}]},\"fp\":\"(%resource.repeat(item).where(linkId='I.AGE').answer.first().select(valueDecimal | valueInteger) * 12)\"}"
+            },
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "(%resource.repeat(item).where(linkId='I.AGE').answer.first().select(valueDecimal | valueInteger) * 12)"
+              }
+            }
+          ],
+          "readOnly": true
         }
       ],
       "_text": {
@@ -384,6 +407,17 @@
             {
               "url": "http://fhir-qb.app/odm/item",
               "valueString": "{\"oid\":\"I.AENOTE\",\"name\":\"AENOTE\",\"dataType\":\"text\",\"length\":\"1000\",\"attrs\":{},\"aliases\":[],\"units\":[],\"hasQuestion\":true}"
+            },
+            {
+              "url": "http://fhir-qb.app/odm/condition",
+              "valueString": "{\"def\":{\"oid\":\"C.MILD\",\"name\":\"Mild event\",\"type\":\"\",\"description\":[{\"lang\":\"en\",\"text\":\"A mild event needs no notes.\"}],\"formal\":[{\"context\":\"XPath\",\"text\":\"I.AESEV = 'MILD'\"}]},\"fp\":\"((((%resource.repeat(item).where(linkId='I.AESEV').answer.first().valueCoding.code).combine('').first() = 'MILD')) ~ true).not()\"}"
+            },
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-enableWhenExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "((((%resource.repeat(item).where(linkId='I.AESEV').answer.first().valueCoding.code).combine('').first() = 'MILD')) ~ true).not()"
+              }
             }
           ]
         }
