@@ -152,6 +152,27 @@ describe('buildQR — unanswered items', () => {
 });
 
 // ── non-group question with sub-items ─────────────────────────────────────────
+describe('buildQR — question whose children hold nothing', () => {
+  const help = { linkId: 'h', type: 'display', text: 'a hint' };
+  it('an unanswered question with only a hint has no answer (it is unanswered, not an answer without a value)', () => {
+    const qr = bq({ item: [{ linkId: 'p', type: 'string', item: [help] }] });
+    expect(qr.item[0].answer).toBeUndefined();
+  });
+  it('the same question answered keeps its value and the hint', () => {
+    const ans = bq({ item: [{ linkId: 'p', type: 'string', item: [help] }] }, { p: 'x' }).item[0].answer[0];
+    expect(ans.valueString).toBe('x');
+    expect(ans.item).toEqual([{ linkId: 'h' }]);
+  });
+  it('an unanswered question keeps the answer of a child that was answered', () => {
+    const qr = bq({ item: [{ linkId: 'p', type: 'string', item: [help, { linkId: 'c', type: 'string' }] }] }, { c: 'detail' });
+    expect(qr.item[0].answer[0].item.find((i) => i.linkId === 'c').answer[0].valueString).toBe('detail');
+  });
+  it('a deeper answered child counts too', () => {
+    const fhir = { item: [{ linkId: 'p', type: 'string', item: [{ linkId: 'q', type: 'string', item: [{ linkId: 'c', type: 'string' }] }] }] };
+    expect(bq(fhir, { c: 'deep' }).item[0].answer).toHaveLength(1);
+  });
+});
+
 describe('buildQR — question with nested sub-items', () => {
   it('answer contains value + nested item', () => {
     const fhir = {

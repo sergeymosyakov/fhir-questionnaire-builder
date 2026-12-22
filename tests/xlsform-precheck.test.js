@@ -178,10 +178,18 @@ describe('what the exporter cannot write is said or kept sensible', () => {
 });
 
 describe('import details', () => {
-  it('a required cell that is a condition is kept and reported', () => {
-    const { q, issues } = conv([{ type: 'text', name: 'x', label: 'X', required: "${y} = 'a'" }, { type: 'text', name: 'y', label: 'Y' }]);
+  it('a required cell that is a condition FHIR cannot say at all is kept and reported', () => {
+    const { q, issues } = conv([{ type: 'text', name: 'x', label: 'X', required: 'decimal-date-time(${y}) > 2' }, { type: 'integer', name: 'y', label: 'Y' }]);
     expect(find(q.item, 'x').required).toBeUndefined();
-    expect(issues.some((i) => i.nodeId === 'x' && /required/.test(i.message))).toBe(true);
+    expect(issues.some((i) => i.nodeId === 'x' && i.severity === 'warning' && /required/.test(i.message))).toBe(true);
+  });
+  it('the message of a conditional required is the message of its rule', () => {
+    const { q } = conv([{ type: 'integer', name: 'a', label: 'A' }, { type: 'text', name: 'p', label: 'P', required: '${a} > 1', required_message: 'Need it' }, { type: 'text', name: 'n', label: 'N', required: '${a} > 1' }], undefined, undefined, [...HEAD, 'required_message']);
+    const human = (id) => find(q.item, id).extension.find((e) => e.url.endsWith('questionnaire-constraint')).extension.find((x) => x.url === 'human').valueString;
+    expect(human('p')).toBe('Need it');
+    expect(human('n')).toBe('This question is required.');
+    const back = survey(q).find((r) => r.name === 'p');
+    expect(back).toMatchObject({ required: '${a} > 1', required_message: 'Need it' });
   });
   it('a calculate with text in it is a string', () => {
     const { q } = conv([{ type: 'calculate', name: 'c', calculation: "concat('a', 'b')" }]);

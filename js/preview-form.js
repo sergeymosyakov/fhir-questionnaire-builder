@@ -536,6 +536,7 @@ export class PreviewForm {
           const { displayOk } = r.node._evalCondition?.(r, _rc) ?? { displayOk: true };
           iconEl.className   = displayOk ? 'icon-ok' : 'icon-fail';
           iconEl.textContent = displayOk ? '\u2713' : '\u2717';
+          r.node.refreshConstraintBadge?.(_rc);
         }
         this._refreshStatus(visible, ctx, statusBadge);
         search.refresh();

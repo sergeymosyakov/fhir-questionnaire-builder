@@ -2,7 +2,7 @@
 // toSheets(questJson, { issues? }) → { survey, choices, settings } as rows; fromFHIR(questJson) → .xlsx bytes.
 // A stored original (see to-fhir.js) is written back only while it still means what the questionnaire says,
 // or when it never had a FHIR form; a field the user removed in the builder stays removed.
-import { parseExpr, toEnableWhen, toFhirPath } from './expr.js';
+import { parseExpr, toEnableWhen, toFhirPath, requiredWhenPath, requiredKey } from './expr.js';
 import { classifyType, xlsTypeFor, COLUMNS, TODAY, MAX_NAME, fixedRepeatCount } from './types.js';
 import { writeWorkbook } from './xlsx.js';
 import { FHIR } from '../../urls/fhir.js';
@@ -195,11 +195,15 @@ export function toSheets(q, opts = {}) {
     const isGroup = item.type === 'group';
 
     // ── columns every row has: relevant, required, extras ──
+    // a conditional required travels as a rule with a known key; it is the XLSForm `required` again while it still says what the condition says
+    const origReq = xlExt(item, 'required');
+    const reqRule = origReq && !item.required ? (item.extension || []).find((e) => e.url === FHIR.constraint && e.extension?.find((x) => x.url === 'key')?.valueId === requiredKey(item.linkId)) : null;
+    const condRequired = !!reqRule && reqRule.extension.find((x) => x.url === 'expression')?.valueString === requiredWhenPath(item.linkId, parseExpr(origReq), { typeOf, repeatChain: typeOf(item.linkId)?.chain });
     const common = () => {
       const impliedByCount = xlExt(item, 'required_implied') && fixedRepeatCount(item) !== undefined;
       if (item.required && xlExt(item, 'required_implied') && !impliedByCount) note('warning', item.linkId, 'This repeat was required only because of its repeat_count, which no longer applies; it is exported as required.');
       if (item.required && !impliedByCount) { row.required = 'yes'; row.required_message = xlExt(item, 'required_message') || ''; }
-      else if (unconv.has('required')) { row.required = xlExt(item, 'required') || ''; row.required_message = xlExt(item, 'required_message') || ''; }
+      else if (condRequired || unconv.has('required')) { row.required = xlExt(item, 'required') || ''; row.required_message = xlExt(item, 'required_message') || ''; }
       if (unconv.has('read_only') && !item.readOnly) row.read_only = xlExt(item, 'read_only') || '';
       const origRel = xlExt(item, 'relevant');
       const ewe = fhirExt(item, FHIR.enableWhenExpression)?.valueExpression?.expression;
@@ -291,7 +295,7 @@ export function toSheets(q, opts = {}) {
     } else if (unconv.has('calculation')) row.calculation = xlExt(item, 'calculation') || '';
 
     // ── constraint ──
-    const cons = (item.extension || []).filter((e) => e.url === FHIR.constraint);
+    const cons = (item.extension || []).filter((e) => e.url === FHIR.constraint && !(condRequired && e === reqRule));
     const origCons = xlExt(item, 'constraint');
     let used = 0;
     if (cons.length) {

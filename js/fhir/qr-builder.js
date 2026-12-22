@@ -105,6 +105,8 @@ const isChecklistItem = fhirItem => (fhirItem.extension || []).some(e => {
   return code === 'check-box' || (code === 'atable' && !!fhirItem.repeats);
 });
 
+const carriesAnswer = (it) => !!it.answer?.length || !!it.item?.some(carriesAnswer);
+
 function buildQRItem(fhirItem, values, resolve, opts) {
   const qrItem = { linkId: fhirItem.linkId };
   if (opts?.itemText && fhirItem.text) qrItem.text = fhirItem.text;
@@ -127,7 +129,8 @@ function buildQRItem(fhirItem, values, resolve, opts) {
   } else if (children.length > 0) {
     const answerObj = (val !== undefined && makeAnswer(val)) || {};
     answerObj.item = children.flatMap(child => buildQRItems(child, values, resolve, opts));
-    qrItem.answer = [answerObj];
+    // a question with no value whose children hold nothing (a hint, a note) is unanswered, not an answer without a value
+    if (Object.keys(answerObj).some(k => k.startsWith('value')) || answerObj.item.some(carriesAnswer)) qrItem.answer = [answerObj];
   } else {
     const vs = allVals();
     // Checklist (check-box itemControl): value is encoded comma-separated codes → split into individual answers
