@@ -634,7 +634,7 @@ describe('ninth review round', () => {
   });
   it('a long chain of calculates is typed all the way', () => {
     const rows = [];
-    for (let i = 1; i <= 25; i++) rows.push(['calculate', `c${i}`, `C${i}`, '', '', i === 25 ? 'today()' : `\${c${i + 1}}`.replace('\\', '')]);
+    for (let i = 1; i <= 25; i++) rows.push(['calculate', `c${i}`, `C${i}`, '', '', i === 25 ? 'today()' : '${c' + (i + 1) + '}']);
     const { q } = conv(rows);
     expect(new Set(q.item.map((i) => i.type))).toEqual(new Set(['date']));
   });
