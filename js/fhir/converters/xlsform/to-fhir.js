@@ -5,8 +5,8 @@
 //   list, type, appearance, relevant, calculation, constraint, default, choice_filter, repeat_count, parameters, required,
 //   required_message, constraint_message, extra (JSON of columns the importer has no field for), unconverted (JSON list of the
 //   columns whose text could not become FHIR, so the exporter may write them back), settings and choices (on the Questionnaire)
-import { classifyType, isTrue, parseBool, calculatesText, KNOWN_COLUMNS, TODAY } from './types.js';
-import { parseExpr, toEnableWhen, toFhirPath } from './expr.js';
+import { classifyType, isTrue, parseBool, calculatesText, KNOWN_COLUMNS, TODAY, WHOLE_NUMBER, MAX_FIXED_REPEAT } from './types.js';
+import { parseExpr, toEnableWhen, toFhirPath, isExpression, isBoolean, resultType } from './expr.js';
 import { FHIR } from '../../urls/fhir.js';
 import { APP_URL } from '../../urls/app.js';
 
@@ -68,10 +68,26 @@ export function toFHIR(parsed, opts = {}) {
 
   // question name → FHIR type, so expressions can be read before the question is built
   const types = new Map();
+  let repeatDepth = 0;
   for (const r of survey.rows) {
     const c = classifyType(r.type);
-    if (c.kind === 'item' && r.name) types.set(r.name, { type: c.scalar === 'calculate' && calculatesText(r.calculation) ? 'string' : c.fhirType, repeats: !!c.repeats, ack: c.scalar === 'acknowledge' });
-    else if ((c.kind === 'begin-group' || c.kind === 'begin-repeat') && r.name) types.set(r.name, { type: 'group' });
+    const inRepeat = repeatDepth > 0;
+    const calcType = () => { const ast = parseExpr(r.calculation); return (ast && resultType(ast, (n) => types.get(n))) || (calculatesText(r.calculation) ? 'string' : c.fhirType); };
+    if (c.kind === 'item' && r.name) types.set(r.name, { type: c.scalar === 'calculate' ? calcType() : c.fhirType, repeats: !!c.repeats, ack: c.scalar === 'acknowledge', inRepeat, codes: c.list ? (lists.get(c.list) || []).map((o) => String(o.name)) : undefined });
+    else if ((c.kind === 'begin-group' || c.kind === 'begin-repeat') && r.name) types.set(r.name, { type: 'group', inRepeat });
+    if (c.kind === 'begin-repeat') repeatDepth++;
+    else if (c.kind === 'end-repeat' && repeatDepth) repeatDepth--;
+  }
+  // a calculate may read one defined below it: type them again now that every question is known
+  for (let again = true, pass = 0; again && pass <= survey.rows.length; pass++) { // a chain of calculates settles in as many passes as it is long
+    again = false;
+    for (const r of survey.rows) {
+      const c = classifyType(r.type);
+      if (c.kind !== 'item' || c.scalar !== 'calculate' || !r.name || !types.has(r.name)) continue;
+      const ast = parseExpr(r.calculation);
+      const type = (ast && resultType(ast, (n) => types.get(n))) || (calculatesText(r.calculation) ? 'string' : c.fhirType);
+      if (types.get(r.name).type !== type) { types.get(r.name).type = type; again = true; }
+    }
   }
   const typeOf = (n) => types.get(n);
 
@@ -104,7 +120,17 @@ export function toFHIR(parsed, opts = {}) {
       if (c.kind === 'begin-repeat') item.repeats = true;
       keep('appearance', r.appearance);
       keep('repeat_count', r.repeat_count);
-      if (c.kind === 'begin-repeat' && r.repeat_count) note('info', r.__row, r.name, 'repeat_count is kept but not applied: the repeat has no fixed number of rows.');
+      if (c.kind === 'begin-repeat' && r.repeat_count) {
+        const text = String(r.repeat_count).trim();
+        const n = WHOLE_NUMBER.test(text) ? Number(text) : 0;
+        const conditionalRequired = r.required && parseBool(r.required) === null; // R4 allows minOccurs on a required item only
+        if (n >= 1 && n <= MAX_FIXED_REPEAT && !conditionalRequired) { // a fixed number of rows is min = max
+          extensions.push(ext(FHIR.minOccurs, 'Integer', n), ext(FHIR.maxOccurs, 'Integer', n));
+          keep('repeat_count_applied', '1');
+          if (!isTrue(r.required)) { item.required = true; keep('required_implied', '1'); }
+        } else if (!WHOLE_NUMBER.test(text)) note('info', r.__row, r.name, `repeat_count "${r.repeat_count}" is calculated or not a whole number: it is kept but not applied, FHIR has no calculated number of rows.`);
+        else note('info', r.__row, r.name, `repeat_count "${r.repeat_count}" is kept but not applied: ${n < 1 ? 'a repeat starts with at least one entry' : n > MAX_FIXED_REPEAT ? `more than ${MAX_FIXED_REPEAT} entries` : 'the required cell is a condition'}.`);
+      }
     } else {
       if (c.repeats) item.repeats = true;
       if (c.fhirType === 'choice' || c.fhirType === 'open-choice') {
@@ -129,7 +155,7 @@ export function toFHIR(parsed, opts = {}) {
         note('warning', r.__row, r.name, `read_only "${r.read_only}" is a condition, which FHIR cannot hold: it is kept but the question is editable.`);
       }
       if (c.scalar === 'calculate' && !label) item.text = r.name;
-      if (c.scalar === 'calculate' && calculatesText(r.calculation)) item.type = 'string';
+      if (c.scalar === 'calculate') item.type = types.get(r.name).type;
       if (['image', 'audio', 'video'].includes(c.scalar)) extensions.push(ext(FHIR.mimeType, 'Code', { image: 'image/*', audio: 'audio/*', video: 'video/*' }[c.scalar]));
       if (c.scalar === 'acknowledge') item.text = label || r.name;
       if (['barcode', 'hidden', 'calculate', 'range', 'acknowledge', 'image', 'audio', 'video', 'file', 'int'].includes(c.scalar) || c.fhirType === 'open-choice') keep('type', r.type);
@@ -143,13 +169,18 @@ export function toFHIR(parsed, opts = {}) {
           const wanted = new Set(r.default.split(/\s+/));
           let any = false;
           for (const o of item.answerOption) if (wanted.has(o.valueCoding.code)) { o.initialSelected = true; any = true; }
-          if (!any) keep('default', r.default);
+          if (!any) { keep('default', r.default); unconverted.push('default'); }
           else if ([...wanted].some((w) => !item.answerOption.some((o) => o.valueCoding.code === w))) note('warning', r.__row, r.name, `default "${r.default}" names a choice that is not in the list; only the others are kept.`);
         } else if ((c.fhirType === 'date' || c.fhirType === 'dateTime') && r.default === TODAY) {
           extensions.push({ url: FHIR.initialExpression, valueExpression: { language: 'text/fhirpath', expression: TODAY } });
         } else {
-          const v = initialFor(item.type, r.default);
-          if (v) item.initial = [v]; else { keep('default', r.default); note('warning', r.__row, r.name, `default "${r.default}" is kept but not applied.`); }
+          const ast = parseExpr(r.default);
+          const dynamic = isExpression(ast);
+          const fp = dynamic ? toFhirPath(ast, { typeOf, self: r.name, noRepeatRefs: true }) : null;
+          const v = dynamic ? null : initialFor(item.type, r.default); // an expression that cannot be converted is not a literal answer
+          if (fp) { keep('default', r.default); extensions.push({ url: FHIR.initialExpression, valueExpression: { language: 'text/fhirpath', expression: fp } }); }
+          else if (v) item.initial = [v];
+          else { keep('default', r.default); unconverted.push('default'); note('warning', r.__row, r.name, `default "${r.default}" is kept but not applied.`); }
         }
       }
 
@@ -190,7 +221,12 @@ export function toFHIR(parsed, opts = {}) {
       if (parsedRelevant) {
         item.enableWhen = parsedRelevant.enableWhen;
         if (parsedRelevant.enableBehavior) item.enableBehavior = parsedRelevant.enableBehavior;
-      } else { unconverted.push('relevant'); note('warning', r.__row, r.name, `relevant "${r.relevant}" is too complex for enableWhen: it is kept but the question is always shown.`); }
+      } else {
+        const ast = parseExpr(r.relevant);
+        const fp = isBoolean(ast) ? toFhirPath(ast, { typeOf, noRepeatRefs: true }) : null; // a text or number would never read as true in the preview
+        if (fp) extensions.push({ url: FHIR.enableWhenExpression, valueExpression: { language: 'text/fhirpath', expression: fp } });
+        else { unconverted.push('relevant'); note('warning', r.__row, r.name, `relevant "${r.relevant}" could not be converted to an enableWhen or FHIRPath condition: it is kept but the question is always shown.`); }
+      }
     }
 
     // columns with no field here (bind::*, media::*, other languages, …) travel as they are
@@ -257,6 +293,7 @@ export function toFHIR(parsed, opts = {}) {
   };
   const headers = { label: headerOf(survey, 'label'), hint: headerOf(survey, 'hint'), choices_label: headerOf(choices, 'label') };
   // the column order is written back too: which translation a row shows depends on it
+  headers.v = 2; // the first release wrote no version: its kept defaults carry no unconverted marker
   headers.survey_order = survey.header.map((h) => survey.names?.[h] ?? h);
   headers.settings_order = Object.keys(settings).filter((k) => k !== '__row');
   headers.choices_order = choices.header.map((h) => choices.names?.[h] ?? h);

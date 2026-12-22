@@ -21,6 +21,7 @@ import { fileURLToPath } from 'node:url';
 import { test, expect } from '@playwright/test';
 import { openDropdownItem, pickCustomSelect } from './helpers/dropdown.js';
 import { loadFixtureFile } from './helpers/load-fixture.js';
+import { commitInput } from './helpers/preview.js';
 import { readZip, bytesToText } from '../../js/core/archive.js';
 import { writeWorkbook } from '../../js/fhir/converters/xlsform/xlsx.js';
 
@@ -54,6 +55,29 @@ test.describe('XLSForm import', () => {
     // relevant "${smoker} = 'yes'" became a condition: the follow-up waits until the answer is given
     await expect(page.locator('[data-preview-id="full_name"]')).toBeVisible();
     await expect(page.locator('[data-preview-id="cigs"]')).toHaveClass(/lform-waiting/);
+  });
+
+  test('a condition mixing and/or, a fixed repeat count and a default expression are applied', async ({ page }) => {
+    await start(page);
+    await loadXlsform(page, SAMPLE_XLSX);
+    await expect(page.locator('[data-preview-id="full_name"]')).toBeVisible({ timeout: 15_000 });
+
+    // repeat_count 2 → two entries from the start, and no third one
+    await expect(page.locator('[data-rg-group="contacts"] > .rg-inst')).toHaveCount(2);
+    // default now() filled the date-time question
+    await expect(page.locator('[data-preview-id="filled_at"]').getByTestId('datetime-input')).toHaveAttribute('data-value', /^\d{4}-\d{2}-\d{2}T/);
+
+    // relevant "age < 18 or age >= 75 and name != ''": an enableWhenExpression
+    const helper = page.locator('[data-preview-id="helper"]');
+    await expect(helper).toHaveClass(/lform-waiting/);
+    await page.locator('[data-preview-id="full_name"] textarea').first().fill('Ann Lee');
+    await commitInput(page);
+    await page.locator('[data-preview-id="age"] input').first().fill('80');
+    await commitInput(page);
+    await expect(helper).not.toHaveClass(/lform-waiting/);
+    await page.locator('[data-preview-id="age"] input').first().fill('40');
+    await commitInput(page);
+    await expect(helper).toHaveClass(/lform-waiting/);
   });
 
   test('a workbook without a survey sheet is refused', async ({ page }) => {

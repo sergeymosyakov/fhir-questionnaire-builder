@@ -267,7 +267,7 @@
         "label": "Health Intake (XLSForm)",
         "file": "xlsform-health-intake.xlsx",
         "type": "xlsform",
-        "note": "ODK / KoboToolbox workbook (survey, choices, settings): groups, a repeat, conditions, a BMI calculation, constraints and a slider. Import via Questionnaires ▾ → From file… → XLSForm."
+        "note": "ODK / KoboToolbox workbook (survey, choices, settings): groups, repeats (one with a fixed count of two), conditions including an and/or mix, a BMI calculation, a text calculation, a now() default, constraints and a slider. Import via Questionnaires ▾ → From file… → XLSForm."
       },
       {
         "label": "Health Intake (FHIR R4)",

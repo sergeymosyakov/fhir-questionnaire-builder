@@ -28,7 +28,7 @@ describe('XLSForm → enableWhen', () => {
   it('select answers become codings; selected() and not() work', () => {
     expect(ew("${sex} = 'f'").enableWhen[0]).toEqual({ question: 'sex', operator: '=', answerCoding: { code: 'f' } });
     expect(ew("selected(${sym}, 'cough')").enableWhen[0]).toMatchObject({ question: 'sym', operator: '=', answerCoding: { code: 'cough' } });
-    expect(ew("not(selected(${sym}, 'cough'))").enableWhen[0]).toMatchObject({ operator: '!=' });
+    expect(ew("not(selected(${sym}, 'cough'))")).toBeNull(); // several answers: "not any other" would read differently, FHIRPath holds it
   });
   it("!= '' and = '' mean answered / not answered", () => {
     expect(ew("${name} != ''").enableWhen[0]).toEqual({ question: 'name', operator: 'exists', answerBoolean: true });

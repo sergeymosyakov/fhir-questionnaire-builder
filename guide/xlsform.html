@@ -177,15 +177,32 @@ the person type their own answer. The <code>minimal</code> appearance gives a dr
 question or a group becomes its help text. A <code>required</code> cell that holds a condition
 rather than yes/no cannot be held by FHIR: the question is optional and the text is
 kept and reported.</li>
-<li><strong>Default values</strong> — a default answer is kept (a date default of <code>today()</code> fills in
-the current date).</li>
+<li><strong>Default values</strong> — a default answer is kept. A default that is a calculation, such
+as <code>today()</code>, <code>now()</code> or <code>${weight} + 1</code>, is worked out once, when the form opens,
+from the answers present at that moment (so <code>${weight} + 1</code> stays empty while
+<code>weight</code> is empty). A default that cannot be converted is kept as text and
+reported; it is not put into the field.</li>
+<li><strong>Fixed number of repeats (<code>repeat_count</code>)</strong> — <code>repeat_count</code> with a plain number
+from 1 to 100 (for example <code>2</code>) sets the repeat to exactly that many entries. The group is also
+marked required, because FHIR allows a minimum number of entries only on a required
+item; exporting writes the number back to <code>repeat_count</code> and does not add a <code>required</code>
+column. A <code>repeat_count</code> that is calculated from another answer, is <code>0</code>, is above 100, or
+sits on a repeat whose <code>required</code> cell is a condition is not applied: the text is
+kept and reported, and the repeat has no fixed size.</li>
 <li><strong>Conditions (<code>relevant</code>)</strong> — simple conditions become &quot;show when&quot; rules:
 comparisons such as <code>${age} &gt;= 18</code>, <code>selected(${symptoms}, &#39;cough&#39;)</code>, &quot;is answered&quot;
-(<code>${name} != &#39;&#39;</code>), and several of these joined by only <code>and</code> or only <code>or</code>. A
-condition that mixes <code>and</code> with <code>or</code>, or uses other functions, is too complex: the
-question is always shown and the original text is kept.</li>
+(<code>${name} != &#39;&#39;</code>), and several of these joined by only <code>and</code> or only <code>or</code>. Other
+true/false conditions — those that mix <code>and</code> with <code>or</code>, compare two answers or use
+text functions such as <code>string-length</code> — become a condition written as an expression
+(an &quot;enable when&quot; expression). This is not done when the condition reads an answer
+inside a repeat, because such an expression would read the first entry for every
+entry. A condition that
+uses a function with no equivalent (for example <code>decimal-date-time</code>) is kept as text
+and reported: the question is always shown.</li>
 <li><strong>Calculations (<code>calculation</code>)</strong> — arithmetic over other numeric answers, <code>round</code>,
-<code>if</code>, <code>min</code>/<code>max</code>, <code>today()</code> and the like become a calculated expression. A
+<code>if</code>, <code>min</code>/<code>max</code>, <code>today()</code>, text functions (<code>concat</code>, <code>substr</code>, <code>string-length</code>,
+<code>starts-with</code>, <code>ends-with</code>, <code>contains</code>, <code>normalize-space</code>, <code>coalesce</code>), and counts and
+totals over answers (<code>count</code>, <code>sum</code>, <code>count-selected</code>) become a calculated expression. A
 calculation of type <code>calculate</code> is a hidden, read-only value. A calculation that
 cannot be converted is kept as text and reported.</li>
 <li><strong>Constraints (<code>constraint</code>)</strong> — rules such as <code>. &gt;= 0 and . &lt;= 120</code> become answer

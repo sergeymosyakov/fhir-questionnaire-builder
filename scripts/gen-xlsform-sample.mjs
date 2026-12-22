@@ -4,7 +4,7 @@ import { writeWorkbook, rowsToObjects } from '../js/fhir/converters/xlsform/xlsx
 import { toFHIR } from '../js/fhir/converters/xlsform/to-fhir.js';
 
 const survey = [
-  ['type', 'name', 'label', 'hint', 'required', 'relevant', 'calculation', 'constraint', 'constraint_message', 'default', 'appearance', 'parameters'],
+  ['type', 'name', 'label', 'hint', 'required', 'relevant', 'calculation', 'constraint', 'constraint_message', 'default', 'appearance', 'parameters', 'repeat_count'],
   ['note', 'intro', 'Health intake — please answer every question you can.'],
   ['begin group', 'about', 'About you'],
   ['text', 'full_name', 'Full name', 'As on your ID', 'yes'],
@@ -12,6 +12,8 @@ const survey = [
   ['integer', 'age', 'Age in years', '', 'yes', '', '', '. >= 0 and . <= 120', 'Age must be between 0 and 120'],
   ['select_one sex', 'sex', 'Sex', '', '', '', '', '', '', '', 'minimal'],
   ['select_one yes_no', 'pregnant', 'Are you pregnant?', '', '', "${sex} = 'female' and ${age} >= 12"],
+  ['text', 'helper', 'Name of the person helping you', '', '', "${age} < 18 or ${age} >= 75 and ${full_name} != ''"],
+  ['calculate', 'summary', 'Summary', '', '', '', "concat(${full_name}, ' (', ${age}, ')')"],
   ['end group'],
   ['begin group', 'body', 'Measurements'],
   ['decimal', 'height_cm', 'Height (cm)', '', '', '', '', '. >= 30 and . <= 250', 'Height must be between 30 and 250 cm'],
@@ -29,6 +31,10 @@ const survey = [
   ['text', 'medicine', 'Medicine name', '', 'yes'],
   ['integer', 'dose_mg', 'Dose (mg)', '', '', '', '', '. > 0', 'The dose must be above zero'],
   ['end repeat'],
+  ['begin repeat', 'contacts', 'Emergency contacts (two)', '', '', '', '', '', '', '', '', '', '2'],
+  ['text', 'contact_name', 'Contact name'],
+  ['end repeat'],
+  ['datetime', 'filled_at', 'Form opened at', '', '', '', '', '', '', 'now()'],
   ['select_one yes_no or_other', 'referral', 'How did you hear about us?'],
   ['image', 'photo', 'Photo of your prescription (optional)'],
   ['acknowledge', 'consent', 'I agree that my answers may be used for my care', '', 'yes'],

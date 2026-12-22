@@ -2,7 +2,7 @@
 // parseExpr(text) → AST | null · toEnableWhen(ast, ctx) → { enableWhen, enableBehavior } | null · toFhirPath(ast, ctx) → string | null
 // ctx.typeOf(name) → { type, repeats } of an already-defined question, or undefined.
 import { varRef } from '../redcap/calc-transpiler.js';
-import { parseBool, TODAY } from './types.js';
+import { parseBool, TODAY, WHOLE_NUMBER } from './types.js';
 
 const TOKEN = /\s*(?:(\$\{[^}]+\})|('(?:[^']|'')*'|"(?:[^"]|"")*")|(\d+(?:\.\d+)?)|(<=|>=|!=|[=<>+\-*(),.])|([A-Za-z_][\w.-]*))/y;
 
@@ -79,7 +79,7 @@ const unwrapDate = (n) => {
 function condition(node, ctx, negate = false) {
   if (node.k === 'call' && node.name === 'not' && node.args.length === 1) return condition(node.args[0], ctx, !negate);
   let op, ref, lit;
-  if (node.k === 'call' && node.name === 'selected' && node.args.length === 2 && node.args[0].k === 'ref' && node.args[1].k === 'str') {
+  if (node.k === 'call' && node.name === 'selected' && node.args.length === 2 && node.args[0].k === 'ref' && node.args[1].k === 'str' && ['choice', 'open-choice'].includes(ctx.typeOf(node.args[0].name)?.type)) {
     op = '='; ref = node.args[0]; lit = node.args[1];
   } else if (node.k === 'bin' && INVERT[node.op]) {
     const [l, r] = [unwrapDate(node.l), unwrapDate(node.r)];
@@ -87,14 +87,27 @@ function condition(node, ctx, negate = false) {
     else if (r.k === 'ref' && ['str', 'num'].includes(l.k)) { op = { '<': '>', '>': '<', '<=': '>=', '>=': '<=' }[node.op] || node.op; ref = r; lit = l; }
     else return null;
   } else return null;
+  // not(a < b) holds for an unanswered a in XPath, but an inverted enableWhen is false for it
+  if (negate && op !== '=' && op !== '!=') return null;
   if (negate) op = INVERT[op];
 
   const q = ctx.typeOf(ref.name);
   if (!q) return null;
+  if (negate && q.repeats) return null; // not(selected()) of several answers: a rule on "any other answer" reads differently
+  const textual = ['string', 'text', 'url'].includes(q.type);
+  if (textual && op !== '=' && op !== '!=') return null; // an unanswered text would read as 0
+  // a number as a code or text: 1.0 is 1 in XPath, and so is '01'; the FHIRPath route compares numbers
+  if (lit.k === 'num' && (textual || (['choice', 'open-choice'].includes(q.type) && String(Number(lit.v)) !== String(lit.v)))) return null;
   if (lit.k === 'str' && lit.v === '') {
     if (op !== '=' && op !== '!=') return null;
     return { question: ref.name, operator: 'exists', answerBoolean: op === '!=' };
   }
+  // not a date: no valid answerDate to hold; a date-time against a day reads by the time zone here and by the day in FHIRPath
+  const dated = DATE_TYPES.includes(q.type) && lit.k === 'str' ? dateLiteral(q.type, lit.v) : null;
+  // a date-time written to FHIR needs seconds and a zone
+  if (DATE_TYPES.includes(q.type) && (!dated || (q.type === 'dateTime' && !FULL_DATETIME.test(String(lit.v).trim())))) return null;
+  // codes 01 and 1 are the same number in XPath; the FHIRPath route compares numbers
+  if (lit.k === 'num' && q.codes && !q.codes.includes(String(lit.v)) && q.codes.some((c) => Number(c) === Number(lit.v))) return null;
   const base = { question: ref.name, operator: op };
   if (q.type === 'choice' || q.type === 'open-choice') {
     if (op !== '=' && op !== '!=') return null;
@@ -114,7 +127,7 @@ function condition(node, ctx, negate = false) {
     if (!Number.isFinite(n) || (q.type === 'integer' && !Number.isInteger(n))) return null;
     return { ...base, ['answer' + key.slice(5)]: n };
   }
-  return { ...base, ['answer' + key.slice(5)]: String(lit.v) };
+  return { ...base, ['answer' + key.slice(5)]: dated ? dated.replace(/^@T?/, '') : String(lit.v) };
 }
 
 function flatten(node, op) {
@@ -139,53 +152,227 @@ export function toEnableWhen(ast, ctx) {
 }
 
 // ── FHIRPath ────────────────────────────────────────────────────────────────
-const refPath = (name, q) => {
+// ctx: { typeOf, self?, noRepeatRefs? (refuse a question inside a repeat: a form-wide path reads its first entry for every entry),
+//        legacy? (the first release's output, to recognise text stored by it) }
+const NUMBER_TYPES = ['integer', 'decimal'];
+const TEXT_TYPES = ['string', 'text', 'url', 'choice'];
+const DATE_TYPES = ['date', 'dateTime', 'time'];
+const rowsOf = (name) => `%resource.repeat(item).where(linkId='${name}')`;
+const answersOf = (name) => `${rowsOf(name)}.answer`;
+const VALUE_OF = { string: 'valueString', text: 'valueString', url: 'valueString', date: 'valueDate', dateTime: 'valueDateTime', time: 'valueTime', boolean: 'valueBoolean' };
+const AS_DATE = { date: '.toDate()', dateTime: '.toDateTime()', time: '.toTime()' };
+const refPath = (name, q, ctx) => {
   if (!q) return null;
-  if (q.type === 'integer' || q.type === 'decimal') return varRef(name);
-  const v = { string: 'valueString', text: 'valueString', url: 'valueString', date: 'valueDate', dateTime: 'valueDateTime', time: 'valueTime', boolean: 'valueBoolean' }[q.type];
-  if (v) return `%resource.repeat(item).where(linkId='${name}').answer.first().${v}`;
-  if (q.type === 'choice') return `%resource.repeat(item).where(linkId='${name}').answer.first().valueCoding.code`;
+  if (!ctx.legacy) {
+    if (q.ack || q.repeats) return null; // an acknowledge holds "OK", a select_multiple several codes
+    if (ctx.noRepeatRefs && q.inRepeat) return null;
+  }
+  if (NUMBER_TYPES.includes(q.type)) return varRef(name);
+  if (VALUE_OF[q.type]) return `${answersOf(name)}.first().${VALUE_OF[q.type]}${ctx.legacy ? '' : AS_DATE[q.type] || ''}`;
+  if (q.type === 'choice') return `${answersOf(name)}.first().valueCoding.code`;
   return null;
 };
 const quote = (s) => `'${String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
 const BIN = { '=': '=', '!=': '!=', '<': '<', '>': '>', '<=': '<=', '>=': '>=', and: 'and', or: 'or', '+': '+', '-': '-', '*': '*', div: '/', mod: 'mod' };
-const FN1 = { round: null, int: 'truncate()', number: null, abs: 'abs()', sqrt: 'sqrt()', ceiling: 'ceiling()', floor: 'floor()', log10: 'log(10)' };
+const COMPARE = ['=', '!=', '<', '>', '<=', '>='];
+const ARITH = ['+', '-', '*', 'div', 'mod'];
+const isEmptyText = (n) => n.k === 'str' && n.v === '';
+const NUM_CALLS = new Set(['round', 'int', 'abs', 'sqrt', 'ceiling', 'floor', 'exp', 'log', 'log10', 'pow', 'count', 'sum', 'min', 'max', 'count-selected', 'string-length', 'number']);
+const NUMERIC_TEXT = /^\s*-?(\d+(\.\d*)?|\.\d+)\s*$/;
+const TEXT_CALLS = new Set(['substr', 'concat', 'string', 'normalize-space']);
+const TEXT_RESULT = new Set(['uuid', 'selected-at', 'format-date', 'format-date-time', 'substring-before', 'substring-after', 'join', 'translate', 'digest']); // functions that return text, translated or not
+const TEXT_VALUED = new Set([...TEXT_CALLS, 'if', 'coalesce']); // may hold a number written as text
+
+const MATH1 = { abs: 'abs()', sqrt: 'sqrt()', ceiling: 'ceiling()', floor: 'floor()', int: 'truncate()', exp: 'exp()', log: 'ln()', log10: 'log(10)' };
+const STR2 = { 'starts-with': 'startsWith', 'ends-with': 'endsWith', contains: 'contains' };
+const AGG = { sum: 'sum()', min: 'min()', max: 'max()' };
+const TEXT_ARGS = { 'string-length': [0], 'normalize-space': [0], regex: [0], substr: [0], 'starts-with': [0, 1], 'ends-with': [0, 1], contains: [0, 1] };
+// functions XLSForm / ODK defines, translated or not: any other name followed by brackets is plain text
+const KNOWN_FUNCTIONS = new Set(['today', 'now', 'not', 'if', 'round', 'number', 'string', 'pow', 'min', 'max', 'string-length', 'regex', 'starts-with', 'ends-with', 'contains', 'normalize-space', 'concat', 'coalesce', 'substr', 'date', 'selected', 'count-selected', 'count', 'sum', 'true', 'false', 'abs', 'sqrt', 'ceiling', 'floor', 'int', 'exp', 'log', 'log10', 'sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'atan2', 'pi', 'random', 'uuid', 'once', 'pulldata', 'decimal-date-time', 'decimal-time', 'count-non-empty', 'exp10', 'digest', 'format-date', 'format-date-time', 'boolean', 'boolean-from-string', 'position', 'indexed-repeat', 'join', 'translate', 'substring-before', 'substring-after', 'avg', 'selected-at', 'weighted-checklist', 'checklist', 'area', 'distance']);
+const BOOL_CALLS = new Set(['not', 'selected', 'contains', 'starts-with', 'ends-with', 'regex', 'true', 'false']);
+
+/** Does the expression yield true/false (a condition), not a number or text? */
+export function isBoolean(ast) {
+  if (!ast) return false;
+  if (ast.k === 'bin') return [...COMPARE, 'and', 'or'].includes(ast.op);
+  return ast.k === 'call' && BOOL_CALLS.has(ast.name);
+}
+
+// a quoted date, date-time or time as a FHIRPath literal, or null when the text is none of them
+const FULL_DATETIME = /T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-](0\d|1[0-3]):[0-5]\d|[+-]14:00)$/;
+const realDate = (t) => { const d = new Date(`${t}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(t); };
+const TIME_PART = '([01]\\d|2[0-3]):[0-5]\\d(:[0-5]\\d(\\.\\d+)?)?';
+function dateLiteral(kind, v) {
+  const t = String(v).trim();
+  if (kind === 'time') return new RegExp(`^${TIME_PART}$`).test(t) ? `@T${t.length === 5 ? `${t}:00` : t}` : null;
+  const m = new RegExp(`^(\\d{4}-\\d{2}-\\d{2})(T${TIME_PART}(Z|[+-](0\\d|1[0-3]):[0-5]\\d|[+-]14:00)?)?$`).exec(t);
+  if (!m || !realDate(m[1]) || (kind === 'date' && m[2])) return null;
+  return `@${t}`;
+}
 
 export function toFhirPath(ast, ctx) {
+  const modern = !ctx.legacy;
+  const selfName = (n) => (n.k === 'ref' ? n.name : n.k === 'self' ? ctx.self : null);
+  const typeOfNode = (n) => ctx.typeOf(selfName(n))?.type;
+  const isDateCall = (n) => n.k === 'call' && ['today', 'now', 'date'].includes(n.name);
+  const inRepeat = (name) => modern && ctx.noRepeatRefs && ctx.typeOf(name)?.inRepeat;
+  const orEmpty = (x) => (modern ? `(${x}).combine('').first()` : x); // XPath reads a missing text as ''
+  const numberLiteral = (n) => (n.k === 'num' ? n.v : n.k === 'neg' && n.e.k === 'num' ? `-${n.e.v}` : null);
+  const textish = (m) => TEXT_TYPES.includes(typeOfNode(m)) || (m.k === 'call' && TEXT_VALUED.has(m.name));
+  const isNumeric = (m) => numberLiteral(m) !== null || NUMBER_TYPES.includes(typeOfNode(m)) || (m.k === 'bin' && ARITH.includes(m.op)) || (m.k === 'call' && NUM_CALLS.has(m.name));
+  // XPath compares and calculates with numbers: a text answer (a choice code) or a quoted number is read as one
+  // null: a date, time or yes/no answer has no number to compare; strict: a quoted text that is no number would make the comparison fail
+  const toNum = (m, x, strict = false) => {
+    const t = typeOfNode(m);
+    if (DATE_TYPES.includes(t) || t === 'boolean') return null;
+    if (TEXT_TYPES.includes(t)) return `(${x}).trim().toDecimal()`;
+    if (m.k === 'call' && TEXT_VALUED.has(m.name)) return `(${x}).toString().trim().toDecimal()`;
+    if (m.k === 'str') return NUMERIC_TEXT.test(m.v) ? String(Number(m.v)) : strict ? null : x;
+    return x;
+  };
   const go = (n) => {
     switch (n.k) {
       case 'num': return n.v;
       case 'str': return quote(n.v);
-      case 'ref': return refPath(n.name, ctx.typeOf(n.name));
-      case 'self': return ctx.self ? refPath(ctx.self, ctx.typeOf(ctx.self)) : null;
-      case 'neg': { const e = go(n.e); return e && `-(${e})`; }
-      case 'bin': {
-        const l = go(n.l), r = go(n.r);
-        return l && r ? `(${l} ${BIN[n.op]} ${r})` : null;
-      }
-      case 'call': {
-        const a = n.args.map(go);
-        if (a.some((x) => x === null)) return null;
-        if (n.name === 'today' && !a.length) return TODAY;
-        if (n.name === 'now' && !a.length) return 'now()';
-        if (n.name === 'not' && a.length === 1) return `(${a[0]}).not()`;
-        if (n.name === 'if' && a.length === 3) return `iif(${a.join(', ')})`;
-        if (n.name === 'round' && a.length === 2) return `(${a[0]}).round(${a[1]})`;
-        if (n.name === 'round' && a.length === 1) return `(${a[0]}).round()`;
-        if (n.name === 'number' && a.length === 1) return a[0];
-        if (n.name === 'pow' && a.length === 2) return `(${a[0]}).power(${a[1]})`;
-        if (n.name === 'min' && a.length === 2) return `iif(${a[0]} < ${a[1]}, ${a[0]}, ${a[1]})`;
-        if (n.name === 'max' && a.length === 2) return `iif(${a[0]} > ${a[1]}, ${a[0]}, ${a[1]})`;
-        if (n.name === 'string-length' && a.length === 1) return `(${a[0]}).length()`;
-        if (n.name === 'regex' && a.length === 2) return `(${a[0]}).matches(${a[1]})`;
-        if (n.name === 'contains' && a.length === 2) return `(${a[0]}).contains(${a[1]})`;
-        if (n.name === 'selected' && a.length === 2 && n.args[0].k === 'ref') return `(${a[1]} in %resource.repeat(item).where(linkId='${n.args[0].name}').answer.valueCoding.code)`;
-        if (n.name === 'date' && a.length === 1 && n.args[0].k === 'str' && /^\d{4}-\d{2}-\d{2}$/.test(n.args[0].v.trim())) return `@${n.args[0].v.trim()}`;
-        if (n.name in FN1 && FN1[n.name] && a.length === 1) return `(${a[0]}).${FN1[n.name]}`;
-        return null;
-      }
+      case 'ref': return refPath(n.name, ctx.typeOf(n.name), ctx);
+      case 'self': return ctx.self ? refPath(ctx.self, ctx.typeOf(ctx.self), ctx) : null;
+      case 'neg': { const e = go(n.e); const v = e && modern ? toNum(n.e, e, true) : e; return v && (modern ? `(0 - ${v})` : `-(${v})`); }
+      case 'bin': return bin(n);
+      case 'call': return call(n);
       default: return null;
     }
   };
+  const bin = (n) => {
+    const eq = n.op === '=' || n.op === '!=';
+    if (modern && (n.op === 'and' || n.op === 'or') && !(isBoolean(n.l) && isBoolean(n.r))) return null; // XPath reads 0 and '' as false, FHIRPath reads any value as true
+    if (modern && eq && (isEmptyText(n.l) || isEmptyText(n.r))) {
+      const name = selfName(isEmptyText(n.l) ? n.r : n.l);
+      if (name && ctx.typeOf(name)) return inRepeat(name) ? null : `${answersOf(name)}.${n.op === '=' ? 'empty' : 'exists'}()`;
+    }
+    if (modern) {
+      const sides = [typeOfNode(n.l), typeOfNode(n.r)];
+      if (ARITH.includes(n.op) && (isDateCall(n.l) || isDateCall(n.r) || sides.some((t) => DATE_TYPES.includes(t)))) return null; // XPath adds days; FHIRPath needs a unit
+    }
+    let l = go(n.l), r = go(n.r);
+    if (!l || !r) return null;
+    const dated = [n.l, n.r].some((m) => DATE_TYPES.includes(typeOfNode(m)) || isDateCall(m)); // dates are compared as dates
+    if (modern && dated && COMPARE.includes(n.op)) {
+      const kinds = [n.l, n.r].map((m) => (DATE_TYPES.includes(typeOfNode(m)) ? typeOfNode(m) : null));
+      const kind = kinds.find(Boolean) ?? 'date';
+      if ([n.l, n.r].some((m) => isNumeric(m) || textish(m)) || (kinds[0] && kinds[1] && kinds[0] !== kinds[1])) return null; // a date is neither a number nor text
+      if (kind === 'time' && [n.l, n.r].some(isDateCall)) return null;
+      // a date-time question compared with a day is compared by its day
+      const dayOnly = (m) => isDateCall(m) && m.name !== 'now' || (m.k === 'str' && dateLiteral('date', m.v));
+      const dayOf = (m, x) => (kind === 'dateTime' && DATE_TYPES.includes(typeOfNode(m)) && [n.l, n.r].some(dayOnly) ? `(${x}).toDate()` : x);
+      [l, r] = [n.l, n.r].map((m, i) => (m.k === 'str' ? dateLiteral(kind, m.v) : dayOf(m, [l, r][i])));
+      if (!l || !r) return null;
+    }
+    const ordering = !dated && ['<', '>', '<=', '>='].includes(n.op);
+    if (modern && (ARITH.includes(n.op) || ordering || (eq && (isNumeric(n.l) || isNumeric(n.r))))) {
+      [l, r] = [toNum(n.l, l, ordering || ARITH.includes(n.op)), toNum(n.r, r, ordering || ARITH.includes(n.op))];
+      if (!l || !r) return null;
+    } else if (modern && eq) [l, r] = [n.l, n.r].map((m, i) => (textish(m) ? orEmpty([l, r][i]) : [l, r][i])); // a missing text answer is ''
+    return n.op === '!=' && modern ? `iif(${l} = ${r}, false, true)` : `(${l} ${BIN[n.op]} ${r})`;
+  };
+  const call = (n) => {
+    const arg0 = n.args[0];
+    const q0 = arg0?.k === 'ref' ? ctx.typeOf(arg0.name) : undefined;
+    // these read the answers of a question (or all rows of a repeat), not one value
+    if (n.name === 'selected' && n.args.length === 2 && q0) {
+      if (inRepeat(arg0.name) || (modern && q0.type !== 'choice' && !TEXT_TYPES.includes(q0.type))) return null;
+      const v = modern && numberLiteral(n.args[1]) !== null ? quote(numberLiteral(n.args[1])) : go(n.args[1]);
+      if (!v) return null;
+      return modern && q0.type !== 'choice' ? `(${v} in ${answersOf(arg0.name)}.first().valueString.split(' '))` : `(${v} in ${answersOf(arg0.name)}.valueCoding.code)`;
+    }
+    if (n.name === 'count-selected' && n.args.length === 1 && q0) return inRepeat(arg0.name) || (modern && q0.type !== 'choice') ? null : `${answersOf(arg0.name)}.valueCoding.count()`;
+    if (n.name === 'count' && n.args.length === 1 && q0) return modern && q0.repeats ? null :  q0.type === 'group' ? `${rowsOf(arg0.name)}.count()` : `${answersOf(arg0.name)}.count()`;
+    if (Object.hasOwn(AGG, n.name) && n.args.length === 1 && q0) {
+      if (!NUMBER_TYPES.includes(q0.type)) return null;
+      const all = `${answersOf(arg0.name)}.value${q0.type === 'integer' ? 'Integer' : 'Decimal'}`;
+      return n.name === 'sum' ? `iif(${all}.exists(), ${all}.sum(), 0)` : `${all}.${AGG[n.name]}`;
+    }
+    if (n.name === 'true' && !n.args.length) return 'true';
+    if (n.name === 'false' && !n.args.length) return 'false';
+    if (modern && n.name === 'not' && !(n.args.length === 1 && isBoolean(arg0))) return null; // XPath not() of a text or number is a different test
+    if (modern && n.name === 'if' && !(n.args.length === 3 && isBoolean(arg0))) return null; // a text or number as the test reads differently in XPath
+    const a = n.args.map(go);
+    if (a.some((x) => x === null)) return null;
+    if (modern && (Object.hasOwn(MATH1, n.name) || ['round', 'pow', 'min', 'max'].includes(n.name))) {
+      n.args.forEach((m, i) => { a[i] = toNum(m, a[i], true); });
+      if (a.some((x) => x === null)) return null;
+    }
+    if (modern && Object.hasOwn(TEXT_ARGS, n.name)) {
+      for (const i of TEXT_ARGS[n.name]) {
+        const m = n.args[i];
+        if (!m || m.k === 'str') continue;
+        a[i] = TEXT_TYPES.includes(typeOfNode(m)) ? orEmpty(a[i]) : orEmpty(`(${a[i]}).toString()`); // a number or date reads as its text
+      }
+    }
+    switch (n.name) {
+      case 'today': return a.length ? null : TODAY;
+      case 'now': return a.length ? null : 'now()';
+      case 'not': return a.length === 1 ? (modern ? `iif(${a[0]}, false, true)` : `(${a[0]}).not()`) : null; // an unanswered comparison is empty: XPath not() of it holds
+      case 'if': return a.length === 3 ? `iif(${a.join(', ')})` : null;
+      case 'round': return a.length === 1 || a.length === 2 ? `(${a[0]}).round(${a[1] ?? ''})` : null;
+      case 'number': return a.length !== 1 ? null : modern ? toNum(arg0, a[0], true) : a[0];
+      case 'string': return a.length === 1 ? orEmpty(`(${a[0]}).toString()`) : null;
+      case 'pow': return a.length === 2 ? `(${a[0]}).power(${a[1]})` : null;
+      case 'min': case 'max': { // XPath gives NaN when an operand is missing
+        if (a.length !== 2) return null;
+        const pick = `iif(${a[0]} ${n.name === 'min' ? '<' : '>'} ${a[1]}, ${a[0]}, ${a[1]})`;
+        return modern ? `iif((${a[0]}).exists() and (${a[1]}).exists(), ${pick}, {})` : pick;
+      }
+      case 'string-length': return a.length === 1 ? `(${a[0]}).length()` : null;
+      case 'regex': return a.length === 2 ? `(${a[0]}).matches(${a[1]})` : null;
+      case 'normalize-space': return a.length === 1 ? orEmpty(`(${a[0]}).trim().replaceMatches('\\\\s+', ' ')`) : null;
+      case 'concat': return a.length ? `(${a.map((x, i) => (n.args[i].k === 'str' ? x : `(${x}).toString()`)).join(' & ')})` : null;
+      case 'coalesce': return a.length === 2 ? `(${a[0]}).combine(${a[1]}).first()` : null;
+      case 'substr': { // XPath end is exclusive, FHIRPath takes a length
+        if (a.length !== 2 && a.length !== 3) return null;
+        const [s, from, to] = a;
+        const len = to === undefined ? '' : WHOLE_NUMBER.test(from) && WHOLE_NUMBER.test(to) ? `, ${Math.max(0, Number(to) - Number(from))}` : `, ${to} - ${from}`;
+        return orEmpty(`(${s}).substring(${from}${len})`);
+      }
+      case 'date': return a.length === 1 && n.args[0].k === 'str' && dateLiteral('date', n.args[0].v) ? `@${n.args[0].v.trim()}` : null;
+      default:
+        if (Object.hasOwn(STR2, n.name)) return a.length === 2 ? `(${a[0]}).${STR2[n.name]}(${a[1]})` : null;
+        if (Object.hasOwn(MATH1, n.name)) return a.length === 1 ? `(${a[0]}).${MATH1[n.name]}` : null;
+        return null;
+    }
+  };
   return ast ? go(ast) : null;
+}
+
+/** The FHIR type a calculation yields: text, a date, or (otherwise) a number. */
+export function resultType(ast, typeOf) {
+  const kind = (n) => {
+    switch (n?.k) {
+      case 'str': return 'string';
+      case 'ref': { const t = typeOf(n.name)?.type; return TEXT_TYPES.includes(t) ? 'string' : DATE_TYPES.includes(t) ? t : 'decimal'; }
+      case 'call':
+        if (TEXT_CALLS.has(n.name)) return 'string';
+        if (n.name === 'today' || n.name === 'date') return 'date';
+        if (n.name === 'now') return 'dateTime';
+        if (n.name === 'if') return kind(n.args[1]);
+        if (n.name === 'coalesce' || n.name === 'once') return kind(n.args[0]);
+        if (TEXT_RESULT.has(n.name)) return 'string';
+        return NUM_CALLS.has(n.name) || ['true', 'false', 'not', 'selected', 'regex', 'starts-with', 'ends-with', 'contains'].includes(n.name) ? 'decimal' : null; // a function it does not know may return text
+      case 'bin': { // a date plus or minus days is a date; the difference of two dates is a number of days
+        const dated = [kind(n.l), kind(n.r)].filter((t) => t === 'date' || t === 'dateTime');
+        return (n.op === '+' || n.op === '-') && dated.length === 1 ? dated[0] : 'decimal';
+      }
+      case 'num': case 'neg': return 'decimal';
+      default: return null;
+    }
+  };
+  return kind(ast);
+}
+
+/** Does the text hold a function call or a question reference (so it is an expression, not a plain value)? */
+export function isExpression(ast) {
+  if (!ast) return false;
+  if (ast.k === 'ref') return true;
+  if (ast.k === 'call' && ast.args.some(isExpression)) return true;
+  if (ast.k === 'call') return KNOWN_FUNCTIONS.has(ast.name) && !(['true', 'false'].includes(ast.name) && !ast.args.length); // Tel(555) is text; true() is a yes/no value
+  return ['l', 'r', 'e'].some((k) => ast[k] && isExpression(ast[k]));
 }

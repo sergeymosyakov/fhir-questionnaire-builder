@@ -84,7 +84,7 @@ describe('XLSForm → FHIR: logic', () => {
   const rows = [
     ['integer', 'age', 'Age'],
     ['text', 'kid', 'Guardian', '', '', '${age} < 18'],
-    ['text', 'odd', 'Odd', '', '', 'string-length(${age}) > 1'],
+    ['text', 'odd', 'Odd', '', '', 'decimal-date-time(${age}) > 1'],
     ['decimal', 'bmi', 'BMI', '', '', '', '${age} * 2'],
     ['integer', 'pct', 'Percent', '', '', '', '', '. >= 0 and . <= 100', 'Between 0 and 100'],
     ['integer', 'bad', 'Bad', '', '', '', 'decimal-date-time(${age})'],

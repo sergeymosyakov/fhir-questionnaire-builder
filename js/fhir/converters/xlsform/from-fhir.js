@@ -3,7 +3,7 @@
 // A stored original (see to-fhir.js) is written back only while it still means what the questionnaire says,
 // or when it never had a FHIR form; a field the user removed in the builder stays removed.
 import { parseExpr, toEnableWhen, toFhirPath } from './expr.js';
-import { classifyType, xlsTypeFor, COLUMNS, TODAY, MAX_NAME } from './types.js';
+import { classifyType, xlsTypeFor, COLUMNS, TODAY, MAX_NAME, fixedRepeatCount } from './types.js';
 import { writeWorkbook } from './xlsx.js';
 import { FHIR } from '../../urls/fhir.js';
 import { APP_URL } from '../../urls/app.js';
@@ -25,8 +25,6 @@ const isHidden = (item) => !!(fhirExt(item, FHIR.hidden) || fhirExt(item, FHIR.h
 const hasControl = (item, code) => !!fhirExt(item, FHIR.itemControl)?.valueCodeableConcept?.coding?.some((k) => k.code === code);
 const isHelp = (c) => c.type === 'display' && c.extension?.some((e) => e.url === FHIR.itemControl && e.valueCodeableConcept?.coding?.some((k) => k.code === 'help'));
 
-function walk(items, cb) { for (const i of items || []) { cb(i); walk(i.item, cb); } }
-
 /** One answerOption → { name, label }, or null when it has no value XLSForm can hold. */
 function optionOf(o) {
   const vc = o.valueCoding;
@@ -36,6 +34,16 @@ function optionOf(o) {
 }
 
 // (`types` maps a question to { type, repeats, ack })
+// a repeat with equal min and max has a fixed number of rows; otherwise the kept text comes back, unless the builder changed the count it was applied as
+function repeatCountFor(item, kept) {
+  const fixed = fixedRepeatCount(item);
+  if (fixed !== undefined) return String(fixed);
+  return xlExt(item, 'repeat_count_applied') ? '' : kept || '';
+}
+// the FHIRPath of stored XLSForm text, in the current form and the earlier one (stored questionnaires keep the form they were made with)
+const fhirPathsOf = (text, ctx) => (text ? [false, true].map((legacy) => toFhirPath(parseExpr(text), { ...ctx, legacy })) : []);
+const sameFhirPath = (text, stored, ctx) => !!stored && fhirPathsOf(text, ctx).includes(stored);
+
 function relevantFrom(item, types) {
   const parts = (item.enableWhen || []).map((w) => {
     const ref = '${' + w.question + '}';
@@ -104,7 +112,8 @@ export function toSheets(q, opts = {}) {
   const note = (severity, nodeId, message) => issues.push({ severity, nodeId: nodeId || '', message });
 
   const types = new Map();
-  walk(q.item, (i) => types.set(i.linkId, { type: i.type, repeats: !!i.repeats, ack: classifyType(xlExt(i, 'type') || '').scalar === 'acknowledge' }));
+  const mark = (items, inRepeat) => { for (const i of items || []) { types.set(i.linkId, { type: i.type, repeats: !!i.repeats, ack: classifyType(xlExt(i, 'type') || '').scalar === 'acknowledge', inRepeat, codes: (i.answerOption || []).map((o) => String(o.valueCoding?.code ?? '')) }); mark(i.item, inRepeat || (i.type === 'group' && !!i.repeats)); } };
+  mark(q.item, false);
   const typeOf = (n) => types.get(n);
 
   // XLSForm needs one name per choice, and no space in the name of a select_multiple choice
@@ -187,10 +196,13 @@ export function toSheets(q, opts = {}) {
 
     // ── columns every row has: relevant, required, extras ──
     const common = () => {
-      if (item.required) { row.required = 'yes'; row.required_message = xlExt(item, 'required_message') || ''; }
+      const impliedByCount = xlExt(item, 'required_implied') && fixedRepeatCount(item) !== undefined;
+      if (item.required && xlExt(item, 'required_implied') && !impliedByCount) note('warning', item.linkId, 'This repeat was required only because of its repeat_count, which no longer applies; it is exported as required.');
+      if (item.required && !impliedByCount) { row.required = 'yes'; row.required_message = xlExt(item, 'required_message') || ''; }
       else if (unconv.has('required')) { row.required = xlExt(item, 'required') || ''; row.required_message = xlExt(item, 'required_message') || ''; }
       if (unconv.has('read_only') && !item.readOnly) row.read_only = xlExt(item, 'read_only') || '';
       const origRel = xlExt(item, 'relevant');
+      const ewe = fhirExt(item, FHIR.enableWhenExpression)?.valueExpression?.expression;
       if (item.enableWhen?.length) {
         const now = { enableWhen: item.enableWhen, ...(item.enableBehavior ? { enableBehavior: item.enableBehavior } : {}) };
         const was = origRel ? toEnableWhen(parseExpr(origRel), { typeOf }) : null;
@@ -200,8 +212,12 @@ export function toSheets(q, opts = {}) {
         else if (generated) row.relevant = generated;
         else note('warning', item.linkId, 'An enableWhen condition could not be written as relevant.');
         if (unconv.has('relevant') && origRel) note('warning', item.linkId, 'The condition text kept from the XLSForm import is replaced by the conditions set in the builder.');
-      } else if (origRel && unconv.has('relevant')) row.relevant = origRel;
-      if (fhirExt(item, FHIR.enableWhenExpression)) note('warning', item.linkId, 'enableWhenExpression has no XLSForm form and is not exported.');
+      } else if (origRel && unconv.has('relevant') && !ewe) row.relevant = origRel;
+      if (ewe) {
+        // the condition text from the import, while it still gives this FHIRPath; FHIR needs both the rules and the expression to hold
+        if (sameFhirPath(origRel, ewe, { typeOf, noRepeatRefs: true })) row.relevant = row.relevant && row.relevant !== origRel ? `(${row.relevant}) and (${origRel})` : origRel;
+        else note('warning', item.linkId, 'An enableWhenExpression that did not come from an XLSForm condition has no XLSForm form and is not exported.');
+      }
       const stale = xlExt(item, 'was_display') && item.type !== 'display'; // a note that became a question: its hint/required/read_only extras are not the question's
       for (const [k, v] of Object.entries(safeJson(xlExt(item, 'extra'), {}))) {
         if (stale && ['hint', 'required', 'required_message', 'read_only'].includes(k.toLowerCase().split('::')[0])) { note('warning', item.linkId, `The column "${k}" belonged to a note; "${item.linkId}" is no longer one, so it is not exported.`); continue; }
@@ -211,7 +227,8 @@ export function toSheets(q, opts = {}) {
     if (isGroup) {
       row.type = item.repeats ? 'begin repeat' : 'begin group';
       row.appearance = xlExt(item, 'appearance') || '';
-      row.repeat_count = xlExt(item, 'repeat_count') || '';
+      row.repeat_count = repeatCountFor(item, xlExt(item, 'repeat_count'));
+      if (fixedRepeatCount(item) !== undefined && !item.required) note('warning', item.linkId, `The repeat "${item.linkId}" has a fixed number of entries but is not required; read back from XLSForm it is required, because R4 allows minOccurs on a required item only.`);
       // a group has no column for these: they are not written
       const groupOnly = [[FHIR.constraint, 'constraint'], [FHIR.calculatedExpression, 'calculation'], [FHIR.minValue, 'minimum'], [FHIR.maxValue, 'maximum'], [FHIR.minLength, 'minimum length'], [FHIR.regex, 'pattern'], [FHIR.initialExpression, 'initial expression']];
       for (const [url, what] of groupOnly) if (fhirExt(item, url)) note('warning', item.linkId, `A ${what} on the group "${item.linkId}" has no XLSForm form and is not exported.`);
@@ -247,7 +264,7 @@ export function toSheets(q, opts = {}) {
       note('info', item.linkId, 'A yes/no question is exported as a select_one with a yes/no list.');
     } else if (oc?.kind === 'item' && oc.fhirType === item.type && !(oc.scalar === 'range' && !slider)) {
       row.type = original;
-    } else if (oc?.scalar === 'calculate' && ['decimal', 'string', 'integer'].includes(item.type)) {
+    } else if (oc?.scalar === 'calculate' && ['decimal', 'string', 'integer', 'date', 'dateTime', 'time'].includes(item.type)) {
       row.type = original;
     } else if (slider && item.type === 'integer') {
       row.type = 'range';
@@ -269,7 +286,7 @@ export function toSheets(q, opts = {}) {
     // ── calculation: the original while it still equals the FHIRPath; otherwise only a never-converted one ──
     if (calc) {
       const origCalc = xlExt(item, 'calculation');
-      if (origCalc && toFhirPath(parseExpr(origCalc), { typeOf, self: item.linkId }) === calc) row.calculation = origCalc;
+      if (sameFhirPath(origCalc, calc, { typeOf, self: item.linkId })) row.calculation = origCalc;
       else note('warning', item.linkId, 'The calculation was changed or never came from XLSForm; it is not exported.');
     } else if (unconv.has('calculation')) row.calculation = xlExt(item, 'calculation') || '';
 
@@ -279,12 +296,13 @@ export function toSheets(q, opts = {}) {
     let used = 0;
     if (cons.length) {
       const exprOf = (c) => c.extension?.find((e) => e.url === 'expression')?.valueString;
-      const fp = origCons && toFhirPath(parseExpr(origCons), { typeOf, self: item.linkId });
+      const fps = fhirPathsOf(origCons, { typeOf, self: item.linkId }).filter(Boolean);
       const severityOf = (c) => c.extension?.find((e) => e.url === 'severity')?.valueCode;
-      const mine = fp && cons.find((c) => exprOf(c) === `%resource.repeat(item).where(linkId='${item.linkId}').answer.empty() or ${fp}` && (!severityOf(c) || severityOf(c) === 'error')); // XLSForm has no warning level
+      const mine = cons.find((c) => fps.some((fp) => exprOf(c) === `%resource.repeat(item).where(linkId='${item.linkId}').answer.empty() or ${fp}`) && (!severityOf(c) || severityOf(c) === 'error')); // XLSForm has no warning level
       if (mine) { row.constraint = origCons; row.constraint_message = mine.extension.find((e) => e.url === 'human')?.valueString || ''; used = 1; }
       if (cons.length > used) note('warning', item.linkId, 'A FHIRPath constraint has no XLSForm form and is not exported.');
     }
+    // a constraint added in the builder does not replace the one FHIR never held
     if (!row.constraint && origCons && unconv.has('constraint')) { row.constraint = origCons; row.constraint_message = xlExt(item, 'constraint_message') || ''; }
     const limits = row.type === 'range' ? '' : limitsConstraint(item); // a range keeps its limits in parameters
     if (limits) row.constraint = row.constraint ? `(${row.constraint}) and ${limits}` : limits;
@@ -304,7 +322,15 @@ export function toSheets(q, opts = {}) {
       if (text === undefined) note('warning', item.linkId, 'The initial value has a type XLSForm cannot hold and is not exported.');
       else row.default = String(text);
     } else if (fhirExt(item, FHIR.initialExpression)?.valueExpression?.expression === TODAY) row.default = TODAY;
-    row.default = row.default || xlExt(item, 'default') || '';
+    else {
+      const initial = fhirExt(item, FHIR.initialExpression)?.valueExpression?.expression;
+      const origDef = xlExt(item, 'default');
+      if (sameFhirPath(origDef, initial, { typeOf, self: item.linkId, noRepeatRefs: true })) row.default = origDef;
+    }
+    const initExpr = fhirExt(item, FHIR.initialExpression)?.valueExpression?.expression;
+    // a text that never became FHIR is written back only while the item has no initial value of its own
+    const noInitialOfItsOwn = !item.initial?.length && !initExpr && !(item.answerOption || []).some((o) => o.initialSelected);
+    if (!row.default && (unconv.has('default') || !headers.v) && noInitialOfItsOwn) row.default = xlExt(item, 'default') || '';
     // a message that came from a translation column goes back there (and to a column that repeated it)
     for (const what of ['required_message', 'constraint_message']) {
       const col = safeCol(safeJson(xlExt(item, what + '_col'), {}).col);
@@ -315,8 +341,8 @@ export function toSheets(q, opts = {}) {
 
     if (item.repeats && !CHOICE_TYPES.has(item.type)) note('warning', item.linkId, 'A repeating question that is not a group cannot be written as a repeat; it is exported as a single question.');
     if ((item.initial || []).length > 1 && !CHOICE_TYPES.has(item.type)) note('warning', item.linkId, 'Only the first initial value is exported as the default.');
-    const initExpr = fhirExt(item, FHIR.initialExpression)?.valueExpression?.expression;
-    if (initExpr && (initExpr !== TODAY || !/^date/.test(item.type))) note('warning', item.linkId, 'An initial expression other than today() has no XLSForm form and is not exported.');
+    const written = row.default && (initExpr === TODAY ? row.default === TODAY : sameFhirPath(row.default, initExpr, { typeOf, self: item.linkId, noRepeatRefs: true }));
+    if (initExpr && !written) note('warning', item.linkId, 'This initial expression has no XLSForm form and is not exported.');
     rows.push(row);
     // a question nested under a question has no XLSForm form: it follows its parent as a sibling
     for (const c of kids) if (!isHelp(c)) { note('warning', c.linkId, `"${c.linkId}" is nested under the question "${item.linkId}"; XLSForm cannot nest it, so it is exported right after.`); emit(c); }
