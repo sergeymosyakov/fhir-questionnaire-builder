@@ -6,15 +6,15 @@
   "extension": [
     {
       "url": "http://fhir-qb.app/xlsform/settings",
-      "valueString": "{\"form_title\":\"Health intake (XLSForm)\",\"form_id\":\"health_intake\"}"
+      "valueString": "{\"form_title\":\"Health intake (XLSForm)\",\"form_id\":\"health_intake\",\"default_language\":\"English (en)\"}"
     },
     {
       "url": "http://fhir-qb.app/xlsform/headers",
-      "valueString": "{\"label\":\"\",\"hint\":\"\",\"choices_label\":\"\",\"v\":2,\"survey_order\":[\"type\",\"name\",\"label\",\"hint\",\"required\",\"relevant\",\"calculation\",\"constraint\",\"constraint_message\",\"default\",\"appearance\",\"parameters\",\"repeat_count\"],\"settings_order\":[\"form_title\",\"form_id\",\"version\"],\"choices_order\":[\"list_name\",\"name\",\"label\"]}"
+      "valueString": "{\"label\":\"\",\"hint\":\"\",\"choices_label\":\"\",\"v\":2,\"survey_order\":[\"type\",\"name\",\"label\",\"hint\",\"required\",\"relevant\",\"calculation\",\"constraint\",\"constraint_message\",\"default\",\"appearance\",\"parameters\",\"repeat_count\",\"label::French (fr)\",\"hint::French (fr)\"],\"settings_order\":[\"form_title\",\"form_id\",\"version\",\"default_language\"],\"choices_order\":[\"list_name\",\"name\",\"label\",\"label::French (fr)\"]}"
     },
     {
       "url": "http://fhir-qb.app/xlsform/choices",
-      "valueString": "{\"extras\":{\"sex\":[{\"name\":\"female\",\"more\":{}},{\"name\":\"male\",\"more\":{}},{\"name\":\"other\",\"more\":{}}],\"yes_no\":[{\"name\":\"yes\",\"more\":{}},{\"name\":\"no\",\"more\":{}}],\"symptoms\":[{\"name\":\"cough\",\"more\":{}},{\"name\":\"fever\",\"more\":{}},{\"name\":\"fatigue\",\"more\":{}},{\"name\":\"headache\",\"more\":{}}]},\"unused\":[]}"
+      "valueString": "{\"extras\":{\"sex\":[{\"name\":\"female\",\"more\":{\"label::French (fr)\":\"Femme\"},\"tr\":[\"label::French (fr)\"]},{\"name\":\"male\",\"more\":{\"label::French (fr)\":\"Homme\"},\"tr\":[\"label::French (fr)\"]},{\"name\":\"other\",\"more\":{\"label::French (fr)\":\"Autre\"},\"tr\":[\"label::French (fr)\"]}],\"yes_no\":[{\"name\":\"yes\",\"more\":{\"label::French (fr)\":\"Oui\"},\"tr\":[\"label::French (fr)\"]},{\"name\":\"no\",\"more\":{\"label::French (fr)\":\"Non\"},\"tr\":[\"label::French (fr)\"]}],\"symptoms\":[{\"name\":\"cough\",\"more\":{\"label::French (fr)\":\"Toux\"},\"tr\":[\"label::French (fr)\"]},{\"name\":\"fever\",\"more\":{\"label::French (fr)\":\"Fièvre\"},\"tr\":[\"label::French (fr)\"]},{\"name\":\"fatigue\",\"more\":{\"label::French (fr)\":\"Fatigue\"},\"tr\":[\"label::French (fr)\"]},{\"name\":\"headache\",\"more\":{\"label::French (fr)\":\"Mal de tête\"},\"tr\":[\"label::French (fr)\"]}]},\"unused\":[]}"
     }
   ],
   "item": [
@@ -22,7 +22,32 @@
       "linkId": "intro",
       "text": "Health intake — please answer every question you can.",
       "type": "display",
+      "_text": {
+        "extension": [
+          {
+            "url": "http://hl7.org/fhir/StructureDefinition/translation",
+            "extension": [
+              {
+                "url": "lang",
+                "valueCode": "fr"
+              },
+              {
+                "url": "content",
+                "valueString": "Formulaire d'accueil santé — répondez à toutes les questions que vous pouvez."
+              }
+            ]
+          }
+        ]
+      },
       "extension": [
+        {
+          "url": "http://fhir-qb.app/xlsform/extra",
+          "valueString": "{\"label::French (fr)\":\"Formulaire d'accueil santé — répondez à toutes les questions que vous pouvez.\"}"
+        },
+        {
+          "url": "http://fhir-qb.app/xlsform/translated_cols",
+          "valueString": "[\"label::French (fr)\"]"
+        },
         {
           "url": "http://fhir-qb.app/xlsform/was_display",
           "valueString": "1"
@@ -39,6 +64,33 @@
           "text": "Full name",
           "type": "string",
           "required": true,
+          "_text": {
+            "extension": [
+              {
+                "url": "http://hl7.org/fhir/StructureDefinition/translation",
+                "extension": [
+                  {
+                    "url": "lang",
+                    "valueCode": "fr"
+                  },
+                  {
+                    "url": "content",
+                    "valueString": "Nom complet"
+                  }
+                ]
+              }
+            ]
+          },
+          "extension": [
+            {
+              "url": "http://fhir-qb.app/xlsform/extra",
+              "valueString": "{\"label::French (fr)\":\"Nom complet\",\"hint::French (fr)\":\"Comme sur votre pièce d'identité\"}"
+            },
+            {
+              "url": "http://fhir-qb.app/xlsform/translated_cols",
+              "valueString": "[\"label::French (fr)\",\"hint::French (fr)\"]"
+            }
+          ],
           "item": [
             {
               "linkId": "full_name-help",
@@ -56,7 +108,24 @@
                     ]
                   }
                 }
-              ]
+              ],
+              "_text": {
+                "extension": [
+                  {
+                    "url": "http://hl7.org/fhir/StructureDefinition/translation",
+                    "extension": [
+                      {
+                        "url": "lang",
+                        "valueCode": "fr"
+                      },
+                      {
+                        "url": "content",
+                        "valueString": "Comme sur votre pièce d'identité"
+                      }
+                    ]
+                  }
+                ]
+              }
             }
           ]
         },
@@ -65,6 +134,23 @@
           "text": "Visit date",
           "type": "date",
           "required": true,
+          "_text": {
+            "extension": [
+              {
+                "url": "http://hl7.org/fhir/StructureDefinition/translation",
+                "extension": [
+                  {
+                    "url": "lang",
+                    "valueCode": "fr"
+                  },
+                  {
+                    "url": "content",
+                    "valueString": "Date de la visite"
+                  }
+                ]
+              }
+            ]
+          },
           "extension": [
             {
               "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
@@ -101,6 +187,14 @@
                   "valueString": "The visit cannot be more than 30 days ahead"
                 }
               ]
+            },
+            {
+              "url": "http://fhir-qb.app/xlsform/extra",
+              "valueString": "{\"label::French (fr)\":\"Date de la visite\"}"
+            },
+            {
+              "url": "http://fhir-qb.app/xlsform/translated_cols",
+              "valueString": "[\"label::French (fr)\"]"
             }
           ]
         },
@@ -109,6 +203,23 @@
           "text": "Age in years",
           "type": "integer",
           "required": true,
+          "_text": {
+            "extension": [
+              {
+                "url": "http://hl7.org/fhir/StructureDefinition/translation",
+                "extension": [
+                  {
+                    "url": "lang",
+                    "valueCode": "fr"
+                  },
+                  {
+                    "url": "content",
+                    "valueString": "Âge en années"
+                  }
+                ]
+              }
+            ]
+          },
           "extension": [
             {
               "url": "http://fhir-qb.app/xlsform/constraint",
@@ -138,6 +249,14 @@
                   "valueString": "Age must be between 0 and 120"
                 }
               ]
+            },
+            {
+              "url": "http://fhir-qb.app/xlsform/extra",
+              "valueString": "{\"label::French (fr)\":\"Âge en années\"}"
+            },
+            {
+              "url": "http://fhir-qb.app/xlsform/translated_cols",
+              "valueString": "[\"label::French (fr)\"]"
             }
           ]
         },
@@ -150,21 +269,95 @@
               "valueCoding": {
                 "code": "female",
                 "display": "Female"
+              },
+              "_valueCoding": {
+                "_display": {
+                  "extension": [
+                    {
+                      "url": "http://hl7.org/fhir/StructureDefinition/translation",
+                      "extension": [
+                        {
+                          "url": "lang",
+                          "valueCode": "fr"
+                        },
+                        {
+                          "url": "content",
+                          "valueString": "Femme"
+                        }
+                      ]
+                    }
+                  ]
+                }
               }
             },
             {
               "valueCoding": {
                 "code": "male",
                 "display": "Male"
+              },
+              "_valueCoding": {
+                "_display": {
+                  "extension": [
+                    {
+                      "url": "http://hl7.org/fhir/StructureDefinition/translation",
+                      "extension": [
+                        {
+                          "url": "lang",
+                          "valueCode": "fr"
+                        },
+                        {
+                          "url": "content",
+                          "valueString": "Homme"
+                        }
+                      ]
+                    }
+                  ]
+                }
               }
             },
             {
               "valueCoding": {
                 "code": "other",
                 "display": "Other"
+              },
+              "_valueCoding": {
+                "_display": {
+                  "extension": [
+                    {
+                      "url": "http://hl7.org/fhir/StructureDefinition/translation",
+                      "extension": [
+                        {
+                          "url": "lang",
+                          "valueCode": "fr"
+                        },
+                        {
+                          "url": "content",
+                          "valueString": "Autre"
+                        }
+                      ]
+                    }
+                  ]
+                }
               }
             }
           ],
+          "_text": {
+            "extension": [
+              {
+                "url": "http://hl7.org/fhir/StructureDefinition/translation",
+                "extension": [
+                  {
+                    "url": "lang",
+                    "valueCode": "fr"
+                  },
+                  {
+                    "url": "content",
+                    "valueString": "Sexe"
+                  }
+                ]
+              }
+            ]
+          },
           "extension": [
             {
               "url": "http://fhir-qb.app/xlsform/list",
@@ -184,6 +377,14 @@
             {
               "url": "http://fhir-qb.app/xlsform/appearance",
               "valueString": "minimal"
+            },
+            {
+              "url": "http://fhir-qb.app/xlsform/extra",
+              "valueString": "{\"label::French (fr)\":\"Sexe\"}"
+            },
+            {
+              "url": "http://fhir-qb.app/xlsform/translated_cols",
+              "valueString": "[\"label::French (fr)\"]"
             }
           ]
         },
@@ -196,12 +397,50 @@
               "valueCoding": {
                 "code": "yes",
                 "display": "Yes"
+              },
+              "_valueCoding": {
+                "_display": {
+                  "extension": [
+                    {
+                      "url": "http://hl7.org/fhir/StructureDefinition/translation",
+                      "extension": [
+                        {
+                          "url": "lang",
+                          "valueCode": "fr"
+                        },
+                        {
+                          "url": "content",
+                          "valueString": "Oui"
+                        }
+                      ]
+                    }
+                  ]
+                }
               }
             },
             {
               "valueCoding": {
                 "code": "no",
                 "display": "No"
+              },
+              "_valueCoding": {
+                "_display": {
+                  "extension": [
+                    {
+                      "url": "http://hl7.org/fhir/StructureDefinition/translation",
+                      "extension": [
+                        {
+                          "url": "lang",
+                          "valueCode": "fr"
+                        },
+                        {
+                          "url": "content",
+                          "valueString": "Non"
+                        }
+                      ]
+                    }
+                  ]
+                }
               }
             }
           ],
@@ -235,6 +474,23 @@
           "linkId": "guardian",
           "text": "Parent or guardian name",
           "type": "string",
+          "_text": {
+            "extension": [
+              {
+                "url": "http://hl7.org/fhir/StructureDefinition/translation",
+                "extension": [
+                  {
+                    "url": "lang",
+                    "valueCode": "fr"
+                  },
+                  {
+                    "url": "content",
+                    "valueString": "Nom du parent ou tuteur"
+                  }
+                ]
+              }
+            ]
+          },
           "extension": [
             {
               "url": "http://fhir-qb.app/xlsform/required",
@@ -260,6 +516,14 @@
                   "valueString": "This question is required."
                 }
               ]
+            },
+            {
+              "url": "http://fhir-qb.app/xlsform/extra",
+              "valueString": "{\"label::French (fr)\":\"Nom du parent ou tuteur\",\"hint::French (fr)\":\"Nécessaire pour toute personne de moins de 18 ans\"}"
+            },
+            {
+              "url": "http://fhir-qb.app/xlsform/translated_cols",
+              "valueString": "[\"label::French (fr)\",\"hint::French (fr)\"]"
             }
           ],
           "item": [
@@ -279,7 +543,24 @@
                     ]
                   }
                 }
-              ]
+              ],
+              "_text": {
+                "extension": [
+                  {
+                    "url": "http://hl7.org/fhir/StructureDefinition/translation",
+                    "extension": [
+                      {
+                        "url": "lang",
+                        "valueCode": "fr"
+                      },
+                      {
+                        "url": "content",
+                        "valueString": "Nécessaire pour toute personne de moins de 18 ans"
+                      }
+                    ]
+                  }
+                ]
+              }
             }
           ]
         },
@@ -328,6 +609,33 @@
             }
           ]
         }
+      ],
+      "_text": {
+        "extension": [
+          {
+            "url": "http://hl7.org/fhir/StructureDefinition/translation",
+            "extension": [
+              {
+                "url": "lang",
+                "valueCode": "fr"
+              },
+              {
+                "url": "content",
+                "valueString": "À propos de vous"
+              }
+            ]
+          }
+        ]
+      },
+      "extension": [
+        {
+          "url": "http://fhir-qb.app/xlsform/extra",
+          "valueString": "{\"label::French (fr)\":\"À propos de vous\"}"
+        },
+        {
+          "url": "http://fhir-qb.app/xlsform/translated_cols",
+          "valueString": "[\"label::French (fr)\"]"
+        }
       ]
     },
     {
@@ -339,6 +647,23 @@
           "linkId": "height_cm",
           "text": "Height (cm)",
           "type": "decimal",
+          "_text": {
+            "extension": [
+              {
+                "url": "http://hl7.org/fhir/StructureDefinition/translation",
+                "extension": [
+                  {
+                    "url": "lang",
+                    "valueCode": "fr"
+                  },
+                  {
+                    "url": "content",
+                    "valueString": "Taille (cm)"
+                  }
+                ]
+              }
+            ]
+          },
           "extension": [
             {
               "url": "http://fhir-qb.app/xlsform/constraint",
@@ -368,6 +693,14 @@
                   "valueString": "Height must be between 30 and 250 cm"
                 }
               ]
+            },
+            {
+              "url": "http://fhir-qb.app/xlsform/extra",
+              "valueString": "{\"label::French (fr)\":\"Taille (cm)\"}"
+            },
+            {
+              "url": "http://fhir-qb.app/xlsform/translated_cols",
+              "valueString": "[\"label::French (fr)\"]"
             }
           ]
         },
@@ -375,6 +708,23 @@
           "linkId": "weight_kg",
           "text": "Weight (kg)",
           "type": "decimal",
+          "_text": {
+            "extension": [
+              {
+                "url": "http://hl7.org/fhir/StructureDefinition/translation",
+                "extension": [
+                  {
+                    "url": "lang",
+                    "valueCode": "fr"
+                  },
+                  {
+                    "url": "content",
+                    "valueString": "Poids (kg)"
+                  }
+                ]
+              }
+            ]
+          },
           "extension": [
             {
               "url": "http://fhir-qb.app/xlsform/constraint",
@@ -404,6 +754,14 @@
                   "valueString": "Weight must be between 0 and 400 kg"
                 }
               ]
+            },
+            {
+              "url": "http://fhir-qb.app/xlsform/extra",
+              "valueString": "{\"label::French (fr)\":\"Poids (kg)\"}"
+            },
+            {
+              "url": "http://fhir-qb.app/xlsform/translated_cols",
+              "valueString": "[\"label::French (fr)\"]"
             }
           ]
         },
@@ -434,6 +792,33 @@
             }
           ]
         }
+      ],
+      "_text": {
+        "extension": [
+          {
+            "url": "http://hl7.org/fhir/StructureDefinition/translation",
+            "extension": [
+              {
+                "url": "lang",
+                "valueCode": "fr"
+              },
+              {
+                "url": "content",
+                "valueString": "Mesures"
+              }
+            ]
+          }
+        ]
+      },
+      "extension": [
+        {
+          "url": "http://fhir-qb.app/xlsform/extra",
+          "valueString": "{\"label::French (fr)\":\"Mesures\"}"
+        },
+        {
+          "url": "http://fhir-qb.app/xlsform/translated_cols",
+          "valueString": "[\"label::French (fr)\"]"
+        }
       ]
     },
     {
@@ -450,19 +835,82 @@
               "valueCoding": {
                 "code": "yes",
                 "display": "Yes"
+              },
+              "_valueCoding": {
+                "_display": {
+                  "extension": [
+                    {
+                      "url": "http://hl7.org/fhir/StructureDefinition/translation",
+                      "extension": [
+                        {
+                          "url": "lang",
+                          "valueCode": "fr"
+                        },
+                        {
+                          "url": "content",
+                          "valueString": "Oui"
+                        }
+                      ]
+                    }
+                  ]
+                }
               }
             },
             {
               "valueCoding": {
                 "code": "no",
                 "display": "No"
+              },
+              "_valueCoding": {
+                "_display": {
+                  "extension": [
+                    {
+                      "url": "http://hl7.org/fhir/StructureDefinition/translation",
+                      "extension": [
+                        {
+                          "url": "lang",
+                          "valueCode": "fr"
+                        },
+                        {
+                          "url": "content",
+                          "valueString": "Non"
+                        }
+                      ]
+                    }
+                  ]
+                }
               }
             }
           ],
+          "_text": {
+            "extension": [
+              {
+                "url": "http://hl7.org/fhir/StructureDefinition/translation",
+                "extension": [
+                  {
+                    "url": "lang",
+                    "valueCode": "fr"
+                  },
+                  {
+                    "url": "content",
+                    "valueString": "Fumez-vous ?"
+                  }
+                ]
+              }
+            ]
+          },
           "extension": [
             {
               "url": "http://fhir-qb.app/xlsform/list",
               "valueString": "yes_no"
+            },
+            {
+              "url": "http://fhir-qb.app/xlsform/extra",
+              "valueString": "{\"label::French (fr)\":\"Fumez-vous ?\"}"
+            },
+            {
+              "url": "http://fhir-qb.app/xlsform/translated_cols",
+              "valueString": "[\"label::French (fr)\"]"
             }
           ]
         },
@@ -525,31 +973,132 @@
               "valueCoding": {
                 "code": "cough",
                 "display": "Cough"
+              },
+              "_valueCoding": {
+                "_display": {
+                  "extension": [
+                    {
+                      "url": "http://hl7.org/fhir/StructureDefinition/translation",
+                      "extension": [
+                        {
+                          "url": "lang",
+                          "valueCode": "fr"
+                        },
+                        {
+                          "url": "content",
+                          "valueString": "Toux"
+                        }
+                      ]
+                    }
+                  ]
+                }
               }
             },
             {
               "valueCoding": {
                 "code": "fever",
                 "display": "Fever"
+              },
+              "_valueCoding": {
+                "_display": {
+                  "extension": [
+                    {
+                      "url": "http://hl7.org/fhir/StructureDefinition/translation",
+                      "extension": [
+                        {
+                          "url": "lang",
+                          "valueCode": "fr"
+                        },
+                        {
+                          "url": "content",
+                          "valueString": "Fièvre"
+                        }
+                      ]
+                    }
+                  ]
+                }
               }
             },
             {
               "valueCoding": {
                 "code": "fatigue",
                 "display": "Fatigue"
+              },
+              "_valueCoding": {
+                "_display": {
+                  "extension": [
+                    {
+                      "url": "http://hl7.org/fhir/StructureDefinition/translation",
+                      "extension": [
+                        {
+                          "url": "lang",
+                          "valueCode": "fr"
+                        },
+                        {
+                          "url": "content",
+                          "valueString": "Fatigue"
+                        }
+                      ]
+                    }
+                  ]
+                }
               }
             },
             {
               "valueCoding": {
                 "code": "headache",
                 "display": "Headache"
+              },
+              "_valueCoding": {
+                "_display": {
+                  "extension": [
+                    {
+                      "url": "http://hl7.org/fhir/StructureDefinition/translation",
+                      "extension": [
+                        {
+                          "url": "lang",
+                          "valueCode": "fr"
+                        },
+                        {
+                          "url": "content",
+                          "valueString": "Mal de tête"
+                        }
+                      ]
+                    }
+                  ]
+                }
               }
             }
           ],
+          "_text": {
+            "extension": [
+              {
+                "url": "http://hl7.org/fhir/StructureDefinition/translation",
+                "extension": [
+                  {
+                    "url": "lang",
+                    "valueCode": "fr"
+                  },
+                  {
+                    "url": "content",
+                    "valueString": "Symptômes actuels"
+                  }
+                ]
+              }
+            ]
+          },
           "extension": [
             {
               "url": "http://fhir-qb.app/xlsform/list",
               "valueString": "symptoms"
+            },
+            {
+              "url": "http://fhir-qb.app/xlsform/extra",
+              "valueString": "{\"label::French (fr)\":\"Symptômes actuels\"}"
+            },
+            {
+              "url": "http://fhir-qb.app/xlsform/translated_cols",
+              "valueString": "[\"label::French (fr)\"]"
             }
           ],
           "item": [
@@ -653,6 +1202,33 @@
             }
           ]
         }
+      ],
+      "_text": {
+        "extension": [
+          {
+            "url": "http://hl7.org/fhir/StructureDefinition/translation",
+            "extension": [
+              {
+                "url": "lang",
+                "valueCode": "fr"
+              },
+              {
+                "url": "content",
+                "valueString": "Habitudes"
+              }
+            ]
+          }
+        ]
+      },
+      "extension": [
+        {
+          "url": "http://fhir-qb.app/xlsform/extra",
+          "valueString": "{\"label::French (fr)\":\"Habitudes\"}"
+        },
+        {
+          "url": "http://fhir-qb.app/xlsform/translated_cols",
+          "valueString": "[\"label::French (fr)\"]"
+        }
       ]
     },
     {
@@ -664,12 +1240,56 @@
           "linkId": "medicine",
           "text": "Medicine name",
           "type": "string",
-          "required": true
+          "required": true,
+          "_text": {
+            "extension": [
+              {
+                "url": "http://hl7.org/fhir/StructureDefinition/translation",
+                "extension": [
+                  {
+                    "url": "lang",
+                    "valueCode": "fr"
+                  },
+                  {
+                    "url": "content",
+                    "valueString": "Nom du médicament"
+                  }
+                ]
+              }
+            ]
+          },
+          "extension": [
+            {
+              "url": "http://fhir-qb.app/xlsform/extra",
+              "valueString": "{\"label::French (fr)\":\"Nom du médicament\"}"
+            },
+            {
+              "url": "http://fhir-qb.app/xlsform/translated_cols",
+              "valueString": "[\"label::French (fr)\"]"
+            }
+          ]
         },
         {
           "linkId": "dose_mg",
           "text": "Dose (mg)",
           "type": "integer",
+          "_text": {
+            "extension": [
+              {
+                "url": "http://hl7.org/fhir/StructureDefinition/translation",
+                "extension": [
+                  {
+                    "url": "lang",
+                    "valueCode": "fr"
+                  },
+                  {
+                    "url": "content",
+                    "valueString": "Dose (mg)"
+                  }
+                ]
+              }
+            ]
+          },
           "extension": [
             {
               "url": "http://fhir-qb.app/xlsform/constraint",
@@ -699,6 +1319,14 @@
                   "valueString": "The dose must be above zero"
                 }
               ]
+            },
+            {
+              "url": "http://fhir-qb.app/xlsform/extra",
+              "valueString": "{\"label::French (fr)\":\"Dose (mg)\"}"
+            },
+            {
+              "url": "http://fhir-qb.app/xlsform/translated_cols",
+              "valueString": "[\"label::French (fr)\"]"
             }
           ]
         },
@@ -721,7 +1349,34 @@
           ]
         }
       ],
-      "repeats": true
+      "repeats": true,
+      "_text": {
+        "extension": [
+          {
+            "url": "http://hl7.org/fhir/StructureDefinition/translation",
+            "extension": [
+              {
+                "url": "lang",
+                "valueCode": "fr"
+              },
+              {
+                "url": "content",
+                "valueString": "Médicaments que vous prenez"
+              }
+            ]
+          }
+        ]
+      },
+      "extension": [
+        {
+          "url": "http://fhir-qb.app/xlsform/extra",
+          "valueString": "{\"label::French (fr)\":\"Médicaments que vous prenez\"}"
+        },
+        {
+          "url": "http://fhir-qb.app/xlsform/translated_cols",
+          "valueString": "[\"label::French (fr)\"]"
+        }
+      ]
     },
     {
       "linkId": "contacts",
@@ -786,12 +1441,50 @@
           "valueCoding": {
             "code": "yes",
             "display": "Yes"
+          },
+          "_valueCoding": {
+            "_display": {
+              "extension": [
+                {
+                  "url": "http://hl7.org/fhir/StructureDefinition/translation",
+                  "extension": [
+                    {
+                      "url": "lang",
+                      "valueCode": "fr"
+                    },
+                    {
+                      "url": "content",
+                      "valueString": "Oui"
+                    }
+                  ]
+                }
+              ]
+            }
           }
         },
         {
           "valueCoding": {
             "code": "no",
             "display": "No"
+          },
+          "_valueCoding": {
+            "_display": {
+              "extension": [
+                {
+                  "url": "http://hl7.org/fhir/StructureDefinition/translation",
+                  "extension": [
+                    {
+                      "url": "lang",
+                      "valueCode": "fr"
+                    },
+                    {
+                      "url": "content",
+                      "valueString": "Non"
+                    }
+                  ]
+                }
+              ]
+            }
           }
         }
       ],

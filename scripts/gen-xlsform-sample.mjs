@@ -47,7 +47,21 @@ const choices = [
   ['yes_no', 'yes', 'Yes'], ['yes_no', 'no', 'No'],
   ['symptoms', 'cough', 'Cough'], ['symptoms', 'fever', 'Fever'], ['symptoms', 'fatigue', 'Fatigue'], ['symptoms', 'headache', 'Headache'],
 ];
-const settings = [['form_title', 'form_id', 'version'], ['Health intake (XLSForm)', 'health_intake', '1']];
+const settings = [['form_title', 'form_id', 'version', 'default_language'], ['Health intake (XLSForm)', 'health_intake', '1', 'English (en)']];
+
+// French: the labels (and the hint of the name) travel as translations
+const FR = {
+  intro: "Formulaire d'accueil santé — répondez à toutes les questions que vous pouvez.", about: 'À propos de vous', full_name: 'Nom complet', visit_date: 'Date de la visite',
+  age: 'Âge en années', sex: 'Sexe', guardian: 'Nom du parent ou tuteur', body: 'Mesures', height_cm: 'Taille (cm)', weight_kg: 'Poids (kg)', habits: 'Habitudes',
+  smoker: 'Fumez-vous ?', medicines: 'Médicaments que vous prenez', medicine: 'Nom du médicament', dose_mg: 'Dose (mg)', symptoms: 'Symptômes actuels',
+};
+const FR_HINT = { full_name: "Comme sur votre pièce d'identité", guardian: 'Nécessaire pour toute personne de moins de 18 ans' };
+const FR_CHOICE = { female: 'Femme', male: 'Homme', other: 'Autre', yes: 'Oui', no: 'Non', cough: 'Toux', fever: 'Fièvre', fatigue: 'Fatigue', headache: 'Mal de tête' };
+const width = survey[0].length;
+survey[0].push('label::French (fr)', 'hint::French (fr)');
+for (const row of survey.slice(1)) { while (row.length < width) row.push(''); row.push(FR[row[1]] ?? '', FR_HINT[row[1]] ?? ''); }
+choices[0].push('label::French (fr)');
+for (const row of choices.slice(1)) row.push(FR_CHOICE[row[1]] ?? '');
 
 writeFileSync('sampledata/xlsform-health-intake.xlsx', writeWorkbook([{ name: 'survey', rows: survey }, { name: 'choices', rows: choices }, { name: 'settings', rows: settings }]));
 const parsed = { survey: rowsToObjects(survey), choices: rowsToObjects(choices), settings: rowsToObjects(settings).rows[0] };

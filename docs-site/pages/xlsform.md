@@ -75,8 +75,16 @@ are not imported and not written back; the report names them. The file is checke
 loads, and every row that cannot be represented is listed in a report so you know what
 to review.
 
-Columns the builder has no field for (for example `bind::…` or media columns, or the
-other languages of a label), the extra columns of the choices sheet, answer lists that
+- **Languages** — the plain `label` (or the column of the `default_language` in the
+  settings sheet) is the text shown; every other language column that names its language
+  (`label::French (fr)`, `label::fr`, `hint::French (fr)`, and the same on the choices
+  sheet) becomes a translation of the question, its help text or the answer option, so
+  the preview's language menu can switch to it. Exporting writes the text of each
+  translation back into its column; a language removed in the builder is no longer a
+  column and a language added there becomes a new column named by its code. A column
+  whose language has no code (for example `label::Klingon`) is kept as it is.
+
+Columns the builder has no field for (for example `bind::…` or media columns), the extra columns of the choices sheet, answer lists that
 no question uses, and the text of every condition, calculation and constraint are stored
 with the form, so they survive a trip through the builder and back out to XLSForm.
 

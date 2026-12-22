@@ -7,6 +7,7 @@
 //   columns whose text could not become FHIR, so the exporter may write them back), settings and choices (on the Questionnaire)
 import { classifyType, isTrue, parseBool, calculatesText, KNOWN_COLUMNS, TODAY, WHOLE_NUMBER, MAX_FIXED_REPEAT } from './types.js';
 import { parseExpr, toEnableWhen, toFhirPath, isExpression, isBoolean, resultType, requiredWhenPath, requiredKey } from './expr.js';
+import { langColumn } from './lang.js';
 import { FHIR } from '../../urls/fhir.js';
 import { APP_URL } from '../../urls/app.js';
 
@@ -31,6 +32,17 @@ function isShownColumn(row, col, lang) {
   return col === picked || (!!lang && col.endsWith('::' + lang) && row[col] === row[picked]);
 }
 const langOf = (col) => (col.includes('::') ? col.slice(col.indexOf('::') + 2) : '');
+const translationExt = (code, text) => ({ url: FHIR.translation, extension: [{ url: 'lang', valueCode: code }, { url: 'content', valueString: text }] });
+// the translation columns of a row that the questionnaire does not show, as [{ col (as written), code, text }]; a column whose language has no code stays an extra
+// one column per language: a second column of the same language, or one of the language that is shown, stays a kept column
+const translationsOf = (row, base, names, lang) => {
+  const written = (col) => names?.[col] ?? col;
+  const taken = new Set([langColumn(written(pickCol(row, base, lang)))?.code]);
+  return Object.entries(row)
+    .filter(([col, v]) => v !== '' && col.startsWith(base + '::') && !isShownColumn(row, col, lang))
+    .map(([col, v]) => ({ col: written(col), code: langColumn(written(col))?.code, text: String(v) }))
+    .filter((x) => x.code && !taken.has(x.code) && taken.add(x.code));
+};
 
 function initialFor(type, text) {
   const t = String(text).trim();
@@ -53,7 +65,7 @@ export function toFHIR(parsed, opts = {}) {
   const lang = (settings.default_language || '').toLowerCase(); // headers are read lower-cased, so the language is too
 
   const langs = new Set([...survey.header, ...choices.header].filter((c) => c.startsWith('label::')).map(langOf));
-  if (langs.size > 1 || (langs.size === 1 && !survey.header.includes('label'))) note('info', 0, '', `The form has translations (${[...langs].join(', ')}); the questionnaire shows one language, the others are kept in the file.`);
+  if (langs.size > 1 || (langs.size === 1 && !survey.header.includes('label'))) note('info', 0, '', `The form has translations (${[...langs].join(', ')}); the questionnaire shows one, the others are its translations (a language named without a code, such as "Klingon", is only kept in the file).`);
 
   const lists = new Map();
   for (const r of choices.rows) {
@@ -61,7 +73,10 @@ export function toFHIR(parsed, opts = {}) {
     if (!lists.has(list)) lists.set(list, []);
     lists.get(list).push(r);
   }
-  const optionsOf = (list) => (lists.get(list) || []).filter((r) => r.name !== '').map((r) => ({ valueCoding: { code: r.name, display: pick(r, 'label', lang) || r.name } }));
+  const optionsOf = (list) => (lists.get(list) || []).filter((r) => r.name !== '').map((r) => {
+    const trs = translationsOf(r, 'label', choices.names, lang);
+    return { valueCoding: { code: r.name, display: pick(r, 'label', lang) || r.name }, ...(trs.length ? { _valueCoding: { _display: { extension: trs.map((x) => translationExt(x.code, x.text)) } } } : {}) };
+  });
   // choices-sheet columns with no FHIR field (other languages, filters), and lists no question uses, travel in one extension
   const usedLists = new Set();
   const choiceKnown = new Set(['list_name', 'list name', 'name', 'label']);
@@ -265,6 +280,11 @@ export function toFHIR(parsed, opts = {}) {
       extra[survey.names?.[col] ?? col] = v;
     }
     if (Object.keys(extra).length) keep('extra', JSON.stringify(extra));
+    // the other languages are also the item's translations (and its hint's): the columns stay as they were, the export takes their text from the translations
+    const labelTrs = translationsOf(r, 'label', survey.names, lang).filter((x) => Object.hasOwn(extra, x.col));
+    const hintTrs = hint && item.type !== 'display' ? translationsOf(r, 'hint', survey.names, lang).filter((x) => Object.hasOwn(extra, x.col)) : [];
+    if (labelTrs.length) item._text = { extension: labelTrs.map((x) => translationExt(x.code, x.text)) };
+    if (labelTrs.length || hintTrs.length) keep('translated_cols', JSON.stringify([...labelTrs, ...hintTrs].map((x) => x.col)));
     if (unconverted.length) keep('unconverted', JSON.stringify(unconverted));
     if (noLabel) keep('no_label', '1');
     const hintCol = pickCol(r, 'hint', lang);
@@ -285,7 +305,7 @@ export function toFHIR(parsed, opts = {}) {
 
     if (extensions.length) item.extension = extensions;
     if (hint && item.type !== 'display') { // a display item cannot hold a help child: its hint column travels as an extra
-      const help = { linkId: helpId(r.name), text: hint, type: 'display', extension: [control('help')] };
+      const help = { linkId: helpId(r.name), text: hint, type: 'display', extension: [control('help')], ...(hintTrs.length ? { _text: { extension: hintTrs.map((x) => translationExt(x.code, x.text)) } } : {}) };
       if (item.type === 'group') item.item.unshift(help); else item.item = [help];
     }
 
@@ -329,8 +349,9 @@ export function toFHIR(parsed, opts = {}) {
       if (col.startsWith('label::') && isShownColumn(r, col, lang)) continue;
       more[choices.names?.[col] ?? col] = v;
     }
-    if (!list || !usedLists.has(list)) unused.push({ list, name: r.name, label: shownLabel, lc, mc, more });
-    else (extras[list] ??= []).push({ name: r.name, lc, mc, more }); // in sheet order, so the same name twice stays apart
+    const tr = translationsOf(r, 'label', choices.names, lang).map((x) => x.col); // these columns are also the option's translations
+    if (!list || !usedLists.has(list)) unused.push({ list, name: r.name, label: shownLabel, lc, mc, more, ...(tr.length ? { tr } : {}) });
+    else (extras[list] ??= []).push({ name: r.name, lc, mc, more, ...(tr.length ? { tr } : {}) }); // in sheet order, so the same name twice stays apart
   }
   if (Object.keys(extras).length || unused.length) q.extension.push(xl('choices', JSON.stringify({ extras, unused })));
   if (!q.extension.length) delete q.extension;
