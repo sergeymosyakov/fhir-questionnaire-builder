@@ -1,0 +1,228 @@
+// ── FHIR R4 Questionnaire → CDISC ODM 1.3.2 (XML) ──
+// toOdm(questionnaire, { issues?, now? }) → XML text. Stored originals (see to-fhir.js) are written back while the questionnaire still says what they said.
+// ODM has forms, item groups (not nested), items and code lists; whatever it cannot hold is reported in opts.issues.
+import { FHIR } from '../../urls/fhir.js';
+import { defaultRangeMessage } from './to-fhir.js';
+import { APP_URL } from '../../urls/app.js';
+
+const NS = APP_URL.odmNs;
+const ODM_NS = 'http://www.cdisc.org/ns/odm/v1.3';
+// characters XML 1.0 cannot hold (control characters, U+FFFE/F, a lone surrogate) are dropped; a carriage return survives as a reference
+// eslint-disable-next-line no-control-regex
+const ILLEGAL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g;
+const wellFormed = (s) => s.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDFFF]/g, (m) => (m.length === 2 ? m : '')); // keeps a surrogate pair, drops a lone half
+const esc = (s) => wellFormed(String(s ?? '')).replace(ILLEGAL, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/\r/g, '&#13;');
+const oneLine = (s) => String(s ?? '').replace(/\s+/g, ' ').trim(); // a name is one line
+const id = (s) => { const t = String(s).replace(/[^A-Za-z0-9_.-]/g, '_'); return /^[A-Za-z_]/.test(t) ? t : `_${t}`; };
+const stable = (v) => JSON.stringify(v);
+const indent = (xml) => xml.split('\n').map((l) => `  ${l}`).join('\n');
+const parse = (text, fallback) => { try { const v = JSON.parse(text); return v && typeof v === 'object' ? v : fallback; } catch { return fallback; } };
+const stored = (node, name, fallback = null) => { const e = node?.extension?.find((x) => x.url === NS + name); return e ? parse(e.valueString, fallback) : fallback; };
+const fhirExt = (node, url) => (node?.extension || []).filter((e) => e.url === url);
+
+// FHIR type → ODM data type
+const DATA_TYPE = { string: 'text', text: 'text', integer: 'integer', decimal: 'float', date: 'date', time: 'time', dateTime: 'datetime', boolean: 'boolean', url: 'URI' };
+const FHIR_OF = { text: 'string', string: 'string', integer: 'integer', float: 'decimal', double: 'decimal', date: 'date', time: 'time', datetime: 'dateTime', boolean: 'boolean', uri: 'url' };
+
+const translationsOf = (node, target = '_text') => {
+  const out = [];
+  for (const e of (target === '_text' ? node?._text?.extension : node?._valueCoding?._display?.extension) || []) {
+    if (e.url !== FHIR.translation) continue;
+    const lang = e.extension?.find((x) => x.url === 'lang')?.valueCode;
+    const content = e.extension?.find((x) => x.url === 'content')?.valueString;
+    if (typeof lang === 'string' && lang && content != null) out.push({ lang, text: String(content) });
+  }
+  return out;
+};
+
+export function toOdm(q, opts = {}) {
+  const issues = opts.issues || [];
+  const warn = (nodeId, message) => issues.push({ severity: 'warning', nodeId: nodeId || '', message });
+  const meta = stored(q, 'study', {});
+  const units = Array.isArray(meta.units) ? meta.units : [];
+  const all = (items) => (items || []).flatMap((i) => [i, ...all(i.item)]);
+  const hasTr = all(q.item).some((i) => translationsOf(i).length || (i.answerOption || []).some((o) => translationsOf(o, 'coding').length));
+  const defLang = meta.defaultLanguage ?? q.language ?? (hasTr ? 'en' : '');
+  const texts = (text, node, target = '_text') => [...(text ? [{ lang: defLang, text }] : []), ...translationsOf(node, target)];
+  const tt = (list, pad) => list.map((t) => `${pad}<TranslatedText${t.lang ? ` xml:lang="${esc(t.lang)}"` : ''}>${esc(t.text)}</TranslatedText>`).join('\n');
+  const wrap = (tag, list, pad, attrs = '') => (list.length ? `${pad}<${tag}${attrs}>\n${tt(list, pad + '  ')}\n${pad}</${tag}>` : '');
+
+  const used = { form: new Set(), group: new Set(), item: new Set(), list: new Set() };
+  // a stored OID is kept as it was (ODM allows any text); one made here is a valid name; a second use gets a suffix
+  const unique = (kind, wanted, stored1 = false) => { const base = stored1 ? String(wanted) : id(wanted); let v = base; for (let n = 2; used[kind].has(v); n++) v = `${base}_${n}`; used[kind].add(v); return v; };
+  const attrsOf = (extra) => Object.entries(extra || {}).map(([k, v]) => ` ${esc(k)}="${esc(v)}"`).join('');
+
+  const itemDefs = []; const codeLists = []; const listKeys = new Map();
+  const itemGroups = []; // { oid, xml }
+
+  const listFor = (item, dt) => {
+    const meta1 = stored(item, 'codelist', null);
+    const opts1 = (item.answerOption || []).map((o) => ({ code: String(o.valueCoding?.code ?? o.valueString ?? o.valueInteger ?? ''), display: String(o.valueCoding?.display ?? o.valueCoding?.code ?? o.valueString ?? o.valueInteger ?? ''), tr: translationsOf(o, 'coding') })).filter((o) => o.code !== '');
+    if (!opts1.length) { warn(item.linkId, `"${item.linkId}" has no answer option with a code${item.answerValueSet ? ' (its options come from a value set)' : ''}: ODM needs a code list with entries, so it is exported without one.`); return null; }
+    const key = `${meta1?.oid ?? ''}\u0000${stable(opts1)}`;
+    if (listKeys.has(key)) return listKeys.get(key);
+    const oid = unique('list', meta1?.oid ?? `CL.${item.linkId}`, !!meta1?.oid);
+    listKeys.set(key, oid);
+    // a list is all bare codes (EnumeratedItem) or all decoded (CodeListItem): ODM does not mix them
+    const allEnumerated = Array.isArray(meta1?.enumerated) && opts1.every((o) => meta1.enumerated.includes(o.code) && o.display === o.code && !o.tr.length);
+    const entries = opts1.map((o) => {
+      const enumerated = allEnumerated;
+      return enumerated ? `      <EnumeratedItem CodedValue="${esc(o.code)}"/>` : `      <CodeListItem CodedValue="${esc(o.code)}">\n${wrap('Decode', [{ lang: defLang, text: o.display }, ...o.tr], '        ')}\n      </CodeListItem>`;
+    });
+    codeLists.push(`    <CodeList OID="${esc(oid)}" Name="${esc(oneLine(meta1?.name || item.text || item.linkId))}" DataType="${esc(dt)}"${attrsOf(meta1?.attrs)}>\n${entries.join('\n')}\n    </CodeList>`);
+    return oid;
+  };
+
+  const emitItem = (item, ref) => {
+    const m = stored(item, 'item', null);
+    const type = item.type;
+    if (type === 'display') { warn(item.linkId, `"${item.linkId}" is a note: ODM has no static text, so it is not exported.`); return; }
+    const oid = unique('item', m?.oid ?? `I.${item.linkId}`, !!m?.oid);
+    const choice = type === 'choice' || type === 'open-choice';
+    const was = FHIR_OF[String(m?.dataType).toLowerCase()];
+    const sameKind = m && (was === type || (was === 'string' && type === 'text') || (choice && stored(item, 'codelist'))); // a long text and a short one are both ODM text
+    let dataType = sameKind ? m.dataType : choice ? (stored(item, 'codelist')?.dataType ?? 'text') : DATA_TYPE[type];
+    if (!dataType) { dataType = 'text'; warn(item.linkId, `The type "${type}" of "${item.linkId}" has no ODM data type and is exported as text.`); }
+    if (type === 'open-choice') warn(item.linkId, `"${item.linkId}" accepts a free answer besides the options; ODM cannot say that, so only the options are exported.`);
+    const length = sameKind && m.length !== undefined ? m.length : item.maxLength;
+    const digits = fhirExt(item, FHIR.maxDecimalPlaces)[0]?.valueInteger ?? (sameKind ? m?.significantDigits : undefined);
+    const dropped = [];
+    if (item.enableWhen?.length || fhirExt(item, FHIR.enableWhenExpression).length) dropped.push('the show-when condition');
+    if (fhirExt(item, FHIR.calculatedExpression).length) dropped.push('the calculation');
+    if (item.repeats) dropped.push(choice ? 'the possibility to give several answers' : 'the repetition of the question');
+    if (dropped.length) warn(item.linkId, `For "${item.linkId}" ${dropped.join(' and ')} ${dropped.length > 1 ? 'have' : 'has'} no ODM form here and ${dropped.length > 1 ? 'are' : 'is'} not exported.`);
+
+    // range checks: the stored ones while their rule is still there, then the limits set in the builder
+    const rules = fhirExt(item, FHIR.constraint).map((e) => ({ key: e.extension?.find((x) => x.url === 'key')?.valueId, expression: e.extension?.find((x) => x.url === 'expression')?.valueString, severity: e.extension?.find((x) => x.url === 'severity')?.valueCode, human: e.extension?.find((x) => x.url === 'human')?.valueString }));
+    const checks = [];
+    const origChecks = stored(item, 'rangechecks', []);
+    const kept = new Set();
+    if (!sameKind && Array.isArray(origChecks) && origChecks.length) warn(item.linkId, `The type of "${item.linkId}" was changed, so its imported range check(s) are not exported.`);
+    for (const c of (sameKind && Array.isArray(origChecks) ? origChecks : [])) {
+      if (c.key) {
+        const rule = rules.find((r) => r.key === c.key);
+        if (!rule || rule.expression !== c.fp) continue; // removed or changed in the builder
+        kept.add(c.key);
+        const shown = (c.messages.find((t) => t.lang === defLang) ?? c.messages.find((t) => !t.lang) ?? c.messages[0])?.text;
+        const unchanged = rule.human === defaultRangeMessage(c) || rule.human === shown; // the sentence the import made up, or the message as it was
+        checks.push({ comparator: c.comparator, softHard: rule.severity === 'error' ? 'Hard' : 'Soft', values: c.values, message: unchanged ? undefined : rule.human, messages: c.messages });
+      } else checks.push({ comparator: c.comparator, softHard: c.softHard, values: c.values, messages: c.messages }); // never a rule: written as it was
+    }
+    for (const r of rules) if (!kept.has(r.key)) warn(item.linkId, `A FHIRPath constraint on "${item.linkId}" has no ODM form and is not exported.`);
+    for (const [url, comparator] of [[FHIR.minValue, 'GE'], [FHIR.maxValue, 'LE']]) {
+      const e = fhirExt(item, url)[0];
+      const v = e && (e.valueInteger ?? e.valueDecimal ?? e.valueDate ?? e.valueDateTime ?? e.valueTime);
+      if (v !== undefined) checks.push({ comparator, softHard: 'Hard', values: [String(v)], messages: [] });
+    }
+    const rangeXml = checks.map((c) => {
+      const msg = c.message ? [{ lang: defLang, text: c.message }, ...(c.messages || []).filter((t) => t.lang !== defLang)] : c.messages || [];
+      return `      <RangeCheck Comparator="${esc(c.comparator)}" SoftHard="${esc(c.softHard)}">\n${c.values.map((v) => `        <CheckValue>${esc(v)}</CheckValue>`).join('\n')}${msg.length ? `\n${wrap('ErrorMessage', msg, '        ')}` : ''}\n      </RangeCheck>`;
+    });
+
+    const listOid = choice ? listFor(item, choice ? (stored(item, 'codelist')?.dataType ?? 'text') : '') : null;
+    const showQuestion = item.text && (m?.hasQuestion || item.text !== (m?.name ?? item.linkId));
+    const body = [
+      showQuestion ? wrap('Question', texts(item.text, item), '      ') : '',
+      ...(sameKind ? (m?.units || []) : []).filter((u) => units.some((x) => x.oid === u)).map((u) => `      <MeasurementUnitRef MeasurementUnitOID="${esc(u)}"/>`),
+      ...rangeXml,
+      listOid ? `      <CodeListRef CodeListOID="${esc(listOid)}"/>` : '',
+      ...((m?.aliases || []).map((a) => `      <Alias Context="${esc(a.context)}" Name="${esc(a.name)}"/>`)),
+    ].filter(Boolean);
+    const attrs = `OID="${esc(oid)}" Name="${esc(m?.name ?? id(item.linkId))}" DataType="${esc(dataType)}"${length !== undefined && length !== null && length !== '' ? ` Length="${esc(length)}"` : ''}${digits !== undefined && digits !== null ? ` SignificantDigits="${esc(digits)}"` : ''}${attrsOf(m?.attrs)}`;
+    itemDefs.push(body.length ? `    <ItemDef ${attrs}>\n${body.join('\n')}\n    </ItemDef>` : `    <ItemDef ${attrs}/>`);
+    return `        <ItemRef ItemOID="${esc(oid)}" OrderNumber="${ref.n}" Mandatory="${item.required ? 'Yes' : 'No'}"/>`;
+  };
+
+  // a group and, after it, the groups nested in it (ODM item groups do not nest)
+  const emitGroup = (g, fallbackName, out) => {
+    const m = stored(g, 'itemgroup', null);
+    if (g.enableWhen?.length || fhirExt(g, FHIR.enableWhenExpression).length) warn(g.linkId, `For the group "${g.linkId}" the show-when condition has no ODM form here and is not exported.`);
+    const oid = unique('group', m?.oid ?? `IG.${g.linkId}`, !!m?.oid);
+    const own = []; const nested = [];
+    for (const c of g.item || []) (c.type === 'group' ? nested : own).push(c);
+    const refs = own.map((c) => emitItem(c, { n: 0 })).filter(Boolean).map((x, i) => x.replace(/OrderNumber="\d+"/, `OrderNumber="${i + 1}"`));
+    const description = (m ? m.hasDescription : g.text && g.text !== fallbackName) ? wrap('Description', texts(g.text, g), '      ') : '';
+    out.push({ oid, mandatory: m?.refMandatory ?? true, xml: `    <ItemGroupDef OID="${esc(oid)}" Name="${esc(m?.name ?? fallbackName ?? id(g.linkId))}" Repeating="${g.repeats ? 'Yes' : 'No'}"${attrsOf(m?.attrs)}>\n${[description, ...refs].filter((x) => x !== '').join('\n')}\n    </ItemGroupDef>` });
+    for (const n of nested) { warn(n.linkId, `The group "${n.linkId}" is nested in "${g.linkId}"; ODM item groups do not nest, so it is exported as a group of its own.`); emitGroup(n, undefined, out); }
+    return out;
+  };
+
+  // forms: the form of the import, or one per top-level group that was a form, or all in one
+  const formMeta = stored(q, 'form', null);
+  const formGroups = (q.item || []).filter((i) => stored(i, 'formdef'));
+  const forms = [];
+  const pushed = [];
+  const buildForm = (meta1, items, node) => {
+    const oid = unique('form', meta1?.oid ?? 'F.1', !!meta1?.oid);
+    const first = pushed.length;
+    const loose = items.filter((i) => i.type !== 'group');
+    if (loose.length) emitGroup({ linkId: `${oid}.main`, text: 'Questions', type: 'group', item: loose }, 'Questions', pushed);
+    for (const g of items.filter((i) => i.type === 'group')) emitGroup(g, undefined, pushed);
+    if (pushed.length === first) emitGroup({ linkId: `${oid}.main`, text: 'Questions', type: 'group', item: [] }, 'Questions', pushed); // a form needs a group
+    const refs = pushed.slice(first);
+    const description = !meta1?.hasDescription ? '' : wrap('Description', Array.isArray(meta1.description) ? meta1.description : texts(node?.text ?? '', node), '        ');
+    forms.push({ oid, name: meta1?.name ?? q.title ?? 'Form', repeating: !!meta1?.repeating, refs, description, attrs: meta1?.attrs });
+  };
+  if (formMeta) buildForm(formMeta, q.item || [], null);
+  else if (formGroups.length) {
+    for (const f of formGroups) buildForm(stored(f, 'formdef'), f.item || [], f);
+    const rest = (q.item || []).filter((i) => !formGroups.includes(i));
+    if (rest.length) buildForm({ oid: 'F.other', name: 'Other' }, rest, null);
+  } else buildForm({ oid: 'F.1', name: q.title || 'Form' }, q.item || [], null);
+  itemGroups.push(...pushed);
+
+  const studyOid = meta.study?.oid || `S.${id(q.id || q.title || 'study')}`;
+  const edited = (now, was) => (now ?? '') !== (was ?? ''); // a title or description changed (or cleared) in the builder wins over the imported one
+  const studyName = (meta.study && !edited(q.title, meta.title) ? meta.study.name : q.title) || q.title || 'Questionnaire';
+  const studyDescription = (meta.study && !edited(q.description, meta.description) ? meta.study.description : q.description) || studyName;
+  const stored1 = (Array.isArray(meta.events) ? meta.events : []).map((e) => ({ ...e, formRefs: [...(e.formRefs || [])] }));
+  const referenced = new Set(stored1.flatMap((e) => e.formRefs.map((r) => r.oid)));
+  if (stored1.length) for (const f of forms) if (!referenced.has(f.oid)) stored1[0].formRefs.push({ oid: f.oid, mandatory: 'No' }); // a form added in the builder is offered by the first event
+  const events = (stored1.length ? stored1 : [{ oid: 'SE.1', name: 'Visit', repeating: 'No', type: 'Common', formRefs: forms.map((f) => ({ oid: f.oid, mandatory: 'Yes' })) }])
+    .map((e) => ({ ...e, formRefs: (e.formRefs || []).filter((r) => forms.some((f) => f.oid === r.oid)) }))
+    .filter((e) => e.formRefs.length);
+  for (const e of stored1) {
+    const gone = (e.formRefs || []).filter((r) => !forms.some((f) => f.oid === r.oid)).map((r) => `"${r.oid}"`);
+    if (gone.length) warn(e.oid, `The study event "${e.oid}" refers to the form(s) ${gone.join(', ')}, which are not in the questionnaire any more${events.some((x) => x.oid === e.oid) ? '' : ': the event is not exported'}.`);
+  }
+  const eventsOut = events.length ? events : [{ oid: 'SE.1', name: 'Visit', repeating: 'No', type: 'Common', formRefs: forms.map((f) => ({ oid: f.oid, mandatory: 'Yes' })) }];
+
+  const mdvOid = meta.mdv?.oid || 'MDV.1';
+  const mdvName = meta.mdv?.name || studyName;
+  const lines = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    `<ODM xmlns="${ODM_NS}" ODMVersion="1.3.2" FileType="Snapshot" FileOID="${esc(meta.fileOid || `ODM.${id(studyOid)}`)}" CreationDateTime="${esc(opts.now ?? new Date().toISOString())}" Originator="FHIR Questionnaire Builder">`,
+    `  <Study OID="${esc(studyOid)}">`,
+    '    <GlobalVariables>',
+    `      <StudyName>${esc(studyName)}</StudyName>`,
+    `      <StudyDescription>${esc(studyDescription)}</StudyDescription>`,
+    `      <ProtocolName>${esc(meta.study?.protocolName || studyName)}</ProtocolName>`,
+    '    </GlobalVariables>',
+    ...(units.length ? ['    <BasicDefinitions>', ...units.map((u) => `      <MeasurementUnit OID="${esc(u.oid)}" Name="${esc(u.name || u.oid)}">\n${wrap('Symbol', u.symbol || [], '        ') || `        <Symbol><TranslatedText>${esc(u.name || u.oid)}</TranslatedText></Symbol>`}\n      </MeasurementUnit>`), '    </BasicDefinitions>'] : ['    <BasicDefinitions/>']),
+    `    <MetaDataVersion OID="${esc(mdvOid)}" Name="${esc(mdvName)}"${meta.mdv?.description ? ` Description="${esc(meta.mdv.description)}"` : ''}>`,
+    '      <Protocol>',
+    ...eventsOut.map((e, i) => `        <StudyEventRef StudyEventOID="${esc(e.oid)}" OrderNumber="${i + 1}" Mandatory="Yes"/>`),
+    '      </Protocol>',
+    ...eventsOut.flatMap((e) => [
+      `      <StudyEventDef OID="${esc(e.oid)}" Name="${esc(e.name)}" Repeating="${esc(e.repeating)}" Type="${esc(e.type)}">`,
+      ...e.formRefs.map((r, i) => `        <FormRef FormOID="${esc(r.oid)}" OrderNumber="${i + 1}" Mandatory="${esc(r.mandatory || 'Yes')}"/>`),
+      '      </StudyEventDef>',
+    ]),
+    ...forms.flatMap((f) => [
+      `      <FormDef OID="${esc(f.oid)}" Name="${esc(f.name)}" Repeating="${f.repeating ? 'Yes' : 'No'}"${attrsOf(f.attrs)}>`,
+      ...(f.description ? [f.description] : []),
+      ...f.refs.map((g, i) => `        <ItemGroupRef ItemGroupOID="${esc(g.oid)}" OrderNumber="${i + 1}" Mandatory="${g.mandatory ? 'Yes' : 'No'}"/>`),
+      '      </FormDef>',
+    ]),
+    ...[...itemGroups.map((g) => g.xml), ...itemDefs, ...codeLists].map(indent),
+    '    </MetaDataVersion>',
+    '  </Study>',
+    '</ODM>',
+    '',
+  ];
+  const extras = [...new Set((q.extension || []).map((e) => e?.url).filter((u) => u && !u.startsWith(NS) && !u.endsWith('builder-target-version')))];
+  if (extras.length) warn('', `Questionnaire extension(s) ${extras.map((u) => `"${u.split('/').pop()}"`).join(', ')} have no ODM form and are not exported.`);
+  const metadata = ['publisher', 'useContext', 'purpose', 'copyright', 'contact'].filter((f) => q[f]);
+  if (metadata.length) warn('', `Questionnaire ${metadata.join(', ')} have no ODM form and are not exported.`);
+  return lines.join('\n');
+}

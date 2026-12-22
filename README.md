@@ -108,6 +108,7 @@ All samples live in `sampledata/` and are listed in `sampledata/library.json`. L
 | `sdc-variables-demo.fhir.json` | SDC questionnaire-level variables + `calculatedExpression`. |
 | `expression-builder-showcase.fhir.json` | Calculations and Show When built from many kinds of expression-builder blocks (open a calculated field → Build…), including "elements where…". |
 | `patient-scenario-*.fhir.json` | Load + select a patient preset + Re-init to test `initialExpression` / `enableWhenExpression`. |
+| `odm-demographics.xml` / `.fhir.json` | A CDISC ODM 1.3.2 file (a form with a repeating adverse-event group, code lists in two languages, hard and soft range checks) and its FHIR conversion. |
 | `xlsform-health-intake.xlsx` / `.fhir.json` | An XLSForm workbook (groups, a repeat, conditions, a BMI calculation, constraints, a slider) and its FHIR conversion. |
 | `redcap-clinical-demo.fhir.json` | Converted from a REDCap Data Dictionary, including branching logic and calculations. |
 | `sd-demo-patient.json` | A FHIR **StructureDefinition** (not a Questionnaire) — pick "Generate draft" to build a Questionnaire from it. |

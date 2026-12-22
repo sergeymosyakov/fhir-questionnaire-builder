@@ -9,6 +9,7 @@ import './formats/r4b.js';
 import './formats/r5.js';
 import './formats/redcap.js';
 import './formats/xlsform.js';
+import './formats/odm.js';
 
 import { AppEvents, EventState } from '../events.js';
 import { downloadJSON } from './download.js';

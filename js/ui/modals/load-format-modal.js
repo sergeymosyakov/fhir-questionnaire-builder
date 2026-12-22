@@ -4,7 +4,7 @@
 //
 // data-testid: loadFormatModal, loadFormatModalTitle, loadFormatModalClose,
 //              loadFormatModalBody, loadFormatModalCancel, loadFormatModalApply,
-//              load-format-select, fhir-file-input, redcap-csv-input, xlsform-file-input,
+//              load-format-select, fhir-file-input, redcap-csv-input, xlsform-file-input, odm-file-input,
 //              structuredefinition-file-input
 
 import { Modal } from './modal-base.js';
@@ -15,6 +15,7 @@ import { showError } from '../toast.js';
 import * as validateModal from './validate-modal.js';
 import { parseCSV, validateCSV, toFHIR } from '../../fhir/converters/redcap/index.js';
 import { parseXlsform, validateXlsform, toFHIR as xlsformToFHIR } from '../../fhir/converters/xlsform/index.js';
+import { parseOdm, validateOdm, toFHIR as odmToFHIR } from '../../fhir/converters/odm/index.js';
 import { applyStructureDefinition } from '../../fhir/sd-import.js';
 
 const LS_KEY = 'fhirqb-load-format';
@@ -23,6 +24,7 @@ const FORMATS = [
   { val: 'fhir',   label: 'FHIR R4 JSON (.json)' },
   { val: 'redcap', label: 'REDCap CSV — Data Dictionary (.csv)' },
   { val: 'xlsform', label: 'XLSForm — ODK / KoboToolbox (.xlsx)' },
+  { val: 'odm',    label: 'CDISC ODM 1.3 (.xml)' },
   { val: 'sd',     label: 'FHIR StructureDefinition (.json) — generate draft' },
 ];
 
@@ -70,9 +72,10 @@ class LoadFormatModal extends Modal {
     this._jsonInput = this._makeInput('.json,application/json', 'fhir-file-input', this._onJson.bind(this));
     this._csvInput  = this._makeInput('.csv,text/csv',          'redcap-csv-input',  this._onCsv.bind(this));
     this._xlsInput  = this._makeInput('.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'xlsform-file-input', this._onXlsform.bind(this));
+    this._odmInput  = this._makeInput('.xml,application/xml,text/xml', 'odm-file-input', this._onOdm.bind(this));
     this._sdInput   = this._makeInput('.json,application/json', 'structuredefinition-file-input', this._onStructureDefinition.bind(this));
 
-    document.body.append(this._jsonInput, this._csvInput, this._xlsInput, this._sdInput);
+    document.body.append(this._jsonInput, this._csvInput, this._xlsInput, this._odmInput, this._sdInput);
   }
 
   _makeInput(accept, testid, handler) {
@@ -101,6 +104,9 @@ class LoadFormatModal extends Modal {
     } else if (this._format === 'xlsform') {
       this._xlsInput.value = '';
       this._xlsInput.click();
+    } else if (this._format === 'odm') {
+      this._odmInput.value = '';
+      this._odmInput.click();
     } else if (this._format === 'sd') {
       this._sdInput.value = '';
       this._sdInput.click();
@@ -181,6 +187,31 @@ class LoadFormatModal extends Modal {
     } catch (err) {
       progress.hide();
       showError('XLSForm import failed: ' + err.message);
+    }
+  }
+
+  async _onOdm(e) {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    this.close();
+    progress.show('Reading ' + file.name + '\u2026');
+    try {
+      const odm = parseOdm(await file.text());
+      progress.hide();
+      const issues = validateOdm(odm);
+      if (issues.some(i => i.severity === 'error')) {
+        validateModal.show('ODM Import \u2014 Validation Issues', 'import', { extraIssues: issues });
+        return;
+      }
+      const notes = [];
+      const fhirJson = odmToFHIR(odm, { title: file.name.replace(/\.xml$/i, ''), issues: notes });
+      const all = [...issues, ...notes];
+      if (all.some(i => i.severity !== 'info')) validateModal.show('ODM Import \u2014 Warnings', 'import', { extraIssues: all });
+      (this._onLoaded ?? this._defaultOnLoaded)(fhirJson, file.name);
+    } catch (err) {
+      progress.hide();
+      showError('ODM import failed: ' + err.message);
     }
   }
 

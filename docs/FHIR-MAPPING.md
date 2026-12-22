@@ -771,4 +771,19 @@ These warnings appear for well-formed, spec-compliant resources and cannot be av
 
 See **[SDC Operations](#sdc-operations)** section above.
 
+## CDISC ODM ⇄ FHIR Questionnaire
 
+Converter: `js/fhir/converters/odm/` (import: Questionnaires ▾ → From file… → CDISC ODM; export: Save ▾ → Questionnaire → CDISC ODM).
+
+| ODM | FHIR | Notes |
+|---|---|---|
+| `FormDef` (one) | the questionnaire; its name is the `title` and is kept in `fhir-qb.app/odm/form` | several forms: one top-level group each (`fhir-qb.app/odm/formdef`) |
+| `ItemGroupDef` | `item` of type `group`; `Repeating="Yes"` → `repeats` | `ItemGroupRef` order; the description is the text, the name is kept |
+| `ItemDef` / `ItemRef` | `item`; `Mandatory="Yes"` → `required` | `Question` text is the label; OID is the `linkId` |
+| `DataType` | `text`/`string` → `string` (`text` when `Length` > 255), `integer`, `float`/`double` → `decimal`, `date`, `time`, `datetime` → `dateTime`, `boolean`, `URI` → `url` | partial dates, intervals, binary → `string` with a report |
+| `Length` / `SignificantDigits` | `maxLength` / `maxDecimalPlaces` | kept to write back |
+| `CodeListRef` / `CodeList` | `choice` with `answerOption.valueCoding` (`CodedValue` → code, `Decode` → display) | external lists → plain `string` |
+| `RangeCheck` | `questionnaire-constraint` (key `odm-rc-<n>-<id>`, severity `error` for Hard, `warning` for Soft, `human` = ErrorMessage); the originals in `fhir-qb.app/odm/rangechecks` | an empty answer passes; export writes the check back while the rule is unchanged; `minValue`/`maxValue` set in the builder export as Hard `GE`/`LE` |
+| `TranslatedText xml:lang` | `_text` / `answerOption._valueCoding._display` translation extensions | other languages than the first |
+| `Alias`, extra attributes, study/event data | `fhir-qb.app/odm/*` extensions | written back |
+| `MethodDef`, `ConditionDef` | not converted | reported |

@@ -278,6 +278,24 @@
     ]
   },
   {
+    "id": "odm",
+    "label": "CDISC ODM Examples",
+    "items": [
+      {
+        "label": "Demographics and adverse events (ODM)",
+        "file": "odm-demographics.xml",
+        "type": "odm",
+        "note": "CDISC ODM 1.3.2 file: one form with a repeating adverse-event group, code lists with Decode texts in two languages, range checks (hard and soft), data types, mandatory items, SDTM aliases and extra attributes. Import via Questionnaires ▾ → From file… → CDISC ODM."
+      },
+      {
+        "label": "Demographics and adverse events (FHIR R4)",
+        "file": "odm-demographics.fhir.json",
+        "type": "questionnaire",
+        "note": "The same form converted to FHIR R4 — shows how ODM item groups, range checks and code lists become groups, questionnaire-constraint and answerOption, with French translations."
+      }
+    ]
+  },
+  {
     "id": "structuredefinition",
     "label": "StructureDefinition Examples",
     "items": [
