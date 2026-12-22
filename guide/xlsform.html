@@ -183,12 +183,19 @@ condition that cannot be written as FHIRPath is kept as text and reported, and t
 question stays optional.
 A <code>read_only</code> cell that holds a condition (such as <code>${age} &lt; 18</code>) means &quot;the question
 is visible but locked while this is true&quot;. FHIR cannot lock a question by a condition
-(its read-only flag is only yes or no), so the question is <strong>hidden</strong> while the
-condition holds and shown when it does not (also while the answers it reads are still
-empty); this is reported on import. (The builder&#39;s preview shows such a question dimmed rather than removed.) Exporting turns it back into the <code>read_only</code> cell.
-Keep in mind that a hidden question&#39;s answer is not kept, so a value that is meant to
-stay visible but locked needs a plain <code>read_only</code> of <code>yes</code>. A condition that cannot be
-written as FHIRPath is kept as text, reported, and the question stays editable.</li>
+(its read-only flag is only yes or no), so the question is split in two: the question
+itself, shown while the condition is false (also while the answers it reads are still
+empty), and a <strong>read-only copy</strong> of its answer (named <code>&lt;name&gt;__locked</code>), shown while
+the condition holds. The person always sees one of them, and in this builder what was
+typed stays visible when the question gets locked. Exporting turns it back into one
+question with the <code>read_only</code> cell. This is reported on import. Other FHIR software
+may drop the answer of a question that is not shown, and then the copy is empty
+there. A type a copy cannot hold (a choice, a time), a hidden question and a question
+inside a repeat have no copy: the question is <strong>hidden</strong> while the condition holds.
+A copy is a snapshot made on import: change the question afterwards and the copy does
+not follow, and the copy of a question that was renamed or removed is exported as a
+question of its own, with a warning. A condition that cannot be written as FHIRPath is kept as text,
+reported, and the question stays editable.</li>
 <li><strong>Default values</strong> — a default answer is kept. A default that is a calculation, such
 as <code>today()</code>, <code>now()</code> or <code>${weight} + 1</code>, is worked out once, when the form opens,
 from the answers present at that moment (so <code>${weight} + 1</code> stays empty while
