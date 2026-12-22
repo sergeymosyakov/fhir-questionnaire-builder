@@ -272,6 +272,7 @@
 .states-modal-check-row { display: flex; align-items: baseline; gap: 6px; margin-top: 12px; flex-wrap: wrap; }
 .states-modal-field-row { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
 .states-modal-chk-label { font-size: 13px; font-weight: 600; cursor: pointer; }
+.states-modal-expr-inp { flex: 1 1 100%; min-width: 0; font-family: var(--font-mono, monospace); font-size: 12px; }
 .states-modal-chk-hint  { font-size: 11px; color: var(--c-text-2); flex-basis: 100%; padding-left: 18px; }
 .appearance-modal-form { margin-top: 10px; }
 .style-modal-raw-ta    { width: 100%; box-sizing: border-box; resize: vertical;

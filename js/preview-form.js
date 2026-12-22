@@ -547,14 +547,16 @@ export class PreviewForm {
       .map(r => `${r.node.id}:${_evalAnswerOpts(r.node, this._lastCtx, ctx.qr).map(o => o.code).join(',')}`).join('|');
     const nodesSig  = visible.map(r => {
       const n = r.node;
-      return `${n.id}|${n.title ?? ''}|${n.itemType ?? ''}|${n.mandatory ?? ''}|${n.logicWithParent ?? ''}|${n._prefix ?? ''}|${n._choiceOrientation ?? ''}|${n._previewCollapsed ? 'c' : 'e'}`;
+      return `${n.id}|${n.title ?? ''}|${n.itemType ?? ''}|${n.mandatory ?? ''}|${n.logicWithParent ?? ''}|${n._prefix ?? ''}|${n._choiceOrientation ?? ''}|${n._previewCollapsed ? 'c' : 'e'}|${r.readOnly ? 'r' : ''}`; // a read-only condition that flips rebuilds the row
     }).join('\0') + '\0\0' + optSig;
     const repNodes  = results.filter(r => r.visible && r.node.repeats);
     const curCounts = new Map(repNodes.map(r => [r.node.id, this._answerStore.data[r.node.id]?.length ?? 1]));
     // Also track JSON size of instance data so enableWhen changes INSIDE instances
     // (e.g. inside a gtable row) force a partial rebuild rather than a fast path.
-    const dataSzOf  = id => { const d = this._answerStore.data[id]; return d ? hashOf(JSON.stringify(d)) : 0; }; // a same-length edit must still change it
-    const curDataSz = new Map(repNodes.map(r => [r.node.id, dataSzOf(r.node.id)]));
+    // a field inside a repeat may be locked by an answer outside it: such a group also follows every answer
+    const hasRoExpr = n => !!n._readOnlyExpr || (n.children || []).some(hasRoExpr);
+    const dataSzOf  = (id, node) => { const d = this._answerStore.data[id]; return d || hasRoExpr(node) ? hashOf(JSON.stringify(d ?? 0) + (hasRoExpr(node) ? JSON.stringify(this._answerStore.data) : '')) : 0; }; // a same-length edit must still change it
+    const curDataSz = new Map(repNodes.map(r => [r.node.id, dataSzOf(r.node.id, r.node)]));
     const repSig    = repNodes.map(r => `${curCounts.get(r.node.id)}:${curDataSz.get(r.node.id)}`).join(',');
     const visibleSig = nodesSig + '\t' + repSig;
 

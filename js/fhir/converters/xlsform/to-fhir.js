@@ -59,8 +59,6 @@ function initialFor(type, text) {
   }
 }
 
-const MIRRORED = new Set(['string', 'text', 'integer', 'decimal', 'date', 'dateTime', 'boolean']); // the types whose answer a calculation can copy
-
 export function toFHIR(parsed, opts = {}) {
   const issues = opts.issues || [];
   const note = (severity, row, nodeId, message) => issues.push({ severity, nodeId: nodeId || '', message: `${row ? `Row ${row}: ` : ''}${message}` });
@@ -134,7 +132,6 @@ export function toFHIR(parsed, opts = {}) {
     const extensions = [];
     const keep = (name, value) => { if (value) extensions.push(xl(name, value)); };
     let lockWhen = null; // a read_only condition
-    let mirror = null; // the read-only copy of the answer shown while a read_only condition holds
     const unconverted = []; // columns whose text has no FHIR form: only these may be written back on export
 
     if (c.kind === 'begin-group' || c.kind === 'begin-repeat') {
@@ -143,6 +140,7 @@ export function toFHIR(parsed, opts = {}) {
       if (c.kind === 'begin-repeat') item.repeats = true;
       keep('appearance', r.appearance);
       keep('repeat_count', r.repeat_count);
+      if (r.read_only && parseBool(r.read_only) === null) note('warning', r.__row, r.name, `read_only "${r.read_only}" is on a group: it is kept but has no effect here.`);
       if (c.kind === 'begin-repeat' && r.repeat_count) {
         const text = String(r.repeat_count).trim();
         const n = WHOLE_NUMBER.test(text) ? Number(text) : 0;
@@ -274,27 +272,19 @@ export function toFHIR(parsed, opts = {}) {
       }
     }
 
-    if (lockWhen) {
+    if (lockWhen) { // FHIR's readOnly is yes/no; SDC allows a condition on it (cqf-expression)
       const roAst = parseExpr(lockWhen);
-      const roFp = isBoolean(roAst) ? toFhirPath(roAst, { typeOf, repeatChain: chains.get(r) }) : null;
+      const roFp = item.type !== 'display' && isBoolean(roAst) ? toFhirPath(roAst, { typeOf, repeatChain: chains.get(r) }) : null; // a note cannot be read-only (que-9)
       if (roFp) {
-        const shown = `((${roFp}) ~ true).not()`; // an empty condition does not lock
-        const own = extensions.find((e) => e.url === FHIR.enableWhenExpression);
-        const relevantFp = own?.valueExpression.expression;
-        const expression = own ? `(${own.valueExpression.expression}) and ${shown}` : shown;
-        const valueFp = MIRRORED.has(item.type) && !c.repeats && c.scalar !== 'hidden' && !chains.get(r).length ? toFhirPath(parseExpr(`\${${r.name}}`), { typeOf, repeatChain: chains.get(r) }) : null; // not for a hidden row, and not inside a repeat (the copy would read the first entry)
-        if (valueFp) mirror = { shownWhen: `(${roFp}) ~ true`, relevantFp, valueFp };
-        if (own) { own.valueExpression.expression = expression; keep('read_only_merged', '1'); }
-        else extensions.push({ url: FHIR.enableWhenExpression, valueExpression: { language: 'text/fhirpath', expression } });
+        const expression = `(${roFp}) ~ true`; // an empty condition does not lock
+        item.readOnly = false;
+        item._readOnly = { extension: [{ url: FHIR.cqfExpression, valueExpression: { language: 'text/fhirpath', expression } }] };
         keep('read_only_toggle', expression);
-        note('info', r.__row, r.name, mirror
-          ? `read_only "${lockWhen}" is applied with two questions: this one is shown while the condition is false, and a read-only copy of its answer while it holds (FHIR cannot lock a question by a condition).`
-          : `read_only "${lockWhen}" is applied as a show condition: FHIR cannot lock a question by a condition, so the question is hidden while it holds.`);
-        if (r.required && parseBool(r.required) !== false) note('warning', r.__row, r.name, `read_only "${lockWhen}" is on a question that is also required: ${mirror ? 'the copy shown while it holds is not required' : 'a hidden question cannot be answered'}.`);
-        if (lockWhen.includes('${' + r.name + '}')) note('warning', r.__row, r.name, `read_only "${lockWhen}" reads the question itself: it disappears as soon as the condition holds.`);
+        note('info', r.__row, r.name, `read_only "${lockWhen}" is applied: the question is read-only while the condition holds (cqf-expression on readOnly).`);
+        if (r.required && parseBool(r.required) !== false) note('warning', r.__row, r.name, `read_only "${lockWhen}" is on a question that is also required: while it is locked and empty the form cannot be completed.`);
       } else {
         unconverted.push('read_only');
-        note('warning', r.__row, r.name, `read_only "${lockWhen}" is a condition that could not be converted: it is kept but the question is editable.`);
+        note('warning', r.__row, r.name, `read_only "${lockWhen}" is a condition that could not be converted${item.type === 'display' ? ' (a note cannot be read-only)' : ''}: it is kept but the question is editable.`);
       }
     }
 
@@ -363,23 +353,6 @@ export function toFHIR(parsed, opts = {}) {
     }
 
     here.push(item);
-    if (mirror) {
-      let id = `${r.name}__locked`;
-      for (let n = 2; used.has(id); n++) id = `${r.name}__locked-${n}`;
-      used.add(id);
-      const expression = mirror.relevantFp ? `(${mirror.relevantFp}) and (${mirror.shownWhen})` : mirror.shownWhen;
-      here.push({
-        linkId: id, text: item.text, type: item.type, readOnly: true,
-        ...(item._text ? { _text: JSON.parse(JSON.stringify(item._text)) } : {}),
-        ...(item.enableWhen ? { enableWhen: JSON.parse(JSON.stringify(item.enableWhen)), ...(item.enableBehavior ? { enableBehavior: item.enableBehavior } : {}) } : {}),
-        extension: [
-          { url: FHIR.calculatedExpression, valueExpression: { language: 'text/fhirpath', expression: mirror.valueFp } },
-          { url: FHIR.enableWhenExpression, valueExpression: { language: 'text/fhirpath', expression } },
-          xl('read_only_mirror', r.name),
-        ],
-      });
-      (item.extension ||= []).push(xl('read_only_mirror_id', id));
-    }
     lastKey = r.name;
     if (c.kind === 'begin-group' || c.kind === 'begin-repeat') stack.push({ children: item.item, name: r.name });
   }

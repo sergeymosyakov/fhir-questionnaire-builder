@@ -7,6 +7,7 @@ import { FHIR } from './urls/fhir.js';
 import {
   fhirTypeToItemType,
   applyVisibility,
+  cqfExpressionOf,
   analyseContainedValueSet,
   _collectUnknownExtensions,
   _collectModifierExtensions,
@@ -89,6 +90,7 @@ function fhirQuestionToItem(fhirItem, linkIdMap, contained) {
   if (fhirItem.disabledDisplay && !node._disabledDisplay) node._disabledDisplay = fhirItem.disabledDisplay;
 
   node._readOnly = !!fhirItem.readOnly;
+  node._readOnlyExpr = cqfExpressionOf(fhirItem._readOnly) || undefined; // read-only while this FHIRPath is true
   if (fhirItem.repeats || node.impliesRepeats()) node.repeats = true;
   if (fhirItem.prefix) node._prefix = fhirItem.prefix;
   if (fhirItem.definition) node._definition = fhirItem.definition;
@@ -181,6 +183,7 @@ export function fhirItemToNode(fhirItem, linkIdMap, contained) {
     applyVisibility(node, fhirItem, linkIdMap);
     if (fhirItem.repeats) node.repeats = true;
     if (fhirItem.readOnly) node._readOnly = true;
+    node._readOnlyExpr = cqfExpressionOf(fhirItem._readOnly) || undefined;
     if (fhirItem.prefix) node._prefix = fhirItem.prefix;
     if (fhirItem.definition) node._definition = fhirItem.definition;
     if (fhirItem.code && fhirItem.code.length) node._codes = fhirItem.code;

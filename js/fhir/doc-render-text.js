@@ -147,6 +147,7 @@ function renderItem(entry, headPrefix, detailIndent) {
   let out = `${headPrefix}[${entry.id}]${prefixTag} (${kind}, ${entry.cardinality}${entry.flags ? ', ' + entry.flags : ''}) ${entry.title}\n`;
   out += renderTranslations(entry.translations, detailIndent);
   if (entry.appearance) out += renderAppearance(entry.appearance, detailIndent);
+  if (entry.readOnlyWhen) out += `${detailIndent}    \u{1F512} Read-only when: ${entry.readOnlyWhen}\n`;
   if (entry.designNote) out += `${detailIndent}    \u{1F4DD} Design note: ${entry.designNote}\n`;
   out += renderMedia('\u{1F5BC} Item media', entry.itemMedia, detailIndent);
   out += renderExpr('This item is shown only when this condition is true', entry.visibility, detailIndent);

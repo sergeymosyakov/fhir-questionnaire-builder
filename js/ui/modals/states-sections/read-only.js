@@ -3,7 +3,7 @@ import { STATES_SECTIONS } from './registry.js';
 
 class ReadOnlySection extends StatesSection {
   initPending(node) {
-    return { draftReadOnly: !!node._readOnly };
+    return { draftReadOnly: !!node._readOnly, draftReadOnlyExpr: node._readOnlyExpr || '' };
   }
 
   isVisible(node) { return node.type === 'item'; }
@@ -35,16 +35,37 @@ class ReadOnlySection extends StatesSection {
     row.appendChild(chk);
     row.appendChild(lbl);
     row.appendChild(hint);
-    return row;
+
+    const exprRow = document.createElement('div');
+    exprRow.className = 'states-modal-check-row';
+    const exprLbl = document.createElement('label');
+    exprLbl.className        = 'states-modal-chk-label';
+    exprLbl.textContent      = 'Read-only when';
+    exprLbl.dataset.tipTitle = 'Read-only condition';
+    exprLbl.dataset.tipBody  = 'A FHIRPath condition: while it is true the field cannot be edited (and shows its value), otherwise it can. Use it for a field that is locked by another answer.';
+    exprLbl.dataset.tipFhir  = 'Questionnaire.item._readOnly.extension[cqf-expression]';
+    exprLbl.dataset.tipSpec  = 'SDC';
+    const exprInp = document.createElement('textarea');
+    exprInp.rows = 1;
+    exprInp.className = 'states-modal-expr-inp';
+    exprInp.dataset.testid = 'states-readonly-expr';
+    exprInp.placeholder = "FHIRPath, e.g. %resource.repeat(item).where(linkId='age').answer.first().valueInteger < 18";
+    exprInp.setAttribute('aria-label', 'Read-only condition (FHIRPath)');
+    exprInp.value = pending.draftReadOnlyExpr;
+    exprInp.addEventListener('input', () => { pending.draftReadOnlyExpr = exprInp.value; });
+    exprRow.append(exprLbl, exprInp);
+    const wrap = document.createElement('div');
+    wrap.append(row, exprRow);
+    return wrap;
   }
 
   commit(pending, node) {
-    if (node.type === 'item') node._readOnly = pending.draftReadOnly || undefined;
+    if (node.type === 'item') { node._readOnly = pending.draftReadOnly || undefined; node._readOnlyExpr = pending.draftReadOnlyExpr.trim() || undefined; }
   }
 
   buildPatch(pending, node) {
     if (node.type !== 'item') return {};
-    return { _readOnly: pending.draftReadOnly || null };
+    return { _readOnly: pending.draftReadOnly || null, _readOnlyExpr: pending.draftReadOnlyExpr.trim() || null };
   }
 }
 

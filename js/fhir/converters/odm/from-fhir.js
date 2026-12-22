@@ -183,6 +183,7 @@ export function toOdm(q, opts = {}) {
     const dropped = [];
     const methodOid = methodFor(item, sameKind);
     const conditionOid = conditionFor(item, 'the question');
+    if (item._readOnly?.extension?.length) dropped.push('the read-only condition');
     if (item.repeats) dropped.push(choice ? 'the possibility to give several answers' : 'the repetition of the question');
     if (dropped.length) warn(item.linkId, `For "${item.linkId}" ${dropped.join(' and ')} ${dropped.length > 1 ? 'have' : 'has'} no ODM form here and ${dropped.length > 1 ? 'are' : 'is'} not exported.`);
 

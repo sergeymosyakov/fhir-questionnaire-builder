@@ -51,6 +51,7 @@ Every node in the tree is either a **group** or an **item**:
   _calculatedExprLanguage: string,       // valueExpression.language when not text/fhirpath; round-trip only, builder always authors FHIRPath here
   _initialExprLanguage: string,          // valueExpression.language when not text/fhirpath, e.g. text/cql-identifier — see "CQL execution" below
   _readOnly:           boolean,          // FHIR item.readOnly
+  _readOnlyExpr:       string,           // FHIR item._readOnly cqf-expression (FHIRPath): read-only while true
   _enableWhenText:     string,           // human-readable condition label (UI only, not persisted)
   _initialValue:       any,              // FHIR item.initial[0] value; pre-fills values[] on import
   _initialValues:      any[],            // FHIR item.initial[] all values (set only for repeating items with >1 initial)
@@ -226,6 +227,7 @@ Stored in `questDoc.meta` (`js/fhir/quest-document.js`). Populated on import, wr
 | `_initialExpr` | SDC `sdc-questionnaire-initialExpression` extension (`valueExpression.expression`) | FHIRPath, or a CQL `define` name when `_initialExprLanguage` is `text/cql-identifier`; evaluated once on import and on Re-init; result pre-fills `values[]` |
 | `_calculatedExprLanguage` / `_initialExprLanguage` | `valueExpression.language` on the same two extensions | Preserved only when not `text/fhirpath` (e.g. `text/cql-identifier`); defaults to `text/fhirpath` on export when unset; reset to `text/fhirpath` by any manual edit in the Expression modal |
 | `_readOnly` | `item.readOnly` | |
+| `_readOnlyExpr` | `item._readOnly.extension[cqf-expression].valueExpression` (`http://hl7.org/fhir/StructureDefinition/cqf-expression`, `text/fhirpath`) | a condition: the item is read-only (no control, its value shown) while the FHIRPath is true; evaluated per entry inside repeats; `readOnly` stays as the static default; display items cannot carry it (que-9); edited in the States modal ("Read-only when"); written by the XLSForm import for a `read_only` condition |
 | `_prefix` | `item.prefix` | imported and exported; displayed as amber badge in preview; editable in builder meta-row |
 | `_answerConstraint` | `item.answerConstraint` (R5 native) | `optionsOnly` / `optionsOrType` / `optionsOrString`; import + export + Answer Type modal dropdown; `optionsOnly` makes open-choice preview read-only; on R4/R4B export it is downgraded to the builder-private extension `item-answerConstraint` (field is absent from R4/R4B) |
 | `_codes` | `item.code[]` | imported and exported unchanged (round-trip safe); editable via **Props** button (codes-modal — system/code/display rows, draft pattern); also supported on groups (see Group-specific) |
