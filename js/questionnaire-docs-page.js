@@ -275,6 +275,8 @@ function renderItem(entry) {
     p.appendChild(document.createTextNode(`Constraint [${c.severity}] ${c.human || c.key}: `));
     p.appendChild(el('code', { className: 'qdoc-code', text: c.expression, testid: 'qdoc-code' }));
     children.push(p);
+    const ctt = translationList(c.translations);
+    if (ctt) children.push(ctt);
   }
   if (entry.options.length) {
     children.push(el('ul', { className: 'qdoc-options', testid: 'qdoc-options-' + entry.id }, entry.options.map(o => {

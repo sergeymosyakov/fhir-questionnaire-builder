@@ -730,3 +730,18 @@ describe('generateQuestionnaireDoc — validation & audit passthrough', () => {
     expect(doc.audit).toContainEqual(expect.objectContaining({ nodeId: 'q1' }));
   });
 });
+
+describe('generateQuestionnaireDoc — constraint message translations', () => {
+  it('lists the translations of the message of each rule', () => {
+    const tree = [makeItem({ id: 'age', constraint: [{ key: 'c1', severity: 'error', human: 'Too old', expression: 'true' }, { key: 'c2', severity: 'error', human: 'Other', expression: 'true' }] })];
+    const doc = generateQuestionnaireDoc(baseDeps(tree, { translations: { fr: { title: '', items: {}, opts: {}, msgs: { age__c1: 'Trop âgé' } }, de: { title: '', items: {}, opts: {} } } }));
+    const [c1, c2] = doc.items[0].constraints;
+    expect(c1.translations).toEqual([expect.objectContaining({ lang: 'fr', text: 'Trop âgé' })]);
+    expect(c2.translations).toEqual([]);
+  });
+  it('ignores a key that is not an own property of the store', () => {
+    const tree = [makeItem({ id: 'age', constraint: [{ key: 'constructor', severity: 'error', human: 'x', expression: 'true' }] })];
+    const doc = generateQuestionnaireDoc(baseDeps(tree, { translations: { fr: { title: '', items: {}, opts: {}, msgs: {} } } }));
+    expect(doc.items[0].constraints[0].translations).toEqual([]);
+  });
+});

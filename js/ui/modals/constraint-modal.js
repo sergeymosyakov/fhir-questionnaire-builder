@@ -31,6 +31,7 @@ class ConstraintModal extends Modal {
   open(node, constraintLink, setActive) {
     if (!Array.isArray(node.constraint)) node.constraint = [];
     const draft = JSON.parse(JSON.stringify(node.constraint));
+    for (const c of draft) c.__was = c.key; // the key the rule had when the dialog opened: its translations follow a rename
     this._pending = { node, constraintLink, setActive, draft };
     this.setTitle('Constraints', node.title || node.id || 'Item');
     this.body.innerHTML = '';
@@ -39,7 +40,7 @@ class ConstraintModal extends Modal {
   }
 
   _buildPayload() {
-    return { constraint: JSON.parse(JSON.stringify(this._pending.draft)) };
+    return { constraint: JSON.parse(JSON.stringify(this._pending.draft)).map(({ __was, ...c }) => c) };
   }
 
   _openCopyTo() {
@@ -58,10 +59,29 @@ class ConstraintModal extends Modal {
   _apply() {
     if (!this._pending) return;
     const { node, draft, constraintLink, setActive } = this._pending;
-    node.applyPatch({ constraint: draft });
+    const kept = draft.map(({ __was, ...c }) => c);
+    this._moveMessageTranslations(node, draft);
+    node.applyPatch({ constraint: kept });
     setActive(constraintLink, draft.length > 0);
     document.dispatchEvent(new CustomEvent(AppEvents.CALC_RECALC_REQUESTED));
     this._cancel();
+  }
+
+  // the translated messages follow their rule: moved when its key was renamed (all renames at once, so swaps and chains work), dropped when the rule was removed
+  _moveMessageTranslations(node, draft) {
+    const translations = EventState.get(AppEvents.APP_CONTEXT_READY)?.questDoc?.translations;
+    const at = (key) => node.id + '__' + key;
+    const was = new Set(draft.map(c => c.__was).filter(Boolean));
+    const gone = (node.constraint || []).map(c => c.key).filter(k => k && !was.has(k));
+    const unchanged = new Set(draft.filter(c => c.__was && c.__was === c.key).map(c => c.key));
+    const moves = draft.filter(c => c.__was && c.key && c.__was !== c.key && !unchanged.has(c.key)).map(c => [at(c.__was), at(c.key)]);
+    for (const store of Object.values(translations || {})) {
+      if (!store.msgs) continue;
+      const before = { ...store.msgs };
+      for (const k of gone) delete store.msgs[at(k)];
+      for (const [from] of moves) delete store.msgs[from];
+      for (const [from, to] of moves) { if (Object.hasOwn(before, from)) store.msgs[to] = before[from]; else delete store.msgs[to]; }
+    }
   }
 
   _cancel() {
