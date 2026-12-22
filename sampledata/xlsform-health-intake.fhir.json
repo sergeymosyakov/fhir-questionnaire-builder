@@ -10,7 +10,7 @@
     },
     {
       "url": "http://fhir-qb.app/xlsform/headers",
-      "valueString": "{\"label\":\"\",\"hint\":\"\",\"choices_label\":\"\",\"v\":2,\"survey_order\":[\"type\",\"name\",\"label\",\"hint\",\"required\",\"relevant\",\"calculation\",\"constraint\",\"constraint_message\",\"default\",\"appearance\",\"parameters\",\"repeat_count\",\"read_only\",\"label::French (fr)\",\"hint::French (fr)\",\"image\",\"choice_filter\"],\"settings_order\":[\"form_title\",\"form_id\",\"version\",\"default_language\"],\"choices_order\":[\"list_name\",\"name\",\"label\",\"label::French (fr)\",\"region\"]}"
+      "valueString": "{\"label\":\"\",\"hint\":\"\",\"choices_label\":\"\",\"v\":2,\"survey_order\":[\"type\",\"name\",\"label\",\"hint\",\"required\",\"relevant\",\"calculation\",\"constraint\",\"constraint_message\",\"default\",\"appearance\",\"parameters\",\"repeat_count\",\"read_only\",\"label::French (fr)\",\"hint::French (fr)\",\"constraint_message::French (fr)\",\"image\",\"choice_filter\"],\"settings_order\":[\"form_title\",\"form_id\",\"version\",\"default_language\"],\"choices_order\":[\"list_name\",\"name\",\"label\",\"label::French (fr)\",\"region\"]}"
     },
     {
       "url": "http://fhir-qb.app/xlsform/choices",
@@ -196,17 +196,34 @@
                 },
                 {
                   "url": "human",
-                  "valueString": "The visit cannot be more than 30 days ahead"
+                  "valueString": "The visit cannot be more than 30 days ahead",
+                  "_valueString": {
+                    "extension": [
+                      {
+                        "url": "http://hl7.org/fhir/StructureDefinition/translation",
+                        "extension": [
+                          {
+                            "url": "lang",
+                            "valueCode": "fr"
+                          },
+                          {
+                            "url": "content",
+                            "valueString": "La visite ne peut pas avoir lieu plus de 30 jours à l'avance"
+                          }
+                        ]
+                      }
+                    ]
+                  }
                 }
               ]
             },
             {
               "url": "http://fhir-qb.app/xlsform/extra",
-              "valueString": "{\"label::French (fr)\":\"Date de la visite\"}"
+              "valueString": "{\"label::French (fr)\":\"Date de la visite\",\"constraint_message::French (fr)\":\"La visite ne peut pas avoir lieu plus de 30 jours à l'avance\"}"
             },
             {
               "url": "http://fhir-qb.app/xlsform/translated_cols",
-              "valueString": "[\"label::French (fr)\"]"
+              "valueString": "[\"label::French (fr)\",\"constraint_message::French (fr)\"]"
             }
           ]
         },
@@ -258,17 +275,34 @@
                 },
                 {
                   "url": "human",
-                  "valueString": "Age must be between 0 and 120"
+                  "valueString": "Age must be between 0 and 120",
+                  "_valueString": {
+                    "extension": [
+                      {
+                        "url": "http://hl7.org/fhir/StructureDefinition/translation",
+                        "extension": [
+                          {
+                            "url": "lang",
+                            "valueCode": "fr"
+                          },
+                          {
+                            "url": "content",
+                            "valueString": "L'âge doit être compris entre 0 et 120"
+                          }
+                        ]
+                      }
+                    ]
+                  }
                 }
               ]
             },
             {
               "url": "http://fhir-qb.app/xlsform/extra",
-              "valueString": "{\"label::French (fr)\":\"Âge en années\"}"
+              "valueString": "{\"label::French (fr)\":\"Âge en années\",\"constraint_message::French (fr)\":\"L'âge doit être compris entre 0 et 120\"}"
             },
             {
               "url": "http://fhir-qb.app/xlsform/translated_cols",
-              "valueString": "[\"label::French (fr)\"]"
+              "valueString": "[\"label::French (fr)\",\"constraint_message::French (fr)\"]"
             }
           ]
         },

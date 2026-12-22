@@ -302,6 +302,19 @@ function _importTranslations(q, tree, translations) {
           translations[lang].opts[fi.linkId + '__' + code] = content;
         }
       }
+      // constraint messages: `human` of each questionnaire-constraint, keyed by linkId + constraint key
+      for (const c of (fi.extension || []).filter(e => e.url === FHIR.constraint)) {
+        const key = (c.extension || []).find(s => s.url === 'key')?.valueId;
+        const human = (c.extension || []).find(s => s.url === 'human');
+        if (!key || !human) continue;
+        for (const ext of (human._valueString?.extension || []).filter(e => e.url === TRANSLATION_URL)) {
+          const lang    = (ext.extension || []).find(s => s.url === 'lang')?.valueCode;
+          const content = (ext.extension || []).find(s => s.url === 'content')?.valueString;
+          if (!_isSafeLang(lang) || content == null) continue;
+          _ensureLang(translations, lang);
+          translations[lang].msgs[fi.linkId + '__' + key] = content;
+        }
+      }
       walk(fi.item);
     }
   }
@@ -336,8 +349,9 @@ function _mergeStrings(target, parsed) {
 }
 
 function _ensureLang(translations, lang) {
-  if (!translations[lang]) translations[lang] = { title: '', items: {}, opts: {}, ui: {}, xhtml: {}, markdown: {} };
+  if (!translations[lang]) translations[lang] = { title: '', items: {}, opts: {}, ui: {}, xhtml: {}, markdown: {}, msgs: {} };
   if (!translations[lang].ui)       translations[lang].ui       = {};
   if (!translations[lang].xhtml)    translations[lang].xhtml    = {};
   if (!translations[lang].markdown) translations[lang].markdown = {};
+  if (!translations[lang].msgs)     translations[lang].msgs     = {};
 }
