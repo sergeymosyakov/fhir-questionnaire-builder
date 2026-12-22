@@ -3,6 +3,7 @@
 // ctx.typeOf(name) → { type, repeats } of an already-defined question, or undefined.
 import { varRef } from '../redcap/calc-transpiler.js';
 import { parseBool, TODAY, WHOLE_NUMBER } from './types.js';
+import { dayNumber } from '../../expr-builder/gallery/date-math.js';
 
 const TOKEN = /\s*(?:(\$\{[^}]+\})|('(?:[^']|'')*'|"(?:[^"]|"")*")|(\d+(?:\.\d+)?)|(<=|>=|!=|[=<>+\-*(),.])|([A-Za-z_][\w.-]*))/y;
 
@@ -194,6 +195,19 @@ const TEXT_ARGS = { 'string-length': [0], 'normalize-space': [0], regex: [0], su
 const KNOWN_FUNCTIONS = new Set(['today', 'now', 'not', 'if', 'round', 'number', 'string', 'pow', 'min', 'max', 'string-length', 'regex', 'starts-with', 'ends-with', 'contains', 'normalize-space', 'concat', 'coalesce', 'substr', 'date', 'selected', 'count-selected', 'count', 'sum', 'true', 'false', 'abs', 'sqrt', 'ceiling', 'floor', 'int', 'exp', 'log', 'log10', 'sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'atan2', 'pi', 'random', 'uuid', 'once', 'pulldata', 'decimal-date-time', 'decimal-time', 'count-non-empty', 'exp10', 'digest', 'format-date', 'format-date-time', 'boolean', 'boolean-from-string', 'position', 'indexed-repeat', 'join', 'translate', 'substring-before', 'substring-after', 'avg', 'selected-at', 'weighted-checklist', 'checklist', 'area', 'distance']);
 const BOOL_CALLS = new Set(['not', 'selected', 'contains', 'starts-with', 'ends-with', 'regex', 'true', 'false']);
 
+/** Key of the constraint that carries a conditional `required` (so the export can tell it from a constraint of the user's). */
+export const requiredKey = (name) => {
+  const safe = String(name).replace(/[^A-Za-z0-9\-.]/g, '-');
+  const hash = [...String(name)].reduce((h, c) => (Math.imul(h, 31) + c.codePointAt(0)) >>> 0, 7).toString(36);
+  return safe === name && safe.length <= 40 ? `xf-required-${safe}` : `xf-required-${safe.slice(0, 40)}-${hash}`; // a name that was changed or cut keeps a key of its own
+};
+
+/** The rule behind a conditional `required`: when the condition holds, the question is answered (FHIR has no required-when). Null when the condition has no FHIRPath form. */
+export function requiredWhenPath(name, ast, ctx) {
+  const fp = isBoolean(ast) ? toFhirPath(ast, ctx) : null;
+  return fp && `iif(${fp}, ${answersOf(name)}.exists(), true)`;
+}
+
 /** Does the expression yield true/false (a condition), not a number or text? */
 export function isBoolean(ast) {
   if (!ast) return false;
@@ -218,11 +232,19 @@ export function toFhirPath(ast, ctx) {
   const selfName = (n) => (n.k === 'ref' ? n.name : n.k === 'self' ? ctx.self : null);
   const typeOfNode = (n) => ctx.typeOf(selfName(n))?.type;
   const isDateCall = (n) => n.k === 'call' && ['today', 'now', 'date'].includes(n.name);
+  const wholeDays = (m) => { const v = m.k === 'num' ? m.v : m.k === 'neg' && m.e.k === 'num' ? `-${m.e.v}` : null; return v !== null && /^-?\d{1,9}$/.test(String(v)) ? Number(v) : null; };
+  // a date or date-time answer, today() / now(), or one of those plus or minus a whole number of days
+  const dayKind = (m) => {
+    const t = typeOfNode(m);
+    if (t === 'date' || t === 'dateTime') return t;
+    if (m.k === 'call') return m.name === 'now' ? 'dateTime' : m.name === 'today' || m.name === 'date' ? 'date' : null;
+    return m.k === 'bin' && (m.op === '+' || m.op === '-') && dayKind(m.l) && wholeDays(m.r) !== null ? dayKind(m.l) : null;
+  };
   const inRepeat = (name) => modern && refusesRepeat(ctx.typeOf(name), ctx);
   const orEmpty = (x) => (modern ? `(${x}).combine('').first()` : x); // XPath reads a missing text as ''
   const numberLiteral = (n) => (n.k === 'num' ? n.v : n.k === 'neg' && n.e.k === 'num' ? `-${n.e.v}` : null);
   const textish = (m) => TEXT_TYPES.includes(typeOfNode(m)) || (m.k === 'call' && TEXT_VALUED.has(m.name));
-  const isNumeric = (m) => numberLiteral(m) !== null || NUMBER_TYPES.includes(typeOfNode(m)) || (m.k === 'bin' && ARITH.includes(m.op)) || (m.k === 'call' && NUM_CALLS.has(m.name));
+  const isNumeric = (m) => numberLiteral(m) !== null || NUMBER_TYPES.includes(typeOfNode(m)) || (m.k === 'bin' && ARITH.includes(m.op) && !dayKind(m)) || (m.k === 'call' && NUM_CALLS.has(m.name));
   // XPath compares and calculates with numbers: a text answer (a choice code) or a quoted number is read as one
   // null: a date, time or yes/no answer has no number to compare; strict: a quoted text that is no number would make the comparison fail
   const toNum = (m, x, strict = false) => {
@@ -254,13 +276,26 @@ export function toFhirPath(ast, ctx) {
     }
     if (modern) {
       const sides = [typeOfNode(n.l), typeOfNode(n.r)];
-      if (ARITH.includes(n.op) && (isDateCall(n.l) || isDateCall(n.r) || sides.some((t) => DATE_TYPES.includes(t)))) return null; // XPath adds days; FHIRPath needs a unit
+      if (ARITH.includes(n.op) && (isDateCall(n.l) || isDateCall(n.r) || sides.some((t) => DATE_TYPES.includes(t)) || dayKind(n.l) || dayKind(n.r))) {
+        // XPath adds days to a date; FHIRPath needs the unit. A date plus or minus a whole number of days, and the days between two dates
+        const [lk, rk] = [dayKind(n.l), dayKind(n.r)];
+        const days = wholeDays(n.r);
+        if ((n.op === '+' || n.op === '-') && lk && days !== null) {
+          const l = go(n.l);
+          return l && `(${l} ${(n.op === '+') === (days >= 0) ? '+' : '-'} ${Math.abs(days)} days)`;
+        }
+        if (n.op === '-' && lk === 'date' && rk === 'date') {
+          const [l, r] = [go(n.l), go(n.r)];
+          return l && r && `(${dayNumber(l)} - ${dayNumber(r)})`;
+        }
+        return null;
+      }
     }
     let l = go(n.l), r = go(n.r);
     if (!l || !r) return null;
-    const dated = [n.l, n.r].some((m) => DATE_TYPES.includes(typeOfNode(m)) || isDateCall(m)); // dates are compared as dates
+    const dated = [n.l, n.r].some((m) => DATE_TYPES.includes(typeOfNode(m)) || isDateCall(m) || dayKind(m)); // dates are compared as dates
     if (modern && dated && COMPARE.includes(n.op)) {
-      const kinds = [n.l, n.r].map((m) => (DATE_TYPES.includes(typeOfNode(m)) ? typeOfNode(m) : null));
+      const kinds = [n.l, n.r].map((m) => (DATE_TYPES.includes(typeOfNode(m)) ? typeOfNode(m) : m.k === 'bin' ? dayKind(m) : null));
       const kind = kinds.find(Boolean) ?? 'date';
       if ([n.l, n.r].some((m) => isNumeric(m) || textish(m)) || (kinds[0] && kinds[1] && kinds[0] !== kinds[1])) return null; // a date is neither a number nor text
       if (kind === 'time' && [n.l, n.r].some(isDateCall)) return null;

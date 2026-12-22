@@ -72,6 +72,35 @@
                 "language": "text/fhirpath",
                 "expression": "today()"
               }
+            },
+            {
+              "url": "http://fhir-qb.app/xlsform/constraint",
+              "valueString": ". <= today() + 30"
+            },
+            {
+              "url": "http://fhir-qb.app/xlsform/constraint_message",
+              "valueString": "The visit cannot be more than 30 days ahead"
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-constraint",
+              "extension": [
+                {
+                  "url": "key",
+                  "valueId": "xf-visit-date"
+                },
+                {
+                  "url": "severity",
+                  "valueCode": "error"
+                },
+                {
+                  "url": "expression",
+                  "valueString": "%resource.repeat(item).where(linkId='visit_date').answer.empty() or (%resource.repeat(item).where(linkId='visit_date').answer.first().valueDate.toDate() <= (today() + 30 days))"
+                },
+                {
+                  "url": "human",
+                  "valueString": "The visit cannot be more than 30 days ahead"
+                }
+              ]
             }
           ]
         },
@@ -199,6 +228,58 @@
             {
               "url": "http://fhir-qb.app/xlsform/relevant",
               "valueString": "${sex} = 'female' and ${age} >= 12"
+            }
+          ]
+        },
+        {
+          "linkId": "guardian",
+          "text": "Parent or guardian name",
+          "type": "string",
+          "extension": [
+            {
+              "url": "http://fhir-qb.app/xlsform/required",
+              "valueString": "${age} < 18"
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-constraint",
+              "extension": [
+                {
+                  "url": "key",
+                  "valueId": "xf-required-guardian"
+                },
+                {
+                  "url": "severity",
+                  "valueCode": "error"
+                },
+                {
+                  "url": "expression",
+                  "valueString": "iif((%resource.repeat(item).where(linkId='age').answer.first().select(valueDecimal | valueInteger) < 18), %resource.repeat(item).where(linkId='guardian').answer.exists(), true)"
+                },
+                {
+                  "url": "human",
+                  "valueString": "This question is required."
+                }
+              ]
+            }
+          ],
+          "item": [
+            {
+              "linkId": "guardian-help",
+              "text": "Needed for anyone under 18",
+              "type": "display",
+              "extension": [
+                {
+                  "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+                  "valueCodeableConcept": {
+                    "coding": [
+                      {
+                        "system": "http://hl7.org/fhir/questionnaire-item-control",
+                        "code": "help"
+                      }
+                    ]
+                  }
+                }
+              ]
             }
           ]
         },

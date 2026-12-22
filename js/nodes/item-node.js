@@ -153,19 +153,34 @@ export class ItemNode extends BaseNode {
     const cb = document.createElement('span');
     cb.className = 'preview-constraint-badge' + (constraintOk ? '' : ' preview-constraint-badge--fail');
     const msgs = this.constraint.filter(c => c.severity === 'error').map(c => c.human || c.expression || c.key).filter(Boolean);
-    cb.textContent = constraintOk ? '\u26A0\uFE0F constraint' : '\u2718 constraint';
-    cb.dataset.tipTitle = constraintOk ? 'Has constraint' : 'Constraint: FAIL';
-    cb.dataset.tipBody  = msgs.length ? msgs.join('\n') : 'questionnaire-constraint on this item';
+    this._constraintBadge = cb;
+    this._constraintTip = msgs.length ? msgs.join('\n') : 'questionnaire-constraint on this item';
+    this._paintConstraintBadge(constraintOk);
     cb.dataset.tipFhir  = 'Questionnaire.item.extension[questionnaire-constraint]';
     cb.dataset.tipSpec  = 'R4';
     const firstExpr = this.constraint.find(c => c.expression?.trim())?.expression;
     if (firstExpr && rc.showExplain) {
       cb.classList.add('preview-condition-hint--explain');
-      cb.dataset.tipBody += '\n\nClick to explain.';
+      this._constraintTip += '\n\nClick to explain.';
+      cb.dataset.tipBody = this._constraintTip;
       const path = rc.instancePath;
       cb.addEventListener('click', () => this._explain(firstExpr, rc, path));
     }
     row.appendChild(cb);
+  }
+
+  _paintConstraintBadge(ok) {
+    const cb = this._constraintBadge;
+    cb.classList.toggle('preview-constraint-badge--fail', !ok);
+    cb.textContent = ok ? '\u26A0\uFE0F constraint' : '\u2718 constraint';
+    cb.dataset.tipTitle = ok ? 'Has constraint' : 'Constraint: FAIL';
+    cb.dataset.tipBody = this._constraintTip;
+  }
+
+  /** The constraint badge follows the answers without a rebuild (the fast render path only changes values). */
+  refreshConstraintBadge(rc) {
+    if (!this._constraintBadge?.isConnected) return;
+    this._paintConstraintBadge(rc.evalConstraints(this, rc.ctx.fp, rc.qrAt(rc.instancePath), rc.cEnv));
   }
 
   _buildReadOnlyBadge(row, rc) {

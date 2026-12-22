@@ -60,6 +60,35 @@ describe('ItemNode in a repeat entry', () => {
   });
 });
 
+describe('the constraint badge follows the answers without a rebuild', () => {
+  it('repaints when the constraint starts or stops passing', () => {
+    let ok = false;
+    const rc = rcFor(P0, { evalConstraints: () => ok });
+    const row = document.createElement('div');
+    const node = item();
+    node._buildConstraintBadge(row, rc);
+    document.body.appendChild(row);
+    const badge = row.querySelector('.preview-constraint-badge');
+    expect(badge.classList.contains('preview-constraint-badge--fail')).toBe(true);
+    ok = true;
+    node.refreshConstraintBadge(rc);
+    expect(badge.classList.contains('preview-constraint-badge--fail')).toBe(false);
+    expect(badge.dataset.tipTitle).toBe('Has constraint');
+    ok = false;
+    node.refreshConstraintBadge(rc);
+    expect(badge.classList.contains('preview-constraint-badge--fail')).toBe(true);
+    expect(badge.dataset.tipTitle).toBe('Constraint: FAIL');
+    row.remove();
+  });
+  it('does nothing for an item without a badge or one that left the page', () => {
+    expect(() => item({ constraint: [] }).refreshConstraintBadge(rcFor(P0))).not.toThrow();
+    const rc = rcFor(P0, { evalConstraints: () => { throw new Error('must not be asked'); } });
+    const node = item();
+    node._buildConstraintBadge(document.createElement('div'), rcFor(P0));
+    expect(() => node.refreshConstraintBadge(rc)).not.toThrow();
+  });
+});
+
 describe('GroupNode in a repeat entry', () => {
   const group = (props = {}) => Object.assign(new GroupNode({ title: 'g' }), { id: 'g', children: [], ...props });
   it('judges a calculated group\'s own constraint on its entry', () => {

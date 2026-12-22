@@ -27,8 +27,11 @@ FHIR:
   `begin repeat … end repeat` become groups that can be repeated.
 - **Required, read-only, hint** — a required question stays required; a hint on a
   question or a group becomes its help text. A `required` cell that holds a condition
-  rather than yes/no cannot be held by FHIR: the question is optional and the text is
-  kept and reported.
+  (such as `${age} >= 18`) is not a yes/no: FHIR has no "required when" field, so the
+  question is not marked required. Instead a rule is added that fails while the condition
+  holds and the question is empty; exporting turns it back into the `required` cell. A
+  condition that cannot be written as FHIRPath is kept as text and reported, and the
+  question stays optional.
 - **Default values** — a default answer is kept. A default that is a calculation, such
   as `today()`, `now()` or `${weight} + 1`, is worked out once, when the form opens,
   from the answers present at that moment (so `${weight} + 1` stays empty while
@@ -53,7 +56,8 @@ FHIR:
   uses a function with no equivalent (for example `decimal-date-time`) is kept as text
   and reported: the question is always shown.
 - **Calculations (`calculation`)** — arithmetic over other numeric answers, `round`,
-  `if`, `min`/`max`, `today()`, text functions (`concat`, `substr`, `string-length`,
+  `if`, `min`/`max`, `today()` (also `today() + 7` or `${visit} - 30`, a date plus or
+  minus a whole number of days, and the days between two dates), text functions (`concat`, `substr`, `string-length`,
   `starts-with`, `ends-with`, `contains`, `normalize-space`, `coalesce`), and counts and
   totals over answers (`count`, `sum`, `count-selected`) become a calculated expression. A
   calculation of type `calculate` is a hidden, read-only value. A calculation that

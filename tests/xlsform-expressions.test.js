@@ -3,11 +3,13 @@ import { describe, it, expect } from 'vitest';
 import fhirpath from 'fhirpath';
 import { writeWorkbook, rowsToObjects } from '../js/fhir/converters/xlsform/xlsx.js';
 import { parseXlsform, toFHIR } from '../js/fhir/converters/xlsform/index.js';
+import { buildQR } from '../js/fhir/qr-builder.js';
+import { entryQR } from '../js/fhir/calc.js';
 import { toSheets } from '../js/fhir/converters/xlsform/from-fhir.js';
 import { calculatesText } from '../js/fhir/converters/xlsform/types.js';
-import { parseExpr, toFhirPath, toEnableWhen, isExpression, isBoolean, resultType } from '../js/fhir/converters/xlsform/expr.js';
+import { parseExpr, toFhirPath, toEnableWhen, isExpression, isBoolean, resultType, requiredKey } from '../js/fhir/converters/xlsform/expr.js';
 
-const types = { age: { type: 'integer' }, w: { type: 'decimal' }, name: { type: 'string' }, sex: { type: 'choice' }, code: { type: 'choice' }, numtext: { type: 'string' }, flagq: { type: 'boolean' }, mc: { type: 'choice', repeats: true }, d: { type: 'date' }, nick: { type: 'string' }, sym: { type: 'choice', repeats: true }, meds: { type: 'group' }, dose: { type: 'integer' }, ok: { type: 'boolean', ack: true } };
+const types = { age: { type: 'integer' }, w: { type: 'decimal' }, name: { type: 'string' }, sex: { type: 'choice' }, code: { type: 'choice' }, numtext: { type: 'string' }, flagq: { type: 'boolean' }, mc: { type: 'choice', repeats: true }, d: { type: 'date' }, e: { type: 'date' }, dt: { type: 'dateTime' }, nick: { type: 'string' }, sym: { type: 'choice', repeats: true }, meds: { type: 'group' }, dose: { type: 'integer' }, ok: { type: 'boolean', ack: true } };
 const ctx = { typeOf: (n) => types[n], self: 'name' };
 const qr = { resourceType: 'QuestionnaireResponse', item: [
   { linkId: 'age', answer: [{ valueInteger: 20 }] },
@@ -15,6 +17,8 @@ const qr = { resourceType: 'QuestionnaireResponse', item: [
   { linkId: 'sex', answer: [{ valueCoding: { code: 'f' } }] },
   { linkId: 'code', answer: [{ valueCoding: { code: '1' } }] },
   { linkId: 'd', answer: [{ valueDate: '2020-01-02' }] },
+  { linkId: 'e', answer: [{ valueDate: '2020-03-01' }] },
+  { linkId: 'dt', answer: [{ valueDateTime: '2020-01-02T10:30:00Z' }] },
   { linkId: 'numtext', answer: [{ valueString: ' 12 ' }] },
   { linkId: 'sym', answer: [{ valueCoding: { code: 'cough' } }, { valueCoding: { code: 'fever' } }] },
   { linkId: 'meds', item: [{ linkId: 'dose', answer: [{ valueInteger: 3 }] }] },
@@ -227,9 +231,75 @@ describe('empty answers and operand types follow XLSForm', () => {
     expect(run('string-length(.)')).toEqual([12]);
     expect(run("regex(${age}, '^2')")).toEqual([true]);
   });
-  it('adding days to a date has no FHIRPath form here', () => {
-    expect(toFhirPath(parseExpr('today() + 7'), ctx)).toBeNull();
-    expect(toFhirPath(parseExpr('${d} < today() - 5'), ctx)).toBeNull();
+  it.each([
+    ['${d} + 7', ['2020-01-09']],
+    ['${d} - 3', ['2019-12-30']],
+    ['${d} + 60', ['2020-03-02']], // 2020 is a leap year
+    ['${d} + (-3)', ['2019-12-30']],
+    ['${e} - ${d}', [59]],
+    ['${d} - ${e}', [-59]],
+    ['${d} + 7 > ${e}', [false]],
+    ['${d} + 59 = ${e}', [true]],
+    ['${e} - ${d} > 30', [true]],
+    ['${d} + 7 < ${e} - 1', [true]],
+    ['if(${e} - ${d} > 30, 1, 0)', [1]],
+  ])('a date plus or minus whole days, and the days between dates: %s', (xpath, expected) => {
+    expect(run(xpath).map((v) => (typeof v === 'boolean' || typeof v === 'number' ? v : String(v)))).toEqual(expected);
+  });
+  it('days from today() count calendar days', () => {
+    const now = new Date(); // today() is the local date, whatever the time zone of the machine
+    const local = (offset) => { const x = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+    const days = Math.round((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - Date.UTC(2020, 0, 2)) / 86400000);
+    expect(run('today() - ${d}')).toEqual([days]);
+    expect(String(run('today() + 7')[0])).toBe(local(7));
+    expect(run('${d} < today() - 5')).toEqual([true]);
+  });
+  const onDates = (xpath, answers) => { // an answer set of its own: date answers by linkId
+    const r = { resourceType: 'QuestionnaireResponse', item: Object.entries(answers).map(([linkId, a]) => ({ linkId, answer: [a] })) };
+    const fp = toFhirPath(parseExpr(xpath), { typeOf: (n) => types[n] });
+    expect(fp, xpath).toBeTruthy();
+    return fhirpath.evaluate(r, fp, { resource: r }).map((v) => (typeof v === 'boolean' || typeof v === 'number' ? v : String(v)));
+  };
+  it('counts days exactly across leap days and century years', () => {
+    expect(onDates('${e} - ${d}', { d: { valueDate: '1900-02-27' }, e: { valueDate: '1900-03-01' } })).toEqual([2]); // 1900 is not a leap year
+    expect(onDates('${e} - ${d}', { d: { valueDate: '2000-02-27' }, e: { valueDate: '2000-03-01' } })).toEqual([3]); // 2000 is
+    expect(onDates('${e} - ${d}', { d: { valueDate: '2099-12-30' }, e: { valueDate: '2100-03-01' } })).toEqual([61]); // 2100 is not
+    expect(onDates('${d} + 1', { d: { valueDate: '2100-02-28' } })).toEqual(['2100-03-01']);
+    expect(onDates('${d} + 366', { d: { valueDate: '2024-01-01' } })).toEqual(['2025-01-01']);
+  });
+  it('adds days to a date-time and to now()', () => {
+    expect(onDates('${dt} + 1 > ${dt}', { dt: { valueDateTime: '2020-01-02T10:30:00Z' } })).toEqual([true]);
+    expect(onDates("${dt} + 1 < '2020-01-05T00:00:00Z'", { dt: { valueDateTime: '2020-01-02T10:30:00Z' } })).toEqual([true]);
+    expect(onDates("${d} + 7 > '2020-01-01'", { d: { valueDate: '2020-01-02' } })).toEqual([true]);
+    expect(toFhirPath(parseExpr('now() + 1'), ctx)).toMatch(/^\(now\(\) \+ 1 days\)$/);
+  });
+  it('chains of day additions, and what must not chain', () => {
+    expect(onDates('${d} + 7 - 2', { d: { valueDate: '2020-01-02' } })).toEqual(['2020-01-07']);
+    for (const x of ['(${d} + 7) * 2', '7 - (${d} + 1)', '${t} + 7', '${d} - ${dt}', '${d} + 99999999999999999999999']) expect(toFhirPath(parseExpr(x), { typeOf: (n) => ({ ...types, t: { type: 'time' } })[n] }), x).toBeNull();
+  });
+  it('a date answer inside a repeat is not added to from outside that repeat', () => {
+    const typeOf = (n) => ({ rd: { type: 'date', inRepeat: true, chain: ['g'] } })[n];
+    expect(toFhirPath(parseExpr('${rd} + 7'), { typeOf, repeatChain: [] })).toBeNull();
+    expect(toFhirPath(parseExpr('${rd} - today()'), { typeOf, repeatChain: [] })).toBeNull();
+    expect(toFhirPath(parseExpr('${rd} + 7'), { typeOf, repeatChain: ['g'] })).toContain('+ 7 days');
+  });
+  it('a calculate row that adds days is a date question', () => {
+    const { q } = conv([['date', 'visit', 'Visit'], ['calculate', 'next', 'Next', '', '', '${visit} + 14']]);
+    expect(find(q.item, 'next').type).toBe('date');
+    expect(ext(find(q.item, 'next'), 'calculatedExpression').valueExpression.expression).toContain('+ 14 days');
+  });
+  it('an empty date gives an empty result, not a number', () => {
+    const empty = { ...qr, item: qr.item.filter((i) => i.linkId !== 'e') };
+    const fp = toFhirPath(parseExpr('${e} - ${d}'), ctx);
+    expect(fhirpath.evaluate(empty, fp, { resource: empty })).toEqual([]);
+  });
+  it('what the days arithmetic cannot say stays text', () => {
+    for (const x of ['${d} + ${age}', '${d} + 1.5', '${d} * 2', '${dt} - ${d}', '${d} + ${e}', '7 - ${d}', 'today() * 2']) expect(toFhirPath(parseExpr(x), ctx), x).toBeNull();
+  });
+  it('a date plus days is a date to the converter, the difference of two dates a number', () => {
+    const typeOf = (n) => types[n];
+    expect(resultType(parseExpr('${d} + 7'), typeOf)).toBe('date');
+    expect(resultType(parseExpr('${e} - ${d}'), typeOf)).toBe('decimal');
   });
   it('isBoolean tells a condition from a value', () => {
     for (const x of ['${age} > 1', 'not(${age} = 2)', "selected(${sym}, 'a')", '${a} = 1 or ${b} = 2']) expect(isBoolean(parseExpr(x)), x).toBe(true);
@@ -289,6 +359,114 @@ describe('a condition inside a repeat is read per entry', () => {
   it('is exported back as the condition text', () => {
     expect(row(q, 'why').relevant).toBe('${dose} > 50 or string-length(${note}) > 3 and ${dose} < 0');
     expect(row(q, 'inner').relevant).toBe('${dose} > 5 or string-length(${note}) > 3');
+  });
+});
+
+describe('a conditional required is applied as a rule', () => {
+  const rows = [
+    ['integer', 'age', 'Age'],
+    ['text', 'phone', 'Phone', '${age} >= 18'],
+    ['text', 'nick', 'Nick', 'decimal-date-time(${age}) > 2'],
+    ['begin repeat', 'meds', 'Meds', '', '', '', '', '2'], ['integer', 'dose', 'Dose'], ['text', 'why', 'Why', '${dose} > 100'], ['end repeat'],
+  ];
+  const { q, issues } = conv(rows);
+  const rule = (id) => find(q.item, id).extension?.find((e) => e.url.endsWith('questionnaire-constraint') && e.extension.some((x) => x.valueId === `xf-required-${id}`));
+  const expr = (id) => rule(id).extension.find((x) => x.url === 'expression').valueString;
+  const ask = (items, id) => { const r = { resourceType: 'QuestionnaireResponse', item: items }; return fhirpath.evaluate(r, expr(id), { resource: r }); };
+  it('the question is not required, a rule says it must be answered while the condition holds', () => {
+    expect(find(q.item, 'phone').required).toBeUndefined();
+    expect(rule('phone').extension.find((x) => x.url === 'severity').valueCode).toBe('error');
+    expect(issues.some((i) => i.nodeId === 'phone' && i.severity === 'info' && /applied as a rule/.test(i.message))).toBe(true);
+  });
+  it('the rule fails only when the condition holds and the question is empty', () => {
+    const age = (v) => (v === undefined ? [] : [{ linkId: 'age', answer: [{ valueInteger: v }] }]);
+    const phone = [{ linkId: 'phone', answer: [{ valueString: '555' }] }];
+    expect(ask(age(20), 'phone')).toEqual([false]);
+    expect(ask([...age(20), ...phone], 'phone')).toEqual([true]);
+    expect(ask(age(10), 'phone')).toEqual([true]);
+    expect(ask(age(undefined), 'phone')).toEqual([true]);
+  });
+  it('a condition on an answer of its own repeat is read per entry', () => {
+    const entry = (dose, why) => ({ resourceType: 'QuestionnaireResponse', item: [{ linkId: 'meds', item: [{ linkId: 'dose', answer: [{ valueInteger: dose }] }, ...(why ? [{ linkId: 'why', answer: [{ valueString: why }] }] : [])] }] });
+    const run = (r) => fhirpath.evaluate(r, expr('why'), { resource: r });
+    expect(run(entry(500))).toEqual([false]);
+    expect(run(entry(500, 'big'))).toEqual([true]);
+    expect(run(entry(5))).toEqual([true]);
+  });
+  it('a question with a hint is unanswered, for the rule, until it has a value', () => {
+    const { q: hinted } = conv([['integer', 'age', 'Age'], ['text', 'kin', 'Next of kin', '${age} < 18']]);
+    hinted.item[1].item = [{ linkId: 'kin-help', type: 'display', text: 'Needed for anyone under 18' }];
+    const rule2 = hinted.item[1].extension.find((e) => e.url.endsWith('questionnaire-constraint')).extension.find((x) => x.url === 'expression').valueString;
+    const ask2 = (values) => { const r = buildQR(hinted, values, undefined, {}); return fhirpath.evaluate(r, rule2, { resource: r }); };
+    expect(ask2({ age: [10] })).toEqual([false]);
+    expect(ask2({ age: [10], kin: ['Pat'] })).toEqual([true]);
+  });
+  it('a rule is not made for what cannot be answered: a group, a repeat, a calculated or read-only value', () => {
+    const { q: odd, issues: oddIssues } = conv([
+      ['integer', 'age', 'Age'],
+      ['begin group', 'grp', 'Group', '${age} >= 18'], ['text', 'inside', 'Inside'], ['end group'],
+      ['begin repeat', 'rep', 'Repeat', '${age} >= 18', '', '', '', '2'], ['text', 'inrep', 'In'], ['end repeat'],
+      ['calculate', 'calc', 'Calc', '${age} >= 18', '', '${age} + 1'],
+    ]);
+    for (const id of ['grp', 'rep', 'calc']) {
+      expect(find(odd.item, id).extension?.some((e) => e.url.endsWith('questionnaire-constraint')), id).toBeFalsy();
+      expect(oddIssues.some((i) => i.nodeId === id && i.severity === 'warning' && /required/.test(i.message)), id).toBe(true);
+      expect(row(odd, id).required, id).toBe('${age} >= 18'); // kept as text, written back
+    }
+  });
+  it('a condition that is not true/false is not a rule', () => {
+    const { q: odd } = conv([['integer', 'age', 'Age'], ['text', 'x', 'X', '${age} + 1']]);
+    expect(find(odd.item, 'x').extension?.some((e) => e.url.endsWith('questionnaire-constraint'))).toBeFalsy();
+  });
+  it('names that differ only in a character the key cannot hold get keys of their own', () => {
+    const keys = ['a_b', 'a-b', 'a b', 'x'.repeat(70), `${'x'.repeat(69)}y`].map(requiredKey);
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(keys.every((k) => k.length <= 64 && /^[A-Za-z0-9\-.]+$/.test(k))).toBe(true);
+    expect(requiredKey('phone')).toBe('xf-required-phone');
+  });
+  it('a question with its own constraint and a conditional required round-trips both', () => {
+    const { q: both } = conv([['integer', 'age', 'Age'], ['integer', 'kids', 'Kids', '${age} >= 18']]);
+    const k = find(both.item, 'kids');
+    k.extension.push({ url: 'http://hl7.org/fhir/StructureDefinition/questionnaire-constraint', extension: [{ url: 'key', valueId: 'xf-kids' }, { url: 'severity', valueCode: 'error' }, { url: 'expression', valueString: "%resource.repeat(item).where(linkId='kids').answer.empty() or true" }] });
+    const r = row(both, 'kids');
+    expect(r.required).toBe('${age} >= 18');
+  });
+  it('is read per entry when the repeat has several', () => {
+    const base2 = { resourceType: 'Questionnaire', item: [{ linkId: 'meds', type: 'group', repeats: true, item: [{ linkId: 'dose', type: 'integer' }, { linkId: 'why', type: 'string' }] }] };
+    const values = { meds: [{ dose: [500] }, { dose: [5], why: ['small'] }, { dose: [900], why: ['big'] }] };
+    const e = (i) => entryQR(base2, values, undefined, [{ id: 'meds', idx: i }]);
+    const ok = (i) => fhirpath.evaluate(e(i), expr('why'), { resource: e(i) });
+    expect([0, 1, 2].map(ok)).toEqual([[false], [true], [true]]); // only entry 1 needs an answer and lacks it
+  });
+  it('a condition FHIR cannot say stays text and is reported', () => {
+    expect(rule('nick')).toBeUndefined();
+    expect(issues.some((i) => i.nodeId === 'nick' && i.severity === 'warning' && /required/.test(i.message))).toBe(true);
+    expect(row(q, 'nick').required).toBe('decimal-date-time(${age}) > 2');
+  });
+  it('is exported as the required column again, without a constraint', () => {
+    const out = [];
+    const sheets = rowsToObjects(toSheets(q, { issues: out }).survey).rows;
+    for (const id of ['phone', 'why']) {
+      const r = sheets.find((x) => x.name === id);
+      expect(r.required, id).toBe(id === 'phone' ? '${age} >= 18' : '${dose} > 100');
+      expect(r.constraint ?? '', id).toBe('');
+    }
+    expect(out.filter((i) => /constraint/i.test(i.message))).toEqual([]);
+  });
+  it('is not exported as required once the rule was edited: the edited rule has no XLSForm form', () => {
+    const edited = JSON.parse(JSON.stringify(q));
+    const ex = find(edited.item, 'phone').extension.find((e) => e.extension?.some((x) => x.valueId === 'xf-required-phone')).extension.find((x) => x.url === 'expression');
+    ex.valueString = 'true';
+    const out = [];
+    const r = rowsToObjects(toSheets(edited, { issues: out }).survey).rows.find((x) => x.name === 'phone');
+    expect(r.required ?? '').toBe('');
+    expect(out.some((i) => /constraint/i.test(i.message))).toBe(true);
+  });
+  it('a yes in the builder wins over the rule', () => {
+    const edited = JSON.parse(JSON.stringify(q));
+    find(edited.item, 'phone').required = true;
+    const r = rowsToObjects(toSheets(edited, {}).survey).rows.find((x) => x.name === 'phone');
+    expect(r.required).toBe('yes');
   });
 });
 
@@ -456,14 +634,15 @@ describe('the second review round', () => {
     const q2 = { resourceType: 'QuestionnaireResponse', item: [{ linkId: 'free', answer: [{ valueString: 'a b' }] }] };
     expect(fhirpath.evaluate(q2, toFhirPath(parseExpr("selected(${free}, 'b')"), c2), { resource: q2 })).toEqual([true]);
   });
-  it('dates are not added to or compared with text, and a number does not become a date', () => {
-    expect(toFhirPath(parseExpr('${d} + 7'), c2)).toBeNull();
+  it('dates are compared as dates, not with text, and a number does not become a date', () => {
+    expect(toFhirPath(parseExpr('${d} + 7'), c2)).toContain('+ 7 days)'); // days are added with their unit
+    expect(toFhirPath(parseExpr('${d} * 7'), c2)).toBeNull();
     expect(toFhirPath(parseExpr("${d} < '2025-01-01'"), c2)).toContain('@2025-01-01');
     expect(toFhirPath(parseExpr("${d} < 'soon'"), c2)).toBeNull();
     expect(toFhirPath(parseExpr('${nick} < ${d}'), c2)).toBeNull();
     expect(ev("${d} < '2025-01-01'")).toEqual([true]);
     expect(toFhirPath(parseExpr("${d} < date('2025-01-01')"), c2)).not.toBeNull();
-    expect(toFhirPath(parseExpr("date('2020-01-01') + 30"), c2)).toBeNull();
+    expect(toFhirPath(parseExpr("date('2020-01-01') + 30"), c2)).toBe('(@2020-01-01 + 30 days)');
   });
   it('every way of reading an answer in a repeat is refused for a form-wide expression', () => {
     const forms = ["${inrs} != ''", "${inrs} = ''", "'' = ${inrs}", '${inr} > 1', "selected(${inrm}, 'a')", 'count-selected(${inrm}) > 1'];

@@ -175,8 +175,11 @@ the person type their own answer. The <code>minimal</code> appearance gives a dr
 <code>begin repeat … end repeat</code> become groups that can be repeated.</li>
 <li><strong>Required, read-only, hint</strong> — a required question stays required; a hint on a
 question or a group becomes its help text. A <code>required</code> cell that holds a condition
-rather than yes/no cannot be held by FHIR: the question is optional and the text is
-kept and reported.</li>
+(such as <code>${age} &gt;= 18</code>) is not a yes/no: FHIR has no &quot;required when&quot; field, so the
+question is not marked required. Instead a rule is added that fails while the condition
+holds and the question is empty; exporting turns it back into the <code>required</code> cell. A
+condition that cannot be written as FHIRPath is kept as text and reported, and the
+question stays optional.</li>
 <li><strong>Default values</strong> — a default answer is kept. A default that is a calculation, such
 as <code>today()</code>, <code>now()</code> or <code>${weight} + 1</code>, is worked out once, when the form opens,
 from the answers present at that moment (so <code>${weight} + 1</code> stays empty while
@@ -201,7 +204,8 @@ over all entries of another repeat is). A condition that
 uses a function with no equivalent (for example <code>decimal-date-time</code>) is kept as text
 and reported: the question is always shown.</li>
 <li><strong>Calculations (<code>calculation</code>)</strong> — arithmetic over other numeric answers, <code>round</code>,
-<code>if</code>, <code>min</code>/<code>max</code>, <code>today()</code>, text functions (<code>concat</code>, <code>substr</code>, <code>string-length</code>,
+<code>if</code>, <code>min</code>/<code>max</code>, <code>today()</code> (also <code>today() + 7</code> or <code>${visit} - 30</code>, a date plus or
+minus a whole number of days, and the days between two dates), text functions (<code>concat</code>, <code>substr</code>, <code>string-length</code>,
 <code>starts-with</code>, <code>ends-with</code>, <code>contains</code>, <code>normalize-space</code>, <code>coalesce</code>), and counts and
 totals over answers (<code>count</code>, <code>sum</code>, <code>count-selected</code>) become a calculated expression. A
 calculation of type <code>calculate</code> is a hidden, read-only value. A calculation that

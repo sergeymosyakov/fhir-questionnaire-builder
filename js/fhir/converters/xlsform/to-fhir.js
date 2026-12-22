@@ -6,7 +6,7 @@
 //   required_message, constraint_message, extra (JSON of columns the importer has no field for), unconverted (JSON list of the
 //   columns whose text could not become FHIR, so the exporter may write them back), settings and choices (on the Questionnaire)
 import { classifyType, isTrue, parseBool, calculatesText, KNOWN_COLUMNS, TODAY, WHOLE_NUMBER, MAX_FIXED_REPEAT } from './types.js';
-import { parseExpr, toEnableWhen, toFhirPath, isExpression, isBoolean, resultType } from './expr.js';
+import { parseExpr, toEnableWhen, toFhirPath, isExpression, isBoolean, resultType, requiredWhenPath, requiredKey } from './expr.js';
 import { FHIR } from '../../urls/fhir.js';
 import { APP_URL } from '../../urls/app.js';
 
@@ -214,8 +214,20 @@ export function toFHIR(parsed, opts = {}) {
     const asQuestion = item.type !== 'group' && item.type !== 'display'; // only a question takes its messages back from the stored text; groups and notes keep the columns as extras
     if (isTrue(r.required) && item.type !== 'display') { item.required = true; if (asQuestion) keep('required_message', pick(r, 'required_message', lang)); }
     else if (r.required && parseBool(r.required) === null) {
-      keep('required', r.required); if (asQuestion) keep('required_message', pick(r, 'required_message', lang)); unconverted.push('required');
-      note('warning', r.__row, r.name, `required "${r.required}" is a condition, which FHIR cannot hold: it is kept but the question is optional.`);
+      keep('required', r.required); if (asQuestion) keep('required_message', pick(r, 'required_message', lang));
+      const fp = item.type === 'display' || item.type === 'group' || item.readOnly ? null : requiredWhenPath(r.name, parseExpr(r.required), { typeOf, repeatChain: chains.get(r) });
+      if (fp) { // FHIR has no required-when: a rule that fails while the condition holds and the question is empty
+        extensions.push({ url: FHIR.constraint, extension: [
+          { url: 'key', valueId: requiredKey(r.name) },
+          { url: 'severity', valueCode: 'error' },
+          { url: 'expression', valueString: fp },
+          { url: 'human', valueString: pick(r, 'required_message', lang) || 'This question is required.' },
+        ] });
+        note('info', r.__row, r.name, `required "${r.required}" is applied as a rule: the question must be answered while the condition holds (it is not marked required).`);
+      } else {
+        unconverted.push('required');
+        note('warning', r.__row, r.name, `required "${r.required}" is a condition, which FHIR cannot hold: it is kept but the question is optional.`);
+      }
     }
 
     if (r.relevant) {

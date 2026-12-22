@@ -21,7 +21,7 @@ import { fileURLToPath } from 'node:url';
 import { test, expect } from '@playwright/test';
 import { openDropdownItem, pickCustomSelect } from './helpers/dropdown.js';
 import { loadFixtureFile } from './helpers/load-fixture.js';
-import { commitInput } from './helpers/preview.js';
+import { commitInput, commitInputAndRender } from './helpers/preview.js';
 import { readZip, bytesToText } from '../../js/core/archive.js';
 import { writeWorkbook } from '../../js/fhir/converters/xlsform/xlsx.js';
 
@@ -78,6 +78,25 @@ test.describe('XLSForm import', () => {
     await page.locator('[data-preview-id="age"] input').first().fill('40');
     await commitInput(page);
     await expect(helper).toHaveClass(/lform-waiting/);
+  });
+
+  test('a required that is a condition applies while it holds', async ({ page }) => {
+    await start(page);
+    await loadXlsform(page, SAMPLE_XLSX);
+    await expect(page.locator('[data-preview-id="full_name"]')).toBeVisible({ timeout: 15_000 });
+    const guardian = page.locator('[data-preview-id="guardian"]');
+    const badge = guardian.locator('.preview-constraint-badge');
+    await page.locator('[data-preview-id="age"] input').first().fill('10');
+    await commitInputAndRender(page);
+    await expect(badge).toHaveClass(/preview-constraint-badge--fail/);
+    await guardian.locator('textarea, input').first().fill('Pat Lee');
+    await commitInputAndRender(page);
+    await expect(badge).not.toHaveClass(/preview-constraint-badge--fail/);
+    await page.locator('[data-preview-id="age"] input').first().fill('40');
+    await commitInputAndRender(page);
+    await guardian.locator('textarea, input').first().fill('');
+    await commitInputAndRender(page);
+    await expect(badge).not.toHaveClass(/preview-constraint-badge--fail/);
   });
 
   test('a condition inside a repeat follows its own entry', async ({ page }) => {
