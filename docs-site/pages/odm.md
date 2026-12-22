@@ -40,7 +40,9 @@ pick your file. The converter maps ODM concepts to FHIR:
   the usual operators and functions work (`+ - * div`, comparisons, `and`/`or`, `round`,
   `concat`, `not`). A formula in another language (Python, SAS), one that names
   a question the file does not define, or one whose result is not the type of the
-  question is not applied: it is kept, reported, and written back as it was.
+  question is not applied: it is kept, reported, and written back as it was. A formula
+  whose language is named **FHIRPath** (the builder writes its own calculations that
+  way, see below) is used as it is.
 - **Collection conditions** — a question or group with a collection condition
   (`ConditionDef`, written in XPath) is shown **unless** the condition holds: ODM says
   when a question is *not* collected, FHIR says when it is shown. While an answer the
@@ -76,15 +78,20 @@ lists what ODM cannot hold; you can export anyway.
   collection condition: ODM text that says when the question is *not* collected
   (`not(...)`, with the questions named by their identifiers). A condition that came
   from an ODM file is written back as it was while it is unchanged; conditions added in
-  the builder are joined to it. A condition with no ODM form (a date answer, a
-  condition written as FHIRPath) is reported and not exported.
+  the builder are joined to it. A show-when condition written as FHIRPath (the
+  "show when" expression) is written as a condition in FHIRPath, in the same way. A
+  structured condition that compares a date, or one that is joined to a FHIRPath
+  condition, is reported and not exported in part.
 - **Calculations** — a calculation that came from an ODM file is written back as its
-  `MethodDef` while the calculation is unchanged. A calculation made in the builder has
-  no ODM form and is reported.
+  `MethodDef` while the calculation is unchanged. A calculation made in the builder (or
+  one you changed) is written as a `MethodDef` whose formal expression is **FHIRPath**
+  (`Context="FHIRPath"`), with the questions it reads named by their identifiers (written as `linkId = '…'`, also `linkId = 'a' or 'b'`; a question that is not exported is reported). ODM
+  allows any language there; software that does not understand FHIRPath will not run
+  it, but this builder reads it back as the same calculation.
 - **Value sets** — a choice question that takes its answers from a value set on a
   server (a web address) is written with an external code list pointing there.
-- **Not exported** — notes (ODM has no static text), calculations made in the builder,
-  and attachment, reference and quantity answers (written as text) are reported.
+- **Not exported** — notes (ODM has no static text) and attachment, reference and
+  quantity answers (written as text) are reported.
 - **Names** — the identifiers of the file (OIDs) are the ones it came from; a question
   made in the builder gets an identifier made from its link id.
 

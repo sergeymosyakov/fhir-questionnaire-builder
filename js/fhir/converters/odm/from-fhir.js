@@ -94,11 +94,21 @@ export function toOdm(q, opts = {}) {
   const methodFor = (item, sameKind) => {
     const m = stored(item, 'method', null);
     const calc = fhirExt(item, FHIR.calculatedExpression)[0]?.valueExpression?.expression;
-    if (!m?.def) return null;
-    if (!sameKind) { warn(item.linkId, `The type of "${item.linkId}" was changed, so its imported calculation is not exported.`); return null; }
-    if (m.fp ? calc !== m.fp : calc) return null; // changed, removed or (for one that was never applied) replaced in the builder: the calculation made there is reported as dropped
-    return defOid('method', m.def);
+    if (m?.def && !sameKind) warn(item.linkId, `The type of "${item.linkId}" was changed, so its imported calculation is not exported.`);
+    else if (m?.def && (m.fp ? calc === m.fp : !calc)) return defOid('method', m.def);
+    else if (m?.def && calc) warn(item.linkId, `The imported calculation of "${item.linkId}" was replaced in the builder: the calculation made there is exported instead.`);
+    if (!calc) return null;
+    // a calculation made in the builder: its FHIRPath, with the questions it reads named by OID
+    return defOid('method', { oid: id(`M.${item.linkId}`), name: `${item.linkId} calculation`, type: 'Computation', description: [{ lang: defLang, text: `The calculation of "${item.linkId}".` }], formal: [{ context: 'FHIRPath', text: calc }] }, () => [{ context: 'FHIRPath', text: oidsIn(calc, item.linkId) }]);
   };
+  // the linkId of each question a FHIRPath names (`linkId = 'a'`, or `linkId = 'a' or 'b'`), as the OID it was exported with; a question that is not exported is reported
+  const LIT = "'((?:[^'\\\\]|\\\\.)*)'";
+  const oidsIn = (fp, linkId) => fp.replace(new RegExp(`linkId\\s*=\\s*${LIT}(?:\\s+or\\s+${LIT})*`, 'g'), (whole) => whole.replace(new RegExp(LIT, 'g'), (m, name) => {
+    const o = oidOf.get(name.replace(/\\(.)/g, '$1'));
+    if (!o) { unresolved.push([linkId, name]); return m; }
+    return `'${o.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
+  }));
+  const unresolved = [];
   // the collection condition: the imported one while unchanged, joined with the show-when conditions of the builder; one made of them otherwise
   const conditionFor = (item, what) => {
     const c = stored(item, 'condition', null);
@@ -107,8 +117,10 @@ export function toOdm(q, opts = {}) {
     const stillThere = !!c?.def && (c.fp ? ewe === c.fp : !ewe);
     const holds = stillThere && (!has || !!xpathOf(c.def)); // a condition in another language cannot be joined to one made in the builder
     if (stillThere && !holds) warn(item.linkId, `The imported collection condition of ${what} "${item.linkId}" is written in ${c.def.formal?.[0]?.context || 'another language'} and cannot be joined to the show-when condition made in the builder: only the show-when condition is exported.`);
-    const lost = (ewe && !holds) ? 'the FHIRPath show-when condition' : null;
-    if (lost) warn(item.linkId, `For ${what} "${item.linkId}" ${lost} has no ODM form here and is not exported.`);
+    if (ewe && !holds && has) warn(item.linkId, `For ${what} "${item.linkId}" the FHIRPath show-when condition cannot be joined to the show-when conditions made in the builder: only the latter is exported.`);
+    if (!has && ewe && !holds) { // a FHIRPath show-when condition: written as it is, as the condition under which the question is not collected
+      return defOid('cond', { oid: id(`CD.${item.linkId}`), name: `${item.linkId} not shown`, type: '', description: [{ lang: defLang, text: `${what[0].toUpperCase()}${what.slice(1)} "${item.linkId}" is not collected unless its show-when condition holds.` }], formal: [{ context: 'FHIRPath', text: ewe }] }, () => [{ context: 'FHIRPath', text: `((${oidsIn(ewe, item.linkId)}) ~ true).not()` }]);
+    }
     if (!has) return holds ? defOid('cond', c.def) : null;
     const base = holds ? xpathOf(c.def) : null;
     const name = `${item.linkId} not shown`;
@@ -171,7 +183,6 @@ export function toOdm(q, opts = {}) {
     const dropped = [];
     const methodOid = methodFor(item, sameKind);
     const conditionOid = conditionFor(item, 'the question');
-    if (fhirExt(item, FHIR.calculatedExpression).length && !methodOid) dropped.push('the calculation');
     if (item.repeats) dropped.push(choice ? 'the possibility to give several answers' : 'the repetition of the question');
     if (dropped.length) warn(item.linkId, `For "${item.linkId}" ${dropped.join(' and ')} ${dropped.length > 1 ? 'have' : 'has'} no ODM form here and ${dropped.length > 1 ? 'are' : 'is'} not exported.`);
 
@@ -305,6 +316,7 @@ export function toOdm(q, opts = {}) {
     '',
   ];
   deferredChecks.forEach((check) => check());
+  for (const [from, name] of unresolved) warn(from, `A FHIRPath formula of "${from}" reads the question "${name}", which is not exported (a note, or not in the questionnaire): that reference is written as it is and finds no answer.`);
   const extras = [...new Set((q.extension || []).map((e) => e?.url).filter((u) => u && !u.startsWith(NS) && !u.endsWith('builder-target-version')))];
   if (extras.length) warn('', `Questionnaire extension(s) ${extras.map((u) => `"${u.split('/').pop()}"`).join(', ')} have no ODM form and are not exported.`);
   const metadata = ['publisher', 'useContext', 'purpose', 'copyright', 'contact'].filter((f) => q[f]);
