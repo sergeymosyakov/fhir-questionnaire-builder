@@ -22,7 +22,15 @@ const fpMock = {
   }),
 };
 
-const { buildVarEnv, evalCalcNodes } = await import('../js/fhir/calc.js');
+const { buildVarEnv, evalCalcNodes, withWhole } = await import('../js/fhir/calc.js');
+
+describe('withWhole', () => {
+  it('adds the whole response as the reserved %whole, over a variable of that name', () => {
+    const qr = { resourceType: 'QuestionnaireResponse' };
+    expect(withWhole({ a: 1 }, qr)).toEqual({ a: 1, whole: qr });
+    expect(withWhole({ whole: 'mine' }, qr).whole).toBe(qr);
+  });
+});
 
 // ── buildVarEnv ───────────────────────────────────────────────────────────────
 describe('buildVarEnv', () => {

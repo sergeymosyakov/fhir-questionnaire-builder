@@ -17,6 +17,9 @@ export const NONEMPTY_TYPES  = new Set(['text', 'number', 'date', 'dateTime', 't
 /** follows FHIR spec — required defaults to false; only true when explicitly set */
 export const isMandatory = node => node.mandatory === true;
 
+/** The response an expression at `path` reads: that repeat entry's own answers, or the whole response outside a repeat. */
+export const scopedQR = (ctx, path) => (path?.length && ctx?.qrFor ? ctx.qrFor(path) : ctx?.qr);
+
 // Evaluate FHIR questionnaire-constraint[] against current value.
 // Returns true if all error-severity constraints pass (or there are none).
 export function evalConstraints(node, fp, qr, varEnv) {

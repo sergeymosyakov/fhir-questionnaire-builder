@@ -2,6 +2,7 @@
 // ctx: { answerStore, fp, qr, envVars } — the answers read, fhirpath + QuestionnaireResponse + variable env
 // (fp, qr and envVars are needed only for enableWhenExpression)
 import { fhirModel } from './fhir/fhir-model.js';
+import { scopedQR } from './fhir/form-checks.js';
 import { splitCodes } from './fhir/checklist-codec.js';
 import { isCoded } from './fhir/open-choice-value.js';
 
@@ -134,10 +135,14 @@ function isNodeVisible(node, ctx, path) {
   }
   if (node.enableWhenExpression && ctx.fp && ctx.qr) {
     try {
-      const env = { resource: ctx.qr, ...(ctx.envVars || {}) };
-      const result = ctx.fp.evaluate(ctx.qr, node.enableWhenExpression, env, fhirModel());
+      const qr = scopedQR(ctx, path);
+      const env = { resource: qr, ...(ctx.envVars || {}) };
+      const result = ctx.fp.evaluate(qr, node.enableWhenExpression, env, fhirModel());
       return result[0] === true;
-    } catch { return false; }
+    } catch (e) {
+      console.warn(`enableWhenExpression of "${node.id}" failed to evaluate:`, e.message);
+      return false;
+    }
   }
   return true;
 }

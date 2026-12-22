@@ -35,18 +35,18 @@ export class GroupNode extends BaseNode {
     if (this._calculatedExpr) {
       if (this.constraint?.length) {
         const { ctx: rcCtx, cEnv: rcCEnv } = rc;
-        return { hasCondition: true, displayOk: rc.evalConstraints(this, rcCtx.fp, rcCtx.qr, rcCEnv) };
+        return { hasCondition: true, displayOk: rc.evalConstraints(this, rcCtx.fp, rc.qrAt(rc.instancePath), rcCEnv) };
       }
       return { hasCondition: false, displayOk: true };
     }
     const descendantItems = rc.visible.filter(r =>
       r.node.type === 'item' && !r.disabled && !r.hidden && isDescendant(r.node.id, this)
     );
-    const relevantItems = descendantItems.filter(r => isRelevantItem(r.node, rc));
+    const relevantItems = descendantItems.filter(r => isRelevantItem(r.node, rc, r.path));
     if (relevantItems.length === 0) return { hasCondition: false, displayOk: true };
     const { ctx, cEnv } = rc;
-    const itemOk = k => k.ok && rc.calcFormOk(k.node) &&
-      (!k.node.constraint?.length || rc.evalConstraints(k.node, ctx.fp, ctx.qr, cEnv));
+    const itemOk = k => k.ok && rc.calcFormOk(k.node, k.path) &&
+      (!k.node.constraint?.length || rc.evalConstraints(k.node, ctx.fp, rc.qrAt(k.path), cEnv));
     const displayOk = this.logicWithParent === 'OR'
       ? relevantItems.some(itemOk)
       : relevantItems.every(itemOk);
@@ -58,12 +58,12 @@ export class GroupNode extends BaseNode {
   refreshIcon(rc) {
     const entry = rc.groupIconMap.get(this.id);
     if (!entry) return;
-    const { icon, descendants } = entry;
+    const { icon, descendants, path } = entry;
     const { ctx } = rc;
     // Calculated group: its own expression drives it, children are irrelevant.
     if (this._calculatedExpr) {
       if (this.constraint?.length) {
-        const ok = rc.evalConstraints(this, ctx.fp, ctx.qr, ctx.envVars || {});
+        const ok = rc.evalConstraints(this, ctx.fp, rc.qrAt(path), ctx.envVars || {});
         icon.className   = ok ? 'icon-ok' : 'icon-fail';
         icon.textContent = ok ? '\u2713' : '\u2717';
       } else {
@@ -72,14 +72,14 @@ export class GroupNode extends BaseNode {
       }
       return;
     }
-    const relevant = descendants.filter(r => isRelevantItem(r.node, rc));
+    const relevant = descendants.filter(r => isRelevantItem(r.node, rc, r.path));
     if (relevant.length === 0) {
       icon.className   = 'icon-ok';
       icon.textContent = '\u2713';
       return;
     }
-    const itemOk = k => k.ok && rc.calcFormOk(k.node) &&
-      (!k.node.constraint?.length || rc.evalConstraints(k.node, ctx.fp, ctx.qr, ctx.envVars || {}));
+    const itemOk = k => k.ok && rc.calcFormOk(k.node, k.path) &&
+      (!k.node.constraint?.length || rc.evalConstraints(k.node, ctx.fp, rc.qrAt(k.path), ctx.envVars || {}));
     const ok = this.logicWithParent === 'OR'
       ? relevant.some(itemOk)
       : relevant.every(itemOk);
@@ -190,7 +190,7 @@ export class GroupNode extends BaseNode {
     const descendants = rc.visible.filter(r =>
       r.node.type === 'item' && !r.disabled && !r.hidden && isDescendant(r.node.id, this)
     );
-    if (iconEl) rc.groupIconMap.set(this.id, { icon: iconEl, descendants, node: this });
+    if (iconEl) rc.groupIconMap.set(this.id, { icon: iconEl, descendants, node: this, path: rc.instancePath });
 
     if (this._previewCollapsed) return;
 

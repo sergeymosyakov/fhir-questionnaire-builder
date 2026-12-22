@@ -13,12 +13,15 @@ export function buildVarEnv(variables, qr, fp) {
   for (const v of variables) {
     if (!v.name || !v.expression) continue;
     try {
-      const result = fp.evaluate(qr, v.expression, { resource: qr, ...env }, fhirModel());
+      const result = fp.evaluate(qr, v.expression, { resource: qr, ...env, whole: qr }, fhirModel());
       env[v.name] = Array.isArray(result) && result.length === 1 ? result[0] : result;
     } catch (_e) { /* skip variables whose expression fails */ }
   }
   return env;
 }
+
+/** Variable environment plus `%whole`, the whole response (a rule inside a repeat sees only its entry through %resource); the name is reserved. */
+export const withWhole = (env, qr) => ({ ...env, whole: qr });
 
 // Flatten a tree of nodes into { id → node }.
 function indexNodes(nodes, map = new Map()) {
@@ -82,12 +85,22 @@ function scopeValues(values, path) {
   const root = Object.fromEntries(Object.entries(values).map(([k, v]) => [k, Array.isArray(v) ? v : [v]])); // a calc outside the group stored a bare value
   let cur = root;
   for (const { id, idx } of path) {
-    const entry = { ...cur[id][idx] };
+    const entry = { ...cur[id]?.[idx] };
     cur[id] = [entry];
     cur = entry;
   }
   return root;
 }
+
+/** Copy of an answer map that later edits to the store cannot reach (arrays and plain objects copied, leaves shared). */
+export const answersSnapshot = (v) => {
+  if (Array.isArray(v)) return v.map(answersSnapshot);
+  if (v && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, answersSnapshot(x)]));
+  return v;
+};
+
+/** QuestionnaireResponse holding only the entry at `path` of each repeating group on it. */
+export const entryQR = (base, values, resolve, path) => buildQR(base, scopeValues(values, path), resolve, { itemText: true });
 
 function findQrItem(items, id) {
   for (const it of items || []) {

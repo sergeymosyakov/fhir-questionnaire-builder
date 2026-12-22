@@ -202,8 +202,8 @@ Stored in `questDoc.meta` (`js/fhir/quest-document.js`). Populated on import, wr
 |---|---|---|
 | `enableWhen[]` | `item.enableWhen[]` | shallow-copied on export; re-parsed on import |
 | `enableBehavior` | `item.enableBehavior` | written when `enableWhen.length > 1` (que-12 required) **or** when explicitly set to `'any'`; value is `'any'` or `'all'`; default `'all'` is omitted when only one `enableWhen` condition exists |
-| `enableWhenExpression` | SDC `sdc-questionnaire-enableWhenExpression` ext | FHIRPath string; omitted if empty |
-| `constraint[]` | `questionnaire-constraint` ext entries | round-trip safe |
+| `enableWhenExpression` | SDC `sdc-questionnaire-enableWhenExpression` ext | FHIRPath string; omitted if empty; inside a repeating group `%resource` is that entry only, `%whole` is the whole response |
+| `constraint[]` | `questionnaire-constraint` ext entries | round-trip safe; inside a repeating group evaluated per entry (`%resource` = that entry, `%whole` = whole response) |
 | `logicWithParent: 'OR'` | AND/OR preview badge | Exported as `questionnaire-constraint` (key `ITLH_NS:group-or`) with FHIRPath over child linkIds; restored on import |
 | `logicWithParent: 'AND'` | *(default)* | No constraint generated; restored as default on import |
 | `children` | `item.item[]` | recursive |

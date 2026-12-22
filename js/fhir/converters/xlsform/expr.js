@@ -152,7 +152,7 @@ export function toEnableWhen(ast, ctx) {
 }
 
 // ── FHIRPath ────────────────────────────────────────────────────────────────
-// ctx: { typeOf, self?, noRepeatRefs? (refuse a question inside a repeat: a form-wide path reads its first entry for every entry),
+// ctx: { typeOf, self?, noRepeatRefs? (refuse a question inside a repeat: a default is not evaluated per entry),
 //        legacy? (the first release's output, to recognise text stored by it) }
 const NUMBER_TYPES = ['integer', 'decimal'];
 const TEXT_TYPES = ['string', 'text', 'url', 'choice'];

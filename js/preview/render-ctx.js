@@ -34,6 +34,7 @@ export function createRenderCtx() {
     hasEnforceableRule: null, // function(node) → bool
     showsCheckIcon:     null, // function(node) → bool
     evalConstraints: null, // function(node, fp, qr, env) → bool
+    qrAt:            null, // function(path) → the response an expression at that repeat path reads
     getValue:       null, // function(id) → any
     getAll:         null, // function(id) → any[]  (all answers incl. repeat rows)
     set:            null, // function(id, v) — write a single answer (repeat rows)
@@ -72,3 +73,6 @@ export function uiStr(key, rc) {
   if (!rc?.activeLanguage) return fallback;
   return rc.translations?.[rc.activeLanguage]?.ui?.[key] ?? fallback;
 }
+
+/** `rc` reading the answers as they stand now (`latest`, the newest evaluation context), without touching the one the last render used. */
+export const withLatestCtx = (rc, latest) => (latest ? Object.assign(Object.create(rc), { ctx: latest, cEnv: latest.envVars }) : rc);
