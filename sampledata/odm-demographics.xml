@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ODM xmlns="http://www.cdisc.org/ns/odm/v1.3" ODMVersion="1.3.2" FileType="Snapshot" FileOID="ODM.DEMO.1" CreationDateTime="2026-01-15T09:00:00Z" Originator="FHIR Questionnaire Builder sample">
+  <Study OID="S.DEMO">
+    <GlobalVariables>
+      <StudyName>Demographics and adverse events</StudyName>
+      <StudyDescription>A small clinical-data-capture form: demographics, then a repeating adverse-event log.</StudyDescription>
+      <ProtocolName>DEMO-001</ProtocolName>
+    </GlobalVariables>
+    <BasicDefinitions/>
+    <MetaDataVersion OID="MDV.1" Name="Version 1">
+      <Protocol>
+        <StudyEventRef StudyEventOID="SE.SCREEN" OrderNumber="1" Mandatory="Yes"/>
+      </Protocol>
+      <StudyEventDef OID="SE.SCREEN" Name="Screening" Repeating="No" Type="Scheduled">
+        <FormRef FormOID="F.DM" OrderNumber="1" Mandatory="Yes"/>
+      </StudyEventDef>
+      <FormDef OID="F.DM" Name="Demographics and adverse events" Repeating="No">
+        <Description>
+          <TranslatedText xml:lang="en">Demographics and adverse events</TranslatedText>
+          <TranslatedText xml:lang="fr">Démographie et événements indésirables</TranslatedText>
+        </Description>
+        <ItemGroupRef ItemGroupOID="IG.DM" OrderNumber="1" Mandatory="Yes"/>
+        <ItemGroupRef ItemGroupOID="IG.AE" OrderNumber="2" Mandatory="No"/>
+      </FormDef>
+      <ItemGroupDef OID="IG.DM" Name="DM" Repeating="No" Domain="DM">
+        <Description>
+          <TranslatedText xml:lang="en">About the participant</TranslatedText>
+          <TranslatedText xml:lang="fr">À propos du participant</TranslatedText>
+        </Description>
+        <ItemRef ItemOID="I.SUBJID" OrderNumber="1" Mandatory="Yes"/>
+        <ItemRef ItemOID="I.AGE" OrderNumber="2" Mandatory="Yes"/>
+        <ItemRef ItemOID="I.SEX" OrderNumber="3" Mandatory="Yes"/>
+        <ItemRef ItemOID="I.BRTHDTC" OrderNumber="4" Mandatory="No"/>
+        <ItemRef ItemOID="I.WEIGHT" OrderNumber="5" Mandatory="No"/>
+        <ItemRef ItemOID="I.CONSENT" OrderNumber="6" Mandatory="Yes"/>
+      </ItemGroupDef>
+      <ItemGroupDef OID="IG.AE" Name="AE" Repeating="Yes" Domain="AE">
+        <Description>
+          <TranslatedText xml:lang="en">Adverse events</TranslatedText>
+          <TranslatedText xml:lang="fr">Événements indésirables</TranslatedText>
+        </Description>
+        <ItemRef ItemOID="I.AETERM" OrderNumber="1" Mandatory="Yes"/>
+        <ItemRef ItemOID="I.AESEV" OrderNumber="2" Mandatory="Yes"/>
+        <ItemRef ItemOID="I.AESTDTC" OrderNumber="3" Mandatory="No"/>
+        <ItemRef ItemOID="I.AENOTE" OrderNumber="4" Mandatory="No"/>
+      </ItemGroupDef>
+      <ItemDef OID="I.SUBJID" Name="SUBJID" DataType="text" Length="12" SDSVarName="SUBJID">
+        <Question>
+          <TranslatedText xml:lang="en">Subject identifier</TranslatedText>
+          <TranslatedText xml:lang="fr">Identifiant du sujet</TranslatedText>
+        </Question>
+        <Alias Context="SDTM" Name="DM.SUBJID"/>
+      </ItemDef>
+      <ItemDef OID="I.AGE" Name="AGE" DataType="integer" Length="3">
+        <Question>
+          <TranslatedText xml:lang="en">Age (years)</TranslatedText>
+          <TranslatedText xml:lang="fr">Âge (années)</TranslatedText>
+        </Question>
+        <RangeCheck Comparator="GE" SoftHard="Hard">
+          <CheckValue>18</CheckValue>
+          <ErrorMessage><TranslatedText xml:lang="en">Participants must be 18 or older.</TranslatedText></ErrorMessage>
+        </RangeCheck>
+        <RangeCheck Comparator="LE" SoftHard="Soft">
+          <CheckValue>100</CheckValue>
+          <ErrorMessage><TranslatedText xml:lang="en">An age above 100 is unusual: please check.</TranslatedText></ErrorMessage>
+        </RangeCheck>
+        <Alias Context="SDTM" Name="DM.AGE"/>
+      </ItemDef>
+      <ItemDef OID="I.SEX" Name="SEX" DataType="text" Length="1">
+        <Question>
+          <TranslatedText xml:lang="en">Sex</TranslatedText>
+          <TranslatedText xml:lang="fr">Sexe</TranslatedText>
+        </Question>
+        <CodeListRef CodeListOID="CL.SEX"/>
+      </ItemDef>
+      <ItemDef OID="I.BRTHDTC" Name="BRTHDTC" DataType="date">
+        <Question><TranslatedText xml:lang="en">Date of birth</TranslatedText></Question>
+      </ItemDef>
+      <ItemDef OID="I.WEIGHT" Name="WEIGHT" DataType="float" Length="5" SignificantDigits="1">
+        <Question><TranslatedText xml:lang="en">Weight (kg)</TranslatedText></Question>
+        <RangeCheck Comparator="GT" SoftHard="Hard">
+          <CheckValue>0</CheckValue>
+          <ErrorMessage><TranslatedText xml:lang="en">The weight must be above zero.</TranslatedText></ErrorMessage>
+        </RangeCheck>
+      </ItemDef>
+      <ItemDef OID="I.CONSENT" Name="CONSENT" DataType="boolean">
+        <Question><TranslatedText xml:lang="en">The participant gave written consent</TranslatedText></Question>
+      </ItemDef>
+      <ItemDef OID="I.AETERM" Name="AETERM" DataType="text" Length="200">
+        <Question><TranslatedText xml:lang="en">Adverse event (term)</TranslatedText></Question>
+      </ItemDef>
+      <ItemDef OID="I.AESEV" Name="AESEV" DataType="text" Length="8">
+        <Question><TranslatedText xml:lang="en">Severity</TranslatedText></Question>
+        <CodeListRef CodeListOID="CL.AESEV"/>
+      </ItemDef>
+      <ItemDef OID="I.AESTDTC" Name="AESTDTC" DataType="date">
+        <Question><TranslatedText xml:lang="en">Start date</TranslatedText></Question>
+      </ItemDef>
+      <ItemDef OID="I.AENOTE" Name="AENOTE" DataType="text" Length="1000">
+        <Question><TranslatedText xml:lang="en">Notes</TranslatedText></Question>
+      </ItemDef>
+      <CodeList OID="CL.SEX" Name="Sex" DataType="text">
+        <CodeListItem CodedValue="F">
+          <Decode><TranslatedText xml:lang="en">Female</TranslatedText><TranslatedText xml:lang="fr">Femme</TranslatedText></Decode>
+        </CodeListItem>
+        <CodeListItem CodedValue="M">
+          <Decode><TranslatedText xml:lang="en">Male</TranslatedText><TranslatedText xml:lang="fr">Homme</TranslatedText></Decode>
+        </CodeListItem>
+        <CodeListItem CodedValue="U">
+          <Decode><TranslatedText xml:lang="en">Unknown</TranslatedText><TranslatedText xml:lang="fr">Inconnu</TranslatedText></Decode>
+        </CodeListItem>
+      </CodeList>
+      <CodeList OID="CL.AESEV" Name="Severity" DataType="text">
+        <EnumeratedItem CodedValue="MILD"/>
+        <EnumeratedItem CodedValue="MODERATE"/>
+        <EnumeratedItem CodedValue="SEVERE"/>
+      </CodeList>
+    </MetaDataVersion>
+  </Study>
+</ODM>

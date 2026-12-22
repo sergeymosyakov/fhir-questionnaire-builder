@@ -1,17 +1,15 @@
 // ── Docs portal viewer ────────────────────────────────────────────────────────
-// A dependency-free Markdown documentation viewer. Content lives as Markdown
+// A Markdown documentation viewer (Markdown rendering goes through js/core/markdown.js). Content lives as Markdown
 // files under docs-site/pages/, listed in docs-site/manifest.json. This engine
 // is generic and fixed-size: it does not grow as documentation grows — adding a
 // page means adding a .md file + a manifest entry, never editing HTML.
 //
-// Rendering uses the marked + DOMPurify libraries already shipped in lib/.
 // Routing:  #/<page-id>   (e.g. #/what-is-this)
 // ─────────────────────────────────────────────────────────────────────────────
+import { renderMarkdown as markdownToHtml } from '../js/core/markdown.js';
+
 (function () {
   'use strict';
-
-  const marked    = window.marked;
-  const DOMPurify = window.DOMPurify;
 
   const contentEl = document.getElementById('docContent');
   const sidebarEl = document.getElementById('docSidebar');
@@ -100,7 +98,9 @@
 
   // ── Rendering ────────────────────────────────────────────────────────────────
   function renderMarkdown(md) {
-    contentEl.innerHTML = DOMPurify.sanitize(marked.parse(md));
+    const html = markdownToHtml(md);
+    if (html === null) contentEl.textContent = md; // a library did not load: show the source
+    else contentEl.innerHTML = html;
     rewriteLinks();
     addHeadingAnchors();
     buildToc();

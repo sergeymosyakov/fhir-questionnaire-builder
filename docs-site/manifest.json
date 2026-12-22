@@ -41,6 +41,7 @@
         { "id": "embed-renderer", "title": "Embed the renderer", "file": "embed-renderer.md" },
         { "id": "redcap", "title": "REDCap import/export", "file": "redcap.md" },
         { "id": "xlsform", "title": "XLSForm import/export", "file": "xlsform.md" },
+        { "id": "odm", "title": "CDISC ODM import/export", "file": "odm.md" },
         { "id": "cloud-save", "title": "Cloud save", "file": "cloud-save.md" }
       ]
     },

@@ -334,6 +334,20 @@ export class PreviewForm {
   // The stashed context, unless entries were added or removed after it was built
   _pending() { return usablePending(this._pendingCtx, this._entryChanges); }
 
+  // The pass/fail icon and the constraint badge of every rendered item, from the answers as they stand (no rebuild).
+  _refreshItemMarks(results) {
+    const _rc = this._rc;
+    for (const r of results) {
+      if (!r.visible) continue;
+      const iconEl = r.node._iconEl;
+      if (!iconEl || !document.contains(iconEl)) continue;
+      const { displayOk } = r.node._evalCondition?.(r, _rc) ?? { displayOk: true };
+      iconEl.className   = displayOk ? 'icon-ok' : 'icon-fail';
+      iconEl.textContent = displayOk ? '\u2713' : '\u2717';
+      r.node.refreshConstraintBadge?.(_rc);
+    }
+  }
+
   // Group icons and the form badge from the newest evaluation: a keystroke during this render has already produced a newer one than `ctx`.
   _refreshStatus(visible, ctx, statusBadge) {
     const latest = this._pending() ?? ctx;
@@ -555,15 +569,7 @@ export class PreviewForm {
         // ── Fast path: only values changed ────────────────────────────────
         // REFRESH_CALC_BADGES already updated badge elements in-place.
         // Refresh validity icons and meta outputs without touching the DOM.
-        for (const r of results) {
-          if (!r.visible) continue;
-          const iconEl = r.node._iconEl;
-          if (!iconEl || !document.contains(iconEl)) continue;
-          const { displayOk } = r.node._evalCondition?.(r, _rc) ?? { displayOk: true };
-          iconEl.className   = displayOk ? 'icon-ok' : 'icon-fail';
-          iconEl.textContent = displayOk ? '\u2713' : '\u2717';
-          r.node.refreshConstraintBadge?.(_rc);
-        }
+        this._refreshItemMarks(results);
         this._refreshStatus(visible, ctx, statusBadge);
         search.refresh();
         this._updateJsonView();
@@ -612,14 +618,7 @@ export class PreviewForm {
       this._lastRepCounts  = curCounts;
       this._lastRepDataSz  = curDataSz;
       // Refresh icons across all visible items (a repeat add may change required state)
-      for (const r of results) {
-        if (!r.visible) continue;
-        const iconEl = r.node._iconEl;
-        if (!iconEl || !document.contains(iconEl)) continue;
-        const { displayOk } = r.node._evalCondition?.(r, _rc) ?? { displayOk: true };
-        iconEl.className   = displayOk ? 'icon-ok' : 'icon-fail';
-        iconEl.textContent = displayOk ? '\u2713' : '\u2717';
-      }
+      this._refreshItemMarks(results);
       this._refreshStatus(visible, ctx, statusBadge);
       search.refresh();
       this._updateJsonView();

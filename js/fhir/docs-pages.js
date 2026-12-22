@@ -1,5 +1,5 @@
 // Static, crawlable twin of every docs-viewer page (guide/<id>.html) — generated, never hand-edited.
-import { Marked } from 'marked';
+import { createMarkdown } from '../core/markdown-static.js';
 import { renderStaticPage, esc, SITE } from './static-page.js';
 
 const slug = (t) => t.toLowerCase().replace(/[^\w]+/g, '-').replace(/^-+|-+$/g, '');
@@ -20,7 +20,7 @@ function plain(tokens) {
 export function renderDocMarkdown(md, fileToId) {
   const toc = [];
   const seen = new Set();
-  const marked = new Marked({
+  const markdown = createMarkdown({
     renderer: {
       // Raw HTML in a page is shown as text, never emitted.
       html: ({ text }) => esc(text),
@@ -47,8 +47,8 @@ export function renderDocMarkdown(md, fileToId) {
       },
     },
   });
-  const html = marked.parse(md);
-  const firstPara = marked.lexer(md).find((t) => t.type === 'paragraph');
+  const html = markdown.parse(md);
+  const firstPara = markdown.tokens(md).find((t) => t.type === 'paragraph');
   const text = plain(firstPara?.tokens ?? []).replace(/\s+/g, ' ').trim();
   return { html, toc, summary: text.length > 200 ? `${text.slice(0, 197).replace(/\s+\S*$/, '')}…` : text };
 }

@@ -310,7 +310,8 @@ Split out of `docs/CONTEXT.md` (see that file for the rest of the architecture d
 | `js/fhir/converters/redcap/from-fhir.js` | `fromFHIR(questJson) → CSV string` — FHIR → REDCap CSV; if `redcap/*` extensions present → exact round-trip; otherwise best-effort with branching/choices reconstruction |
 | `js/core/fhirpath.js` | The only module that reads the fhirpath.js globals: `getFhirpath()` (undefined until the script loads), `fhirModel()` (R4 model) |
 | `js/core/html-sanitizer.js` | The only module that knows the HTML sanitiser (DOMPurify): `canSanitize()`, `sanitizeHtml(html)` → string, or null when it is not loaded |
-| `js/core/markdown.js` | The only module that knows the Markdown library (marked): `renderMarkdownInline(md)` → sanitised HTML, or null when the parser or sanitiser is not loaded |
+| `js/core/markdown.js` | The only module that knows the Markdown library (marked) in the browser: `renderMarkdownInline(md)` / `renderMarkdown(md)` → sanitised HTML, or null when the parser or sanitiser is not loaded (the docs viewer uses the block one) |
+| `js/core/markdown-static.js` | The only module that imports the `marked` package, for the Node-side page generator (`js/fhir/docs-pages.js`): `createMarkdown(options)` → `{ parse, tokens }` |
 | `js/core/archive.js` | The only module that knows the ZIP library (fflate): `readZip(bytes) → Map`, `writeZip(files) → bytes`, `bytesToText`, `textToBytes`; caps unpacked size; a test fails when anything else imports the library |
 | `js/fhir/converters/xlsform/xlsx.js` | Minimal `.xlsx` reader/writer — `readWorkbook(bytes)`, `writeWorkbook(sheets)`, `rowsToObjects(rows)`; text cells only |
 | `js/fhir/converters/xlsform/parse.js` | `parseXlsform(bytes) → { survey, choices, settings }` |
@@ -322,6 +323,14 @@ Split out of `docs/CONTEXT.md` (see that file for the rest of the architecture d
 | `js/fhir/converters/xlsform/to-fhir.js` | `toFHIR(parsed, opts) → Questionnaire`; originals kept in `fhir-qb.app/xlsform/*` extensions |
 | `js/fhir/converters/xlsform/from-fhir.js` | `toSheets(q)` / `fromFHIR(q) → .xlsx bytes`; stored originals are written back only while they still match |
 | `js/fhir/converters/xlsform/index.js` | Re-exports the converter and registers `XLSFormCompatValidator` |
+| `js/fhir/converters/odm/xml.js` | `parseXml(text)` — a small XML reader with no DOM and no DTD (DOCTYPE refused, only predefined and numeric character references): elements with `localName`, `children`, `textContent`, `getAttribute`; throws for text that is not well-formed |
+| `js/fhir/converters/odm/parse.js` | `parseOdm(xmlText) → { study, mdv, events, forms, itemGroups, items, codeLists, … }` — the first MetaDataVersion of a CDISC ODM 1.3 file (read with `xml.js`); throws for a text that is not ODM |
+| `js/fhir/converters/odm/validate.js` | `validateOdm(model) → Issue[]` — no form, references to undefined groups/items/code lists, calculations and conditions that are not converted, external lists, unsupported data types |
+| `js/fhir/converters/odm/to-fhir.js` | `toFHIR(model, opts) → Questionnaire` — forms/item groups/items/code lists, range checks as questionnaire-constraint (`rangeCheckPath`), other languages as translations; originals kept in `fhir-qb.app/odm/*` extensions |
+| `js/fhir/converters/odm/from-fhir.js` | `toOdm(q, { issues?, now? }) → ODM 1.3.2 XML` (exported as `fromFHIR`) — one study/event/form, item groups (nested groups flattened), items, code lists; stored originals written back while they still hold |
+| `js/fhir/converters/odm/index.js` | Re-exports the converter and registers `OdmCompatValidator` |
+| `js/fhir/validators/odm-compat.js` | `OdmCompatValidator` — what an ODM export cannot hold (the issues `toOdm` reports) |
+| `js/fhir/formats/odm.js` | Registers the `odm` export format (`.xml`) |
 | `js/fhir/formats/xlsform.js` | Self-registers the XLSForm export format (`ext:'xlsx'`, `build()` calls `fromFHIR`) |
 | `js/fhir/validators/xlsform-compat.js` | `XLSFormCompatValidator` — `id='xlsform-compat'`; reports what XLSForm cannot hold; enabled only during XLSForm export |
 | `js/fhir/converters/redcap/index.js` | Self-registration entry point — re-exports `toFHIR`, `fromFHIR`, `parseCSV`, `validateCSV`; creates and registers `redcapCompatValidator` (`enabled=false`) into `validatorRegistry` |
@@ -707,10 +716,13 @@ Split out of `docs/CONTEXT.md` (see that file for the rest of the architecture d
 | `tests/xlsform-choice-filter.test.js` | Unit tests — choice_filter → answer-option toggles (parsing with column names, binding, grouping, export) |
 | `tests/answer-options-toggle.test.js` | Unit tests — the answerOptionsToggleExpression item extension and the options the preview offers |
 | `tests/item-media-roundtrip.test.js` | Unit tests — itemMedia kept on questions, notes and groups |
+| `tests/odm-xml.test.js` | Unit tests — the XML reader (attributes, entities, CDATA, namespaces, refused input, DOCTYPE) |
+| `tests/odm.test.js` | Unit tests — ODM parse, validation, import, export and the round trip of the sample |
 | `tests/xlsform-translations.test.js` | Unit tests — XLSForm language columns are FHIR translations (label, hint, options) and come back from them (edited, removed, added) |
 | `tests/status-badge-entries.test.js` | Unit tests — the form PASS/FAIL badge counts constraints, required and range rules of items inside repeat entries, each on its own entry |
 | `tests/entry-scoped-nodes.test.js` | Unit tests — item/group nodes judge constraints and explain on the repeat entry their result belongs to (`rc.qrAt(path)`, `groupIconMap` path) |
 | `tests/e2e/required-in-repeating-group.spec.js` | E2E tests — an empty required item or a value out of range in a repeat entry fails the form PASS/FAIL badge (fixture `tests/fixtures/required-in-repeating-group.fhir.json`) |
+| `tests/e2e/odm-import-export.spec.js` | E2E tests — ODM import (groups, range check rule, French translations, refused file) and export (file contents, compatibility report) |
 | `tests/e2e/constraint-in-repeating-group.spec.js` | E2E tests — in a repeating group a constraint fails only the entry that breaks it, and an `enableWhenExpression` enables the field per entry (fixture `tests/fixtures/constraint-in-repeating-group.fhir.json`) |
 | `tests/calc-repeating-groups.test.js` | Unit tests for per-entry calculation inside repeating groups (own answers, nested repeats, write-back into the response) |
 | `tests/dep-graph.test.js` | Unit tests for `js/fhir/dep-graph.js` — `extractRefs`, `buildDepGraph`, `detectCycles`, `topoOrder` |

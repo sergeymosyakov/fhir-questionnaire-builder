@@ -46,7 +46,7 @@ injection.
 
 ## Third-party libraries
 
-- **One adapter per vendored library** — each library in `lib/` is reached from exactly one module of ours (`js/core/fhirpath.js`, `html-sanitizer.js`, `markdown.js`, `archive.js`; `js/auth/supabase-client.js`, `js/fhir/cql-engine.js`, `js/fhir/structuremap-engine.js`), so replacing a library touches one file. Never read `window.fhirpath` / `window.marked` / `window.DOMPurify` or import from `lib/` elsewhere; `tests/library-adapters.test.js` fails when something does. A new library gets its own adapter and a guard entry.
+- **One adapter per vendored library** — each library in `lib/` is reached from exactly one module of ours (`js/core/fhirpath.js`, `html-sanitizer.js`, `markdown.js` (and `markdown-static.js`, the Node-side page generator's runtime), `archive.js`; `js/auth/supabase-client.js`, `js/fhir/cql-engine.js`, `js/fhir/structuremap-engine.js`), so replacing a library touches one file. Never read `window.fhirpath` / `window.marked` / `window.DOMPurify` or import from `lib/` elsewhere; `tests/library-adapters.test.js` fails when something does. A new library gets its own adapter and a guard entry.
 
 ## Security
 

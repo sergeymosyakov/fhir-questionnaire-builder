@@ -1,0 +1,428 @@
+{
+  "resourceType": "Questionnaire",
+  "status": "draft",
+  "title": "Demographics and adverse events (ODM)",
+  "item": [
+    {
+      "linkId": "IG.DM",
+      "text": "About the participant",
+      "type": "group",
+      "item": [
+        {
+          "linkId": "I.SUBJID",
+          "text": "Subject identifier",
+          "type": "string",
+          "_text": {
+            "extension": [
+              {
+                "url": "http://hl7.org/fhir/StructureDefinition/translation",
+                "extension": [
+                  {
+                    "url": "lang",
+                    "valueCode": "fr"
+                  },
+                  {
+                    "url": "content",
+                    "valueString": "Identifiant du sujet"
+                  }
+                ]
+              }
+            ]
+          },
+          "required": true,
+          "maxLength": 12,
+          "extension": [
+            {
+              "url": "http://fhir-qb.app/odm/item",
+              "valueString": "{\"oid\":\"I.SUBJID\",\"name\":\"SUBJID\",\"dataType\":\"text\",\"length\":\"12\",\"attrs\":{\"SDSVarName\":\"SUBJID\"},\"aliases\":[{\"context\":\"SDTM\",\"name\":\"DM.SUBJID\"}],\"units\":[],\"hasQuestion\":true}"
+            }
+          ]
+        },
+        {
+          "linkId": "I.AGE",
+          "text": "Age (years)",
+          "type": "integer",
+          "_text": {
+            "extension": [
+              {
+                "url": "http://hl7.org/fhir/StructureDefinition/translation",
+                "extension": [
+                  {
+                    "url": "lang",
+                    "valueCode": "fr"
+                  },
+                  {
+                    "url": "content",
+                    "valueString": "Âge (années)"
+                  }
+                ]
+              }
+            ]
+          },
+          "required": true,
+          "extension": [
+            {
+              "url": "http://fhir-qb.app/odm/item",
+              "valueString": "{\"oid\":\"I.AGE\",\"name\":\"AGE\",\"dataType\":\"integer\",\"length\":\"3\",\"attrs\":{},\"aliases\":[{\"context\":\"SDTM\",\"name\":\"DM.AGE\"}],\"units\":[],\"hasQuestion\":true}"
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-constraint",
+              "extension": [
+                {
+                  "url": "key",
+                  "valueId": "odm-rc-1-I.AGE"
+                },
+                {
+                  "url": "severity",
+                  "valueCode": "error"
+                },
+                {
+                  "url": "expression",
+                  "valueString": "%resource.repeat(item).where(linkId='I.AGE').answer.empty() or (%resource.repeat(item).where(linkId='I.AGE').answer.first().valueInteger >= 18)"
+                },
+                {
+                  "url": "human",
+                  "valueString": "Participants must be 18 or older."
+                }
+              ]
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-constraint",
+              "extension": [
+                {
+                  "url": "key",
+                  "valueId": "odm-rc-2-I.AGE"
+                },
+                {
+                  "url": "severity",
+                  "valueCode": "warning"
+                },
+                {
+                  "url": "expression",
+                  "valueString": "%resource.repeat(item).where(linkId='I.AGE').answer.empty() or (%resource.repeat(item).where(linkId='I.AGE').answer.first().valueInteger <= 100)"
+                },
+                {
+                  "url": "human",
+                  "valueString": "An age above 100 is unusual: please check."
+                }
+              ]
+            },
+            {
+              "url": "http://fhir-qb.app/odm/rangechecks",
+              "valueString": "[{\"comparator\":\"GE\",\"softHard\":\"Hard\",\"values\":[\"18\"],\"messages\":[{\"lang\":\"en\",\"text\":\"Participants must be 18 or older.\"}],\"key\":\"odm-rc-1-I.AGE\",\"fp\":\"%resource.repeat(item).where(linkId='I.AGE').answer.empty() or (%resource.repeat(item).where(linkId='I.AGE').answer.first().valueInteger >= 18)\"},{\"comparator\":\"LE\",\"softHard\":\"Soft\",\"values\":[\"100\"],\"messages\":[{\"lang\":\"en\",\"text\":\"An age above 100 is unusual: please check.\"}],\"key\":\"odm-rc-2-I.AGE\",\"fp\":\"%resource.repeat(item).where(linkId='I.AGE').answer.empty() or (%resource.repeat(item).where(linkId='I.AGE').answer.first().valueInteger <= 100)\"}]"
+            }
+          ]
+        },
+        {
+          "linkId": "I.SEX",
+          "text": "Sex",
+          "type": "choice",
+          "_text": {
+            "extension": [
+              {
+                "url": "http://hl7.org/fhir/StructureDefinition/translation",
+                "extension": [
+                  {
+                    "url": "lang",
+                    "valueCode": "fr"
+                  },
+                  {
+                    "url": "content",
+                    "valueString": "Sexe"
+                  }
+                ]
+              }
+            ]
+          },
+          "required": true,
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "F",
+                "display": "Female"
+              },
+              "_valueCoding": {
+                "_display": {
+                  "extension": [
+                    {
+                      "url": "http://hl7.org/fhir/StructureDefinition/translation",
+                      "extension": [
+                        {
+                          "url": "lang",
+                          "valueCode": "fr"
+                        },
+                        {
+                          "url": "content",
+                          "valueString": "Femme"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "M",
+                "display": "Male"
+              },
+              "_valueCoding": {
+                "_display": {
+                  "extension": [
+                    {
+                      "url": "http://hl7.org/fhir/StructureDefinition/translation",
+                      "extension": [
+                        {
+                          "url": "lang",
+                          "valueCode": "fr"
+                        },
+                        {
+                          "url": "content",
+                          "valueString": "Homme"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "U",
+                "display": "Unknown"
+              },
+              "_valueCoding": {
+                "_display": {
+                  "extension": [
+                    {
+                      "url": "http://hl7.org/fhir/StructureDefinition/translation",
+                      "extension": [
+                        {
+                          "url": "lang",
+                          "valueCode": "fr"
+                        },
+                        {
+                          "url": "content",
+                          "valueString": "Inconnu"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          ],
+          "extension": [
+            {
+              "url": "http://fhir-qb.app/odm/item",
+              "valueString": "{\"oid\":\"I.SEX\",\"name\":\"SEX\",\"dataType\":\"text\",\"length\":\"1\",\"attrs\":{},\"aliases\":[],\"units\":[],\"hasQuestion\":true}"
+            },
+            {
+              "url": "http://fhir-qb.app/odm/codelist",
+              "valueString": "{\"oid\":\"CL.SEX\",\"name\":\"Sex\",\"dataType\":\"text\",\"enumerated\":[],\"attrs\":{}}"
+            }
+          ]
+        },
+        {
+          "linkId": "I.BRTHDTC",
+          "text": "Date of birth",
+          "type": "date",
+          "extension": [
+            {
+              "url": "http://fhir-qb.app/odm/item",
+              "valueString": "{\"oid\":\"I.BRTHDTC\",\"name\":\"BRTHDTC\",\"dataType\":\"date\",\"attrs\":{},\"aliases\":[],\"units\":[],\"hasQuestion\":true}"
+            }
+          ]
+        },
+        {
+          "linkId": "I.WEIGHT",
+          "text": "Weight (kg)",
+          "type": "decimal",
+          "extension": [
+            {
+              "url": "http://fhir-qb.app/odm/item",
+              "valueString": "{\"oid\":\"I.WEIGHT\",\"name\":\"WEIGHT\",\"dataType\":\"float\",\"length\":\"5\",\"significantDigits\":\"1\",\"attrs\":{},\"aliases\":[],\"units\":[],\"hasQuestion\":true}"
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/maxDecimalPlaces",
+              "valueInteger": 1
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-constraint",
+              "extension": [
+                {
+                  "url": "key",
+                  "valueId": "odm-rc-1-I.WEIGHT"
+                },
+                {
+                  "url": "severity",
+                  "valueCode": "error"
+                },
+                {
+                  "url": "expression",
+                  "valueString": "%resource.repeat(item).where(linkId='I.WEIGHT').answer.empty() or (%resource.repeat(item).where(linkId='I.WEIGHT').answer.first().select(valueDecimal | valueInteger) > 0)"
+                },
+                {
+                  "url": "human",
+                  "valueString": "The weight must be above zero."
+                }
+              ]
+            },
+            {
+              "url": "http://fhir-qb.app/odm/rangechecks",
+              "valueString": "[{\"comparator\":\"GT\",\"softHard\":\"Hard\",\"values\":[\"0\"],\"messages\":[{\"lang\":\"en\",\"text\":\"The weight must be above zero.\"}],\"key\":\"odm-rc-1-I.WEIGHT\",\"fp\":\"%resource.repeat(item).where(linkId='I.WEIGHT').answer.empty() or (%resource.repeat(item).where(linkId='I.WEIGHT').answer.first().select(valueDecimal | valueInteger) > 0)\"}]"
+            }
+          ]
+        },
+        {
+          "linkId": "I.CONSENT",
+          "text": "The participant gave written consent",
+          "type": "boolean",
+          "required": true,
+          "extension": [
+            {
+              "url": "http://fhir-qb.app/odm/item",
+              "valueString": "{\"oid\":\"I.CONSENT\",\"name\":\"CONSENT\",\"dataType\":\"boolean\",\"attrs\":{},\"aliases\":[],\"units\":[],\"hasQuestion\":true}"
+            }
+          ]
+        }
+      ],
+      "_text": {
+        "extension": [
+          {
+            "url": "http://hl7.org/fhir/StructureDefinition/translation",
+            "extension": [
+              {
+                "url": "lang",
+                "valueCode": "fr"
+              },
+              {
+                "url": "content",
+                "valueString": "À propos du participant"
+              }
+            ]
+          }
+        ]
+      },
+      "extension": [
+        {
+          "url": "http://fhir-qb.app/odm/itemgroup",
+          "valueString": "{\"oid\":\"IG.DM\",\"name\":\"DM\",\"hasDescription\":true,\"refMandatory\":true,\"attrs\":{\"Domain\":\"DM\"}}"
+        }
+      ]
+    },
+    {
+      "linkId": "IG.AE",
+      "text": "Adverse events",
+      "type": "group",
+      "item": [
+        {
+          "linkId": "I.AETERM",
+          "text": "Adverse event (term)",
+          "type": "string",
+          "required": true,
+          "maxLength": 200,
+          "extension": [
+            {
+              "url": "http://fhir-qb.app/odm/item",
+              "valueString": "{\"oid\":\"I.AETERM\",\"name\":\"AETERM\",\"dataType\":\"text\",\"length\":\"200\",\"attrs\":{},\"aliases\":[],\"units\":[],\"hasQuestion\":true}"
+            }
+          ]
+        },
+        {
+          "linkId": "I.AESEV",
+          "text": "Severity",
+          "type": "choice",
+          "required": true,
+          "answerOption": [
+            {
+              "valueCoding": {
+                "code": "MILD",
+                "display": "MILD"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "MODERATE",
+                "display": "MODERATE"
+              }
+            },
+            {
+              "valueCoding": {
+                "code": "SEVERE",
+                "display": "SEVERE"
+              }
+            }
+          ],
+          "extension": [
+            {
+              "url": "http://fhir-qb.app/odm/item",
+              "valueString": "{\"oid\":\"I.AESEV\",\"name\":\"AESEV\",\"dataType\":\"text\",\"length\":\"8\",\"attrs\":{},\"aliases\":[],\"units\":[],\"hasQuestion\":true}"
+            },
+            {
+              "url": "http://fhir-qb.app/odm/codelist",
+              "valueString": "{\"oid\":\"CL.AESEV\",\"name\":\"Severity\",\"dataType\":\"text\",\"enumerated\":[\"MILD\",\"MODERATE\",\"SEVERE\"],\"attrs\":{}}"
+            }
+          ]
+        },
+        {
+          "linkId": "I.AESTDTC",
+          "text": "Start date",
+          "type": "date",
+          "extension": [
+            {
+              "url": "http://fhir-qb.app/odm/item",
+              "valueString": "{\"oid\":\"I.AESTDTC\",\"name\":\"AESTDTC\",\"dataType\":\"date\",\"attrs\":{},\"aliases\":[],\"units\":[],\"hasQuestion\":true}"
+            }
+          ]
+        },
+        {
+          "linkId": "I.AENOTE",
+          "text": "Notes",
+          "type": "text",
+          "extension": [
+            {
+              "url": "http://fhir-qb.app/odm/item",
+              "valueString": "{\"oid\":\"I.AENOTE\",\"name\":\"AENOTE\",\"dataType\":\"text\",\"length\":\"1000\",\"attrs\":{},\"aliases\":[],\"units\":[],\"hasQuestion\":true}"
+            }
+          ]
+        }
+      ],
+      "_text": {
+        "extension": [
+          {
+            "url": "http://hl7.org/fhir/StructureDefinition/translation",
+            "extension": [
+              {
+                "url": "lang",
+                "valueCode": "fr"
+              },
+              {
+                "url": "content",
+                "valueString": "Événements indésirables"
+              }
+            ]
+          }
+        ]
+      },
+      "repeats": true,
+      "extension": [
+        {
+          "url": "http://fhir-qb.app/odm/itemgroup",
+          "valueString": "{\"oid\":\"IG.AE\",\"name\":\"AE\",\"hasDescription\":true,\"refMandatory\":false,\"attrs\":{\"Domain\":\"AE\"}}"
+        }
+      ]
+    }
+  ],
+  "extension": [
+    {
+      "url": "http://fhir-qb.app/odm/study",
+      "valueString": "{\"fileOid\":\"ODM.DEMO.1\",\"odmVersion\":\"1.3.2\",\"study\":{\"oid\":\"S.DEMO\",\"name\":\"Demographics and adverse events\",\"description\":\"A small clinical-data-capture form: demographics, then a repeating adverse-event log.\",\"protocolName\":\"DEMO-001\"},\"mdv\":{\"oid\":\"MDV.1\",\"name\":\"Version 1\",\"description\":\"\"},\"events\":[{\"oid\":\"SE.SCREEN\",\"name\":\"Screening\",\"repeating\":\"No\",\"type\":\"Scheduled\",\"formRefs\":[{\"oid\":\"F.DM\",\"order\":1,\"mandatory\":\"Yes\"}]}],\"defaultLanguage\":\"en\",\"units\":[],\"title\":\"Demographics and adverse events (ODM)\",\"description\":\"A small clinical-data-capture form: demographics, then a repeating adverse-event log.\"}"
+    },
+    {
+      "url": "http://fhir-qb.app/odm/form",
+      "valueString": "{\"oid\":\"F.DM\",\"name\":\"Demographics and adverse events\",\"repeating\":false,\"hasDescription\":true,\"description\":[{\"lang\":\"en\",\"text\":\"Demographics and adverse events\"},{\"lang\":\"fr\",\"text\":\"Démographie et événements indésirables\"}],\"attrs\":{}}"
+    }
+  ],
+  "description": "A small clinical-data-capture form: demographics, then a repeating adverse-event log."
+}

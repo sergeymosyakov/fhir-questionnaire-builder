@@ -13,6 +13,7 @@ const TYPE_ICONS = {
   'qr':            '\uD83D\uDCCB', // 📋
   'redcap':        '\uD83D\uDCCA', // 📊
   'xlsform':       '\uD83D\uDCD7', // 📗
+  'odm':           '\uD83E\uDDEC', // 🧬
   'sd':            '\uD83D\uDCD0', // 📐
 };
 

@@ -3,7 +3,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { sanitizeHtml, canSanitize } from '../js/core/html-sanitizer.js';
-import { renderMarkdownInline } from '../js/core/markdown.js';
+import { renderMarkdown, renderMarkdownInline } from '../js/core/markdown.js';
 import { getFhirpath, fhirModel } from '../js/core/fhirpath.js';
 
 afterEach(() => { vi.unstubAllGlobals(); });
@@ -22,7 +22,7 @@ describe('html sanitizer adapter', () => {
 });
 
 describe('markdown adapter', () => {
-  const marked = { parseInline: (m) => `<i>${m}</i>` };
+  const marked = { parse: (m) => `<p>${m}</p>`, parseInline: (m) => `<i>${m}</i>` };
   const purify = { sanitize: (h) => h.toUpperCase() };
   it('returns null when the parser is missing', () => {
     vi.stubGlobal('marked', undefined); vi.stubGlobal('DOMPurify', purify);
@@ -37,6 +37,13 @@ describe('markdown adapter', () => {
   it('parses and sanitises', () => {
     vi.stubGlobal('marked', marked); vi.stubGlobal('DOMPurify', purify);
     expect(renderMarkdownInline('a')).toBe('<I>A</I>');
+    expect(renderMarkdown('a')).toBe('<P>A</P>');
+  });
+  it('block Markdown is null while the parser or the sanitiser is missing', () => {
+    vi.stubGlobal('marked', undefined); vi.stubGlobal('DOMPurify', purify);
+    expect(renderMarkdown('a')).toBeNull();
+    vi.stubGlobal('marked', marked); vi.stubGlobal('DOMPurify', undefined);
+    expect(renderMarkdown('a')).toBeNull();
   });
 });
 
@@ -84,14 +91,13 @@ const SPEC = (name) => new RegExp(`(?:from|import\\()\\s*['"]${name}['"]`);
 const LIB = (file) => new RegExp(`lib/${file}`);
 const ALIAS = [/\b(?:const|let|var)\s+\w+\s*=\s*(?:window|globalThis|self)\s*[;,)]/, /\}\s*=\s*(?:window|globalThis|self)\b/]; // `const w = window`, `const { x } = window`
 const GUARDS = [
-  ['DOMPurify', [GLOBAL('DOMPurify'), /\bDOMPurify\b/, LIB('dompurify'), SPEC('dompurify'), ...ALIAS], ['js/core/html-sanitizer.js'], ['docs-site/docs-viewer.js']],
-  ['marked', [GLOBAL('marked'), BARE('marked'), SPEC('marked'), LIB('marked'), ...ALIAS], ['js/core/markdown.js'], ['docs-site/docs-viewer.js', 'js/fhir/docs-pages.js']],
+  ['DOMPurify', [GLOBAL('DOMPurify'), /\bDOMPurify\b/, LIB('dompurify'), SPEC('dompurify'), ...ALIAS], ['js/core/html-sanitizer.js'], []],
+  ['marked', [GLOBAL('marked'), BARE('marked'), SPEC('marked'), LIB('marked'), ...ALIAS], ['js/core/markdown.js', 'js/core/markdown-static.js'], []], // the second is the Node-side page generator's runtime
   ['fhirpath.js', [GLOBAL('fhirpath(?:_r4_model)?'), BARE('fhirpath'), /\bfhirpath_r4_model\b/, SPEC('fhirpath'), LIB('fhirpath'), ...ALIAS], ['js/core/fhirpath.js'], []],
   ['supabase-js', [GLOBAL('supabase'), LIB('supabase'), SPEC('@supabase/supabase-js'), ...ALIAS], ['js/auth/supabase-client.js'], []],
   ['cql-execution / cql-exec-fhir', [LIB('cql-'), SPEC('cql-execution'), SPEC('cql-exec-fhir')], ['js/fhir/cql-engine.js'], []],
   ['fhir-structuremap-js', [LIB('fhir-structuremap-js'), SPEC('fhir-structuremap-js')], ['js/fhir/structuremap-engine.js'], []],
 ];
-// exempt: docs-viewer.js is a classic script (cannot import an adapter); docs-pages.js is the Node-side page generator.
 describe('library adapters', () => {
   for (const [name, patterns, adapters, exempt] of GUARDS) {
     const reaches = (text) => patterns.some((p) => p.test(text));
