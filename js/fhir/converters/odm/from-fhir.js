@@ -366,7 +366,7 @@ export function toOdm(q, opts = {}) {
       ...f.refs.map((g, i) => `        <ItemGroupRef ItemGroupOID="${esc(g.oid)}" OrderNumber="${i + 1}" Mandatory="${g.mandatory ? 'Yes' : 'No'}"${g.conditionOid ? ` CollectionExceptionConditionOID="${esc(g.conditionOid)}"` : ''}/>`),
       '      </FormDef>',
     ]),
-    ...[...itemGroups.map((g) => g.xml), ...itemDefs, ...codeLists, ...[...defs.method.values()].map((d) => defXml('method', d)), ...[...defs.cond.values()].map((d) => defXml('cond', d))].map(indent),
+    ...[...itemGroups.map((g) => g.xml), ...itemDefs, ...codeLists, ...[...defs.cond.values()].map((d) => defXml('cond', d)), ...[...defs.method.values()].map((d) => defXml('method', d))].map(indent),
     '    </MetaDataVersion>',
     '  </Study>',
     '</ODM>',

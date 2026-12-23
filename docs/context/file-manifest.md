@@ -333,6 +333,7 @@ Split out of `docs/CONTEXT.md` (see that file for the rest of the architecture d
 | `js/fhir/converters/xlsform/original.js` | The hidden `fhir_original` sheet: writing it and telling whether the other sheets were edited |
 | `js/fhir/converters/help-item.js` | `isHelp` / `helpItem` / `helpKeyOf` — the help text of a question as a nested FHIR item and the linkId it travels under, shared by the converters and the builder |
 | `js/fhir/converters/odm/fingerprint.js` | `fingerprintOf(root)` — a hash of what an ODM file says: whether it was edited since the export |
+| `schema/odm-1-3-2-fhirqb.xsd`, `schema/fhirqb-odm.xsd` | XSD of the builder's ODM vendor extension (`OriginalQuestionnaire`); used next to the CDISC ODM 1.3.2 files |
 | `js/fhir/converters/odm/expression.js` | `methodPath` / `conditionPath` — an ODM `FormalExpression` in XPath (items named by OID) as FHIRPath, through the XLSForm translator |
 | `js/ui/modals/odm-version-modal.js` | `odmVersionModal.open(versions) → Promise<oid\|null>` — which MetaDataVersion of an ODM file to import |
 | `js/fhir/converters/odm/from-fhir.js` | `toOdm(q, { issues?, now? }) → ODM 1.3.2 XML` (exported as `fromFHIR`) — one study/event/form, item groups (nested groups flattened), items, code lists; stored originals written back while they still hold |
@@ -731,6 +732,7 @@ Split out of `docs/CONTEXT.md` (see that file for the rest of the architecture d
 | `tests/translate-help.test.js` | Unit tests — an attached help text in the translation review table and the documentation |
 | `tests/odm-original.test.js` | Unit tests — the original stored in an ODM file: restored whole from an untouched file, not used after an edit |
 | `tests/xlsform-original.test.js` | Unit tests — the original stored in a workbook: restored whole from an untouched one, not used after an edit |
+| `tests/odm-schema.test.js` | Unit tests — element order the ODM schema asks for, the vendor element and its namespace |
 | `tests/odm.test.js` | Unit tests — ODM parse, validation, import, export and the round trip of the sample |
 | `tests/xlsform-translations.test.js` | Unit tests — XLSForm language columns are FHIR translations (label, hint, options) and come back from them (edited, removed, added) |
 | `tests/status-badge-entries.test.js` | Unit tests — the form PASS/FAIL badge counts constraints, required and range rules of items inside repeat entries, each on its own entry |
