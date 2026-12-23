@@ -28,6 +28,7 @@ const DEFAULTS = {
 
 // ── Translation provider picker ──────────────────────────────────────────────
 let _translateProvider = 'gtx';
+let _shownProvider = 'gtx'; // the provider the page showed last
 let _provSelect = null;
 
 function _applyProviderUI(id) {
@@ -45,7 +46,7 @@ function _applyProviderUI(id) {
 function _renderTranslateProvider() {
   const mount = _el('translateProviderMount');
   if (!mount) return;
-  _translateProvider = serverConfig.get(CONFIG_KEYS.TRANSLATE_PROVIDER) || 'gtx';
+  _translateProvider = _shownProvider = serverConfig.get(CONFIG_KEYS.TRANSLATE_PROVIDER) || 'gtx';
   _provSelect = createCustomSelect({
     items: TRANSLATE_PROVIDERS.map(p => ({ value: p.id, label: p.label })),
     value: _translateProvider,
@@ -59,6 +60,8 @@ function _renderTranslateProvider() {
 
 function _collectProvider() {
   const val = _translateProvider === 'gtx' ? null : _translateProvider;
+  if (_translateProvider === _shownProvider && _lsProvider.get(CONFIG_KEYS.TRANSLATE_PROVIDER) == null) return;
+  _shownProvider = _translateProvider;
   _lsProvider.set(CONFIG_KEYS.TRANSLATE_PROVIDER, val);
   if (_currentUser) supabaseProvider.set(CONFIG_KEYS.TRANSLATE_PROVIDER, val);
 }
@@ -184,6 +187,7 @@ function _wireField(inputId, resetId, key) {
   // Set current value
   const current = serverConfig.get(key) || '';
   input.value = current;
+  input.dataset.shown = current;
   _markCustom(input, resetBtn, key);
 
   // Listener: mark dirty but don't save yet
@@ -194,7 +198,7 @@ function _wireField(inputId, resetId, key) {
   if (resetBtn) {
     resetBtn.addEventListener('click', () => {
       _lsProvider.set(key, null);
-      input.value = serverConfig.get(key) || '';
+      input.value = input.dataset.shown = serverConfig.get(key) || '';
       _markCustom(input, resetBtn, key);
       _showStatus('Reset to default.');
     });
@@ -251,6 +255,10 @@ function _collectField(inputId, key) {
   const val = input.value.trim();
   const defaultVal = DEFAULTS[key] || '';
   const finalVal = (val && val !== defaultVal) ? val : null;
+  // A value only shown (a default, or read from the cloud) is not stored as the user's own:
+  // the cloud may not have been read, and saving it would replace what is there.
+  if (val === (input.dataset.shown || '').trim() && _lsProvider.get(key) == null) return;
+  input.dataset.shown = input.value;
   _lsProvider.set(key, finalVal);
   // Also update supabaseProvider cache so saveSettings() persists the new value
   if (_currentUser) supabaseProvider.set(key, finalVal);
@@ -277,9 +285,9 @@ function _refreshAllFields() {
   for (const [key, inputId] of FIELDS) {
     const inp = _el(inputId);
     // Never overwrite a field the user is actively editing.
-    if (inp && document.activeElement !== inp) inp.value = serverConfig.get(key) || '';
+    if (inp && document.activeElement !== inp) inp.value = inp.dataset.shown = serverConfig.get(key) || '';
   }
-  _translateProvider = serverConfig.get(CONFIG_KEYS.TRANSLATE_PROVIDER) || 'gtx';
+  _translateProvider = _shownProvider = serverConfig.get(CONFIG_KEYS.TRANSLATE_PROVIDER) || 'gtx';
   _provSelect?.setValue(_translateProvider);
   _applyProviderUI(_translateProvider);
 }
@@ -321,7 +329,7 @@ async function init() {
       const map = FIELD_INPUT;
       const inp = _el(map[key]);
       if (inp) {
-        inp.value = serverConfig.get(key) || '';
+        inp.value = inp.dataset.shown = serverConfig.get(key) || '';
         inp.classList.remove('is-custom');
       }
       btn.disabled = true;

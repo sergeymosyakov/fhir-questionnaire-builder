@@ -17,11 +17,11 @@ export const isUnsafeKey = k => k === '__proto__' || k === 'constructor' || k ==
 // Escape a string for use in an HTML attribute value.
 export const escAttr = s => (s || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-// Remove the node with the given id from a tree (mutates in place).
-export function findAndRemove(id, nodes) {
+// Remove a node, given itself or its id, from a tree (mutates in place).
+export function findAndRemove(target, nodes) {
   for (let i = 0; i < nodes.length; i++) {
-    if (nodes[i].id === id) { const [n] = nodes.splice(i, 1); n.destroy?.(); return true; }
-    if (nodes[i].children?.length && findAndRemove(id, nodes[i].children)) return true;
+    if (nodes[i] === target || nodes[i].id === target) { const [n] = nodes.splice(i, 1); n.destroy?.(); return true; }
+    if (nodes[i].children?.length && findAndRemove(target, nodes[i].children)) return true;
   }
   return false;
 }

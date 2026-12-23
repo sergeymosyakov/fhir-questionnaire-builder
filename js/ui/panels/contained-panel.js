@@ -71,6 +71,7 @@ class ContainedPanel extends Panel {
     if (index == null) arr.push(obj);
     else arr.splice(index, 1, obj);
     this.refresh();
+    document.dispatchEvent(new CustomEvent(AppEvents.QUESTIONNAIRE_META_CHANGED));
     return null;
   }
 
@@ -79,6 +80,7 @@ class ContainedPanel extends Panel {
     if (!arr) return;
     arr.splice(index, 1);
     this.refresh();
+    document.dispatchEvent(new CustomEvent(AppEvents.QUESTIONNAIRE_META_CHANGED));
   }
 
   refresh() {

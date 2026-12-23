@@ -32,6 +32,11 @@ export class QuestionnaireLoader {
       });
       document.addEventListener(AppEvents.QUESTIONNAIRE_CLEAR_REQUESTED, () => this.confirmAndReset());
       document.addEventListener(AppEvents.QUESTIONNAIRE_RESET, () => this.reset());
+      // Detail-less = undo/redo re-imported the form: its ValueSet options must be expanded again
+      document.addEventListener(AppEvents.QUESTIONNAIRE_LOADED, e => {
+        // A load still waiting to report its failures reports them from the new run
+        if (!e.detail) this._expandValueSets(++this._importSeq, this._questDoc.rawFhir, { quiet: !this._unreported });
+      });
       document.addEventListener(AppEvents.QUESTIONNAIRE_LOAD_CONFIRM_REQUESTED, async e => {
         const result = await this.confirmBeforeLoad();
         e.detail.resolve(result === 'proceed');
@@ -120,11 +125,13 @@ export class QuestionnaireLoader {
 
   // ── Private ────────────────────────────────────────────────────────────────
 
-  async _expandValueSets(seq, questJson) {
+  async _expandValueSets(seq, questJson, { quiet = false } = {}) {
+    if (!quiet) this._unreported = true;
     let failures;
     try { failures = await terminologyService.expandAll(this._tree, this._questDoc.meta); } catch (e) { if (this._importSeq === seq) notifyError('ValueSet expansion failed: ' + e.message); return; }
     if (this._importSeq !== seq) return;
-    if (failures.length) {
+    this._unreported = false;
+    if (failures.length && !quiet) {
       requestValidationReport('ValueSet Expansion Errors', 'import', { questJson, tree: this._tree, values: this._answerStore.toValueMap() });
     }
     document.dispatchEvent(new CustomEvent(AppEvents.REINIT_FORM, { detail: { silent: true } }));

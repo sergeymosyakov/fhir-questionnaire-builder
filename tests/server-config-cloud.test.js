@@ -24,7 +24,7 @@ beforeEach(() => {
   h.from.mockClear();
   h.chain.select.mockClear();
   h.chain.eq.mockClear();
-  h.chain.maybeSingle.mockReset();
+  h.chain.maybeSingle.mockReset().mockResolvedValue({ data: null, error: null });
   h.chain.upsert.mockClear().mockResolvedValue({});
 });
 
@@ -75,6 +75,24 @@ describe('saveSettings', () => {
     expect(row).toMatchObject({ user_id: 'u2', server_config: { corsProxyUrl: 'https://p.example' } });
     expect(new Date(row.updated_at).toISOString()).toBe(row.updated_at);
     expect(opts).toEqual({ onConflict: 'user_id' });
+  });
+});
+
+describe('saveSettings after a failed read', () => {
+  it('keeps what the cloud already holds', async () => {
+    h.chain.maybeSingle.mockResolvedValueOnce({ data: null, error: { message: 'timeout' } });
+    await loadSettings('u4');
+    supabaseProvider.set('corsProxyUrl', 'https://new.example');
+    h.chain.maybeSingle.mockResolvedValueOnce({ data: { server_config: { translateApiKey: 'k', corsProxyUrl: 'https://old.example' } }, error: null });
+    await saveSettings('u4');
+    expect(h.chain.upsert.mock.calls[0][0].server_config).toEqual({ translateApiKey: 'k', corsProxyUrl: 'https://new.example' });
+  });
+
+  it('writes nothing when the cloud still cannot be read', async () => {
+    clearSettings();
+    h.chain.maybeSingle.mockResolvedValueOnce({ data: null, error: { message: 'timeout' } });
+    await expect(saveSettings('u5')).rejects.toThrow('timeout');
+    expect(h.chain.upsert).not.toHaveBeenCalled();
   });
 });
 

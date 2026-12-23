@@ -27,20 +27,26 @@ const TABLE = 'user_settings';
 export const supabaseProvider = new SupabaseConfigProvider();
 serverConfig.register(supabaseProvider);
 
+let _loadedFor = null; // whose cloud settings the provider holds
+
+async function _readSettings(userId) {
+  return supabase
+    .from(TABLE)
+    .select('server_config')
+    .eq('user_id', userId)
+    .maybeSingle();
+}
+
 /**
  * Load user settings from Supabase and hydrate the provider.
  * @param {string} userId
  */
 export async function loadSettings(userId) {
   try {
-    const { data, error } = await supabase
-      .from(TABLE)
-      .select('server_config')
-      .eq('user_id', userId)
-      .maybeSingle();
-    if (!error && data?.server_config) {
-      supabaseProvider.hydrate(data.server_config);
-    }
+    const { data, error } = await _readSettings(userId);
+    if (error) return;
+    if (data?.server_config) supabaseProvider.hydrate(data.server_config);
+    _loadedFor = userId;
   } catch { /* offline or table missing — silently fall back to localStorage */ }
 }
 
@@ -49,6 +55,12 @@ export async function loadSettings(userId) {
  * @param {string} userId
  */
 export async function saveSettings(userId) {
+  if (_loadedFor !== userId) { // the read failed earlier: merge, or the upsert would erase the rest
+    const { data, error: readError } = await _readSettings(userId);
+    if (readError) throw new Error(readError.message);
+    supabaseProvider.hydrate({ ...data?.server_config, ...supabaseProvider.toJSON() });
+    _loadedFor = userId;
+  }
   const config = supabaseProvider.toJSON();
   const { error } = await supabase.from(TABLE).upsert(
     { user_id: userId, server_config: config, updated_at: new Date().toISOString() },
@@ -59,6 +71,7 @@ export async function saveSettings(userId) {
 
 /** Clear the provider cache (call on logout). */
 export function clearSettings() {
+  _loadedFor = null;
   supabaseProvider.hydrate({});
 }
 

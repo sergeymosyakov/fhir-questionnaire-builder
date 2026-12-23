@@ -10,6 +10,7 @@ import * as cloudModal from './modals/cloud-modal.js';
 import { confirmModal } from './modals/confirm-modal.js';
 import * as progress from './progress.js';
 import { buildFHIRObject } from '../fhir/export.js';
+import * as autosave from './autosave.js';
 import { UserMenu } from './menus/user-menu.js';
 
 const _GITHUB_SVG = '<svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor">'
@@ -37,7 +38,8 @@ export class AuthPanel {
 
   constructor() {
     this._mount     = document.querySelector('[data-mount="auth-panel"]');
-    this._cloudId   = null;  // cloud row id of the currently open questionnaire
+    this._doc       = { cloudId: null }; // the open questionnaire; a slow save keeps writing to its own
+    this._saving    = Promise.resolve();
     this._pendingCloud = null; // { id, data } of a cloud load in flight
     // Cloud menu elements exist in DOM after mountHeaderActions() which runs before new AuthPanel()
     this._cloudSaveBtn  = document.querySelector('[data-mount="auth-cloud-save-btn"]');
@@ -77,9 +79,27 @@ export class AuthPanel {
 
   _bindHandlers() {
     this._signInBtn.addEventListener('click', async () => {
-      try { await auth.signInWithGitHub(); }
+      try {
+        if (!await this._keepWorkAcrossReload()) return;
+        await auth.signInWithGitHub();
+      }
       catch (err) { import('./toast.js').then(m => m.showError('Sign in failed: ' + err.message)); }
     });
+  }
+
+  /** Signing in reloads the page: keep a draft of the edits and say what goes. */
+  async _keepWorkAcrossReload() {
+    if ((AuthPanel._questDocTree?.length ?? 0) === 0) return true;
+    await autosave.flush();
+    const answer = await confirmModal.open({
+      title:       'Sign in?',
+      msg:         autosave.isEnabled()
+        ? 'The page reloads. Autosave keeps your edits as a Recent draft; save the questionnaire first if you need it. Preview answers are lost.'
+        : 'The page reloads and autosave is off: unsaved work will be lost.',
+      okLabel:     'Sign in',
+      cancelLabel: 'Cancel',
+    });
+    return answer === 'ok';
   }
 
   async _signOut() {
@@ -99,17 +119,28 @@ export class AuthPanel {
 
   // ── Cloud operations (triggered by menu events) ───────────────────────────
 
-  async _doCloudSave() {
+  _doCloudSave() {
+    const doc = this._doc;
+    let fhirJson;
+    try { fhirJson = buildFHIRObject(); }
+    catch (err) { import('./toast.js').then(m => m.showError('Cloud save failed: ' + err.message)); return Promise.resolve(); }
+    // One at a time: a second click must update the row the first one creates.
+    this._saving = this._saving.then(() => this._writeCloud(doc, fhirJson));
+    return this._saving;
+  }
+
+  async _writeCloud(doc, fhirJson) {
     const saveBtn = this._cloudSaveBtn;
     saveBtn.classList.add('load-menu-item--loading');
     try {
-      const fhirJson = buildFHIRObject();
-      if (this._cloudId) {
-        await storage.cloudUpdate(this._cloudId, fhirJson);
-      } else {
-        const row = await storage.cloudSave(fhirJson);
-        this._cloudId = row.id;
+      if (doc.cloudId) {
+        try { await storage.cloudUpdate(doc.cloudId, fhirJson); }
+        catch (err) {
+          if (err.code !== 'PGRST116') throw err; // the row was deleted: save as a new one
+          doc.cloudId = null;
+        }
       }
+      if (!doc.cloudId) doc.cloudId = (await storage.cloudSave(fhirJson)).id;
       import('./toast.js').then(m => m.showInfo('Saved to cloud'));
     } catch (err) {
       import('./toast.js').then(m => m.showError('Cloud save failed: ' + err.message));
@@ -143,7 +174,7 @@ export class AuthPanel {
 
   _subscribeEvents() {
     document.addEventListener(AppEvents.QUESTIONNAIRE_CLEARED, () => {
-      this._cloudId = null;
+      this._doc = { cloudId: null };
       this._pendingCloud = null;
     });
     // A load that is not the cloud picker's own drops a stale pending id (capture: runs before the loader)
@@ -153,7 +184,7 @@ export class AuthPanel {
     // Any load other than the cloud picker detaches the document from its cloud row (detail-less = undo/redo, keep)
     document.addEventListener(AppEvents.QUESTIONNAIRE_LOADED, e => {
       if (!e.detail) return;
-      this._cloudId = this._pendingCloud?.id ?? null;
+      this._doc = { cloudId: this._pendingCloud?.id ?? null };
       this._pendingCloud = null;
     });
     document.addEventListener(AppEvents.CLOUD_SAVE_REQUESTED, () => this._doCloudSave());
@@ -196,7 +227,7 @@ export class AuthPanel {
       if (loadSep)  loadSep.style.display  = 'none';
       if (saveBtn)  saveBtn.style.display  = 'none';
       if (saveSep)  saveSep.style.display  = 'none';
-      this._cloudId = null;
+      this._doc = { cloudId: null };
       this._pendingCloud = null;
     }
   }

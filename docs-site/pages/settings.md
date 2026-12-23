@@ -25,8 +25,8 @@ its default.
 - **Translation API** — the machine-translation provider used by
   [Translate](translate.md): Google `gtx` (free, no key), DeepL, LibreTranslate
   or OpenAI. Pick a provider, set its endpoint, and (for DeepL/OpenAI) an API key. A key saved only in this browser is not sent to
-  an address that came from your cloud settings: check the address on the
-  Settings page and press **Save**.
+  an address that came from your cloud settings: enter the key again on the
+  Settings page while signed in.
 
 ## Signing in to protected FHIR servers
 

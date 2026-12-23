@@ -33,7 +33,7 @@ export async function translateBatch(texts, targetLang, sourceLang = 'auto') {
 
   const provider = getProvider(serverConfig.get(CONFIG_KEYS.TRANSLATE_PROVIDER) || 'gtx');
   // A key kept in this browser is not sent to an address that came from the cloud.
-  const keyWithheld = !serverConfig.isRemote(CONFIG_KEYS.TRANSLATE_API_KEY)
+  const keyWithheld = !serverConfig.isAlsoRemote(CONFIG_KEYS.TRANSLATE_API_KEY)
     && (serverConfig.isRemote(CONFIG_KEYS.TRANSLATE_API) || serverConfig.isRemote(CONFIG_KEYS.CORS_PROXY));
   const opts = {
     endpoint:  serverConfig.get(CONFIG_KEYS.TRANSLATE_API)     || provider.defaultEndpoint || '',

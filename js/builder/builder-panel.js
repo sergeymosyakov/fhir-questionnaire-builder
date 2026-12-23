@@ -164,10 +164,10 @@ export class BuilderPanel {
 
   _subscribeEvents() {
     document.addEventListener(AppEvents.NODE_DELETE_REQUESTED, async e => {
-      const { id, label } = e.detail;
+      const { id, label, node } = e.detail;
       const ok = (await deleteConfirmModal.ask(label)) === 'delete';
       if (ok) {
-        findAndRemove(id, this._tree);
+        if (!findAndRemove(node, this._tree)) findAndRemove(id, this._tree); // a re-render may have replaced the node
         this._calcCache = null;  // node removed — dep-graph stale
         document.dispatchEvent(new CustomEvent(AppEvents.REINIT_FORM));
         document.dispatchEvent(new CustomEvent(AppEvents.BUILDER_RERENDER));

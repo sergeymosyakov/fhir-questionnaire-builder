@@ -152,7 +152,7 @@ GroupNode.prototype.buildBuilder = function () {
   gear.addSep();
   gear.addItem('Delete', 'node-delete-btn', () => {
     document.dispatchEvent(new CustomEvent(AppEvents.NODE_DELETE_REQUESTED,
-      { detail: { id: node.id, label: node.title || node.id } }));
+      { detail: { id: node.id, node, label: node.title || node.id } }));
   }, { destructive: true });
 
   const headerTop = document.createElement('div');
@@ -476,7 +476,7 @@ ItemNode.prototype.buildBuilder = function () {
   gear.addSep();
   gear.addItem('Delete', 'node-delete-btn', () => {
     document.dispatchEvent(new CustomEvent(AppEvents.NODE_DELETE_REQUESTED,
-      { detail: { id: node.id, label: node.title || node.id } }));
+      { detail: { id: node.id, node, label: node.title || node.id } }));
   }, { destructive: true });
 
   div.appendChild(header);
