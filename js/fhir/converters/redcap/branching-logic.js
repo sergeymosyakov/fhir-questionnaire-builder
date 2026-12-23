@@ -205,6 +205,7 @@ export function enableWhenToBranching(enableWhen, enableBehavior, checkboxIds = 
     else if (ew.answerBoolean !== undefined)   val = ew.answerBoolean ? '1' : '0';
     else if (ew.answerCoding?.code !== undefined) val = `'${ew.answerCoding.code}'`;
     else if (ew.answerString !== undefined)    val = `'${ew.answerString}'`;
+    else if ((ew.answerDate ?? ew.answerDateTime ?? ew.answerTime) !== undefined) val = `'${ew.answerDate ?? ew.answerDateTime ?? ew.answerTime}'`;
     else                                       val = "''";
 
     return `${question} ${redcapOp} ${val}`;

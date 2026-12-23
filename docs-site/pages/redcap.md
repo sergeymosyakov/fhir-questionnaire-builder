@@ -32,6 +32,13 @@ and download. Before the file is produced, a **compatibility report** runs and
 warns about anything in the FHIR questionnaire that REDCap cannot represent
 exactly — so you can decide whether to adjust the form or accept the loss.
 
+What you change in the builder is what gets exported: an imported condition, formula,
+form or section name is written back as it was only while it is unchanged. A calculation
+or condition you write in the builder that has no REDCap form is named in the report (a
+FHIRPath formula is written as it is, and REDCap cannot run it). The report also names
+the settings the Data Dictionary export does not write, such as hidden and read-only
+flags, initial values, length and pattern limits, and the show condition of a group.
+
 ## Round-tripping
 
 To make REDCap ↔ FHIR conversions reversible, the converter stores REDCap-specific

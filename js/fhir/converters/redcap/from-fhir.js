@@ -3,7 +3,7 @@
 // fromFHIR(questJson) → CSV text string (ready for download / file write)
 //
 // Strategy:
-//   1. If item has extension[redcap/*] — use original REDCap values (exact round-trip).
+//   1. A stored REDCap value (extension[redcap/*]) is written while the item still says what it said.
 //   2. Otherwise — best-effort conversion from FHIR semantics.
 //
 // Flat structure:
@@ -11,10 +11,11 @@
 //   - Item items → data dictionary rows
 //   - Groups nested deeper than 2 levels → flattened with a warning comment in fieldLabel
 
-import { enableWhenToBranching } from './branching-logic.js';
+import { enableWhenToBranching, branchingToEnableWhen } from './branching-logic.js';
+import { transpileCalc, canTranspile } from './calc-transpiler.js';
 import { FHIR } from '../../urls/fhir.js';
 import { APP_URL } from '../../urls/app.js';
-import { textValidationToFhirType, validationForFhirType, TEXT_VALIDATION_EXT } from './validation-types.js';
+import { textValidationToFhirType, validationForFhirType } from './validation-types.js';
 
 const RC         = APP_URL.redcapNs;
 const ITEM_CTRL  = FHIR.itemControl;
@@ -138,6 +139,43 @@ function numExt(extensions, url) {
   return '';
 }
 
+/** Ids of the checkbox questions: branching logic addresses them one option at a time. */
+export function checkboxIdsOf(items, out = new Set()) {
+  for (const it of items || []) { if (fhirTypeToRedcap(it) === 'checkbox') out.add(it.linkId); checkboxIdsOf(it.item, out); }
+  return out;
+}
+
+/** True when a condition compares with something branching logic cannot say. */
+export const unwritableCondition = (item) => !!item.enableWhen?.some((w) => w.operator !== 'exists'
+  && ['answerDecimal', 'answerInteger', 'answerBoolean', 'answerCoding', 'answerString', 'answerDate', 'answerDateTime', 'answerTime'].every((k) => w[k] === undefined));
+
+/** Branching logic of an item: the imported text while enableWhen still says it, else what enableWhen says now. */
+export function branchingOf(item, checkboxIds) {
+  const stored = rcExt(item.extension, 'branching-logic') || '';
+  const writable = item.enableWhen?.length && !unwritableCondition(item); // a part left out would change the meaning: nothing is written
+  const now = writable ? enableWhenToBranching(item.enableWhen, item.enableBehavior || 'all', checkboxIds) : '';
+  if (!stored) return { text: now, replaced: false };
+  const was = branchingToEnableWhen(stored);
+  if (!was) return { text: now || stored, replaced: !!now }; // never applied: kept until conditions are made in the builder
+  if (unwritableCondition(item)) return { text: '', replaced: false };
+  // what the stored text said, addressing the options it addressed: a question that changed between radio and checkbox no longer matches
+  const boxes = new Set([...stored.matchAll(/\[(\w+)\(\w+\)\]/g)].map((m) => m[1]));
+  const unquoted = (t) => t.replace(/(['"])([\w.-]*)\1/g, '$2');
+  return { text: unquoted(enableWhenToBranching(was.enableWhen, was.enableBehavior, boxes)) === unquoted(now) ? stored : now, replaced: false };
+}
+
+/** Calculation of an item: { text, fhirpath } - the imported formula while unchanged, else the FHIRPath of the builder; null when none. */
+export function calcOf(item) {
+  const stored = rcExt(item.extension, 'calc-expression');
+  const now = getExt(item.extension, CALC_EXPR)?.valueExpression?.expression;
+  if (stored !== undefined) {
+    // a formula that never became FHIRPath goes with its question only while that is still the number it was imported as
+    const unchanged = canTranspile(stored) ? now === transpileCalc(stored) : !now && item.type === 'decimal';
+    if (unchanged) return { text: stored, fhirpath: false };
+  }
+  return now ? { text: now, fhirpath: true } : null;
+}
+
 /**
  * Flatten a FHIR item tree into REDCap row dicts.
  *
@@ -154,8 +192,9 @@ function flattenItems(items, formName, sectionHdr, out, depth = 0, checkboxIds =
       // Top-level group → form name
       // Nested group → section header
       // Deeper → flatten with label prefix
-      const rcFormName   = rcExt(item.extension, 'form-name')    || item.text || item.linkId;
-      const rcSectionHdr = rcExt(item.extension, 'section-header') || '';
+      // the group's own title wins: the stored names are what it was called at import
+      const rcFormName   = item.text || rcExt(item.extension, 'form-name') || item.linkId;
+      const rcSectionHdr = rcExt(item.extension, 'section-header') ? item.text || rcExt(item.extension, 'section-header') : '';
 
       if (depth === 0) {
         flattenItems(item.item, rcFormName, '', out, depth + 1, checkboxIds);
@@ -171,50 +210,22 @@ function flattenItems(items, formName, sectionHdr, out, depth = 0, checkboxIds =
       continue;
     }
 
-    // Determine if this item has REDCap round-trip data
-    // text-validation only remembers a format; on its own it says nothing about where the item came from
-    const hasRcExts = (item.extension || []).some(e => e?.url?.startsWith(RC) && e.url !== TEXT_VALIDATION_EXT);
+    const calc = calcOf(item);
+    const sqlQuery = rcExt(item.extension, 'sql-query');
 
-    // ── Field type ─────────────────────────────────────────────────────────
-    let fieldType;
-    if (hasRcExts) {
-      // Try to reconstruct original type from extensions
-      const calcExpr = rcExt(item.extension, 'calc-expression');
-      const sqlQuery = rcExt(item.extension, 'sql-query');
-      if (calcExpr !== undefined)     fieldType = 'calc';
-      else if (sqlQuery !== undefined) fieldType = 'sql';
-      else                            fieldType = fhirTypeToRedcap(item);
-    } else {
-      fieldType = fhirTypeToRedcap(item);
-    }
-
-    // ── Choices / formula ──────────────────────────────────────────────────
+    // ── Field type, choices / formula ──────────────────────────────────────
+    let fieldType = fhirTypeToRedcap(item);
+    if (calc) fieldType = 'calc';
+    else if (sqlQuery !== undefined && item.type === 'choice' && !item.answerOption?.length) fieldType = 'sql';
+    const sliderLabels = rcExt(item.extension, 'slider-labels');
     let choices;
-    if (hasRcExts) {
-      const calcExpr = rcExt(item.extension, 'calc-expression');
-      const sqlQuery = rcExt(item.extension, 'sql-query');
-      const sliderLbl = rcExt(item.extension, 'slider-labels');
-      if (calcExpr !== undefined)      choices = calcExpr;
-      else if (sqlQuery !== undefined)  choices = sqlQuery;
-      else if (sliderLbl !== undefined) choices = sliderLbl;
-      else                              choices = choicesToRedcap(item.answerOption);
-    } else {
-      // Best-effort
-      const calcExtObj = getExt(item.extension, CALC_EXPR);
-      if (calcExtObj?.valueExpression?.expression) {
-        choices = calcExtObj.valueExpression.expression;
-      } else {
-        choices = choicesToRedcap(item.answerOption);
-      }
-    }
+    if (calc) choices = calc.text;
+    else if (fieldType === 'sql') choices = sqlQuery;
+    else if (fieldType === 'slider' && sliderLabels !== undefined) choices = sliderLabels;
+    else choices = choicesToRedcap(item.answerOption);
 
     // ── Branching logic ────────────────────────────────────────────────────
-    let branchingLogic = '';
-    if (hasRcExts) {
-      branchingLogic = rcExt(item.extension, 'branching-logic') || '';
-    } else if (item.enableWhen && item.enableWhen.length > 0) {
-      branchingLogic = enableWhenToBranching(item.enableWhen, item.enableBehavior || 'all', checkboxIds);
-    }
+    const branchingLogic = branchingOf(item, checkboxIds).text;
 
     // ── Text validation ────────────────────────────────────────────────────
     // From the type even with REDCap extensions; text rows only (slider: "show number", calc: unused)
@@ -264,10 +275,7 @@ function flattenItems(items, formName, sectionHdr, out, depth = 0, checkboxIds =
  */
 export function fromFHIR(questJson) {
   const rows = [];
-  const checkboxIds = new Set();
-  const walk = items => { for (const it of items || []) { if (fhirTypeToRedcap(it) === 'checkbox') checkboxIds.add(it.linkId); walk(it.item); } };
-  walk(questJson.item);
-  flattenItems(questJson.item || [], 'my_form', '', rows, 0, checkboxIds);
+  flattenItems(questJson.item || [], 'my_form', '', rows, 0, checkboxIdsOf(questJson.item));
 
   const lines = [HEADERS.map(csvCell).join(',')];
   for (const row of rows) lines.push(rowToLine(row));
