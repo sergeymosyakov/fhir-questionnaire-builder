@@ -17,7 +17,8 @@ export async function signInWithGitHub() {
   const redirectTo = window.location.origin + window.location.pathname;
   const { error } = await supabase.auth.signInWithOAuth({
     provider: 'github',
-    options: { redirectTo },
+    // GitHub otherwise signs straight in with whichever account is active there.
+    options: { redirectTo, queryParams: { prompt: 'select_account' } },
   });
   if (error) throw error;
 }
