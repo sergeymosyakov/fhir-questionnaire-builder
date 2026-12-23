@@ -75,6 +75,10 @@ editable.
 
 ## XLSForm — exporting
 
+With **Keep the original questionnaire in the file** ticked (see [XLSForm](xlsform.md)),
+what is listed here still does not reach other software, but this builder gets it back
+from a workbook that was not edited.
+
 The export compatibility report lists these; you can still export.
 
 - Question types XLSForm does not have are written as text: `reference`, `quantity`,

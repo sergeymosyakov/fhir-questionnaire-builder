@@ -297,6 +297,22 @@ or when it could not be converted in the first place.</p>
 calculations, constraints, defaults and extra columns. Treat the round trip as
 <strong>high-fidelity but not byte-identical</strong>: lists you did not name are named after
 their first question, and a yes/no question becomes a <code>yes_no</code> list.</p>
+<h2 id="keeping-the-original-in-the-workbook">Keeping the original in the workbook</h2>
+<p>The export dialog has a <strong>Keep the original questionnaire in the file</strong> box, off by
+default. With it ticked, the whole FHIR questionnaire is stored in the workbook on a
+hidden sheet named <code>fhir_original</code>, together with a fingerprint of the other sheets.
+XLSForm tools do not read that sheet; <strong>anyone who receives the file can read all of
+it</strong>, design notes included.</p>
+<p>When such a workbook is loaded here:</p>
+<ul>
+<li><strong>The workbook was not edited</strong> — you get the original questionnaire back exactly,
+with everything XLSForm cannot hold.</li>
+<li><strong>Any other sheet was edited</strong> — the original is not used at all: the workbook is
+imported as an ordinary XLSForm, and a warning says so. Empty cells and rows added at
+the end of a sheet do not count as edits.</li>
+</ul>
+<p>A spreadsheet program that rewrites cell values when it saves makes the workbook count
+as edited.</p>
 <h2 id="no-server-needed">No server needed</h2>
 <p>Reading and writing the workbook happens entirely in the browser.</p>
 <p>What the converter does not carry over is listed on <a href="xlsform-odm-limits.html">XLSForm &amp; ODM: what is not supported</a>.</p>
@@ -310,6 +326,7 @@ their first question, and a yes/no question becomes a <code>yes_no</code> list.<
       <a class="doc-toc-link doc-toc-link--h2" href="#importing-an-xlsform">Importing an XLSForm</a>
       <a class="doc-toc-link doc-toc-link--h2" href="#exporting-to-an-xlsform">Exporting to an XLSForm</a>
       <a class="doc-toc-link doc-toc-link--h2" href="#round-tripping">Round-tripping</a>
+      <a class="doc-toc-link doc-toc-link--h2" href="#keeping-the-original-in-the-workbook">Keeping the original in the workbook</a>
       <a class="doc-toc-link doc-toc-link--h2" href="#no-server-needed">No server needed</a>
     </aside>
   </div>

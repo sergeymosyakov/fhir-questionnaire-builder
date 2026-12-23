@@ -153,6 +153,25 @@ calculations, constraints, defaults and extra columns. Treat the round trip as
 **high-fidelity but not byte-identical**: lists you did not name are named after
 their first question, and a yes/no question becomes a `yes_no` list.
 
+## Keeping the original in the workbook
+
+The export dialog has a **Keep the original questionnaire in the file** box, off by
+default. With it ticked, the whole FHIR questionnaire is stored in the workbook on a
+hidden sheet named `fhir_original`, together with a fingerprint of the other sheets.
+XLSForm tools do not read that sheet; **anyone who receives the file can read all of
+it**, design notes included.
+
+When such a workbook is loaded here:
+
+- **The workbook was not edited** — you get the original questionnaire back exactly,
+  with everything XLSForm cannot hold.
+- **Any other sheet was edited** — the original is not used at all: the workbook is
+  imported as an ordinary XLSForm, and a warning says so. Empty cells and rows added at
+  the end of a sheet do not count as edits.
+
+A spreadsheet program that rewrites cell values when it saves makes the workbook count
+as edited.
+
 ## No server needed
 
 Reading and writing the workbook happens entirely in the browser.

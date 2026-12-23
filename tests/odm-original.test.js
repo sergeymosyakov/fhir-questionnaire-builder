@@ -1,6 +1,7 @@
 // An ODM file that carries the original questionnaire gives it back while the file is not edited; an edited file is converted.
 import { describe, it, expect } from 'vitest';
-import { parseOdm, readOdm, fromFHIR } from '../js/fhir/converters/odm/index.js';
+import { parseOdm, toFHIR, fromFHIR } from '../js/fhir/converters/odm/index.js';
+import { restoreOriginal } from '../js/fhir/converters/stored-original.js';
 import { FHIR } from '../js/fhir/urls/fhir.js';
 
 const hidden = { url: FHIR.hidden, valueBoolean: true };
@@ -17,6 +18,7 @@ const original = () => ({
     { linkId: 'loose', type: 'string', text: 'Loose', definition: 'http://example.org/d' },
   ],
 });
+const readOdm = (odm, { title, issues }) => restoreOriginal(odm.original, issues) ?? toFHIR(odm, { title, issues }); // as the load handler does
 const save = () => fromFHIR(original(), { embedOriginal: true });
 const load = (xml) => { const issues = []; const q = readOdm(parseOdm(xml), { title: 'file-name', issues }); return { q, issues, notes: issues.map((i) => i.message).join('\n') }; };
 

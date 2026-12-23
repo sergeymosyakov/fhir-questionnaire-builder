@@ -7,6 +7,7 @@ import { APP_URL } from '../../urls/app.js';
 import { xpathOf } from './expression.js';
 import { parseXml } from './xml.js';
 import { fingerprintOf, ORIGINAL_ELEMENT } from './fingerprint.js';
+import { storable } from '../stored-original.js';
 import { isHelp } from '../help-item.js';
 import { aliasesOf, isWritableCode } from './codes.js';
 
@@ -61,9 +62,6 @@ const translationsOf = (node, target = '_text') => {
 const HANDLED = new Set([FHIR.constraint, FHIR.calculatedExpression, FHIR.enableWhenExpression, FHIR.maxDecimalPlaces, FHIR.minValue, FHIR.maxValue, FHIR.minOccurs, FHIR.maxOccurs]);
 const HANDLED_GROUP = new Set([FHIR.enableWhenExpression, FHIR.minOccurs, FHIR.maxOccurs]); // a group has no calculation or range check in ODM
 const NAMED = new Map([[FHIR.hidden, 'the hidden flag'], [FHIR.hiddenSdc, 'the hidden flag'], [FHIR.itemControl, 'the item control'], [FHIR.initialExpression, 'the initial value'], [FHIR.minLength, 'the minimum length'], [FHIR.regex, 'the pattern']]);
-
-// JSON leaves U+FFFE and U+FFFF as they are, and XML cannot hold them: written as escapes
-const storable = (q) => JSON.stringify(q).replace(/[\uFFFE\uFFFF]/g, (c) => `\\u${c.charCodeAt(0).toString(16)}`);
 
 /** The settings of an item or group that ODM has no place for, in words. */
 function unheld(node, { calculated, group = false }) {

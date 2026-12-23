@@ -1,6 +1,8 @@
 // ── What an ODM file says, as a short hash: it tells whether a file was edited since it was exported ──
 // Not a security check. Indentation and the order of attributes do not count; everything else does.
 
+import { fingerprintOfValue } from '../stored-original.js';
+
 export const ORIGINAL_ELEMENT = 'OriginalQuestionnaire';
 
 // indentation: white space between elements, or a line break alone inside an empty one
@@ -17,18 +19,5 @@ function canonical(el) {
   return [el.name, attributes, parts];
 }
 
-// cyrb53: a 53-bit string hash
-function hash(text) {
-  let a = 0xdeadbeef; let b = 0x41c6ce57;
-  for (let i = 0; i < text.length; i++) {
-    const c = text.charCodeAt(i);
-    a = Math.imul(a ^ c, 2654435761);
-    b = Math.imul(b ^ c, 1597334677);
-  }
-  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
-  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
-  return (4294967296 * (2097151 & b) + (a >>> 0)).toString(16);
-}
-
 /** The fingerprint of a parsed XML tree (see ./xml.js), the stored original left out. */
-export const fingerprintOf = (root) => hash(JSON.stringify(canonical(root)));
+export const fingerprintOf = (root) => fingerprintOfValue(canonical(root));
