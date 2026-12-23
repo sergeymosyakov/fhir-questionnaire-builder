@@ -110,6 +110,7 @@ class InitValueSection extends InitialSection {
     } else if (itype === 'text') {
       ctrl = document.createElement('textarea');
       ctrl.className = 'panel-inp-textarea';
+      ctrl.dataset.testid = 'initial-value-input';
       ctrl.rows  = 3;
       ctrl.value = pending.draftValue !== undefined ? String(pending.draftValue) : '';
       ctrl.oninput = () => setDraft(ctrl.value || undefined);
@@ -119,6 +120,7 @@ class InitValueSection extends InitialSection {
       ctrl = document.createElement('input');
       ctrl.type      = 'text';
       ctrl.className = 'panel-inp-sm';
+      ctrl.dataset.testid = 'initial-value-input';
       ctrl.value     = pending.draftValue !== undefined ? String(pending.draftValue) : '';
       ctrl.oninput   = () => setDraft(ctrl.value || undefined);
     }

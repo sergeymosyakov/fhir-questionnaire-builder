@@ -54,6 +54,7 @@ class NoteModal extends Modal {
     const v = this._pending.draftNote.trim();
     node.applyPatch({ _designNote: v || null });
     setActive(noteLink, !!node._designNote);
+    document.dispatchEvent(new CustomEvent(AppEvents.RESPONSE_CHANGED)); // records the edit for undo and autosave
     this._cancel();
   }
 

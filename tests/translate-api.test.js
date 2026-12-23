@@ -205,6 +205,10 @@ describe('translate-api and a key kept in the browser', () => {
     expect(await authorizationFor(openai, { [CONFIG_KEYS.TRANSLATE_API]: 'https://elsewhere.example/v1' })).toBeUndefined();
   });
 
+  it('is sent to a cloud endpoint when the cloud holds the same key', async () => {
+    expect(await authorizationFor(openai, { [CONFIG_KEYS.TRANSLATE_API_KEY]: 'sk-local', [CONFIG_KEYS.TRANSLATE_API]: 'https://cloud.example/v1' })).toBe('Bearer sk-local');
+  });
+
   it('is sent to an endpoint set in this browser', async () => {
     expect(await authorizationFor({ ...openai, [CONFIG_KEYS.TRANSLATE_API]: 'https://mine.example/v1' }, {})).toBe('Bearer sk-local');
   });

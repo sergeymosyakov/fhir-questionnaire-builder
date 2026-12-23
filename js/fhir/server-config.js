@@ -166,6 +166,12 @@ function _makeServerConfig() {
       return _providers.find(p => p.get(key) != null)?.remote ?? false;
     },
 
+    /** True when an outside source holds the very value in effect for key. */
+    isAlsoRemote(key) {
+      const value = this.get(key);
+      return _providers.some(p => p.remote && p.get(key) === value);
+    },
+
     /**
      * Get parsed value. Returns array for CONFIG_KEYS.VALIDATORS, string otherwise.
      * @param {string} key

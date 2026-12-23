@@ -11,8 +11,8 @@
 import * as storage from '../storage/storage.js';
 import { buildFHIRObject } from '../fhir/export.js';
 import { AppEvents } from '../events.js';
+import { contentKey, EDITOR_SYSTEM } from '../fhir/content-key.js';
 
-const EDITOR_SYSTEM  = 'https://fhir-qb.app/editor';
 const KEY_PREFIX     = 'autosave:';
 const META_PREFIX    = 'autosave-meta:';
 const LS_ENABLED_KEY = 'autosave-enabled';
@@ -45,6 +45,20 @@ function _getKey(q) {
   return value;
 }
 
+let _baseline = null; // the form as last loaded or written: an unchanged one must not replace a newer draft
+
+const _content = q => contentKey(q, { dateIsGenerated: !_questMeta?.date });
+
+function _markUnchanged() {
+  try { _baseline = _content(buildFHIRObject()); } catch { _baseline = null; }
+}
+
+if (typeof document !== 'undefined') {
+  // Detail-less = undo/redo, which is a change like any other
+  document.addEventListener(AppEvents.QUESTIONNAIRE_LOADED, e => { if (e.detail) _markUnchanged(); });
+  document.addEventListener(AppEvents.QUESTIONNAIRE_CLEARED, _markUnchanged);
+}
+
 let _inflight = null; // an async adapter must not interleave two saves, and a clear waits for the write in flight
 
 function _save() {
@@ -58,6 +72,8 @@ async function _write() {
   try {
     const q = buildFHIRObject();
     if (!q.item || q.item.length === 0) return;
+    const content = _content(q);
+    if (content === _baseline) return;
     const key = _getKey(q);
     await storage.setItem(KEY_PREFIX  + key, JSON.stringify(q));
     await storage.setItem(META_PREFIX + key, JSON.stringify({
@@ -65,9 +81,13 @@ async function _write() {
       title:   q.title || 'Untitled',
       key,
     }));
+    _baseline = content;
     document.dispatchEvent(new CustomEvent(AppEvents.AUTOSAVE_SAVED, { detail: { date: new Date() } }));
   } catch (_) { /* storage full — no AUTOSAVE_SAVED, so the UI never claims a save that failed */ }
 }
+
+/** Write pending changes now, before the page is left. */
+export function flush() { return _save(); }
 
 /** Start autosave interval. Call once after app is ready. */
 export async function init() {

@@ -67,6 +67,7 @@ export function showToast(message, type = 'error') {
   btn.type = 'button';
   btn.className = 'modal-btn modal-btn--apply';
   btn.textContent = 'OK';
+  btn.dataset.testid = 'notif-ok';
 
   footer.appendChild(btn);
   box.append(header, body, footer);

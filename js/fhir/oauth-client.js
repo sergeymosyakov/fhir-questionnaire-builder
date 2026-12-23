@@ -31,7 +31,7 @@ const SERVER_OAUTH_CONFIG_KEYS = {
 };
 
 /** OAuth config for a server, or null if not (fully) configured. */
-function _oauthConfig(serverKey) {
+function _serverSettings(serverKey) {
   const keys = SERVER_OAUTH_CONFIG_KEYS[serverKey];
   if (!keys) return null;
   const authorizeUrl = serverConfig.get(keys.authorizeUrl);
@@ -45,7 +45,7 @@ function _oauthConfig(serverKey) {
 }
 
 export function isOauthConfigured(serverKey) {
-  return _oauthConfig(serverKey) != null;
+  return _serverSettings(serverKey) != null;
 }
 
 // ── Token storage (plain localStorage, not serverConfig) ─────────────────────
@@ -56,7 +56,7 @@ export function getStoredToken(serverKey) {
   const accessToken = localStorage.getItem(_tokenKey(serverKey, 'accessToken'));
   const expiresAt    = Number(localStorage.getItem(_tokenKey(serverKey, 'expiresAt')));
   if (!accessToken || !expiresAt) return null;
-  const cfg = _oauthConfig(serverKey);
+  const cfg = _serverSettings(serverKey);
   if (!cfg) return null;
   const boundTo = localStorage.getItem(_tokenKey(serverKey, 'issuedFor'));
   // A login made before tokens were bound keeps working and is bound to the current server.
@@ -137,7 +137,7 @@ async function _exchangeToken(cfg, body) {
  * @returns {Promise<string>} resolves with the new access token
  */
 export async function startLogin(serverKey) {
-  const cfg = _oauthConfig(serverKey);
+  const cfg = _serverSettings(serverKey);
   if (!cfg) throw new Error(`No OAuth config for ${serverKey} — set it up in Settings first.`);
 
   _assertSecureUrl(cfg.authorizeUrl, 'OAuth authorize URL');
@@ -215,7 +215,7 @@ export function refreshAccessToken(serverKey) {
 }
 
 async function _refresh(serverKey) {
-  const cfg    = _oauthConfig(serverKey);
+  const cfg    = _serverSettings(serverKey);
   const stored = getStoredToken(serverKey);
   if (!cfg || !stored?.refreshToken) throw new Error('no-refresh-token');
   const data = await _exchangeToken(cfg, new URLSearchParams({

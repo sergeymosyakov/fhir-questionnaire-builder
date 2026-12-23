@@ -22,6 +22,15 @@ describe('escAttr', () => {
   it('leaves plain text unchanged', () => expect(escAttr('hello')).toBe('hello'));
 });
 
+describe('findAndRemove by node', () => {
+  it('removes the node given, not the first one with its id', () => {
+    const second = { id: 'a', title: 'second' };
+    const tree = [{ id: 'a', title: 'first' }, second];
+    findAndRemove(second, tree);
+    expect(tree.map(n => n.title)).toEqual(['first']);
+  });
+});
+
 // ── findAndRemove ─────────────────────────────────────────────────────────────
 describe('findAndRemove', () => {
   it('removes a top-level node by id', () => {

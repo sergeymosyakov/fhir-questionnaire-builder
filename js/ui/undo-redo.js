@@ -4,6 +4,48 @@
 import * as history from './history.js';
 import { buildFHIRObject } from '../fhir/export.js';
 import { importFHIR } from '../fhir/import.js';
+import { AppEvents, EventState } from '../events.js';
+import { FHIR } from '../fhir/urls/fhir.js';
+
+// Extensions that decide what an answer may be; a note or a style does not.
+const ANSWER_EXTENSIONS = [FHIR.unit, FHIR.calculatedExpression, FHIR.initialExpression, FHIR.answerExpression];
+
+// What each question accepts, by linkId (labels and translations do not count). A group's rows are compared question by question instead.
+export function answerShapes(items = [], out = new Map()) {
+  for (const it of items) {
+    const answerExtensions = (it.extension || []).filter(e => ANSWER_EXTENSIONS.includes(e.url));
+    out.set(it.linkId, JSON.stringify(it.type === 'group'
+      ? [it.type, it.repeats]
+      : [it.type, it.repeats, it.initial, it.answerOption, it.answerValueSet, answerExtensions], (k, v) => (k === 'display' || k.startsWith('_') ? undefined : v)));
+    answerShapes(it.item, out);
+  }
+  return out;
+}
+
+// Drop the answers of questions the restore changed, inside repeating-group rows too.
+function _unchanged(values, before, after) {
+  const kept = {};
+  for (const [id, rows] of Object.entries(values)) {
+    if (before.has(id) && before.get(id) !== after.get(id)) continue; // not in `before`: a deleted question coming back
+    const isGroup = after.get(id)?.startsWith('["group"');
+    kept[id] = isGroup ? [rows].flat().map(row => _unchanged(row || {}, before, after)) : rows;
+  }
+  return kept;
+}
+
+// Restoring a snapshot re-imports the form; answers of questions it leaves as they were stay.
+function _restore(questJson) {
+  const store = EventState.get(AppEvents.APP_CONTEXT_READY)?.answerStore;
+  const values = store?.toValueMap();
+  const codings = store?.codings;
+  const before = answerShapes(buildFHIRObject().item);
+  if (importFHIR(questJson) === false) return false;
+  if (store) {
+    store.merge(_unchanged(values, before, answerShapes(buildFHIRObject().item)));
+    store.codings = codings;
+  }
+  return true;
+}
 
 export class UndoRedo {
   constructor() {
@@ -12,7 +54,7 @@ export class UndoRedo {
 
     history.init({
       buildFn:  buildFHIRObject,
-      importFn: importFHIR,
+      importFn: _restore,
       onChange: () => this._sync(),
     });
 
@@ -33,11 +75,11 @@ export class UndoRedo {
       // Leave native text undo to editable fields, and don't rewrite the form behind an open modal.
       if (e.target?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return;
       if ([...document.querySelectorAll('.modal-backdrop')].some(b => b.style.display !== 'none')) return;
-      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key === 'z') {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') {
         e.preventDefault(); history.undo(); this._sync();
       } else if (
         ((e.ctrlKey || e.metaKey) && e.key === 'y') ||
-        ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key === 'z')
+        ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'z')
       ) {
         e.preventDefault(); history.redo(); this._sync();
       }
