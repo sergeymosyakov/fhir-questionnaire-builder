@@ -117,7 +117,9 @@ describe('REDCap export of an edited import', () => {
     q.item[0].enableWhen = when(1);
     q.publisher = 'P';
     const all = (await issues(q)).join('\n');
-    expect(all).toMatch(/a: .*hidden flag, the initial value, the read-only setting, the maximum length/);
+    expect(all).toMatch(/a: .*the maximum length/); // a number has no @CHARLIMIT
+    expect(all).not.toMatch(/a: .*(hidden flag|read-only|initial value)/);
+    expect(out(q).a.annotation).toBe('@HIDDEN @READONLY @DEFAULT="1"');
     expect(all).toMatch(/intake: .*show-when condition of the group/);
     expect(all).toMatch(/publisher/);
   });

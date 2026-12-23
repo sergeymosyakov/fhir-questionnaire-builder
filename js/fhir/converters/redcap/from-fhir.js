@@ -12,6 +12,7 @@
 //   - Groups nested deeper than 2 levels → flattened with a warning comment in fieldLabel
 
 import { enableWhenToBranching, branchingToEnableWhen } from './branching-logic.js';
+import { writeAnnotation, isHelp, APPLIED_EXT } from './action-tags.js';
 import { transpileCalc, canTranspile } from './calc-transpiler.js';
 import { FHIR } from '../../urls/fhir.js';
 import { APP_URL } from '../../urls/app.js';
@@ -234,11 +235,14 @@ function flattenItems(items, formName, sectionHdr, out, depth = 0, checkboxIds =
     const validationMax  = numExt(item.extension, MAX_VAL);
 
     // ── Other RC fields ────────────────────────────────────────────────────
-    const annotation   = rcExt(item.extension, 'annotation')       ?? '';
+    const annotation   = writeAnnotation(rcExt(item.extension, 'annotation'), item, !!calc);
     const matrixGroup  = rcExt(item.extension, 'matrix-group')      ?? '';
     const alignment    = rcExt(item.extension, 'alignment')         ?? '';
     const identFlag    = rcExt(item.extension, 'identifier')        ?? false;
-    const fieldNote    = rcExt(item.extension, 'field-note')        ?? '';
+    // the help text is the field note; one removed in the builder does not come back from the import
+    const help         = item.type === 'display' ? undefined : item.item?.find(isHelp);
+    const noteApplied  = (item.extension?.find((e) => e?.url === APPLIED_EXT)?.valueString || '').split(',').includes('NOTE');
+    const fieldNote    = help ? help.text || '' : noteApplied ? '' : rcExt(item.extension, 'field-note') ?? '';
     const qNum         = rcExt(item.extension, 'question-number')   ?? '';
     const matrixRanking = rcExt(item.extension, 'matrix-ranking')   ?? false;
 
@@ -263,7 +267,8 @@ function flattenItems(items, formName, sectionHdr, out, depth = 0, checkboxIds =
       'Field Annotation':         annotation,
     });
     hdr = '';
-    if (item.item?.length) flattenItems(item.item, formName, '', out, depth + 1, checkboxIds);
+    const nested = (item.item || []).filter((c) => c !== help);
+    if (nested.length) flattenItems(nested, formName, '', out, depth + 1, checkboxIds);
   }
 }
 

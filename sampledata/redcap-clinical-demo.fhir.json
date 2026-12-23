@@ -13,10 +13,34 @@
           "text": "Record ID",
           "type": "string",
           "required": true,
+          "item": [
+            {
+              "linkId": "record_id-help",
+              "text": "Auto-assigned",
+              "type": "display",
+              "extension": [
+                {
+                  "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+                  "valueCodeableConcept": {
+                    "coding": [
+                      {
+                        "system": "http://hl7.org/fhir/questionnaire-item-control",
+                        "code": "help"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ],
           "extension": [
             {
               "url": "http://fhir-qb.app/redcap/field-note",
               "valueString": "Auto-assigned"
+            },
+            {
+              "url": "http://fhir-qb.app/redcap/applied",
+              "valueString": "NOTE"
             }
           ]
         },
@@ -53,12 +77,42 @@
               "linkId": "dob",
               "text": "Date of Birth",
               "type": "date",
-              "required": true
+              "required": true,
+              "extension": [
+                {
+                  "url": "http://hl7.org/fhir/StructureDefinition/minValue",
+                  "valueDate": "1900-01-01"
+                },
+                {
+                  "url": "http://hl7.org/fhir/StructureDefinition/maxValue",
+                  "valueDate": "2099-12-31"
+                }
+              ]
             },
             {
               "linkId": "age",
               "text": "Age (years)",
               "type": "integer",
+              "item": [
+                {
+                  "linkId": "age-help",
+                  "text": "Calculated from DOB",
+                  "type": "display",
+                  "extension": [
+                    {
+                      "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+                      "valueCodeableConcept": {
+                        "coding": [
+                          {
+                            "system": "http://hl7.org/fhir/questionnaire-item-control",
+                            "code": "help"
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ],
               "extension": [
                 {
                   "url": "http://hl7.org/fhir/StructureDefinition/minValue",
@@ -71,6 +125,10 @@
                 {
                   "url": "http://fhir-qb.app/redcap/field-note",
                   "valueString": "Calculated from DOB"
+                },
+                {
+                  "url": "http://fhir-qb.app/redcap/applied",
+                  "valueString": "NOTE"
                 }
               ]
             },
@@ -122,12 +180,24 @@
             {
               "linkId": "email",
               "text": "Email Address",
-              "type": "string"
+              "type": "string",
+              "extension": [
+                {
+                  "url": "http://fhir-qb.app/redcap/text-validation",
+                  "valueString": "email"
+                }
+              ]
             },
             {
               "linkId": "phone",
               "text": "Phone Number",
-              "type": "string"
+              "type": "string",
+              "extension": [
+                {
+                  "url": "http://fhir-qb.app/redcap/text-validation",
+                  "valueString": "phone"
+                }
+              ]
             }
           ],
           "extension": [
@@ -328,10 +398,8 @@
               "enableWhen": [
                 {
                   "question": "diagnosis",
-                  "operator": "!=",
-                  "answerCoding": {
-                    "code": ""
-                  }
+                  "operator": "exists",
+                  "answerBoolean": true
                 }
               ],
               "enableBehavior": "all",
@@ -407,6 +475,26 @@
             }
           ],
           "enableBehavior": "all",
+          "item": [
+            {
+              "linkId": "pack_years-help",
+              "text": "Number of packs per day × years smoked",
+              "type": "display",
+              "extension": [
+                {
+                  "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+                  "valueCodeableConcept": {
+                    "coding": [
+                      {
+                        "system": "http://hl7.org/fhir/questionnaire-item-control",
+                        "code": "help"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ],
           "extension": [
             {
               "url": "http://hl7.org/fhir/StructureDefinition/minValue",
@@ -422,7 +510,11 @@
             },
             {
               "url": "http://fhir-qb.app/redcap/field-note",
-              "valueString": "Number of packs per day \u00d7 years smoked"
+              "valueString": "Number of packs per day × years smoked"
+            },
+            {
+              "url": "http://fhir-qb.app/redcap/applied",
+              "valueString": "NOTE"
             }
           ]
         }
@@ -488,6 +580,10 @@
                 {
                   "url": "http://hl7.org/fhir/StructureDefinition/maxValue",
                   "valueDecimal": 400
+                },
+                {
+                  "url": "http://fhir-qb.app/redcap/text-validation",
+                  "valueString": "number_1dp"
                 }
               ]
             },
@@ -510,6 +606,27 @@
               "linkId": "bmi",
               "text": "BMI",
               "type": "decimal",
+              "readOnly": true,
+              "item": [
+                {
+                  "linkId": "bmi-help",
+                  "text": "Auto-calculated",
+                  "type": "display",
+                  "extension": [
+                    {
+                      "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+                      "valueCodeableConcept": {
+                        "coding": [
+                          {
+                            "system": "http://hl7.org/fhir/questionnaire-item-control",
+                            "code": "help"
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ],
               "extension": [
                 {
                   "url": "http://fhir-qb.app/redcap/calc-expression",
@@ -524,14 +641,17 @@
                 },
                 {
                   "url": "http://fhir-qb.app/redcap/annotation",
-                  "valueString": "@CALCTEXT"
+                  "valueString": "@CALCTEXT @READONLY"
                 },
                 {
                   "url": "http://fhir-qb.app/redcap/field-note",
                   "valueString": "Auto-calculated"
+                },
+                {
+                  "url": "http://fhir-qb.app/redcap/applied",
+                  "valueString": "READONLY,NOTE"
                 }
-              ],
-              "readOnly": true
+              ]
             }
           ],
           "extension": [
@@ -558,6 +678,26 @@
           "linkId": "pain_scale",
           "text": "Current Pain Level",
           "type": "integer",
+          "item": [
+            {
+              "linkId": "pain_scale-help",
+              "text": "Visual analogue scale",
+              "type": "display",
+              "extension": [
+                {
+                  "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+                  "valueCodeableConcept": {
+                    "coding": [
+                      {
+                        "system": "http://hl7.org/fhir/questionnaire-item-control",
+                        "code": "help"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ],
           "extension": [
             {
               "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
@@ -585,6 +725,10 @@
             {
               "url": "http://fhir-qb.app/redcap/field-note",
               "valueString": "Visual analogue scale"
+            },
+            {
+              "url": "http://fhir-qb.app/redcap/applied",
+              "valueString": "NOTE"
             }
           ]
         },
@@ -629,10 +773,39 @@
           "linkId": "notes",
           "text": "Additional Clinical Notes",
           "type": "text",
+          "maxLength": 500,
+          "item": [
+            {
+              "linkId": "notes-help",
+              "text": "Free text field for additional observations",
+              "type": "display",
+              "extension": [
+                {
+                  "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+                  "valueCodeableConcept": {
+                    "coding": [
+                      {
+                        "system": "http://hl7.org/fhir/questionnaire-item-control",
+                        "code": "help"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ],
           "extension": [
+            {
+              "url": "http://fhir-qb.app/redcap/annotation",
+              "valueString": "@CHARLIMIT=500"
+            },
             {
               "url": "http://fhir-qb.app/redcap/field-note",
               "valueString": "Free text field for additional observations"
+            },
+            {
+              "url": "http://fhir-qb.app/redcap/applied",
+              "valueString": "CHARLIMIT,NOTE"
             }
           ]
         }
@@ -657,7 +830,25 @@
             {
               "linkId": "lab_date",
               "text": "Date of Lab Tests",
-              "type": "date"
+              "type": "date",
+              "readOnly": true,
+              "extension": [
+                {
+                  "url": "http://fhir-qb.app/redcap/annotation",
+                  "valueString": "@TODAY @READONLY"
+                },
+                {
+                  "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression",
+                  "valueExpression": {
+                    "language": "text/fhirpath",
+                    "expression": "today()"
+                  }
+                },
+                {
+                  "url": "http://fhir-qb.app/redcap/applied",
+                  "valueString": "TODAY,READONLY"
+                }
+              ]
             },
             {
               "linkId": "hba1c",
@@ -681,6 +872,10 @@
                 {
                   "url": "http://hl7.org/fhir/StructureDefinition/maxValue",
                   "valueDecimal": 20
+                },
+                {
+                  "url": "http://fhir-qb.app/redcap/text-validation",
+                  "valueString": "number_1dp"
                 },
                 {
                   "url": "http://fhir-qb.app/redcap/branching-logic",
@@ -712,6 +907,10 @@
                   "valueDecimal": 50
                 },
                 {
+                  "url": "http://fhir-qb.app/redcap/text-validation",
+                  "valueString": "number_2dp"
+                },
+                {
                   "url": "http://fhir-qb.app/redcap/branching-logic",
                   "valueString": "[diagnosis] = '1'"
                 }
@@ -734,10 +933,34 @@
               "linkId": "report_upload",
               "text": "Upload Lab Report",
               "type": "attachment",
+              "item": [
+                {
+                  "linkId": "report_upload-help",
+                  "text": "PDF or image files accepted",
+                  "type": "display",
+                  "extension": [
+                    {
+                      "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+                      "valueCodeableConcept": {
+                        "coding": [
+                          {
+                            "system": "http://hl7.org/fhir/questionnaire-item-control",
+                            "code": "help"
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ],
               "extension": [
                 {
                   "url": "http://fhir-qb.app/redcap/field-note",
                   "valueString": "PDF or image files accepted"
+                },
+                {
+                  "url": "http://fhir-qb.app/redcap/applied",
+                  "valueString": "NOTE"
                 }
               ]
             }
@@ -766,7 +989,22 @@
           "linkId": "follow_up_needed",
           "text": "Is follow-up required?",
           "type": "boolean",
-          "required": true
+          "required": true,
+          "initial": [
+            {
+              "valueBoolean": false
+            }
+          ],
+          "extension": [
+            {
+              "url": "http://fhir-qb.app/redcap/annotation",
+              "valueString": "@DEFAULT=\"0\""
+            },
+            {
+              "url": "http://fhir-qb.app/redcap/applied",
+              "valueString": "DEFAULT"
+            }
+          ]
         },
         {
           "linkId": "follow_up_date",

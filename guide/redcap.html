@@ -162,16 +162,58 @@ REDCap user.</p>
 Dictionary (.csv)</strong>, and pick your file. The converter maps REDCap concepts to
 FHIR:</p>
 <ul>
-<li><strong>Field types</strong> (text, notes, radio, dropdown, checkbox, yes/no, calc, …) →
-the matching questionnaire item types.</li>
-<li><strong>Choices</strong> → answer options.</li>
-<li><strong>Branching logic</strong> → <code>enableWhen</code> visibility conditions, including &quot;is answered&quot; / &quot;is not answered&quot;
-(<code>[field] &lt;&gt; &#39;&#39;</code> / <code>[field] = &#39;&#39;</code>) and a single ticked checkbox option (<code>[field(3)] = &#39;1&#39;</code>).</li>
-<li><strong>Calculated fields</strong> → FHIRPath <code>calculatedExpression</code> where the formula can be
-translated.</li>
-<li><strong>Section headers</strong> → groups inside the form. As in REDCap, a header sits on the
-first field of a section and covers the fields after it until the next header.</li>
-<li><strong>Date limits</strong> (minimum / maximum of a date field) → date limits on the item.</li>
+<li><p><strong>Field types</strong> (text, notes, radio, dropdown, checkbox, yes/no, calc, …) →
+the matching questionnaire item types.</p>
+</li>
+<li><p><strong>Choices</strong> → answer options.</p>
+</li>
+<li><p><strong>Branching logic</strong> → <code>enableWhen</code> visibility conditions, including &quot;is answered&quot; / &quot;is not answered&quot;
+(<code>[field] &lt;&gt; &#39;&#39;</code> / <code>[field] = &#39;&#39;</code>) and a single ticked checkbox option (<code>[field(3)] = &#39;1&#39;</code>).</p>
+</li>
+<li><p><strong>Calculated fields</strong> → FHIRPath <code>calculatedExpression</code> where the formula can be
+translated.</p>
+</li>
+<li><p><strong>Section headers</strong> → groups inside the form. As in REDCap, a header sits on the
+first field of a section and covers the fields after it until the next header.</p>
+</li>
+<li><p><strong>Date limits</strong> (minimum / maximum of a date field) → date limits on the item.</p>
+</li>
+<li><p><strong>Field note</strong> → the help text of the question.</p>
+</li>
+<li><p><strong>Action tags</strong> (the <code>@…</code> words in Field Annotation) that the form can follow:</p>
+<table>
+<thead>
+<tr>
+<th>Tag</th>
+<th>In the form</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>@HIDDEN</code></td>
+<td>the question is not shown</td>
+</tr>
+<tr>
+<td><code>@READONLY</code></td>
+<td>the answer cannot be edited</td>
+</tr>
+<tr>
+<td><code>@DEFAULT=&quot;…&quot;</code></td>
+<td>the answer the question starts with</td>
+</tr>
+<tr>
+<td><code>@TODAY</code></td>
+<td>a date field starts with today&#39;s date</td>
+</tr>
+<tr>
+<td><code>@CHARLIMIT=n</code></td>
+<td>a text field takes at most n characters</td>
+</tr>
+</tbody></table>
+<p>Other tags, variants such as <code>@HIDDEN-SURVEY</code>, and tags inside <code>@IF(…)</code> are kept and
+written back, but do nothing here. So are a <code>@DEFAULT</code> that pipes another field or a
+smart variable (<code>[…]</code>), one on a date-with-time field or longer than the length limit,
+and <code>@READONLY</code> on a required field that starts empty (it could never be filled in).</p>
+</li>
 </ul>
 <p>The file is checked as it loads, and any rows that can&#39;t be represented are
 reported so you know what to review.</p>
@@ -184,8 +226,11 @@ exactly — so you can decide whether to adjust the form or accept the loss.</p>
 form or section name is written back as it was only while it is unchanged. A calculation
 or condition you write in the builder that has no REDCap form is named in the report (a
 FHIRPath formula is written as it is, and REDCap cannot run it). The report also names
-the settings the Data Dictionary export does not write, such as hidden and read-only
-flags, initial values, length and pattern limits, and the show condition of a group.</p>
+the settings the Data Dictionary export does not write, such as minimum length and
+pattern rules, the show condition of a group, and hidden or read-only groups.</p>
+<p>A hidden or read-only question, its initial value, the length limit of a text field and
+its help text are written as action tags and the field note, also for a questionnaire
+that did not come from REDCap.</p>
 <h2 id="round-tripping">Round-tripping</h2>
 <p>To make REDCap ↔ FHIR conversions reversible, the converter stores REDCap-specific
 details that have no FHIR equivalent in private extensions (under a

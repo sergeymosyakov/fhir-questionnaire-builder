@@ -14,7 +14,8 @@
 //   matrix-group      valueString  — matrix group name
 //   alignment         valueCode    — custom alignment code
 //   identifier        valueBoolean — identifier flag
-//   field-note        valueString  — field note (for fields where it's not in _description)
+//   field-note        valueString  — field note (also the question's help text)
+//   applied           valueString  — which action tags and notes became FHIR settings
 //   form-name         valueString  — on root group: original REDCap form name
 //   section-header    valueString  — on section group: original section header text
 //
@@ -33,6 +34,7 @@
 //   sql         → choice  (stored as redcap/sql-query; options empty)
 
 import { branchingToEnableWhen } from './branching-logic.js';
+import { applyTags } from './action-tags.js';
 import { transpileCalc, canTranspile } from './calc-transpiler.js';
 import { FHIR } from '../../urls/fhir.js';
 import { APP_URL } from '../../urls/app.js';
@@ -229,11 +231,14 @@ function buildItem(row) {
     item.enableWhen = enableWhen;
     if (enableBehavior) item.enableBehavior = enableBehavior;
   }
+  // ── action tags and the field note ───────────────────────────────────────
+  const applied = applyTags(item, row.annotation, extensions);
+  if (row.fieldNote.trim() && fhirType !== 'display') { // the note is the help text of the question
+    item.item = [{ linkId: `${row.variable}-help`, text: row.fieldNote, type: 'display', extension: [{ url: ITEM_CONTROL_URL, valueCodeableConcept: { coding: [{ system: FHIR.itemControlCS, code: 'help' }] } }] }];
+    applied.push('NOTE');
+  }
+  if (applied.length) extensions.push(ext(RC + 'applied', 'String', applied.join(',')));
   if (extensions.length > 0) item.extension = extensions;
-
-  // ── _description (fieldNote as item.text prefix) ─────────────────────────
-  // REDCap descriptive fields use fieldLabel as the display text
-  // For display items there's no separate description field in FHIR — it's all in text
 
   return item;
 }
