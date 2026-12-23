@@ -1,8 +1,9 @@
 // CDISC ODM 1.3 (.xml): the definitions of a study; one MetaDataVersion when there are several.
 import * as progress from '../progress.js';
 import { LoadFormat, loadFormats } from './load-format.js';
+import { restoreOriginal } from '../../fhir/converters/stored-original.js';
 import { odmVersionModal } from '../modals/odm-version-modal.js';
-import { parseOdm, validateOdm, readOdm } from '../../fhir/converters/odm/index.js';
+import { parseOdm, validateOdm, toFHIR } from '../../fhir/converters/odm/index.js';
 
 class Odm extends LoadFormat {
   id = 'odm';
@@ -21,10 +22,12 @@ class Odm extends LoadFormat {
       if (mdv !== odm.mdv.oid) odm = parseOdm(text, { mdv });
     }
     progress.hide();
+    const notes = [];
+    const original = restoreOriginal(odm.original, notes); // an unedited file needs no checking of its flat form
+    if (original) return { questionnaire: original };
     const issues = validateOdm(odm);
     if (this.stoppedBy('ODM', issues)) return null;
-    const notes = [];
-    const questionnaire = readOdm(odm, { title: file.name.replace(/\.xml$/i, ''), issues: notes });
+    const questionnaire = toFHIR(odm, { title: file.name.replace(/\.xml$/i, ''), issues: notes });
     this.warn('ODM', [...issues, ...notes]);
     return { questionnaire };
   }

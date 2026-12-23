@@ -266,4 +266,22 @@ test.describe('XLSForm export', () => {
     await page.getByTestId('prompt-save').click();
     expect((await download).suggestedFilename()).toMatch(/\.xlsx$/i);
   });
+  test('a workbook that keeps the original gives the questionnaire back whole', async ({ page }) => {
+    await start(page);
+    const original = { resourceType: 'Questionnaire', status: 'draft', title: 'Kept', item: [{ linkId: 'q', type: 'string', text: 'Q', prefix: '7.' }] };
+    await loadFixtureFile(page, { name: 'n.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(original)) });
+    await expect(page.locator('[data-preview-id="q"]')).toBeVisible({ timeout: 10_000 });
+    await openDropdownItem(page, 'export-btn', 'export-quest-item');
+    await pickCustomSelect(page, 'save-format-select', 'xlsform');
+    await page.getByTestId('save-option-embedOriginal').check();
+    await page.getByTestId('saveFormatModalApply').click();
+    const download = page.waitForEvent('download', { timeout: 15_000 });
+    await page.getByTestId('validate-export-btn').click();
+    await page.getByTestId('prompt-save').click();
+    const bytes = readFileSync(await (await download).path());
+
+    await start(page);
+    await loadXlsform(page, { name: 'back.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: bytes });
+    await expect(page.locator('[data-preview-id="q"]')).toContainText('7.', { timeout: 15_000 }); // XLSForm has no prefix
+  });
 });

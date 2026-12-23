@@ -329,8 +329,9 @@ Split out of `docs/CONTEXT.md` (see that file for the rest of the architecture d
 | `js/fhir/converters/odm/validate.js` | `validateOdm(model) → Issue[]` — no form, references to undefined groups/items/code lists/methods/conditions, several MetaDataVersions, external lists with no address, unsupported data types |
 | `js/fhir/converters/odm/to-fhir.js` | `toFHIR(model, opts) → Questionnaire` — forms/item groups/items/code lists, range checks as questionnaire-constraint (`rangeCheckPath`), other languages as translations, `MethodDef`/`ConditionDef` as calculated/show expressions (via `expression.js`), external code lists as value sets; originals kept in `fhir-qb.app/odm/*` extensions |
 | `js/fhir/converters/odm/codes.js` | ODM `Alias` whose `Context` is a code-system address ↔ `item.code` (`aliasesOf`, `isCodeAlias`) |
+| `js/fhir/converters/stored-original.js` | `ORIGINAL_OPTION`, `storable`, `fingerprintOfValue`, `restoreOriginal` — the original a converted file may carry, used only while the file is untouched |
+| `js/fhir/converters/xlsform/original.js` | The hidden `fhir_original` sheet: writing it and telling whether the other sheets were edited |
 | `js/fhir/converters/help-item.js` | `isHelp` / `helpItem` / `helpKeyOf` — the help text of a question as a nested FHIR item and the linkId it travels under, shared by the converters and the builder |
-| `js/fhir/converters/odm/read.js` | `readOdm(model, { title?, issues? }) → Questionnaire` — the original the file carries while the file is untouched, else converted |
 | `js/fhir/converters/odm/fingerprint.js` | `fingerprintOf(root)` — a hash of what an ODM file says: whether it was edited since the export |
 | `js/fhir/converters/odm/expression.js` | `methodPath` / `conditionPath` — an ODM `FormalExpression` in XPath (items named by OID) as FHIRPath, through the XLSForm translator |
 | `js/ui/modals/odm-version-modal.js` | `odmVersionModal.open(versions) → Promise<oid\|null>` — which MetaDataVersion of an ODM file to import |
@@ -729,6 +730,7 @@ Split out of `docs/CONTEXT.md` (see that file for the rest of the architecture d
 | `tests/odm-help-codes.test.js` | Unit tests — ODM Description ↔ help text, Alias ↔ question code |
 | `tests/translate-help.test.js` | Unit tests — an attached help text in the translation review table and the documentation |
 | `tests/odm-original.test.js` | Unit tests — the original stored in an ODM file: restored whole from an untouched file, not used after an edit |
+| `tests/xlsform-original.test.js` | Unit tests — the original stored in a workbook: restored whole from an untouched one, not used after an edit |
 | `tests/odm.test.js` | Unit tests — ODM parse, validation, import, export and the round trip of the sample |
 | `tests/xlsform-translations.test.js` | Unit tests — XLSForm language columns are FHIR translations (label, hint, options) and come back from them (edited, removed, added) |
 | `tests/status-badge-entries.test.js` | Unit tests — the form PASS/FAIL badge counts constraints, required and range rules of items inside repeat entries, each on its own entry |
