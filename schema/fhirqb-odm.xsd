@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The elements FHIR Questionnaire Builder adds to an ODM file (only when asked to on export). -->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           targetNamespace="http://fhir-qb.app/odm/"
+           elementFormDefault="qualified">
+  <!-- the FHIR Questionnaire the file was exported from, as JSON -->
+  <xs:element name="OriginalQuestionnaire">
+    <xs:complexType>
+      <xs:simpleContent>
+        <xs:extension base="xs:string">
+          <!-- tells whether the file was edited since the export -->
+          <xs:attribute name="fingerprint" type="xs:string" use="required"/>
+        </xs:extension>
+      </xs:simpleContent>
+    </xs:complexType>
+  </xs:element>
+</xs:schema>

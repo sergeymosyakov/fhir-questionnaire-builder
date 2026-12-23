@@ -115,6 +115,12 @@ default. With it ticked, the whole FHIR questionnaire is stored inside the ODM f
 an element of this builder's own, `OriginalQuestionnaire`). Other ODM software has no use
 for it; **anyone who receives the file can read all of it**, design notes included.
 
+The export without the box ticked follows the CDISC ODM 1.3.2 schema. With it ticked,
+the file has a vendor extension, described by two schema files:
+[odm-1-3-2-fhirqb.xsd](https://fhirbuilder.com/schema/odm-1-3-2-fhirqb.xsd) and
+[fhirqb-odm.xsd](https://fhirbuilder.com/schema/fhirqb-odm.xsd). To validate such a file,
+put them next to the CDISC schema files of ODM 1.3.2.
+
 When such a file is loaded here:
 
 - **The file was not edited** since it was exported — you get the original questionnaire

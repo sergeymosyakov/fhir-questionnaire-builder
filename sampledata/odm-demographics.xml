@@ -124,14 +124,14 @@
         <EnumeratedItem CodedValue="MODERATE"/>
         <EnumeratedItem CodedValue="SEVERE"/>
       </CodeList>
-      <MethodDef OID="M.AGEMONTHS" Name="Age in months" Type="Computation">
-        <Description><TranslatedText xml:lang="en">The age in years times twelve.</TranslatedText></Description>
-        <FormalExpression Context="XPath">I.AGE * 12</FormalExpression>
-      </MethodDef>
       <ConditionDef OID="C.MILD" Name="Mild event">
         <Description><TranslatedText xml:lang="en">A mild event needs no notes.</TranslatedText></Description>
         <FormalExpression Context="XPath">I.AESEV = 'MILD'</FormalExpression>
       </ConditionDef>
+      <MethodDef OID="M.AGEMONTHS" Name="Age in months" Type="Computation">
+        <Description><TranslatedText xml:lang="en">The age in years times twelve.</TranslatedText></Description>
+        <FormalExpression Context="XPath">I.AGE * 12</FormalExpression>
+      </MethodDef>
     </MetaDataVersion>
   </Study>
 </ODM>

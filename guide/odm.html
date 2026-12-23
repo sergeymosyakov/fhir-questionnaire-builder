@@ -262,6 +262,11 @@ made in the builder gets an identifier made from its link id.</li>
 default. With it ticked, the whole FHIR questionnaire is stored inside the ODM file (in
 an element of this builder&#39;s own, <code>OriginalQuestionnaire</code>). Other ODM software has no use
 for it; <strong>anyone who receives the file can read all of it</strong>, design notes included.</p>
+<p>The export without the box ticked follows the CDISC ODM 1.3.2 schema. With it ticked,
+the file has a vendor extension, described by two schema files:
+<a href="https://fhirbuilder.com/schema/odm-1-3-2-fhirqb.xsd" target="_blank" rel="noopener noreferrer">odm-1-3-2-fhirqb.xsd</a> and
+<a href="https://fhirbuilder.com/schema/fhirqb-odm.xsd" target="_blank" rel="noopener noreferrer">fhirqb-odm.xsd</a>. To validate such a file,
+put them next to the CDISC schema files of ODM 1.3.2.</p>
 <p>When such a file is loaded here:</p>
 <ul>
 <li><strong>The file was not edited</strong> since it was exported — you get the original questionnaire
