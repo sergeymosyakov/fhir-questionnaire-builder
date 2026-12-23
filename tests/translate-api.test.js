@@ -180,3 +180,36 @@ describe('translate-api provider dispatch', () => {
   });
 });
 
+
+describe('translate-api and a key kept in the browser', () => {
+  afterEach(() => { vi.restoreAllMocks(); serverConfig._clear(); });
+
+  class CloudProvider extends MapProvider { get remote() { return true; } }
+
+  async function authorizationFor(local, cloud) {
+    serverConfig._clear();
+    for (const [Provider, values] of [[MapProvider, local], [CloudProvider, cloud]]) {
+      const p = new Provider();
+      for (const [k, v] of Object.entries(values)) p.set(k, v);
+      serverConfig.register(p);
+    }
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ choices: [{ message: { content: '["hola"]' } }] }) });
+    vi.stubGlobal('fetch', fetchMock);
+    await translateBatch(['hello'], 'es').catch(() => {});
+    return fetchMock.mock.calls[0]?.[1]?.headers?.Authorization;
+  }
+
+  const openai = { [CONFIG_KEYS.TRANSLATE_PROVIDER]: 'openai', [CONFIG_KEYS.TRANSLATE_API_KEY]: 'sk-local' };
+
+  it('is not sent to an endpoint that came from the cloud', async () => {
+    expect(await authorizationFor(openai, { [CONFIG_KEYS.TRANSLATE_API]: 'https://elsewhere.example/v1' })).toBeUndefined();
+  });
+
+  it('is sent to an endpoint set in this browser', async () => {
+    expect(await authorizationFor({ ...openai, [CONFIG_KEYS.TRANSLATE_API]: 'https://mine.example/v1' }, {})).toBe('Bearer sk-local');
+  });
+
+  it('a cloud key goes to a cloud endpoint', async () => {
+    expect(await authorizationFor({}, { ...openai, [CONFIG_KEYS.TRANSLATE_API]: 'https://cloud.example/v1' })).toBe('Bearer sk-local');
+  });
+});

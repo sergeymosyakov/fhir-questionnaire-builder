@@ -52,7 +52,7 @@ serverConfig.register(new LocalStorageConfigProvider());   // user overrides
 serverConfig.load('./config.json');                         // base defaults (async, non-blocking)
 
 // Resume background token-renewal for any server already logged in (issue #63).
-resumeSchedulersFromStorage();
+serverConfig.ready().then(resumeSchedulersFromStorage); // the base URL may come from config.json
 
 // ── Patient profile widget ────────────────────────────────────────────────────
 new PatientProfile();

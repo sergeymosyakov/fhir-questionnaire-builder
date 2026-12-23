@@ -175,7 +175,9 @@ some external servers.</li>
 (LOINC, SNOMED, ICD); it is CORS-enabled so no proxy is required.</li>
 <li><strong>Translation API</strong> — the machine-translation provider used by
 <a href="translate.html">Translate</a>: Google <code>gtx</code> (free, no key), DeepL, LibreTranslate
-or OpenAI. Pick a provider, set its endpoint, and (for DeepL/OpenAI) an API key.</li>
+or OpenAI. Pick a provider, set its endpoint, and (for DeepL/OpenAI) an API key. A key saved only in this browser is not sent to
+an address that came from your cloud settings: check the address on the
+Settings page and press <strong>Save</strong>.</li>
 </ul>
 <h2 id="signing-in-to-protected-fhir-servers">Signing in to protected FHIR servers</h2>
 <p>The <strong>FHIR Base Server</strong> and the <strong>SDC Server</strong> each have optional sign-in fields
@@ -186,7 +188,9 @@ without the builder ever seeing your password), then sends the resulting access
 token with its requests to that server. If the session expires, a banner appears
 with a <strong>Log in</strong> button so you can sign in again. The tokens are kept in your
 browser&#39;s local storage on this device, so sign out of shared computers by
-clearing site data.</p>
+clearing site data. A token is used only with the server and Token URL it was issued for, so after
+changing either of them you sign in again. Requests that need the CORS proxy
+carry the token through that proxy.</p>
 <h2 id="validators">Validators</h2>
 <p>The <strong>Validators</strong> section manages the validation pipeline. A built-in validator
 always runs; you can add <strong>external validators</strong> that send the questionnaire to a

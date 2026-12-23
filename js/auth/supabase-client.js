@@ -10,4 +10,5 @@
 const SUPABASE_URL = 'https://rdwmpbqadytdbshavvrl.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_Ofo3nmOTyzq9bCXhDBfnpw_q3kNzW2R';
 
-export const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+// PKCE: a link carrying someone else's tokens in the URL must not sign the visitor in.
+export const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { flowType: 'pkce' } });
