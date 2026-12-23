@@ -2,6 +2,7 @@
 import { AppEvents, EventState } from '../events.js';
 import { changeNodeType } from '../nodes/change-type.js';
 import { ANSWER_TYPE_SECTIONS } from './modals/answer-type/index.js';
+import { untouched } from './modals/section.js';
 
 export class ItemTypeChanger {
   constructor() {
@@ -13,8 +14,10 @@ export class ItemTypeChanger {
     if (!node || !type) return;
     const { questDoc, answerStore } = EventState.get(AppEvents.APP_CONTEXT_READY) ?? {};
     const draft = pending ?? Object.assign({}, ...ANSWER_TYPE_SECTIONS.map(s => s.initPending(node)));
+    // with the type unchanged only the sections the user touched write; a new type needs every section to clean up
+    const sections = type === node.itemType ? ANSWER_TYPE_SECTIONS.filter(s => !untouched(s, draft, node)) : ANSWER_TYPE_SECTIONS;
     const next = changeNodeType(node, type, questDoc?.tree, answerStore);
-    ANSWER_TYPE_SECTIONS.forEach(s => s.commit(draft, next, questDoc, answerStore));
+    sections.forEach(s => s.commit(draft, next, questDoc, answerStore));
     document.dispatchEvent(new CustomEvent(AppEvents.BUILDER_RERENDER));
     document.dispatchEvent(new CustomEvent(AppEvents.CALC_RECALC_REQUESTED));
   }

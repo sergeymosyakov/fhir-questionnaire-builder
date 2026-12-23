@@ -517,7 +517,7 @@ describe('buildFHIRObject — _rawAnswerOptions round-trip', () => {
 
   it('untouched import keeps marks when the first marked option is a date', () => {
     const raw = [{ valueDate: '2024-01-01', initialSelected: true }, { valueInteger: 5, initialSelected: true }];
-    const q = build([{ id: 'q1', type: 'item', title: 'Q', itemType: 'select', _rawAnswerOptions: raw, _initialSelected: '5' }]);
+    const q = build([{ id: 'q1', type: 'item', title: 'Q', itemType: 'select', _rawAnswerOptions: raw, _initialSelected: '2024-01-01' }]);
     expect(q.item[0].answerOption.every(o => o.initialSelected)).toBe(true);
   });
 

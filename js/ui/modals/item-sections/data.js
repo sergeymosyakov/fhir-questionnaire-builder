@@ -24,14 +24,19 @@ export function extToDraft(ext) {
   const valueRaw = (val !== null && typeof val === 'object')
     ? JSON.stringify(val, null, 2)
     : String(val ?? '');
-  return { url, valueType: valueKey, valueRaw };
+  return { url, valueType: valueKey, valueRaw, original: ext };
 }
 
 /** Reconstruct a FHIR extension object from a draft; returns null for blank/invalid. */
-export function draftToExt({ url, valueType, valueRaw }) {
+export function draftToExt({ url, valueType, valueRaw, original }) {
   if (!url.trim() || !valueType) return null;
+  // an untouched row goes back exactly as it came (nested extensions, valuePeriod, valueAttachment, _value…)
+  if (original) {
+    const was = extToDraft(original);
+    if (was.url === url && was.valueType === valueType && was.valueRaw === valueRaw) return structuredClone(original);
+  }
   let value;
-  if (EXT_COMPLEX.has(valueType)) {
+  if (EXT_COMPLEX.has(valueType) || typeof original?.[valueType] === 'object') {
     try { value = JSON.parse(valueRaw); } catch { return null; }
   } else if (EXT_BOOL.has(valueType)) {
     value = valueRaw === 'true';

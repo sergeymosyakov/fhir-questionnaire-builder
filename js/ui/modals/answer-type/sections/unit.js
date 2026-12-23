@@ -100,7 +100,8 @@ class UnitSection extends AnswerTypeSection {
   }
 
   commit(pending, node, _questDoc, _answerStore) {
-    node.quantityUnit = (node.itemType === 'quantity' && pending.draftUnit) ? pending.draftUnit : undefined;
+    // the draft holds the unit the item had, or what was chosen for it as a quantity
+    node.quantityUnit = ['quantity', 'integer', 'decimal'].includes(node.itemType) ? pending.draftUnit || undefined : undefined;
     if (node.itemType === 'quantity' && pending.draftUnitValueSet)
       node._unitValueSet = pending.draftUnitValueSet;
     else

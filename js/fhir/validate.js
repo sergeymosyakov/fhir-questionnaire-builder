@@ -199,9 +199,10 @@ export function validateTree(tree, _values = {}, questMeta = null, { fp = getFhi
     // Exception: _initialValue derived solely from answerOption[].initialSelected is NOT a violation —
     // it IS the correct R4 pattern. Only warn when _initialValue comes from item.initial[].
     const fromMarks = node._initialSelected !== undefined ? splitCodes(String(node._initialSelected)) : [];
+    const isMark = (v) => fromMarks.includes(String(v?.reference ?? v));
     const hasInitial = node.type === 'item' && (
-      (node._initialValue !== undefined && !fromMarks.includes(String(node._initialValue))) ||
-      (node._initialValues?.length > 0 && !node._initialValues.every(v => fromMarks.includes(String(v))))
+      (node._initialValue !== undefined && !isMark(node._initialValue)) ||
+      (node._initialValues?.length > 0 && !node._initialValues.every(isMark))
     );
     if (hasInitial && emitsAnswerOptions(node)) {
       issues.push({ severity: 'warning', nodeId: id, message: 'Initial value is set but the item has answer options — R4 invariant que-11 forbids initial[x] when answerOption[] is present. Use the answer option\'s "Initially selected" setting instead. The initial value will be omitted from the export.' });

@@ -159,6 +159,7 @@ function fhirQuestionToItem(fhirItem, linkIdMap, contained) {
     if (opt.valueCoding)              code = opt.valueCoding.code || opt.valueCoding.display || '';
     else if (opt.valueString  !== undefined) code = opt.valueString;
     else if (opt.valueInteger !== undefined) code = String(opt.valueInteger);
+    else code = opt.valueDate ?? opt.valueTime ?? opt.valueReference?.reference;
     if (code !== undefined) selectedCodes.push(code);
   }
   if (selectedCodes.length) {
@@ -168,8 +169,9 @@ function fhirQuestionToItem(fhirItem, linkIdMap, contained) {
     node._initialSelected = checklist ? joinCodes(selectedCodes) : selectedCodes[0];
     // Pre-fill initial value from initialSelected when item.initial[] is absent
     if (node._initialValue === undefined) {
-      node._initialValue = selectedCodes[0];
-      if (multi && (checklist || node.repeats)) node._initialValues = selectedCodes;
+      const asValue = (code) => (node.itemType === 'reference' ? { reference: code } : code);
+      node._initialValue = asValue(selectedCodes[0]);
+      if (multi && (checklist || node.repeats)) node._initialValues = selectedCodes.map(asValue);
     }
   }
   // Preserve any unrecognised extensions for round-trip pass-through

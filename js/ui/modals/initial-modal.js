@@ -3,6 +3,7 @@ import { MODAL_REGISTRY } from './modal-registry.js';
 import { Modal } from './modal-base.js';
 import { INITIAL_SECTIONS, renderInitialSections } from './initial-sections/index.js';
 import { nodePickerModal } from './node-picker-modal.js';
+import { untouched } from './section.js';
 import { AppEvents, EventState } from '../../events.js';
 
 class InitialModal extends Modal {
@@ -30,8 +31,12 @@ class InitialModal extends Modal {
   }
 
   _buildPayload() {
-    const v = this._pending.draftValue;
-    return { _initialValue: (v !== undefined && v !== '') ? v : null };
+    const { node, draftValue: v } = this._pending;
+    // untouched: the source's defaults as they are, all of them
+    if (INITIAL_SECTIONS.every(s => untouched(s, this._pending, node))) {
+      return structuredClone({ _initialValue: node._initialValue ?? null, _initialValues: node._initialValues ?? null });
+    }
+    return { _initialValue: (v !== undefined && v !== '') ? v : null, _initialValues: null };
   }
 
   _openCopyTo() {
@@ -50,7 +55,7 @@ class InitialModal extends Modal {
   _apply() {
     if (!this._pending) return;
     const { node, initLink, setActive } = this._pending;
-    INITIAL_SECTIONS.forEach(s => s.commit(this._pending, node));
+    INITIAL_SECTIONS.filter(s => !untouched(s, this._pending, node)).forEach(s => s.commit(this._pending, node));
     setActive(initLink, node._initialValue !== undefined && node._initialValue !== '');
     document.dispatchEvent(new CustomEvent(AppEvents.CALC_RECALC_REQUESTED));
     this._cancel();

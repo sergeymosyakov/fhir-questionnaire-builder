@@ -9,7 +9,7 @@ class CodesSection extends Section {
       testid:      'meta-codes-toggle',
       tip:         { title: 'Questionnaire.code', body: 'Structured clinical codes classifying this questionnaire. Enables discovery by clinical terminology browsers and EHR systems.', fhir: 'Questionnaire.code', spec: 'R4' },
       label:       'Codes',
-      countFn:     () => pending.codes.filter(c => c.code.trim()).length,
+      countFn:     () => pending.codes.filter(c => c.code?.trim() || c.display?.trim()).length,
       initialOpen: false,
       liveUpdate:  true,
       buildBody:   ({ el }) => {

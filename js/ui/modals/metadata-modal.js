@@ -2,6 +2,15 @@
 import { Modal } from './modal-base.js';
 import { renderMetaSections } from './metadata-sections/index.js';import { AppEvents } from '../../events.js';
 import { VERSION_ALGO_OPTIONS, VERSION_ALGO_SYSTEM } from './metadata-sections/data.js';
+// The value without empty strings, lists and objects; undefined when nothing is left
+function withoutEmpty(v) {
+  if (v === '' || v === null) return undefined;
+  if (typeof v !== 'object') return v;
+  const entries = Object.entries(v).map(([k, x]) => [k, withoutEmpty(x)]).filter(([, x]) => x !== undefined);
+  if (!entries.length) return undefined;
+  return Array.isArray(v) ? entries.map(([, x]) => x) : Object.fromEntries(entries);
+}
+
 class MetadataModal extends Modal {
   getName() { return 'metadataModal'; }
   constructor() {
@@ -54,6 +63,8 @@ class MetadataModal extends Modal {
     };
     this.setTitle('Questionnaire Properties', '');
     this.body.innerHTML = '';
+    // the rows filled from the Questionnaire, told apart from the ones added in the dialog
+    this._loadedRows = new Set(['codes', 'metaTag', 'metaSecurity', 'identifiers', 'contacts', 'jurisdictions'].flatMap(k => this._pending[k]));
     renderMetaSections(this.body, this._pending, questMeta);
     super.open();
   }
@@ -96,18 +107,29 @@ class MetadataModal extends Modal {
     questMeta.language     = p.language;
     questMeta.derivedFrom  = p.derivedFrom.filter(u => u.trim());
     questMeta.replaces     = p.replaces.filter(u => u.trim());
-    const filteredCodes = p.codes.filter(c => c.code.trim());
+    // a new row is kept when it says something; what was there when the dialog opened is never dropped for its shape
+    const keep = (list, was, says) => {
+      // the sections add empty fields to the draft rows: compare without them
+      const bare = x => JSON.stringify(withoutEmpty(x) ?? null);
+      const before = new Map((was || []).map(x => [bare(x), x]));
+      return list.flatMap(x => {
+        if (before.has(bare(x))) return [before.get(bare(x))];
+        if (this._loadedRows.has(x)) return withoutEmpty(x) === undefined ? [] : [withoutEmpty(x)]; // edited: its shape is not ours to judge
+        return says(x) ? [x] : [];
+      });
+    };
+    const filteredCodes = keep(p.codes, questMeta._rawCode, c => [c.system, c.code, c.display].some(x => x?.trim()));
     questMeta._rawCode = filteredCodes.length ? filteredCodes : null;
     questMeta._metaVersionId   = p.metaVersionId.trim();
     questMeta._metaSource      = p.metaSource.trim();
     questMeta._implicitRules   = p.implicitRules.trim();
     questMeta._rawMetaProfile  = p.metaProfile.filter(u => u.trim());
-    questMeta._rawMetaTag      = p.metaTag.filter(c => c.code?.trim());
-    questMeta._rawMetaSecurity = p.metaSecurity.filter(c => c.code?.trim());
-    questMeta._rawIdentifier   = p.identifiers.filter(i => i.system?.trim() || i.value?.trim());
-    const filteredContacts = p.contacts.filter(c => c.name?.trim() || c.telecom?.some(t => t.value?.trim()));
+    questMeta._rawMetaTag      = keep(p.metaTag, questMeta._rawMetaTag, c => c.code?.trim());
+    questMeta._rawMetaSecurity = keep(p.metaSecurity, questMeta._rawMetaSecurity, c => c.code?.trim());
+    questMeta._rawIdentifier   = keep(p.identifiers, questMeta._rawIdentifier, i => i.system?.trim() || i.value?.trim());
+    const filteredContacts = keep(p.contacts, questMeta._rawContact, c => c.name?.trim() || c.telecom?.some(t => t.value?.trim()));
     questMeta._rawContact = filteredContacts.length ? filteredContacts : null;
-    const filteredJur = p.jurisdictions.filter(jur => jur.coding?.[0]?.code?.trim());
+    const filteredJur = keep(p.jurisdictions, questMeta._rawJurisdiction, jur => jur.coding?.[0]?.code?.trim());
     questMeta._rawJurisdiction = filteredJur.length ? filteredJur : null;
     questMeta.preferredTermServer = p.preferredTermServer.trim();
     questMeta.targetStructureMap = p.targetStructureMap.trim();

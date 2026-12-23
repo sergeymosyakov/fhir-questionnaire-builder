@@ -15,13 +15,23 @@ export function pickedValue(opt, rawOpt) {
 export const matchesOption = (text, opts) => !!text && opts.some(o => o.display === text || o.code === text);
 
 /** An initial answer for a node: an open-choice default that names a Coding (or a listed option) is a picked option, other text stays a string. */
-export function initialAnswerValue(node, v) {
+export function initialAnswerValue(node, initial) {
+  const v = fittingDefault(node.itemType, initial);
   if (node.itemType !== 'open-choice' || typeof v !== 'string') return v;
   if (node._initialTexts?.includes(v)) return v;
   const kept = node._initialCodings?.find(c => (c.code ?? c.display) === v);
   if (kept) return { code: kept.code ?? kept.display, ...(kept.display ? { display: kept.display } : {}), ...(kept.system ? { system: kept.system } : {}) };
   const raw = (node._rawAnswerOptions || []).find(o => o.valueCoding && (o.valueCoding.code || o.valueCoding.display) === v);
   return raw ? pickedValue({ code: v, display: raw.valueCoding.display || v }, raw) : v;
+}
+
+/** A default left over from another answer type (or copied from it) as the plain value it carries. */
+export function fittingDefault(itemType, v) {
+  if (!v || typeof v !== 'object' || ['reference', 'quantity', 'attachment'].includes(itemType)) return v;
+  const plain = v.reference ?? v.value;
+  if (plain !== undefined) return plain;
+  // a Coding stays one on a choice item; an object with nothing to show elsewhere is no default
+  return ['select', 'radio', 'checklist', 'open-choice'].includes(itemType) && (v.code !== undefined || v.display !== undefined) ? v : (v.code ?? '');
 }
 
 /** Text for any stored answer value (picked Coding, reference, quantity or plain value). */

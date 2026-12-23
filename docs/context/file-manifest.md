@@ -477,6 +477,7 @@ Split out of `docs/CONTEXT.md` (see that file for the rest of the architecture d
 | `tests/e2e/ref-search.spec.js` | E2E tests — reference search autocomplete |
 | `tests/e2e/undo-keyboard.spec.js` | E2E tests — Ctrl+Z keyboard scoping |
 | `tests/e2e/work-loss.spec.js` | E2E tests — undo, delete, autosave draft, cloud save and cloud settings do not lose work |
+| `tests/e2e/dialog-no-change.spec.js` | E2E tests — Apply with no change in a dialog keeps the item as it was; defaults from answer options; library by keyboard |
 | `tests/e2e/user-menu.spec.js` | E2E tests — user menu |
 | `tests/expr-builder-emit.test.js` | Unit tests — expression builder block tree → FHIRPath (`emit`) |
 | `tests/expr-gallery-catalog.test.js` | Unit tests — `docs/EXPRESSION-GALLERY.md` and `gallery.html` match the generators, HTML/JSON-LD escaping, every pattern has a `source` |
@@ -751,6 +752,7 @@ Split out of `docs/CONTEXT.md` (see that file for the rest of the architecture d
 | `tests/validate.test.js` | Unit tests for `js/fhir/validate.js` — `validateTree`, linkId uniqueness, FHIRPath syntax (calculatedExpr + answerExpression + candidateExpression), constraint key checks, fhirpath-unavailable path, all cross-field semantic rules, all R4 invariants que-0–que-13 |
 | `tests/explain.test.js` | Unit tests for `js/fhir/explain.js` — `parseExprTree`, `evaluateExprTree`, AND/OR/NOT/LEAF nodes, nested expressions, unmatched parens |
 | `tests/export.test.js` | Unit tests for `js/fhir/export.js` — core: structure, type mapping, required, repeats, enableWhen, constraints, answerOption, rawAnswerOptions, groups, SDC variables, OR constraints, renderStyle, contained, answerValueSet |
+| `tests/default-fit.test.js` | Unit tests for `fittingDefault` — a default left over from another answer type is read as its plain value |
 | `tests/export-meta.test.js` | Unit tests for `js/fhir/export.js` — questMeta, Narrative, codes, effectivePeriod, rawCode, initialSelected, multi-initial, entryFormat, choiceOrientation, choiceColumn, displayCategory |
 | `tests/export-extensions.test.js` | Unit tests for `js/fhir/export.js` — item extensions: renderXhtml, supportLinks, hidden, minLength, slider, maxDecimalPlaces, contained, resource meta, min/maxValue, occurs, ordinals, prefixes, reference/quantity/expr, exportFHIR, unknown extensions, attachment, replaces, collapsible, openLabel, designNote, answerExpression, candidateExpression, regex, optionExclusives |
 | `tests/import.test.js` | Unit tests for `js/fhir/import.js` — pure helpers (fhirTypeToItemType, fhirOptsToStr, hasNonCodingOpts, humanEnableWhen, applyVisibility) and main importFHIR block: core fields, enableWhen, constraints, contained, answerValueSet, questMeta, codes, effectivePeriod, supportLinks, hidden, attachment, nested groups |

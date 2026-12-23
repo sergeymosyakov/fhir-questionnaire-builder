@@ -2,14 +2,14 @@ import { InitialSection } from './base-section.js';
 import { INITIAL_SECTIONS } from './registry.js';
 import { rawOptsToPairs } from '../../../utils.js';
 import { AppEvents } from '../../../events.js';
-import { initialAnswerValue } from '../../../fhir/open-choice-value.js';
+import { initialAnswerValue, fittingDefault } from '../../../fhir/open-choice-value.js';
 import { emitsAnswerOptions } from '../../../fhir/import-helpers.js';
 import { createCustomSelect } from '../../custom-select.js';
 import { createDatePicker } from '../../date-picker.js';
 
 class InitValueSection extends InitialSection {
   initPending(node) {
-    return { draftValue: node._initialValue };
+    return { draftValue: fittingDefault(node.itemType, node._initialValue) };
   }
 
   build(pending) {
@@ -44,9 +44,30 @@ class InitValueSection extends InitialSection {
     wrap.appendChild(lbl);
 
     const setDraft = v => { pending.draftValue = v; };
+    if (pending.node._initialValues?.length > 1) {
+      const many = document.createElement('div');
+      many.className = 'panel-hint';
+      many.dataset.testid = 'initial-many-hint';
+      many.textContent = `This item has ${pending.node._initialValues.length} default values. Changing the value here replaces them all with one.`;
+      wrap.appendChild(many);
+    }
 
     let ctrl;
-    if (itype === 'checkbox') {
+    // beside answerOption FHIR allows no other default: offer only the options
+    if (pending.node._nonChoiceOptions && itype !== 'quantity') {
+      const optSel = createCustomSelect({
+        items: [
+          { value: '', label: '\u2014 none \u2014' },
+          ...rawOptsToPairs(pending.node._rawAnswerOptions).map(({ code, display }) => ({ value: code, label: display })),
+        ],
+        value:     String(pending.draftValue?.reference ?? pending.draftValue ?? ''),
+        className: 'sc-trigger--full',
+        testid:    'initial-option-select',
+        onChange:  v => setDraft(!v ? undefined : itype === 'reference' ? { reference: v } : v),
+      });
+      ctrl = optSel.el;
+
+    } else if (itype === 'checkbox') {
       const cbSel = createCustomSelect({
         items: [
           { value: '',      label: '\u2014 none \u2014' },
@@ -104,8 +125,16 @@ class InitValueSection extends InitialSection {
       ctrl = document.createElement('input');
       ctrl.type      = 'number';
       ctrl.className = 'panel-inp-sm';
-      ctrl.value     = pending.draftValue !== undefined ? pending.draftValue : '';
-      ctrl.oninput = () => setDraft(ctrl.value !== '' ? ctrl.value : undefined);
+      ctrl.dataset.testid = 'initial-number-input';
+      if (itype === 'quantity') {
+        // the default of a quantity carries its unit
+        const was = typeof pending.draftValue === 'object' && pending.draftValue ? pending.draftValue : { unit: pending.node.quantityUnit || '' };
+        ctrl.value = was.value ?? '';
+        ctrl.oninput = () => setDraft(ctrl.value !== '' ? { ...was, value: ctrl.value } : undefined);
+      } else {
+        ctrl.value = pending.draftValue !== undefined ? pending.draftValue : '';
+        ctrl.oninput = () => setDraft(ctrl.value !== '' ? ctrl.value : undefined);
+      }
 
     } else if (itype === 'text') {
       ctrl = document.createElement('textarea');
@@ -121,8 +150,15 @@ class InitValueSection extends InitialSection {
       ctrl.type      = 'text';
       ctrl.className = 'panel-inp-sm';
       ctrl.dataset.testid = 'initial-value-input';
-      ctrl.value     = pending.draftValue !== undefined ? String(pending.draftValue) : '';
-      ctrl.oninput   = () => setDraft(ctrl.value || undefined);
+      if (itype === 'reference') {
+        const was = pending.draftValue;
+        ctrl.value = typeof was === 'object' ? (was?.reference ?? '') : (was ?? '');
+        // the display and identifier describe the reference they came with
+        ctrl.oninput = () => setDraft(!ctrl.value ? undefined : was?.reference === ctrl.value ? was : { reference: ctrl.value });
+      } else {
+        ctrl.value = pending.draftValue !== undefined ? String(pending.draftValue) : '';
+        ctrl.oninput = () => setDraft(ctrl.value || undefined);
+      }
     }
 
     wrap.appendChild(ctrl);
@@ -134,7 +170,7 @@ class InitValueSection extends InitialSection {
     if (v !== undefined && v !== '') {
       node._initialValue = v;
       delete node._initialValues;
-      if (emitsAnswerOptions(node)) node._initialSelected = String(v);
+      if (emitsAnswerOptions(node)) node._initialSelected = String(v?.reference ?? v);
       document.dispatchEvent(new CustomEvent(AppEvents.ANSWER_SET, { detail: { id: node.id, value: initialAnswerValue(node, v) } }));
     } else {
       delete node._initialValue;

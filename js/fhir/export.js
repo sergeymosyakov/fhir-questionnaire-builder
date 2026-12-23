@@ -1,4 +1,5 @@
 // ── FHIR R4 Questionnaire export ──────────────────────────────────────────────
+import { fittingDefault } from './open-choice-value.js';
 import { formatRegistry } from './format-registry.js';
 import { emitsAnswerOptions } from './import-helpers.js';
 import { itemExtensions, optionExtensions } from './item-extensions/index.js';
@@ -126,7 +127,9 @@ export function nodeToFHIRItem(node) {
   // que-8: display items cannot have initial[] (R4 invariant)
   if (node.type === 'item' && node.itemType !== 'display' && !hasAnswerOptions) {
     const t = itemTypeToFHIRType(node.itemType);
-    const buildInitEntry = v => {
+    const buildInitEntry = initial => {
+      const v = fittingDefault(node.itemType, initial);
+      if (v === '') return null;
       if (t === 'boolean')  return { valueBoolean:  typeof v === 'boolean' ? v : v === 'true' };
       if (t === 'decimal')  { const n = parseFloat(v); return isFinite(n) ? { valueDecimal: n } : null; }
       if (t === 'integer')  { const n = parseInt(v, 10); return isFinite(n) ? { valueInteger: n } : null; }
@@ -198,7 +201,7 @@ export function nodeToFHIRItem(node) {
         : '';
     // Same options the importer can derive _initialSelected from (coding / string / integer)
     const markedOpts = node._rawAnswerOptions.filter(o => o.initialSelected
-      && (o.valueCoding || o.valueString !== undefined || o.valueInteger !== undefined));
+      && (o.valueCoding || o.valueString !== undefined || o.valueInteger !== undefined || o.valueDate !== undefined || o.valueTime !== undefined || o.valueReference?.reference));
     const firstMarked = markedOpts[0];
     const markedKey = node.itemType === 'checklist' ? joinCodes(markedOpts.map(keyOf)) : firstMarked ? String(keyOf(firstMarked)) : '';
     // Builder edits write _initialSelected ('' = cleared); an untouched import keeps its original marks
@@ -210,7 +213,7 @@ export function nodeToFHIRItem(node) {
     // on an item that is not a choice the default dialog writes the value itself, not _initialSelected
     if (node._nonChoiceOptions) {
       const values = node.repeats && node._initialValues?.length > 1 ? node._initialValues : [node._initialValue];
-      selectedKeys = new Set(values.filter(v => v !== undefined && v !== null && v !== '').map(String));
+      selectedKeys = new Set(values.map(v => v?.reference ?? v).filter(v => v !== undefined && v !== null && v !== '').map(String));
       const before = markedOpts.map(o => String(keyOf(o)));
       selChanged = selectedKeys.size ? selectedKeys.size !== before.length || !before.every(k => selectedKeys.has(k)) : before.length > 0;
     }

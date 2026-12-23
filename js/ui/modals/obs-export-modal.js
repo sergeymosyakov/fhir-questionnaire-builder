@@ -21,6 +21,7 @@ class ObsExportModal extends Modal {
       };
     });
     document.addEventListener(AppEvents.QUESTIONNAIRE_LOADED, e => { if (e.detail) this._saved = null; });
+    for (const gone of [AppEvents.QUESTIONNAIRE_CLEARED, AppEvents.QUESTIONNAIRE_NEW]) document.addEventListener(gone, () => { this._saved = null; });
     this._saved = null;
   }
 
