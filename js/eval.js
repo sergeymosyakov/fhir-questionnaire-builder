@@ -233,7 +233,7 @@ export function evaluateNode(node, ctx, results, _insideHidden = false, path = [
 
   let groupOk;
   if (visKids.length === 0) {
-    groupOk = node.mandatory === false;
+    groupOk = node.mandatory === false || node.children.length > 0; // all of it hidden by conditions: nothing to answer
   } else {
     groupOk = visKids[0].ok;
     for (let i = 1; i < visKids.length; i++) {

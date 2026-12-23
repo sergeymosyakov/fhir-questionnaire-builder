@@ -275,7 +275,8 @@ export function toOdm(q, opts = {}) {
     for (const c of g.item || []) (c.type === 'group' ? nested : own).push(c);
     const refs = own.map((c) => emitItem(c, { n: 0 })).filter(Boolean).map((x, i) => x.replace(/OrderNumber="\d+"/, `OrderNumber="${i + 1}"`));
     const description = (m ? m.hasDescription : g.text && g.text !== fallbackName) ? wrap('Description', texts(g.text, g), '      ') : '';
-    out.push({ oid, conditionOid, mandatory: m?.refMandatory ?? true, xml: `    <ItemGroupDef OID="${esc(oid)}" Name="${esc(m?.name ?? fallbackName ?? id(g.linkId))}" Repeating="${g.repeats ? 'Yes' : 'No'}"${attrsOf(m?.attrs)}>\n${[description, ...refs].filter((x) => x !== '').join('\n')}\n    </ItemGroupDef>` });
+    // refMandatory: kept for an empty group, and by imports made before `required` was set
+    out.push({ oid, conditionOid, mandatory: !!(g.required || m?.refMandatory), xml: `    <ItemGroupDef OID="${esc(oid)}" Name="${esc(m?.name ?? fallbackName ?? id(g.linkId))}" Repeating="${g.repeats ? 'Yes' : 'No'}"${attrsOf(m?.attrs)}>\n${[description, ...refs].filter((x) => x !== '').join('\n')}\n    </ItemGroupDef>` });
     const gated = g.enableWhen?.length || fhirExt(g, FHIR.enableWhenExpression).length ? ` (the condition of "${g.linkId}" does not apply to it any more)` : '';
     for (const n of nested) { warn(n.linkId, `The group "${n.linkId}" is nested in "${g.linkId}"; ODM item groups do not nest, so it is exported as a group of its own${gated}.`); emitGroup(n, undefined, out); }
     return out;
@@ -289,11 +290,12 @@ export function toOdm(q, opts = {}) {
   const buildForm = (meta1, items, node) => {
     const lost = node ? unheld(node, { calculated: false, group: true }) : [];
     if (node?.enableWhen?.length || fhirExt(node, FHIR.enableWhenExpression).length) lost.push('the show-when condition');
+    if (node?.required) lost.push('the required flag'); // a FormRef's Mandatory comes from the study events
     if (lost.length) warn(node.linkId, nowhere(`the form "${node.linkId}"`, lost));
     const oid = unique('form', meta1?.oid ?? 'F.1', !!meta1?.oid);
     const first = pushed.length;
     const loose = items.filter((i) => i.type !== 'group');
-    if (loose.length) emitGroup({ linkId: `${oid}.main`, text: 'Questions', type: 'group', item: loose }, 'Questions', pushed);
+    if (loose.length) emitGroup({ linkId: `${oid}.main`, text: 'Questions', type: 'group', required: loose.some((i) => i.required), item: loose }, 'Questions', pushed);
     for (const g of items.filter((i) => i.type === 'group')) emitGroup(g, undefined, pushed);
     if (pushed.length === first) emitGroup({ linkId: `${oid}.main`, text: 'Questions', type: 'group', item: [] }, 'Questions', pushed); // a form needs a group
     const refs = pushed.slice(first);

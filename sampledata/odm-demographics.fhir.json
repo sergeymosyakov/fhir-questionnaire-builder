@@ -327,10 +327,11 @@
           }
         ]
       },
+      "required": true,
       "extension": [
         {
           "url": "http://fhir-qb.app/odm/itemgroup",
-          "valueString": "{\"oid\":\"IG.DM\",\"name\":\"DM\",\"hasDescription\":true,\"refMandatory\":true,\"attrs\":{\"Domain\":\"DM\"}}"
+          "valueString": "{\"oid\":\"IG.DM\",\"name\":\"DM\",\"hasDescription\":true,\"refMandatory\":false,\"attrs\":{\"Domain\":\"DM\"}}"
         }
       ]
     },

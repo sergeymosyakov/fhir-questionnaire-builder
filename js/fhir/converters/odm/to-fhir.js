@@ -136,7 +136,9 @@ export function toFHIR(odm, opts = {}) {
     const item = { linkId, text: pick(g.description) || g.name, type: 'group', item: g.itemRefs.map(buildItem).filter(Boolean) };
     Object.assign(item, withText(g.description));
     if (g.repeating) item.repeats = true;
-    item.extension = [odmExt('itemgroup', { oid: g.oid, name: g.name, hasDescription: g.description.length > 0, refMandatory: ref.mandatory, attrs: g.attrs })];
+    const empty = !item.item.length; // a required group with nothing in it could never be completed: the flag is only kept to write back
+    if (ref.mandatory && !empty) item.required = true;
+    item.extension = [odmExt('itemgroup', { oid: g.oid, name: g.name, hasDescription: g.description.length > 0, refMandatory: empty && ref.mandatory, attrs: g.attrs })];
     if (ref.conditionOid) pending.push({ item, kind: 'condition', oid: ref.conditionOid });
     return item;
   };

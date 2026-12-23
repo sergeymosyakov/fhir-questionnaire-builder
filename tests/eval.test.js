@@ -586,3 +586,14 @@ describe('compareValue — exists on a quantity entered in part', () => {
     expect(compareValue({ value: 5, unit: 'kg' }, { operator: 'exists', answerBoolean: true })).toBe(true);
   });
 });
+
+describe('evaluateNode: a required group with nothing visible', () => {
+  const group = (children) => ({ id: 'g', type: 'group', mandatory: true, logicWithParent: 'AND', children });
+  const hidden = { id: 'a', type: 'item', mandatory: true, enableWhen: [{ question: 'x', operator: 'exists', answerBoolean: true }], children: [] };
+  it('passes when all of it is hidden by conditions', () => {
+    expect(evaluateNode(group([hidden]), { answerStore: _mockAnswerStore }, []).ok).toBe(true);
+  });
+  it('fails when it has nothing in it', () => {
+    expect(evaluateNode(group([]), {}, []).ok).toBe(false);
+  });
+});
