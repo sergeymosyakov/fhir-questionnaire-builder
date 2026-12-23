@@ -58,8 +58,10 @@ pick your file. The converter maps ODM concepts to FHIR:
 - **What is kept** — study, form, group and item attributes the builder has no field for,
   aliases (such as SDTM names) and the study events are stored with the form so an
   export writes them back.
-- **What is not converted** — measurement-unit definitions, and definitions no question
-  uses (an unused `MethodDef` or `ConditionDef`); the report names them.
+- **What is not converted** — measurement-unit definitions are stored for the export
+  but do nothing in the builder, and a `MethodDef` or `ConditionDef` no question uses is
+  dropped (the report names it). The full list is on
+  [XLSForm & ODM: what is not supported](xlsform-odm-limits.md).
 
 ## Exporting to ODM
 

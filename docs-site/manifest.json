@@ -42,6 +42,7 @@
         { "id": "redcap", "title": "REDCap import/export", "file": "redcap.md" },
         { "id": "xlsform", "title": "XLSForm import/export", "file": "xlsform.md" },
         { "id": "odm", "title": "CDISC ODM import/export", "file": "odm.md" },
+        { "id": "xlsform-odm-limits", "title": "XLSForm & ODM: what is not supported", "seoTitle": "XLSForm and ODM limits", "file": "xlsform-odm-limits.md" },
         { "id": "cloud-save", "title": "Cloud save", "file": "cloud-save.md" }
       ]
     },
