@@ -1,5 +1,6 @@
 // ── CDISC ODM 1.3 (XML) → a plain model of the first MetaDataVersion (read with ./xml.js: no DOM) ──
 import { parseXml } from './xml.js';
+import { ignoredContent } from './ignored.js';
 
 // parseOdm(text, { mdv? (the OID of the MetaDataVersion to read; the first by default) }) → { odmVersion, fileOid, study, mdv, events, forms, itemGroups: Map, items: Map, codeLists: Map, methods: Map, conditions: Map }
 // Texts are [{ lang, text }] in file order. Throws an Error with a message for the user when the text is not an ODM file.
@@ -118,7 +119,7 @@ export function parseOdm(text, opts = {}) {
     odmVersion: attr(root, 'ODMVersion') || '', fileOid: attr(root, 'FileOID') || '',
     study: { oid: attr(study, 'OID') || '', name: (kid(globals, 'StudyName')?.textContent || '').trim(), description: (kid(globals, 'StudyDescription')?.textContent || '').trim(), protocolName: (kid(globals, 'ProtocolName')?.textContent || '').trim() },
     mdv: { oid: attr(mdvEl, 'OID') || '', name: attr(mdvEl, 'Name') || '', description: attr(mdvEl, 'Description') || '' },
-    events, forms, itemGroups, items, codeLists, duplicates,
+    events, forms, itemGroups, items, codeLists, duplicates, ignored: ignoredContent(root, mdvEl),
     units: kids(kid(study, 'BasicDefinitions'), 'MeasurementUnit').map((u) => ({ oid: attr(u, 'OID') || '', name: attr(u, 'Name') || '', symbol: textsOf(kid(u, 'Symbol')) })).filter((u) => u.oid),
     methods: defsOf('MethodDef'), conditions: defsOf('ConditionDef'),
     formCount: kids(mdvEl, 'FormDef').length, studyCount: kids(root, 'Study').length, mdvCount: mdvEls.length, mdvs: mdvEls.map((m) => ({ oid: attr(m, 'OID') || '', name: attr(m, 'Name') || '', description: attr(m, 'Description') || '' })),

@@ -141,7 +141,7 @@ export function toFHIR(parsed, opts = {}) {
       if (c.kind === 'begin-repeat') item.repeats = true;
       keep('appearance', r.appearance);
       keep('repeat_count', r.repeat_count);
-      if (r.read_only && parseBool(r.read_only) === null) note('warning', r.__row, r.name, `read_only "${r.read_only}" is on a group: it is kept but has no effect here.`);
+      if (r.read_only && parseBool(r.read_only) !== false) note('warning', r.__row, r.name, `read_only "${r.read_only}" is on a group: it is kept but has no effect here.`);
       if (c.kind === 'begin-repeat' && r.repeat_count) {
         const text = String(r.repeat_count).trim();
         const n = WHOLE_NUMBER.test(text) ? Number(text) : 0;

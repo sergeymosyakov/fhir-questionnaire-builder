@@ -53,6 +53,40 @@ const translationsOf = (node, target = '_text') => {
   return out;
 };
 
+// extensions the exporter turns into ODM, or reports with a message of their own
+const HANDLED = new Set([FHIR.constraint, FHIR.calculatedExpression, FHIR.enableWhenExpression, FHIR.maxDecimalPlaces, FHIR.minValue, FHIR.maxValue, FHIR.minOccurs, FHIR.maxOccurs]);
+const HANDLED_GROUP = new Set([FHIR.enableWhenExpression, FHIR.minOccurs, FHIR.maxOccurs]); // a group has no calculation or range check in ODM
+const NAMED = new Map([[FHIR.hidden, 'the hidden flag'], [FHIR.hiddenSdc, 'the hidden flag'], [FHIR.itemControl, 'the item control'], [FHIR.initialExpression, 'the initial value'], [FHIR.minLength, 'the minimum length'], [FHIR.regex, 'the pattern']]);
+
+/** The settings of an item or group that ODM has no place for, in words. */
+function unheld(node, { calculated, group = false }) {
+  const out = new Set();
+  const handled = group ? HANDLED_GROUP : HANDLED;
+  for (const e of node.extension || []) {
+    if (!e?.url || e.url.startsWith(NS) || handled.has(e.url)) continue;
+    out.add(NAMED.get(e.url) ?? (e.url === FHIR.constraint ? 'the constraint' : `the "${e.url.split('/').pop()}" extension`));
+  }
+  if (!group) {
+    for (const [url, what] of [[FHIR.minValue, 'the minimum value'], [FHIR.maxValue, 'the maximum value']]) {
+      if (fhirExt(node, url).some((e) => [e.valueInteger, e.valueDecimal, e.valueDate, e.valueDateTime, e.valueTime].every((v) => v === undefined) || Object.keys(e).some((k) => k.startsWith('_value')))) out.add(what);
+    }
+    if (node.item?.length) out.add('the items nested under it (including its help text)');
+  }
+  const options = node.answerOption || [];
+  if (options.some((o) => o.valueCoding?.system)) out.add('the code system of the answer options');
+  if (options.some((o) => (o.valueCoding ? !o.valueCoding.code : o.valueString === undefined && o.valueInteger === undefined))) out.add('the answer options without a code');
+  if (node._text?.extension?.some((e) => e.url !== FHIR.translation)) out.add('the text formatting');
+  if (node.modifierExtension?.length) out.add('the modifier extensions');
+  if (node.answerConstraint && node.answerConstraint !== 'optionsOnly') out.add('the answer constraint'); // a code list already means only its entries
+  if (node.initial?.length || node.answerOption?.some((o) => o.initialSelected)) out.add('the initial value');
+  if (node.answerOption?.some((o) => o.extension?.length)) out.add('the extra settings of the answer options');
+  if ([FHIR.minOccurs, FHIR.maxOccurs].some((url) => fhirExt(node, url).some((e) => !e._valueInteger))) out.add('the limits on the number of entries');
+  if (node.readOnly && !calculated) out.add('the read-only setting');
+  for (const [field, what] of [['prefix', 'the prefix'], ['definition', 'the definition'], ['code', 'the code'], ['disabledDisplay', 'the disabled display']]) if (node[field]?.length) out.add(what);
+  return [...out];
+}
+const nowhere = (what, list) => `For ${what}: no ODM form here for ${list.join(', ')}; not exported.`;
+
 export function toOdm(q, opts = {}) {
   const issues = opts.issues || [];
   const warn = (nodeId, message) => issues.push({ severity: 'warning', nodeId: nodeId || '', message });
@@ -185,7 +219,8 @@ export function toOdm(q, opts = {}) {
     const conditionOid = conditionFor(item, 'the question');
     if (item._readOnly?.extension?.length) dropped.push('the read-only condition');
     if (item.repeats) dropped.push(choice ? 'the possibility to give several answers' : 'the repetition of the question');
-    if (dropped.length) warn(item.linkId, `For "${item.linkId}" ${dropped.join(' and ')} ${dropped.length > 1 ? 'have' : 'has'} no ODM form here and ${dropped.length > 1 ? 'are' : 'is'} not exported.`);
+    dropped.push(...unheld(item, { calculated: !!methodOid }));
+    if (dropped.length) warn(item.linkId, nowhere(`"${item.linkId}"`, dropped));
 
     // range checks: the stored ones while their rule is still there, then the limits set in the builder
     const rules = fhirExt(item, FHIR.constraint).map((e) => ({ key: e.extension?.find((x) => x.url === 'key')?.valueId, expression: e.extension?.find((x) => x.url === 'expression')?.valueString, severity: e.extension?.find((x) => x.url === 'severity')?.valueCode, human: e.extension?.find((x) => x.url === 'human')?.valueString }));
@@ -232,6 +267,8 @@ export function toOdm(q, opts = {}) {
   const emitGroup = (g, fallbackName, out) => {
     const m = stored(g, 'itemgroup', null);
     const conditionOid = conditionFor(g, 'the group');
+    const missing = unheld(g, { calculated: false, group: true });
+    if (missing.length) warn(g.linkId, nowhere(`the group "${g.linkId}"`, missing));
     if ([FHIR.minOccurs, FHIR.maxOccurs].some((url) => fhirExt(g, url).some((e) => e._valueInteger))) warn(g.linkId, `The calculated number of entries of "${g.linkId}" has no ODM form and is not exported.`);
     const oid = unique('group', m?.oid ?? `IG.${g.linkId}`, !!m?.oid);
     const own = []; const nested = [];
@@ -250,6 +287,9 @@ export function toOdm(q, opts = {}) {
   const forms = [];
   const pushed = [];
   const buildForm = (meta1, items, node) => {
+    const lost = node ? unheld(node, { calculated: false, group: true }) : [];
+    if (node?.enableWhen?.length || fhirExt(node, FHIR.enableWhenExpression).length) lost.push('the show-when condition');
+    if (lost.length) warn(node.linkId, nowhere(`the form "${node.linkId}"`, lost));
     const oid = unique('form', meta1?.oid ?? 'F.1', !!meta1?.oid);
     const first = pushed.length;
     const loose = items.filter((i) => i.type !== 'group');
@@ -321,7 +361,11 @@ export function toOdm(q, opts = {}) {
   for (const [from, name] of unresolved) warn(from, `A FHIRPath formula of "${from}" reads the question "${name}", which is not exported (a note, or not in the questionnaire): that reference is written as it is and finds no answer.`);
   const extras = [...new Set((q.extension || []).map((e) => e?.url).filter((u) => u && !u.startsWith(NS) && !u.endsWith('builder-target-version')))];
   if (extras.length) warn('', `Questionnaire extension(s) ${extras.map((u) => `"${u.split('/').pop()}"`).join(', ')} have no ODM form and are not exported.`);
-  const metadata = ['publisher', 'useContext', 'purpose', 'copyright', 'contact'].filter((f) => q[f]);
-  if (metadata.length) warn('', `Questionnaire ${metadata.join(', ')} have no ODM form and are not exported.`);
+  const metadata = ['name', 'url', 'version', 'identifier', 'jurisdiction', 'code', 'subjectType', 'derivedFrom', 'contained', 'modifierExtension', 'publisher', 'useContext', 'purpose', 'copyright', 'contact'].filter((f) => q[f]?.length);
+  if (q.effectivePeriod) metadata.push('effectivePeriod');
+  if (q.experimental) metadata.push('experimental');
+  if (q._title?.extension?.length) metadata.push('title translations');
+  if (all(q.item).some((i) => i.extension?.some((e) => e.url === FHIR.constraint && e.extension?.some((x) => x._valueString?.extension?.length)))) metadata.push('translations of constraint messages');
+  if (metadata.length) warn('', `Questionnaire ${metadata.join(', ')} ${metadata.length > 1 ? 'have' : 'has'} no ODM form and ${metadata.length > 1 ? 'are' : 'is'} not exported.`);
   return lines.join('\n');
 }
