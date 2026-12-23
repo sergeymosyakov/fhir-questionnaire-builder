@@ -157,4 +157,6 @@ their first question, and a yes/no question becomes a `yes_no` list.
 
 Reading and writing the workbook happens entirely in the browser.
 
+What the converter does not carry over is listed on [XLSForm & ODM: what is not supported](xlsform-odm-limits.md).
+
 Next: [REDCap import/export](redcap.md).

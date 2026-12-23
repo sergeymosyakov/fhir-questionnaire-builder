@@ -1,0 +1,160 @@
+# XLSForm & ODM: what is not supported
+
+[XLSForm](xlsform.md) and [CDISC ODM](odm.md) were made for other tools, and they
+cannot say everything a FHIR questionnaire says (nor the other way round). This page
+lists what the converters **do not** carry over, so you can tell before you import or
+export. Most losses are named in the import report or the export compatibility report;
+the lines marked *not reported* are not. What happens to each item:
+
+- **Kept** — it is stored with the questionnaire and written back on export, but it does
+  nothing in the builder.
+- **Dropped** — it is not carried over at all.
+
+A few terms are used throughout. A **FHIRPath** is the formula language FHIR uses for
+conditions and calculations; **XPath** is the older formula language XLSForm and ODM
+use. The converter translates XPath into FHIRPath where it can. A **value set** is a
+list of allowed answers, kept on a terminology server or inside the questionnaire. An
+**initial value** is the answer a question starts with, an **item control** is how a
+question is shown (a slider, a drop-down), and a **hidden** question is not shown to
+the person filling in the form. A **range check** (ODM) is a minimum or maximum on an
+answer, and a **collection condition** (ODM) says when a question is *not* asked.
+
+## XLSForm — importing a workbook
+
+**Question types.** These rows have no counterpart; the question is **kept** (the row
+is written back on export) but is not in the questionnaire: `geopoint`, `geotrace`,
+`geoshape`, `osm`, `rank`, `select_one_from_file`, `select_multiple_from_file`,
+`select_one_external`, `xml-external`, `csv-external`, `trigger`, and any type the
+builder does not know. Metadata rows (`start`, `end`, `today`, `deviceid`,
+`subscriberid`, `simserial`, `phonenumber`, `username`, `email`, `audit`,
+`start-geopoint`) are not used and are **kept**.
+
+**Sheets and columns.**
+- Sheets other than `survey`, `choices` and `settings` are **dropped**.
+- Only the first row of the `settings` sheet is used.
+- Cells in a column without a header are **dropped**.
+- A column the builder has no field for (for example `bind::…`) is **kept**.
+
+**Formulas.** A condition (`relevant`), calculation, constraint, default, answer filter
+(`choice_filter`) or `required` cell that uses something with no FHIRPath equivalent is
+**kept** as text and does nothing: the question behaves as if the cell were empty (it
+is shown, editable and not checked; a `calculate` question, a computed hidden value, stays hidden with no value).
+Functions that cannot be converted include `pulldata`, `indexed-repeat`, `random`,
+`uuid`, `once`, `join`, `digest`, `decimal-date-time`, `decimal-time`, `format-date`,
+`format-date-time`, `selected-at`, `substring-before`, `substring-after`, `translate`,
+`count-non-empty`, `boolean`, `boolean-from-string`, `avg`, `exp10`, `pi()`, the
+trigonometric functions (`sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`),
+`area`, `distance`, `checklist` and `weighted-checklist`; paths such as `position(..)` and `instance('x')/root/item`
+are not even read, and `current()` and `instance()` are read but cannot be converted.
+Others outside the supported list may fall in the same group. A condition that reads one answer of a repeat from outside that repeat is
+**kept** too, because it would be unclear which entry is meant, and a question with
+several answers (`select_multiple`) cannot be used in arithmetic or comparisons.
+
+**Number of entries (`repeat_count`).** A whole number from 1 to 100 and a calculation
+from another answer (for example `${phone_count}`) are applied. A `repeat_count` of `0`,
+above 100, a calculation that cannot be converted or that reads a question inside the
+repeat itself, text that is not a number, or any `repeat_count` on a repeat whose
+`required` cell is a condition, is **kept** and the repeat has no fixed size.
+
+**Read-only.** A `read_only` condition on a group or on a note has no effect and is
+**kept** (FHIR does not allow a read-only note); a plain `read_only: yes` on a group is
+kept without a message (*not reported*). A condition that is not a true/false test is
+**kept** and the question stays editable.
+
+**Appearance, parameters, media, messages.**
+- Of the appearances only `multiline` (on a `text` question) and `minimal` (on a
+  `select_one` without `or_other`) do something; any other (`field-list`, `quick`, `likert`, …) is **kept**.
+- Of `parameters`, only `start`, `end` and `step` of a `range` question are used; the
+  rest is **kept**.
+- A question with several of `image`, `audio` and `video` shows the first.
+- A `required_message` on a plain `required: yes` has nowhere to go in FHIR (it has no
+  message field), so it is **kept** and is not shown or translated. Messages are
+  translated only for rules (a `constraint`, or a `required` that holds a condition).
+- A language column with no language code (`label::Klingon`) is **kept**.
+
+## XLSForm — exporting
+
+The export compatibility report lists these; you can still export.
+
+- Question types XLSForm does not have are written as text: `reference`, `quantity`,
+  `url`. An answer list that comes from a value set kept on a server (not inside the
+  questionnaire) is written as a text question, because the list is not copied; an
+  option with neither a code nor a text is **dropped**, and a choice question with no
+  usable options becomes a text question.
+- A yes/no question becomes a choice question with a `yes_no` list (XLSForm's standard
+  yes/no answer list).
+- A question inside another question is written right after it (XLSForm only nests
+  inside groups). A repeating question that is not a group is written as a single one.
+- **Dropped:** calculations and FHIRPath rules you wrote in the builder (only those that
+  came from an XLSForm are written back), show-when conditions written as a FHIRPath
+  expression in the builder, initial-value expressions that did not come from an
+  XLSForm `default`, all but the first initial value, all but the first help text, the
+  initial value of a group, the item code, prefix and definition, item controls other
+  than slider, drop-down and help, any other extension, an edited answer filter, media
+  stored inside the questionnaire, and the questionnaire's own details (publisher,
+  description, purpose, copyright, contacts, context).
+- A group cannot be hidden or read-only in XLSForm: that is **dropped**, and a hidden
+  question that is not a calculation is exported as a visible one.
+- A name XLSForm does not allow (for example `1.1`) is only reported, and text longer
+  than a spreadsheet cell allows is cut.
+
+## ODM — importing a file
+
+- Only the first `Study` is read, and one `MetaDataVersion` (a version of the study's
+  definitions; you choose when there are several); the others are **dropped**. A file that is not ODM 1.3 gets a warning.
+- Everything about participants' data is **dropped** *(not reported)*: `ClinicalData`
+  (the entered answers), `AdminData` (users and sites), `ReferenceData` and
+  `Association` (data linked to other data), audit records and signatures. Reading the answers in `ClinicalData` is on the roadmap, not available.
+- `Include` (a reference to another file), `Presentation` and `Annotations` are not
+  read *(not reported)*.
+- Data types with no FHIR counterpart (partial dates, intervals, durations, binary
+  data) become text questions. A code list kept in an external dictionary without a web
+  address becomes a text question; with a web address it becomes a question that takes
+  its answers from that value set.
+- A range check that cannot be converted is **kept** but not checked. When an `OID` (the
+  identifier of a form, group, question or list) is defined twice, the last definition
+  wins.
+- **Kept:** attributes the builder has no field for, `Alias` elements of questions (an
+  alternative name, such as an SDTM variable, a standard name used in clinical-trial
+  submissions), measurement-unit definitions and the
+  study events; they are written back on export but do nothing in the builder.
+- **Dropped** *(not reported)*: the `Alias` and rank of code-list entries; the `Role`,
+  `KeySequence` and `ImputationMethodOID` of a question in a group (what the question
+  is used for in the study); the Define-XML parts (`ValueListDef`, `WhereClauseDef`,
+  `CommentDef`: extra metadata for submission files); and a collection condition on a
+  form reference inside a study event (`FormRef`). A condition on a group in a form is
+  applied.
+- A calculation or collection condition is applied only when it is written in XPath or
+  FHIRPath, names questions the file defines, and gives the right kind of result. Any
+  other (for example Python or SAS) is **kept** as text and reported. A calculation or
+  condition that no question uses is **dropped** (reported as information).
+- A group or question that several groups share becomes a copy in each group.
+
+## ODM — exporting
+
+- **Dropped:** notes (ODM has no static text), the free answer of an open choice (a choice that also accepts the person's own answer) (only
+  the listed options are written), the possibility of several answers, the repetition
+  of a repeating question, a calculated number of entries, the read-only condition, and
+  the questionnaire's own details. These are reported.
+- **Dropped** *(not reported)*: hidden flags, item controls, initial values, and the
+  minimum length and pattern rules of a question.
+- Attachment, reference and quantity answers are written as text.
+- A group inside a group is written as a group of its own, and the conditions of the
+  outer group do not apply to it.
+- A show condition that compares a date, or that is a FHIRPath condition joined to
+  another condition, is not written; a plain FHIRPath condition is written as FHIRPath.
+  A FHIRPath rule that is not a range check is not written.
+- Calculations and conditions made in the builder are written as **FHIRPath** formulas.
+  This builder reads them back, but another ODM system will not run them.
+- An imported calculation or range check is not written back once the type of its
+  question was changed in the builder.
+
+## Only in this builder (and in software that knows the extension)
+
+A **read-only condition** (a field that is read-only only while another answer says so)
+and a **calculated number of entries** use a standard FHIR extension called
+`cqf-expression`, which lets a value depend on a formula. A questionnaire that carries
+them works as described on these pages; other FHIR software that does not know the
+extension keeps the field editable and sets no limit on the repeats.
+
+Back to [XLSForm](xlsform.md) · [CDISC ODM](odm.md).
