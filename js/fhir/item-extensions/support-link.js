@@ -3,6 +3,7 @@ import { ItemExtension, itemExtensions } from './item-extension.js';
 import { FHIR } from '../urls/fhir.js';
 
 class SupportLink extends ItemExtension {
+  repeats = true;
   urls = [FHIR.supportLink];
   canWrite(node) { return !!node._supportLinks?.length; }
   read(matches, node) {

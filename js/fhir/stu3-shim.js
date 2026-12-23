@@ -146,6 +146,8 @@ function _normaliseItem(item) {
   _convertOptions(item);
   _convertOptionsRef(item);
   if (item.enableWhen) item.enableWhen = _convertEnableWhen(item.enableWhen);
+  // STU3 joins several conditions with "or"
+  if (item.enableWhen?.length > 1 && !item.enableBehavior) item.enableBehavior = 'any';
   _convertInitial(item);
   for (const child of item.item || []) _normaliseItem(child);
 }

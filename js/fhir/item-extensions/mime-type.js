@@ -3,6 +3,7 @@ import { ItemExtension, itemExtensions } from './item-extension.js';
 import { FHIR } from '../urls/fhir.js';
 
 class MimeType extends ItemExtension {
+  repeats = true;
   urls = [FHIR.mimeType];
   canRead(node) { return node.type !== 'group'; }
   canWrite(node) { return !!node._mimeTypes?.length; }

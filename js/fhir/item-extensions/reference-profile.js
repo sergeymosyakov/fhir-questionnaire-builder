@@ -3,6 +3,7 @@ import { ItemExtension, itemExtensions } from './item-extension.js';
 import { FHIR } from '../urls/fhir.js';
 
 class ReferenceProfile extends ItemExtension {
+  repeats = true;
   urls = [FHIR.referenceProfile];
   canRead(node) { return node.itemType === 'reference'; }
   canWrite(node) { return node.itemType === 'reference' && !!node._referenceProfiles?.length; }

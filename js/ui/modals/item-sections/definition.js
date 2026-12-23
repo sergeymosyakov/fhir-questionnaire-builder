@@ -229,7 +229,10 @@ class DefinitionSection extends ItemSection {
     }
     if (node.itemType === 'reference') {
       if (resolved.referenceProfiles) node._referenceProfiles = resolved.referenceProfiles;
-      if (resolved.referenceType)     node.referenceResource  = resolved.referenceType;
+      if (resolved.referenceType) {
+        if (resolved.referenceType !== node.referenceResource) delete node._moreReferenceResources;
+        node.referenceResource = resolved.referenceType;
+      }
     }
 
     document.dispatchEvent(new CustomEvent(AppEvents.BUILDER_RERENDER));

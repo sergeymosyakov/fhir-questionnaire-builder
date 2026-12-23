@@ -60,9 +60,6 @@ function indexItems(items = [], map = new Map()) {
 
 // ── normalisation (documented intentional differences only) ──────────────────
 
-// The exporter keeps only system + code of these codings (display / userSelected are intentionally not exported).
-const pickSystemCode = c => ({ system: c.system, code: c.code });
-
 // Expected exporter output for an input extension; applied to the INPUT side only, output is compared as-is.
 function expectedExt(e, item) {
   const out = clone(e);
@@ -81,13 +78,8 @@ function expectedExt(e, item) {
     case FHIR.fhirType:
       if (out.valueCode !== undefined) { out.valueString = out.valueCode; delete out.valueCode; }
       break;
-    // Only system+code of the item control coding survive; the display text is regenerated.
-    case FHIR.itemControl:
-      out.valueCodeableConcept = { coding: (out.valueCodeableConcept?.coding || []).map(pickSystemCode) };
-      break;
-    // questionnaire-unit keeps only system + code; on a quantity it becomes a unitOption. unitOption keeps its display.
+    // on a quantity questionnaire-unit becomes a unitOption
     case FHIR.unit:
-      if (out.valueCoding) out.valueCoding = pickSystemCode(out.valueCoding);
       if (item.type === 'quantity') out.url = FHIR.unitOption;
       break;
     // R4 slider step is integer-only; the builder rounds decimal steps up to at least 1.
@@ -402,15 +394,15 @@ describe('exporter normalises these extensions to a fixed form', () => {
     expect(find(out, FHIR.sliderStepValue)).toEqual([{ url: FHIR.sliderStepValue, [key]: step }]);
   });
 
-  it('itemControl coding keeps only system + code (display is intentionally not exported)', () => {
+  it('itemControl keeps its whole concept', () => {
     const coding = { system: FHIR.itemControlCS, code: 'slider', display: 'Slider', userSelected: true };
     const out = exts('integer', [{ url: FHIR.itemControl, valueCodeableConcept: { coding: [coding], text: 'Slider' } }]);
-    expect(find(out, FHIR.itemControl)).toEqual([{ url: FHIR.itemControl, valueCodeableConcept: { coding: [{ system: coding.system, code: 'slider' }] } }]);
+    expect(find(out, FHIR.itemControl)).toEqual([{ url: FHIR.itemControl, valueCodeableConcept: { coding: [coding], text: 'Slider' } }]);
   });
 
-  it('questionnaire-unit keeps only system + code (display is intentionally not exported)', () => {
+  it('questionnaire-unit keeps its display', () => {
     const out = exts('decimal', [{ url: FHIR.unit, valueCoding: { system: 'http://unitsofmeasure.org', code: 'kg', display: 'kilogram' } }]);
-    expect(find(out, FHIR.unit)).toEqual([{ url: FHIR.unit, valueCoding: { system: 'http://unitsofmeasure.org', code: 'kg' } }]);
+    expect(find(out, FHIR.unit)).toEqual([{ url: FHIR.unit, valueCoding: { system: 'http://unitsofmeasure.org', code: 'kg', display: 'kilogram' } }]);
   });
 });
 

@@ -379,12 +379,13 @@ describe('importFHIR — answerExpression', () => {
     expect(unknown).not.toContainEqual(expect.objectContaining({ url: AE_URL }));
   });
 
-  it('stores empty string when valueExpression.expression is absent', () => {
+  it('leaves an entry with no expression in pass-through', () => {
     importFHIR(minQ([{
       linkId: 'q1', type: 'choice', text: 'Q',
       extension: [{ url: AE_URL, valueExpression: { language: 'text/fhirpath' } }],
     }]));
-    expect(_tree[0]._answerExpression).toBe('');
+    expect(_tree[0]._answerExpression).toBeFalsy();
+    expect(_tree[0]._unknownExtensions).toContainEqual(expect.objectContaining({ url: AE_URL }));
   });
 });
 
@@ -677,7 +678,7 @@ describe('signatureRequired (item)', () => {
         valueCodeableConcept: { coding: [{ system: 'urn:iso-astm:E1762-95:2013', code: '1.2.840.10065.1.12.1.1', display: "Author's Signature" }] },
       }],
     }]));
-    expect(_tree[0]._signatureRequired).toEqual([{ system: 'urn:iso-astm:E1762-95:2013', code: '1.2.840.10065.1.12.1.1', display: "Author's Signature" }]);
+    expect(_tree[0]._signatureRequired).toMatchObject([{ system: 'urn:iso-astm:E1762-95:2013', code: '1.2.840.10065.1.12.1.1', display: "Author's Signature" }]);
   });
 
   it('reads multiple signatureRequired entries', () => {

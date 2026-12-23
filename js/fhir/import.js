@@ -133,6 +133,7 @@ export function importFHIR(fhirJson, opts = {}) {
   questMeta.status      = q.status      || 'draft';
   questMeta.publisher   = q.publisher   || '';
   questMeta.description = q.description || '';
+  questMeta._descriptionElement = q._description ? { of: q.description, element: JSON.parse(JSON.stringify(q._description)) } : null;
   questMeta.name        = q.name        || '';
   questMeta.date        = q.date        || '';
   questMeta.subjectType = Array.isArray(q.subjectType) && q.subjectType.length
@@ -199,9 +200,12 @@ export function importFHIR(fhirJson, opts = {}) {
     .map(e => e.valueCanonical);
   for (const ext of q.extension || []) {
     if ((ext.url === SDC_VAR_URL || ext.url === FHIR.variableSdc) && ext.valueExpression) {
+      const { name, expression, language, description } = ext.valueExpression;
       questVariables.push({
-        name:       ext.valueExpression.name       || '',
-        expression: ext.valueExpression.expression || ''
+        name:       name       || '',
+        expression: expression || '',
+        ...(language && language !== 'text/fhirpath' ? { language } : {}),
+        ...(description ? { description } : {}),
       });
     }
   }
@@ -233,7 +237,7 @@ export function importFHIR(fhirJson, opts = {}) {
     const types   = subs.filter(s => s.url === 'type' && s.valueCode).map(s => s.valueCode);
     const descSub = subs.find(s => s.url === 'description');
     return {
-      name:        nameSub?.valueCoding?.code || nameSub?.valueId || '',
+      name:        String(nameSub?.valueCoding?.code || nameSub?.valueId || ''),
       type:        types[0] || '',
       description: descSub?.valueString || '',
       // what the editor has no field for: the other types and the name's own coding, kept so a re-export does not change them
@@ -292,7 +296,8 @@ function _importTranslations(q, tree, translations) {
       for (const ao of fi.answerOption || []) {
         const code = ao.valueCoding?.code || ao.valueString || ao.valueInteger?.toString();
         if (!code) continue;
-        const optExts = (ao._valueCoding?._display?.extension || [])
+        const labelElement = ao.valueCoding ? ao._valueCoding?._display : (ao._valueString || ao._valueInteger);
+        const optExts = (labelElement?.extension || [])
           .filter(e => e.url === TRANSLATION_URL);
         for (const ext of optExts) {
           const lang    = (ext.extension || []).find(s => s.url === 'lang')?.valueCode;

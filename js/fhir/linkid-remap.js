@@ -78,7 +78,13 @@ function rewriteExtensions(extensions, idMap) {
       ext.valueString = rewriteExpression(ext.valueString, idMap);
     }
     rewriteExtensions(ext.extension, idMap);
+    rewritePrimitives(ext, idMap);
   }
+}
+
+// `_text`, `_readOnly`, `_valueInteger`… carry expressions too
+function rewritePrimitives(element, idMap) {
+  for (const [key, value] of Object.entries(element)) if (key.startsWith('_')) rewriteExtensions(value?.extension, idMap);
 }
 
 function rewriteItem(item, idMap) {
@@ -87,6 +93,7 @@ function rewriteItem(item, idMap) {
     if (idMap.has(ew.question)) ew.question = idMap.get(ew.question);
   }
   rewriteExtensions(item.extension, idMap);
+  rewritePrimitives(item, idMap);
   for (const c of item.item ?? []) rewriteItem(c, idMap);
 }
 

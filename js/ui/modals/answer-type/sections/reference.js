@@ -32,6 +32,13 @@ class ReferenceSection extends AnswerTypeSection {
     });
 
     section.append(refLbl, refSel.el);
+    if (pending.moreRefRes?.length) {
+      const more = document.createElement('div');
+      more.className = 'panel-hint';
+      more.dataset.testid = 'ref-more-types';
+      more.textContent = `Also allowed: ${pending.moreRefRes.join(', ')}. Choosing another type removes them.`;
+      section.appendChild(more);
+    }
 
     // — Reference profile —
     const profLbl = document.createElement('div');
@@ -77,7 +84,9 @@ class ReferenceSection extends AnswerTypeSection {
   }
 
   commit(pending, node, _questDoc, _answerStore) {
-    node.referenceResource = (node.itemType === 'reference' && pending.draftRefRes) ? pending.draftRefRes : undefined;
+    const chosen = (node.itemType === 'reference' && pending.draftRefRes) ? pending.draftRefRes : undefined;
+    if (chosen !== node.referenceResource) delete node._moreReferenceResources; // the further types belonged to the old choice
+    node.referenceResource = chosen;
     if (node.itemType === 'reference' && pending.draftRefProfiles?.length) {
       node._referenceProfiles = pending.draftRefProfiles;
     } else {
@@ -93,6 +102,7 @@ class ReferenceSection extends AnswerTypeSection {
   initPending(node) {
     return {
       draftRefRes: node.referenceResource || '',
+      moreRefRes: node._moreReferenceResources,
       draftRefProfiles: node._referenceProfiles ? [...node._referenceProfiles] : [],
       draftRefFilter: node._referenceFilter || '',
     };
