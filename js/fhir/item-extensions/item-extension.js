@@ -6,6 +6,10 @@ export class ItemExtension {
   urls = [];
   /** Where on the item it lives: 'extension', or '_text' for the extensions of item.text. */
   target = 'extension';
+  /** Whether an item may carry it more than once (0..*). */
+  repeats = false;
+  /** URLs of kept entries that are obsolete once this one writes. */
+  supersedes = [];
   /** Whether an imported item gives this extension to the node (node: the builder node, built from the item). */
   canRead() { return true; }
   /** Whether the node writes this extension. */
@@ -14,7 +18,7 @@ export class ItemExtension {
   read() {}
   /** @returns {object[]} the extension entries the node writes */
   write() { return []; }
-  /** @returns {boolean} false when the importer does not take this value shape, so it stays in pass-through */
+  /** @returns {boolean} false when the importer does not take this entry, so it stays in pass-through */
   consumed() { return true; }
   /** @returns {string|null} what the builder node will lose or change in the export under the FHIR version */
   warning() { return null; }
@@ -50,9 +54,17 @@ class ItemExtensionRegistry {
   }
 
   /** An extension the builder neither reads nor keeps in a field is passed through untouched. */
-  isPassThrough(entry, fhirItem) {
+  isPassThrough(entry, fhirItem, node) {
     if (!this.#known.has(entry.url)) return true;
-    return this.#list.some((ext) => ext.target === 'extension' && ext.urls.includes(entry.url) && !ext.consumed(entry, fhirItem));
+    const takers = this.#list.filter((ext) => ext.target === 'extension' && ext.urls.includes(entry.url) && (!node || ext.canRead(node, fhirItem)));
+    return !takers.length || takers.some((ext) => !ext.consumed(entry, fhirItem));
+  }
+
+  /** Kept entries that still go out: a one-per-item extension the node now writes itself replaces the kept one. */
+  keptBeside(kept, written, node) {
+    const taken = new Set(written.flatMap((w) => this.#list.filter((ext) => !ext.repeats && ext.target === 'extension' && ext.urls.includes(w.url)).flatMap((ext) => ext.urls)));
+    this.#list.forEach((ext) => { if (ext.canWrite(node)) ext.supersedes.forEach((u) => taken.add(u)); });
+    return kept.filter((e) => !taken.has(e.url));
   }
 
   warnings(node, version) { return this.#list.map((ext) => ext.warning(node, version)).filter(Boolean); }

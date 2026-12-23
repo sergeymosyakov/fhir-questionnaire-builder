@@ -3,6 +3,7 @@ import { ItemExtension, itemExtensions } from './item-extension.js';
 import { FHIR } from '../urls/fhir.js';
 
 class ChoiceColumn extends ItemExtension {
+  repeats = true;
   urls = [FHIR.choiceColumn];
   canRead(node) { return node.type !== 'group'; }
   canWrite(node) { return !!node._choiceColumns?.length; }

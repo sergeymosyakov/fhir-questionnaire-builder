@@ -30,10 +30,12 @@ describe('expression builder', () => {
   });
 });
 
+const written = (node, key) => { const out = {}; optionExtensions.apply(node, key, out); return out.extension || []; };
+
 describe('option extensions', () => {
   it('an option whose code is "constructor" does not pick up an inherited property', () => {
-    expect(optionExtensions.write({ _optionOrdinals: { a: 1 } }, 'constructor')).toEqual([]);
-    expect(optionExtensions.write({ _optionOrdinals: { a: 1 } }, 'a')).toHaveLength(1);
+    expect(written({ _optionOrdinals: { a: 1 } }, 'constructor')).toEqual([]);
+    expect(written({ _optionOrdinals: { a: 1 } }, 'a')).toHaveLength(1);
   });
 });
 
@@ -44,8 +46,8 @@ describe('option extensions on import', () => {
       { valueCoding: { code: '__proto__' }, extension: [{ url: FHIR.ordinalValue, valueDecimal: 3 }] },
       { valueCoding: { code: 'a' }, extension: [{ url: FHIR.ordinalValue, valueDecimal: 4 }] },
     ] }, node);
-    expect(optionExtensions.write(node, '__proto__')).toHaveLength(1);
-    expect(optionExtensions.write(node, 'constructor')).toEqual([]);
+    expect(written(node, '__proto__')).toHaveLength(1);
+    expect(written(node, 'constructor')).toEqual([]);
   });
 });
 

@@ -3,6 +3,7 @@ import { ItemExtension, itemExtensions } from './item-extension.js';
 import { FHIR } from '../urls/fhir.js';
 
 class AnswerOptionsToggleExpression extends ItemExtension {
+  repeats = true;
   urls = [FHIR.answerOptionsToggleExpression];
 
   // one entry per extension: { options: [answer values], expression: { language, expression } }

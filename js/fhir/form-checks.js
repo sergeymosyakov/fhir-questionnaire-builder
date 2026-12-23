@@ -7,6 +7,7 @@
 //            CHECKABLE_TYPES, NONEMPTY_TYPES } from './form-checks.js';
 import { fhirModel } from './fhir-model.js';
 import { regexMatches } from './safe-regex.js';
+import { referenceTypesOf } from './reference-types.js';
 
 // Item types that have form-value validation logic in the preview.
 // CHECKABLE_TYPES: any validation exists (mandatory empty-check, format, or required-file).
@@ -58,11 +59,12 @@ function _isValidUrl(s) {
  * @returns {boolean}
  */
 export function refTypeMismatch(value, allowedType) {
-  if (!allowedType) return false;
+  const allowed = [allowedType].flat().filter(Boolean);
+  if (!allowed.length) return false;
   const ref = value && typeof value === 'object' ? value.reference : '';
   if (!ref) return false;
   const t = refResourceType(ref);
-  return !!t && t !== allowedType; // a urn: or #contained reference names no type, so it cannot mismatch
+  return !!t && !allowed.includes(t); // a urn: or #contained reference names no type, so it cannot mismatch
 }
 
 /** The resource type a reference names: 'Patient/1', 'http://x/fhir/Patient/9' and 'Patient/1/_history/2' say Patient; urn:uuid:… and #id say nothing. */
@@ -123,7 +125,7 @@ function rowOk(node, store) {
   // Reference type validation runs before the optional/mandatory shortcuts: a
   // wrong-type reference is invalid whether or not the item is required.
   if (node.itemType === 'reference' && node.referenceResource
-      && refTypeMismatch(store.get(node.id), node.referenceResource)) {
+      && refTypeMismatch(store.get(node.id), referenceTypesOf(node))) {
     return false;
   }
   if (node.itemType === 'checkbox' && isMandatory(node)) {

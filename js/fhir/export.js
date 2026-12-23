@@ -32,7 +32,8 @@ function _helpTextItem(node) {
     linkId: helpKeyOf(node),
     text: node._helpText,
     type: 'display',
-    extension: [{ url: FHIR.itemControl, valueCodeableConcept: { coding: [{ system: FHIR.itemControlCS, code: 'help' }] } }],
+    // the imported control (its display) while there is one
+    extension: [node._helpControl ? JSON.parse(JSON.stringify(node._helpControl)) : { url: FHIR.itemControl, valueCodeableConcept: { coding: [{ system: FHIR.itemControlCS, code: 'help' }] } }],
   };
   _helpItems.set(item, node.id);
   return item;
@@ -105,7 +106,7 @@ export function itemTypeToFHIRType(t) {
 export function nodeToFHIRItem(node) {
   const fhirItem = {
     linkId: node.id,
-    ...(node.title?.trim() ? { text: node.title } : {}),
+    ...(String(node.title ?? '').trim() ? { text: String(node.title) } : {}),
     type:   node.type === 'group' ? 'group'
       : (node._fhirText && node.itemType === 'text') ? 'text'
       : (node._fhirOpenChoice && (node.itemType === 'radio' || node.itemType === 'checklist')) ? 'open-choice'
@@ -135,14 +136,16 @@ export function nodeToFHIRItem(node) {
       if (t === 'url')      return { valueUri:      String(v) };
       if (t === 'attachment') return v && typeof v === 'object' ? { valueAttachment: v } : null;
       if (t === 'reference') {
-        const ref = (v && typeof v === 'object') ? v.reference : (typeof v === 'string' ? v : '');
-        return ref ? { valueReference: { reference: ref } } : null;
+        const full = typeof v === 'string' ? { reference: v } : (v && typeof v === 'object' ? v : {});
+        // only what a Reference has: the value may be left over from another answer type
+        const kept = Object.fromEntries(['id', 'extension', 'reference', 'type', 'identifier', 'display'].filter(k => full[k]).map(k => [k, full[k]]));
+        return kept.reference || kept.identifier || kept.display || kept.extension ? { valueReference: kept } : null;
       }
       if (t === 'quantity') {
         if (!v || typeof v !== 'object' || v.value === undefined || v.value === '') return null;
         const n = Number(v.value);
         if (!isFinite(n)) return null;
-        return { valueQuantity: { value: n, ...(v.unit ? { unit: v.unit } : {}), ...(v.system ? { system: v.system } : {}), ...(v.code ? { code: v.code } : {}) } };
+        return { valueQuantity: { value: n, ...(v.comparator ? { comparator: v.comparator } : {}), ...(v.unit ? { unit: v.unit } : {}), ...(v.system ? { system: v.system } : {}), ...(v.code ? { code: v.code } : {}) } };
       }
       if (t === 'choice' && v && typeof v === 'object') {
         const { system, code, display } = v;
@@ -174,13 +177,16 @@ export function nodeToFHIRItem(node) {
 
   // ── Extensions: each class in js/fhir/item-extensions/ writes its own ─────
   const written = itemExtensions.write(node);
-  if (written._text.length) fhirItem._text = { extension: written._text };
+  const textExts = [...written._text, ...(node._textExtensions || []).map(e => JSON.parse(JSON.stringify(e)))];
+  if (textExts.length) fhirItem._text = { extension: textExts };
+  // the prefix's own extensions describe that prefix, so they go when it is edited
+  if (node._prefixElement && node._prefixElement.of === fhirItem.prefix) fhirItem._prefix = JSON.parse(JSON.stringify(node._prefixElement.element));
 
   if (node.type === 'group') {
     const children = node.children.map(nodeToFHIRItem);
     if (node._helpText) children.push(_helpTextItem(node));
     if (children.length) fhirItem.item = children;
-  } else if ((node.itemType === 'select' || node.itemType === 'radio' || node.itemType === 'open-choice' || node.itemType === 'checklist') && emitsAnswerOptions(node)) {
+  } else if (emitsAnswerOptions(node)) {
     // Round-trip: preserve the original non-valueCoding FHIR answerOption[] types
     const keyOf = opt => opt.valueCoding
         ? (opt.valueCoding.code || opt.valueCoding.display || '')
@@ -197,16 +203,21 @@ export function nodeToFHIRItem(node) {
     const markedKey = node.itemType === 'checklist' ? joinCodes(markedOpts.map(keyOf)) : firstMarked ? String(keyOf(firstMarked)) : '';
     // Builder edits write _initialSelected ('' = cleared); an untouched import keeps its original marks
     // A checklist default is a comma-separated list of codes
-    const selectedKeys = new Set((node.itemType === 'checklist' ? splitCodes(String(node._initialSelected)) : [String(node._initialSelected)])
+    let selectedKeys = new Set((node.itemType === 'checklist' ? splitCodes(String(node._initialSelected)) : [String(node._initialSelected)])
       .map(k => k.trim()).filter(Boolean));
-    const selChanged = node._initialSelected !== undefined
+    let selChanged = node._initialSelected !== undefined
       && String(node._initialSelected) !== markedKey;
+    // on an item that is not a choice the default dialog writes the value itself, not _initialSelected
+    if (node._nonChoiceOptions) {
+      const values = node.repeats && node._initialValues?.length > 1 ? node._initialValues : [node._initialValue];
+      selectedKeys = new Set(values.filter(v => v !== undefined && v !== null && v !== '').map(String));
+      const before = markedOpts.map(o => String(keyOf(o)));
+      selChanged = selectedKeys.size ? selectedKeys.size !== before.length || !before.every(k => selectedKeys.has(k)) : before.length > 0;
+    }
     fhirItem.answerOption = node._rawAnswerOptions.map(opt => {
       const key = keyOf(opt);
       const optOut = { ...opt };
-      // what the option extension classes manage is rewritten from the node's maps; any other extension stays as it was
-      const optExts = [...(opt.extension || []).filter(e => !optionExtensions.manages(e.url)), ...optionExtensions.write(node, key)];
-      if (optExts.length) optOut.extension = optExts;
+      optionExtensions.apply(node, key, optOut);
       if (selChanged) {
         delete optOut.initialSelected;
         if (selectedKeys.has(String(key))) optOut.initialSelected = true;
@@ -244,7 +255,7 @@ export function nodeToFHIRItem(node) {
   // que-6: display items cannot have repeats (R4 invariant)
   if ((node.repeats || node.itemType === 'checklist') && !itemInvariants.forbids(node, 'repeats')) fhirItem.repeats = true;
   // Pass-through: unknown extensions collected on import or added via Props modal
-  const ext = [...written.extension, ...(node._unknownExtensions || []).map(e => JSON.parse(JSON.stringify(e)))];
+  const ext = [...written.extension, ...itemExtensions.keptBeside(node._unknownExtensions || [], written.extension, node).map(e => JSON.parse(JSON.stringify(e)))];
   if (ext.length) fhirItem.extension = ext;
   if (node._modifierExtensions?.length) fhirItem.modifierExtension = JSON.parse(JSON.stringify(node._modifierExtensions));
 
@@ -269,6 +280,8 @@ export function buildFHIRObject(questDoc = EventState.get(AppEvents.APP_CONTEXT_
   if (questMeta.name)        q.name        = questMeta.name;
   if (questMeta.publisher)   q.publisher   = questMeta.publisher;
   if (questMeta.description) q.description = questMeta.description;
+  const descEl = questMeta._descriptionElement;
+  if (descEl && descEl.of === q.description) q._description = JSON.parse(JSON.stringify(descEl.element));
   if (questMeta.experimental !== null) q.experimental = questMeta.experimental;
   if (questMeta._implicitRules) q.implicitRules = questMeta._implicitRules;
   if (questMeta.language)    q.language    = questMeta.language;
@@ -303,7 +316,12 @@ export function buildFHIRObject(questDoc = EventState.get(AppEvents.APP_CONTEXT_
   const questExt = [
     ...vars.map(v => ({
       url: SDC_VAR_URL,
-      valueExpression: { name: v.name, language: 'text/fhirpath', expression: v.expression }
+      valueExpression: {
+        name: v.name,
+        ...(v.description ? { description: v.description } : {}),
+        language: v.language || 'text/fhirpath',
+        expression: v.expression,
+      }
     })),
     ...(questMeta.replaces || []).filter(u => u.trim()).map(u => ({
       url: REPLACES_EXT_URL,
@@ -377,6 +395,17 @@ export function exportFHIR(fileName) {
 // ── Translation export ────────────────────────────────────────────────────────
 const TRANSLATION_URL = FHIR.translation;
 
+// Sets owner[key] (a primitive's element) to its extensions with these languages replaced; never mutates the imported element
+function _withTranslations(owner, key, langs, added) {
+  const { extension = [], ...rest } = owner[key] || {};
+  const langOf = e => e.extension?.find(s => s.url === 'lang')?.valueCode;
+  const next = [...extension.filter(e => !(e.url === TRANSLATION_URL && langs.includes(langOf(e)))), ...added];
+  if (next.length) owner[key] = { ...rest, extension: next };
+  else if (Object.keys(rest).length) owner[key] = rest;
+  else delete owner[key];
+  return owner;
+}
+
 /**
  * Write questDoc.translations into the FHIR JSON as standard translation
  * extensions on `_text`, `_title`, and `answerOption._valueCoding._display`.
@@ -400,7 +429,7 @@ function _exportTranslations(q, translations) {
     for (const fi of items || []) {
       // item.text
       const textExts = langs
-        .filter(l => Object.hasOwn(translations[l].items, fi.linkId) && translations[l].items[fi.linkId] != null)
+        .filter(l => Object.hasOwn(translations[l].items, fi.linkId) && translations[l].items[fi.linkId])
         .map(l => _translationExt(l, translations[l].items[fi.linkId]));
       if (textExts.length) {
         fi._text = fi._text || {};
@@ -412,16 +441,14 @@ function _exportTranslations(q, translations) {
         const code = ao.valueCoding?.code || ao.valueString || ao.valueInteger?.toString();
         if (!code) continue;
         const key = fi.linkId + '__' + code;
-        const optExts = langs
-          .filter(l => translations[l].opts[key] != null)
-          .map(l => _translationExt(l, translations[l].opts[key]));
-        if (!optExts.length) continue;
+        const known = langs.filter(l => Object.hasOwn(translations[l].opts, key)); // a blanked one removes what the option had
+        if (!known.length) continue;
+        const optExts = known.filter(l => translations[l].opts[key]).map(l => _translationExt(l, translations[l].opts[key]));
         if (ao.valueCoding) {
-          ao._valueCoding = ao._valueCoding || {};
-          ao._valueCoding._display = ao._valueCoding._display || {};
-          ao._valueCoding._display.extension = _mergeTranslationExts(
-            ao._valueCoding._display.extension || [], optExts
-          );
+          const coding = _withTranslations({ ...ao._valueCoding }, '_display', known, optExts);
+          if (Object.keys(coding).length) ao._valueCoding = coding; else delete ao._valueCoding;
+        } else {
+          _withTranslations(ao, ao.valueString !== undefined ? '_valueString' : '_valueInteger', known, optExts);
         }
       }
 

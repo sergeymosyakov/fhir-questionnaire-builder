@@ -56,6 +56,7 @@ export function changeNodeType(node, newType, tree, _answerStore) {
   newNode._busWired = false;
   if (node.itemType !== newType) {
     delete newNode._fhirText;
+    delete newNode._nonChoiceOptions;
     // radio and check-box are both display variants of FHIR open-choice
     if (newType !== 'radio' && newType !== 'checklist') delete newNode._fhirOpenChoice;
     // Imported bound kinds are tied to the old type

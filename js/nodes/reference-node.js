@@ -7,6 +7,7 @@ import { BaseNode, createWrap } from './base-node.js';
 import { createCustomSelect } from '../ui/custom-select.js';
 import { createRefSearchAutocomplete } from '../ui/ref-search.js';
 import { refTypeMismatch, parseRelativeRef } from '../fhir/form-checks.js';
+import { referenceTypesOf } from '../fhir/reference-types.js';
 
 const FHIR_R4_RESOURCES = [
   'Account','ActivityDefinition','AdverseEvent','AllergyIntolerance','Appointment',
@@ -56,8 +57,9 @@ export class ReferenceNode extends ItemNode {
     const initType = rel ? rel.type : (node.referenceResource || '');
     const initId   = rel ? rel.id : existing; // an absolute, urn: or #contained reference is shown whole
 
-    const typeItems = node.referenceResource
-      ? [{ value: node.referenceResource, label: node.referenceResource }]
+    const allowed = referenceTypesOf(node);
+    const typeItems = allowed.length
+      ? allowed.map(r => ({ value: r, label: r }))
       : [{ value: '', label: '\u2014 type \u2014' }, ...FHIR_R4_RESOURCES.map(r => ({ value: r, label: r }))];
 
     const sel = createCustomSelect({
@@ -89,8 +91,8 @@ export class ReferenceNode extends ItemNode {
     typeErr.style.display = 'none';
     const refreshTypeErr = () => {
       const cur = getValue(node.id);
-      const mismatch = !!node.referenceResource && refTypeMismatch(cur, node.referenceResource);
-      typeErr.textContent  = mismatch ? `Expected ${node.referenceResource}` : '';
+      const mismatch = refTypeMismatch(cur, referenceTypesOf(node));
+      typeErr.textContent  = mismatch ? `Expected ${referenceTypesOf(node).join(' or ')}` : '';
       typeErr.style.display = mismatch ? 'inline' : 'none';
     };
 

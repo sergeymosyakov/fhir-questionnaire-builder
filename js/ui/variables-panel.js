@@ -67,7 +67,7 @@ class VariablesModal extends Modal {
 
   open() {
     if (!_questVariables) return;
-    _draft = _questVariables.map(v => ({ name: v.name, expression: v.expression }));
+    _draft = _questVariables.map(v => ({ ...v, of: v.expression }));
     this._renderBody();
     super.open();
   }
@@ -77,7 +77,9 @@ class VariablesModal extends Modal {
       if (!_draft[i].name.trim() && !_draft[i].expression.trim()) _draft.splice(i, 1);
     }
     if (_draft.some(v => !v.name.trim())) { this._renderBody(true); return; }
-    _questVariables.splice(0, _questVariables.length, ..._draft.map(v => ({ name: v.name, expression: v.expression })));
+    // language and description describe the expression they came with
+    _questVariables.splice(0, _questVariables.length, ..._draft.map(({ of, language, description, ...v }) => (
+      { ...v, ...(of === v.expression && language ? { language } : {}), ...(of === v.expression && description ? { description } : {}) })));
     _draft = null;
     this.close();
     refresh();

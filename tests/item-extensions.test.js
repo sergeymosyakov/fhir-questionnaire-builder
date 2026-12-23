@@ -137,11 +137,11 @@ describe('answer option extensions', () => {
     optionExtensions.read(item, node);
     expect(node).toEqual({ _optionOrdinals: { a: 1 }, _optionPrefixes: { a: 'A.' }, _optionExclusives: { a: true }, _optionWeights: { a: 2 }, _answerMedias: { b: { url: 'u' } } });
   });
-  it('writes them in a fixed order and says which URLs it manages', () => {
+  it('writes them in a fixed order', () => {
     const node = { _optionOrdinals: { a: 1 }, _optionPrefixes: { a: 'A.' }, _optionExclusives: { a: true }, _optionWeights: { a: 2 }, _answerMedias: { a: { url: 'u' } } };
-    expect(optionExtensions.write(node, 'a').map((e) => e.url)).toEqual([FHIR.ordinalValue, FHIR.optionPrefix, FHIR.optionExclusive, FHIR.itemWeight, FHIR.answerMedia]);
-    expect(optionExtensions.manages(FHIR.answerMediaLegacy)).toBe(true);
-    expect(optionExtensions.manages('http://x/y')).toBe(false);
+    const out = {};
+    optionExtensions.apply(node, 'a', out);
+    expect(out.extension.map((e) => e.url)).toEqual([FHIR.ordinalValue, FHIR.optionPrefix, FHIR.optionExclusive, FHIR.itemWeight, FHIR.answerMedia]);
   });
 });
 

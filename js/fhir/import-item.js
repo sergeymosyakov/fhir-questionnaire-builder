@@ -10,7 +10,9 @@ import {
   applyVisibility,
   analyseContainedValueSet,
   _collectUnknownExtensions,
+  _collectPrimitiveExtras,
   _collectModifierExtensions,
+  CHOICE_ITEM_TYPES,
 } from './import-helpers.js';
 
 // Build our item node from a FHIR leaf question
@@ -35,6 +37,7 @@ function _importChildren(fhirItem, node, linkIdMap, contained) {
   for (const child of fhirItem.item || []) {
     if (!node._helpText && _isHelpAttachment(child)) {
       node._helpText = child.text || '';
+      node._helpControl = JSON.parse(JSON.stringify(child.extension[0]));
       // a translated one is pinned to its id: renaming the question must not orphan the translations
       if (child.linkId && (child._text || child.linkId !== node.id + '-help')) node._helpLinkId = child.linkId;
       continue;
@@ -64,7 +67,7 @@ function fhirQuestionToItem(fhirItem, linkIdMap, contained) {
 
   const node = createItemNode(itemType, {
     id:        fhirItem.linkId,
-    title:     fhirItem.text || '',
+    title:     String(fhirItem.text || ''),
     mandatory: !!fhirItem.required,
   });
 
@@ -76,6 +79,8 @@ function fhirQuestionToItem(fhirItem, linkIdMap, contained) {
   // Preserve full answerOption array — the only stored answer-options field.
   if (fhirItem.answerOption) {
     node._rawAnswerOptions = JSON.parse(JSON.stringify(fhirItem.answerOption));
+    // options on an item that is not a choice (integer, string, date…) are written back while the type stays
+    if (!CHOICE_ITEM_TYPES.has(node.itemType)) node._nonChoiceOptions = true;
   }
 
   // What the answer options carry (ordinal value, prefix, exclusive, weight, media)
@@ -127,6 +132,7 @@ function fhirQuestionToItem(fhirItem, linkIdMap, contained) {
         // the unit control is keyed by code; system/code travel with it
         unit:  init.valueQuantity.code || init.valueQuantity.unit || '',
         ...(init.valueQuantity.system && init.valueQuantity.code ? { system: init.valueQuantity.system, code: init.valueQuantity.code } : {}),
+        ...(init.valueQuantity.comparator ? { comparator: init.valueQuantity.comparator } : {}),
       };
       return undefined;
     };
@@ -167,7 +173,8 @@ function fhirQuestionToItem(fhirItem, linkIdMap, contained) {
     }
   }
   // Preserve any unrecognised extensions for round-trip pass-through
-  const unknownExts = _collectUnknownExtensions(fhirItem);
+  _collectPrimitiveExtras(fhirItem, node);
+  const unknownExts = _collectUnknownExtensions(fhirItem, node);
   if (unknownExts) node._unknownExtensions = unknownExts;
   const modExts = _collectModifierExtensions(fhirItem);
   if (modExts) node._modifierExtensions = modExts;
@@ -181,7 +188,7 @@ export function fhirItemToNode(fhirItem, linkIdMap, contained) {
   if (t === 'group') {
     const node = createGroupNode({
       id:        fhirItem.linkId,
-      title:     fhirItem.text || '',
+      title:     String(fhirItem.text || ''),
       mandatory: !!fhirItem.required,
     });
     applyVisibility(node, fhirItem, linkIdMap);
@@ -194,7 +201,8 @@ export function fhirItemToNode(fhirItem, linkIdMap, contained) {
     itemExtensions.read(fhirItem, node);
     if (fhirItem.disabledDisplay && !node._disabledDisplay) node._disabledDisplay = fhirItem.disabledDisplay; // R5 native field, as on a question
     // Preserve any unrecognised extensions for round-trip pass-through
-    const groupUnknown = _collectUnknownExtensions(fhirItem);
+    _collectPrimitiveExtras(fhirItem, node);
+    const groupUnknown = _collectUnknownExtensions(fhirItem, node);
     if (groupUnknown) node._unknownExtensions = groupUnknown;
     const groupMod = _collectModifierExtensions(fhirItem);
     if (groupMod) node._modifierExtensions = groupMod;

@@ -548,15 +548,18 @@ class ChoiceSection extends AnswerTypeSection {
       delete node._vsExpansionIssue;
       delete node._answerExpression;
       delete node._answerExpressionLanguage;
-      delete node._optionOrdinals;
-      delete node._optionPrefixes;
-      delete node._optionExclusives;
-      delete node._optionWeights;
+      if (!node._nonChoiceOptions) {
+        delete node._optionOrdinals;
+        delete node._optionPrefixes;
+        delete node._optionExclusives;
+        delete node._optionWeights;
+      }
       delete node._optionSystems;
-      delete node._rawAnswerOptions;
+      if (!node._nonChoiceOptions) delete node._rawAnswerOptions; // imported options of a non-choice item are not this dialog's
     }
 
-    if (node.itemType === 'open-choice' && pending.draftOpenLabel.trim()) {
+    // open-choice shown as radio buttons or check boxes keeps its label
+    if ((node.itemType === 'open-choice' || node._fhirOpenChoice) && pending.draftOpenLabel.trim()) {
       node._openLabel = pending.draftOpenLabel.trim();
     } else {
       delete node._openLabel;

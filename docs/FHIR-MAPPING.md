@@ -144,7 +144,7 @@ Stored in `questDoc.meta` (`js/fhir/quest-document.js`). Populated on import, wr
 | `decimal` | `decimal` | Stored as `valueDecimal` in QR; use `.answer.valueDecimal` in FHIRPath constraints |
 | `quantity` | `quantity` | UCUM unit dropdown; `questionnaire-unit` extension read/written |
 | `string`, `text` | `text` | |
-| `reference` | `reference` | dropdown (resource type) + id input; `questionnaire-referenceResource` extension locks dropdown to one type; a reference answer whose type differs from the allowed type fails preview validation with an inline "Expected {Type}" error (`js/fhir/form-checks.js` `refTypeMismatch`); `item.initial[].valueReference` round-trips |
+| `reference` | `reference` | dropdown (resource type) + id input; `questionnaire-referenceResource` extension limits the dropdown to the listed type(s) (the builder edits the first one); a reference answer whose type differs from the allowed type fails preview validation with an inline "Expected {Type}" error (`js/fhir/form-checks.js` `refTypeMismatch`); `item.initial[].valueReference` round-trips |
 | `choice` | `select` | unless `questionnaire-itemControl: radio-button` → `radio` or `check-box` → `checklist` |
 | `choice` + itemControl `radio-button` | `radio` | see Extensions section |
 | `choice` + itemControl `check-box` | `checklist` | multi-select checkboxes; see Extensions section |
@@ -425,6 +425,13 @@ A review against the published FHIR R4/R5 and SDC 4.0 packages (November 2026) f
 
 `observationLinkPeriod`, `definitionExtractValue`, `templateExtract`, `templateExtractBundle`, `templateExtractContext`, `templateExtractValue`, `extractAllocateId`, `observationExtractEntry`, `unitOpen`, `unitSupplementalSystem`, `minQuantity`, `maxQuantity`, `optionalDisplay`, `entryMode`, `keyboard`, `behave`, `render`, `modular`, `assembleContext`, `assembledFrom`, `assembleDefinitionRoot`, `adapt`, `search`, `targetConstraint`, and the SDC population/extraction profiles. Unknown extensions are preserved on import and export unchanged. `definitionExtract` is used as the marker of a group that becomes one resource, and its `fullUrl` and conditional-request parameters are carried into the bundle entry by **Save ▾ → Definition Extract** (the builder has no control to add the marker); `launchContext` is edited and exported but **not bound as variables by the client-side engine** (use an SDC server for population/extraction that depends on it).
 
+## What a load and save keeps as written
+
+- A known extension the builder cannot take on that item (wrong item type, an unsupported value shape, an expression given only by `reference`, an xpath-only constraint) is passed through like an unknown one.
+- Parts the builder does not edit stay with what it does edit: constraint `requirements` / `location` / `xpath`, expression `name` / `description`, further `itemControl` codings, the unit coding, further `referenceResource` types, extensions on `_text`, `_prefix` and `_description`, a variable's `language` / `description`.
+- Descriptions of an expression or a prefix are dropped once that expression or prefix is edited.
+- `answerOption` on a non-choice item is kept until the answer type is changed.
+
 ## FHIR Version Support
 
 | Version | Status |
@@ -445,6 +452,7 @@ Applied automatically in `importFHIR()` before the R4 parser runs. Detection: a 
 | `enableWhen.hasAnswer: true` | `enableWhen.operator: 'exists', answerBoolean: true` | Visibility condition "has any answer" |
 | `enableWhen.hasAnswer: false` | `enableWhen.operator: 'exists', answerBoolean: false` | Visibility condition "has no answer" |
 | `enableWhen` with `answer[x]` but no `operator` | adds `operator: '='` | STU3 implicit equality |
+| several `enableWhen` | `enableBehavior: 'any'` | STU3 joins conditions with "or" |
 | `item.initial<Type>` (e.g. `initialInteger`, `initialCoding`) | `item.initial: [{ value<Type>: ... }]` | All 12 typed initial fields covered |
 
 **Output:** always R4 — the STU3 shim is import-only. Exporting an imported STU3 questionnaire produces valid FHIR R4 JSON.

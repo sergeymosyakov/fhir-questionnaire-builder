@@ -2,9 +2,18 @@
 // No side-effects, no state imports. Used by import-item.js and import.js.
 import { itemExtensions } from './item-extensions/index.js';
 import { flattenExpansion } from './expansion.js';
-export function _collectUnknownExtensions(fhirItem) {
-  const unknown = (fhirItem.extension || []).filter(e => itemExtensions.isPassThrough(e, fhirItem)); // what no extension class takes stays as written
+import { FHIR } from './urls/fhir.js';
+export function _collectUnknownExtensions(fhirItem, node) {
+  const unknown = (fhirItem.extension || []).filter(e => itemExtensions.isPassThrough(e, fhirItem, node)); // what no extension class takes stays as written
   return unknown.length ? unknown.map(e => JSON.parse(JSON.stringify(e))) : null;
+}
+
+// What `_text` and `_prefix` carry that no node property holds (translations live in the translations store)
+const TEXT_OWNED = new Set([FHIR.translation, FHIR.renderingStyle, FHIR.renderingXhtml, FHIR.renderingMarkdown]);
+export function _collectPrimitiveExtras(fhirItem, node) {
+  const text = (fhirItem._text?.extension || []).filter(e => !TEXT_OWNED.has(e.url));
+  if (text.length) node._textExtensions = JSON.parse(JSON.stringify(text));
+  if (fhirItem._prefix) node._prefixElement = { of: fhirItem.prefix, element: JSON.parse(JSON.stringify(fhirItem._prefix)) };
 }
 
 // modifierExtension is never interpreted; kept verbatim so a re-export does not change the item's meaning
@@ -170,6 +179,9 @@ export function resolveContainedValueSet(contained, ref) {
   return analyseContainedValueSet(contained, ref).options;
 }
 
+export const CHOICE_ITEM_TYPES = new Set(['select', 'radio', 'open-choice', 'checklist']);
+
 // answerOption[] is emitted only when options are the item's sole answer source
 export const emitsAnswerOptions = node =>
-  !!node._rawAnswerOptions && !node._answerValueSet && !node._answerExpression && !node._candidateExpression;
+  (CHOICE_ITEM_TYPES.has(node.itemType) || !!node._nonChoiceOptions) && node.itemType !== 'display'
+  && !!node._rawAnswerOptions && !node._answerValueSet && !node._answerExpression && !node._candidateExpression;
