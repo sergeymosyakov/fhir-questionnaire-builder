@@ -201,4 +201,24 @@ test.describe('ODM export', () => {
     await page.getByTestId('prompt-save').click();
     expect((await download).suggestedFilename()).toMatch(/\.xml$/i);
   });
+  test('an ODM file that keeps the original gives the questionnaire back whole', async ({ page }) => {
+    await start(page);
+    const original = { resourceType: 'Questionnaire', status: 'draft', title: 'Kept', item: [{ linkId: 'n', type: 'display', text: 'A note ODM cannot hold' }, { linkId: 'q', type: 'string', text: 'Q' }] };
+    await loadFixtureFile(page, { name: 'n.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(original)) });
+    await expect(page.locator('[data-preview-id="q"]')).toBeVisible({ timeout: 10_000 });
+    await openDropdownItem(page, 'export-btn', 'export-quest-item');
+    await pickCustomSelect(page, 'save-format-select', 'odm');
+    await page.getByTestId('save-option-embedOriginal').check();
+    await page.getByTestId('saveFormatModalApply').click();
+    const download = page.waitForEvent('download', { timeout: 15_000 });
+    await page.getByTestId('validate-export-btn').click();
+    await page.getByTestId('prompt-save').click();
+    const xml = readFileSync(await (await download).path(), 'utf8');
+    expect(xml).toContain('OriginalQuestionnaire');
+
+    await start(page);
+    await loadOdm(page, { name: 'back.xml', mimeType: 'application/xml', buffer: Buffer.from(xml) });
+    await expect(page.locator('[data-preview-id="q"]')).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('[data-preview-id="n"]')).toContainText('A note ODM cannot hold');
+  });
 });

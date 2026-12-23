@@ -134,6 +134,10 @@ The export compatibility report lists these; you can still export.
 
 ## ODM — exporting
 
+With **Keep the original questionnaire in the file** ticked (see [CDISC ODM](odm.md)),
+what is listed here still does not reach other software, but this builder gets it back
+from a file that was not edited.
+
 - **Dropped:** notes (ODM has no static text), the free answer of an open choice (a choice that also accepts the person's own answer) (only
   the listed options are written), the possibility of several answers, the repetition
   of a repeating question, a calculated number of entries, the read-only condition, and

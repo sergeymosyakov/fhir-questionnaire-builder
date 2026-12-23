@@ -4,6 +4,7 @@
 export { parseOdm }    from './parse.js';
 export { validateOdm } from './validate.js';
 export { toFHIR }      from './to-fhir.js';
+export { readOdm }     from './read.js';
 export { toOdm as fromFHIR } from './from-fhir.js';
 
 import { validatorRegistry } from '../../validators/registry.js';

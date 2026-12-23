@@ -2,7 +2,7 @@
 import * as progress from '../progress.js';
 import { LoadFormat, loadFormats } from './load-format.js';
 import { odmVersionModal } from '../modals/odm-version-modal.js';
-import { parseOdm, validateOdm, toFHIR } from '../../fhir/converters/odm/index.js';
+import { parseOdm, validateOdm, readOdm } from '../../fhir/converters/odm/index.js';
 
 class Odm extends LoadFormat {
   id = 'odm';
@@ -24,7 +24,7 @@ class Odm extends LoadFormat {
     const issues = validateOdm(odm);
     if (this.stoppedBy('ODM', issues)) return null;
     const notes = [];
-    const questionnaire = toFHIR(odm, { title: file.name.replace(/\.xml$/i, ''), issues: notes });
+    const questionnaire = readOdm(odm, { title: file.name.replace(/\.xml$/i, ''), issues: notes });
     this.warn('ODM', [...issues, ...notes]);
     return { questionnaire };
   }

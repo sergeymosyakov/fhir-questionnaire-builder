@@ -316,6 +316,7 @@
 .lf-format-row   { display: flex; align-items: center; gap: 12px; }
 .lf-format-label { flex: 0 0 56px; font-size: 13px; font-weight: 500; }
 .lf-format-row .sc-trigger { flex: 1; }
+.lf-format-option { display: flex; align-items: center; gap: 8px; min-height: var(--ctrl-h); margin-top: 8px; font-size: 13px; cursor: pointer; }
 
 [data-testid="metadataModal"] .modal-body { padding: 12px 16px 16px; display: flex; flex-direction: column; gap: 12px; }
 [data-testid="codesModal"] .modal-body    { padding: 12px 16px 16px; display: flex; flex-direction: column; gap: 8px; }
