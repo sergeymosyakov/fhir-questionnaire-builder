@@ -10,6 +10,7 @@ import { Validator } from './base.js';
 import { FHIR } from '../urls/fhir.js';
 import { APP_URL } from '../urls/app.js';
 import { branchingOf, calcOf, checkboxIdsOf, unwritableCondition } from '../converters/redcap/from-fhir.js';
+import { tagsOf } from '../converters/redcap/action-tags.js';
 import { canTranspile } from '../converters/redcap/calc-transpiler.js';
 import { TEXT_VALIDATION_EXT } from '../converters/redcap/validation-types.js';
 
@@ -28,12 +29,14 @@ function unwritten(item) {
   const has = (...urls) => (item.extension || []).some((e) => urls.includes(e?.url));
   const group = item.type === 'group';
   const out = [];
-  if (has(FHIR.hidden, FHIR.hiddenSdc)) out.push('the hidden flag');
+  const tagged = group ? null : tagsOf(item, !!calcOf(item)); // a field says these with action tags
+  if (tagged) out.push(...tagged.unwritten);
+  if (group && has(FHIR.hidden, FHIR.hiddenSdc)) out.push('the hidden flag');
   if (has(FHIR.enableWhenExpression)) out.push('the FHIRPath show-when condition (no branching logic for it)');
-  if (item.initial?.length || has(FHIR.initialExpression) || item.answerOption?.some((o) => o.initialSelected)) out.push('the initial value');
-  if (item.readOnly && !has(FHIR.calculatedExpression) && item.type !== 'display') out.push('the read-only setting');
+  if (group && (item.initial?.length || has(FHIR.initialExpression))) out.push('the initial value');
+  if (group && item.readOnly) out.push('the read-only setting');
   if (item._readOnly?.extension?.length) out.push('the read-only condition');
-  if (item.maxLength) out.push('the maximum length');
+  if (group && item.maxLength) out.push('the maximum length');
   if (has(FHIR.minLength)) out.push('the minimum length');
   if (has(FHIR.regex)) out.push('the pattern');
   if (item.prefix) out.push('the prefix');

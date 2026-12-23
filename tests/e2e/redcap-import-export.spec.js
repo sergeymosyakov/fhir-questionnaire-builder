@@ -250,16 +250,13 @@ test.describe('REDCap text validation round trip', () => {
 });
 
 test.describe('REDCap CSV round trip', () => {
-  test('an untouched import exports the same conditions, formulas, choices and names', async ({ page }) => {
+  test('an untouched import exports the same conditions, formulas, choices, names, notes and action tags', async ({ page }) => {
     await freshStart(page);
     await loadREDCapCSV(page, SAMPLE_CSV);
     await expect(page.locator('[data-node-id]').first()).toBeVisible({ timeout: 15_000 });
     await openDropdownItem(page, 'export-btn', 'export-quest-item');
     await pickCustomSelect(page, 'save-format-select', 'redcap');
     await page.getByTestId('saveFormatModalApply').click();
-    // a general (not REDCap) warning of the sample opens the report
-    await expect(validateModalBody(page)).toContainText('No issues found');
-    await page.getByTestId('validate-export-btn').click();
     const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('prompt-save').click()]);
     // a section header may repeat on each field or sit on the first one only: carried down before comparing
     const pick = (text) => {
@@ -267,9 +264,21 @@ test.describe('REDCap CSV round trip', () => {
       return parseCSV(text).map((r) => {
         if (r.form !== form) { form = r.form; header = ''; }
         header = r.sectionHeader || header;
-        return [r.variable, r.form, header, r.fieldType, r.choices, r.branchingLogic];
+        return [r.variable, r.form, header, r.fieldType, r.choices, r.branchingLogic, r.fieldNote, r.annotation];
       });
     };
     expect(pick(readFileSync(await download.path(), 'utf8'))).toEqual(pick(readFileSync(SAMPLE_CSV, 'utf8')));
+  });
+});
+
+test.describe('REDCap action tags in the form', () => {
+  test('@TODAY fills the date and @READONLY locks the field', async ({ page }) => {
+    await freshStart(page);
+    await loadREDCapCSV(page, SAMPLE_CSV);
+    await expect(page.locator('[data-node-id]').first()).toBeVisible({ timeout: 15_000 });
+    const today = await page.evaluate(() => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); });
+    const form = page.locator('#lform');
+    await expect(form).toContainText(new RegExp(`Date of Lab Tests.{0,20}read-only\\s*${today}`)); // locked and already filled
+    await expect(form.getByRole('textbox', { name: 'First Name' })).toBeVisible();
   });
 });
