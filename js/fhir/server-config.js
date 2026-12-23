@@ -47,6 +47,8 @@ export class ServerConfigProvider {
   /** @param {string} _key @param {string|null} _value */
   set(_key, _value) {}
   get writable() { return false; }
+  /** True when the values come from outside this browser. */
+  get remote() { return false; }
   /** Human-readable label shown in settings UI */
   get label() { return 'Unknown'; }
 }
@@ -95,6 +97,7 @@ export class SupabaseConfigProvider extends ServerConfigProvider {
     else this._cache[key] = value;
   }
   get writable() { return true; }
+  get remote() { return true; }
   get label() { return 'Cloud (your account)'; }
   /** Replace entire cache (call after fetching from Supabase). */
   hydrate(data) { this._cache = { ...data }; }
@@ -156,6 +159,11 @@ function _makeServerConfig() {
         if (v != null) return v;
       }
       return null;
+    },
+
+    /** True when the value in effect for key comes from outside this browser. */
+    isRemote(key) {
+      return _providers.find(p => p.get(key) != null)?.remote ?? false;
     },
 
     /**

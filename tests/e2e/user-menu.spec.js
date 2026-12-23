@@ -60,6 +60,18 @@ test.describe('User menu', () => {
     await expect(page.getByTestId('user-menu-btn')).toBeHidden();
   });
 
+  test('a link carrying a session in its URL does not sign the visitor in', async ({ page }) => {
+    const session = fakeSession();
+    await page.addInitScript(() => localStorage.clear());
+    await mockSupabase(page, session);
+    const hash = new URLSearchParams({ access_token: session.access_token, refresh_token: 'rt', expires_in: '3600', token_type: 'bearer' });
+    await page.goto(`/#${hash}`);
+    await page.waitForLoadState('networkidle'); // the client reads the URL while it starts
+    expect(await page.evaluate(k => localStorage.getItem(k), SESSION_KEY)).toBeNull();
+    await expect(page.getByTestId('sign-in-btn')).toBeVisible();
+    await expect(page.getByTestId('user-menu-btn')).toBeHidden();
+  });
+
   test('signed in: shows the user name instead of "Sign in"', async ({ page }) => {
     await bootSignedIn(page);
     await expect(page.getByTestId('user-menu-btn')).toBeVisible();

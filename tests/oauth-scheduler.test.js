@@ -26,6 +26,7 @@ let dispatchMock;
 beforeEach(() => {
   serverConfig._clear();
   vi.stubGlobal('localStorage', _fakeStorage());
+  for (const key of ['FHIR_BASE', 'SDC_SERVER']) localStorage.setItem(`fhirqb.oauthToken.${key}.issuedFor`, 'https://idp.example.com/oauth2/token ');
   dispatchMock = vi.fn();
   vi.stubGlobal('document', { dispatchEvent: dispatchMock });
   vi.useFakeTimers();

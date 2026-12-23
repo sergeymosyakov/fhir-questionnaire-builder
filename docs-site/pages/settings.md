@@ -24,7 +24,9 @@ its default.
   (LOINC, SNOMED, ICD); it is CORS-enabled so no proxy is required.
 - **Translation API** — the machine-translation provider used by
   [Translate](translate.md): Google `gtx` (free, no key), DeepL, LibreTranslate
-  or OpenAI. Pick a provider, set its endpoint, and (for DeepL/OpenAI) an API key.
+  or OpenAI. Pick a provider, set its endpoint, and (for DeepL/OpenAI) an API key. A key saved only in this browser is not sent to
+  an address that came from your cloud settings: check the address on the
+  Settings page and press **Save**.
 
 ## Signing in to protected FHIR servers
 
@@ -36,7 +38,9 @@ without the builder ever seeing your password), then sends the resulting access
 token with its requests to that server. If the session expires, a banner appears
 with a **Log in** button so you can sign in again. The tokens are kept in your
 browser's local storage on this device, so sign out of shared computers by
-clearing site data.
+clearing site data. A token is used only with the server and Token URL it was issued for, so after
+changing either of them you sign in again. Requests that need the CORS proxy
+carry the token through that proxy.
 
 ## Validators
 

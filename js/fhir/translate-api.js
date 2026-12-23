@@ -32,9 +32,12 @@ export async function translateBatch(texts, targetLang, sourceLang = 'auto') {
   if (!nonEmpty.length) return out;
 
   const provider = getProvider(serverConfig.get(CONFIG_KEYS.TRANSLATE_PROVIDER) || 'gtx');
+  // A key kept in this browser is not sent to an address that came from the cloud.
+  const keyWithheld = !serverConfig.isRemote(CONFIG_KEYS.TRANSLATE_API_KEY)
+    && (serverConfig.isRemote(CONFIG_KEYS.TRANSLATE_API) || serverConfig.isRemote(CONFIG_KEYS.CORS_PROXY));
   const opts = {
     endpoint:  serverConfig.get(CONFIG_KEYS.TRANSLATE_API)     || provider.defaultEndpoint || '',
-    apiKey:    serverConfig.get(CONFIG_KEYS.TRANSLATE_API_KEY) || '',
+    apiKey:    keyWithheld ? '' : serverConfig.get(CONFIG_KEYS.TRANSLATE_API_KEY) || '',
     corsProxy: serverConfig.get(CONFIG_KEYS.CORS_PROXY)        || '',
   };
 

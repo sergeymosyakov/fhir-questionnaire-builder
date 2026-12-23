@@ -38,7 +38,10 @@ function _oauthConfig(serverKey) {
   const tokenUrl     = serverConfig.get(keys.tokenUrl);
   const clientId     = serverConfig.get(keys.clientId);
   if (!authorizeUrl || !tokenUrl || !clientId) return null;
-  return { authorizeUrl, tokenUrl, clientId, scope: serverConfig.get(keys.scope) || '' };
+  // A token is only good for the server and token endpoint it was issued by.
+  let origin = '';
+  try { origin = new URL(serverConfig.get(CONFIG_KEYS[serverKey])).origin; } catch { /* no base URL */ }
+  return { authorizeUrl, tokenUrl, clientId, scope: serverConfig.get(keys.scope) || '', hasOrigin: !!origin, issuedFor: `${tokenUrl} ${origin}` };
 }
 
 export function isOauthConfigured(serverKey) {
@@ -53,17 +56,30 @@ export function getStoredToken(serverKey) {
   const accessToken = localStorage.getItem(_tokenKey(serverKey, 'accessToken'));
   const expiresAt    = Number(localStorage.getItem(_tokenKey(serverKey, 'expiresAt')));
   if (!accessToken || !expiresAt) return null;
+  const cfg = _oauthConfig(serverKey);
+  if (!cfg) return null;
+  const boundTo = localStorage.getItem(_tokenKey(serverKey, 'issuedFor'));
+  // A login made before tokens were bound keeps working and is bound to the current server.
+  if (boundTo == null) _adopt(serverKey, cfg);
+  else if (boundTo !== cfg.issuedFor) return null;
   return { accessToken, expiresAt, refreshToken: localStorage.getItem(_tokenKey(serverKey, 'refreshToken')) };
 }
 
-function _storeToken(serverKey, { accessToken, refreshToken, expiresIn }) {
+function _adopt(serverKey, cfg) {
+  if (!cfg.hasOrigin) return; // the base URL is not loaded yet
+  try { localStorage.setItem(_tokenKey(serverKey, 'issuedFor'), cfg.issuedFor); } catch { /* storage full */ }
+}
+
+function _storeToken(serverKey, issuedFor, { accessToken, refreshToken, expiresIn }) {
+  if (issuedFor) localStorage.setItem(_tokenKey(serverKey, 'issuedFor'), issuedFor);
   localStorage.setItem(_tokenKey(serverKey, 'accessToken'), accessToken);
   localStorage.setItem(_tokenKey(serverKey, 'expiresAt'), String(Date.now() + (Number(expiresIn) || 3600) * 1000));
   if (refreshToken) localStorage.setItem(_tokenKey(serverKey, 'refreshToken'), refreshToken);
+  else localStorage.removeItem(_tokenKey(serverKey, 'refreshToken'));
 }
 
 export function clearStoredToken(serverKey) {
-  ['accessToken', 'refreshToken', 'expiresAt'].forEach(f => localStorage.removeItem(_tokenKey(serverKey, f)));
+  ['accessToken', 'refreshToken', 'expiresAt', 'issuedFor'].forEach(f => localStorage.removeItem(_tokenKey(serverKey, f)));
 }
 
 /** A valid (non-expired) access token for serverKey, or null. */
@@ -171,7 +187,7 @@ export async function startLogin(serverKey) {
         client_id:     cfg.clientId,
         code_verifier: verifier,
       })).then(data => {
-        _storeToken(serverKey, { accessToken: data.access_token, refreshToken: data.refresh_token, expiresIn: data.expires_in });
+        _storeToken(serverKey, cfg.issuedFor, { accessToken: data.access_token, refreshToken: data.refresh_token, expiresIn: data.expires_in });
         resolve(data.access_token);
       }, reject);
     }
@@ -207,7 +223,9 @@ async function _refresh(serverKey) {
     refresh_token: stored.refreshToken,
     client_id:     cfg.clientId,
   }));
-  _storeToken(serverKey, {
+  // Another tab signed in or out meanwhile: this answer belongs to a login that is gone.
+  if (localStorage.getItem(_tokenKey(serverKey, 'refreshToken')) !== stored.refreshToken) return getValidAccessToken(serverKey);
+  _storeToken(serverKey, null, { // a renewal keeps the binding the login made
     accessToken:  data.access_token,
     refreshToken: data.refresh_token || stored.refreshToken, // some IdPs don't rotate it
     expiresIn:    data.expires_in,
