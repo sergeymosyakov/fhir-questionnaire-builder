@@ -1,10 +1,12 @@
 // ── FHIR R4 Questionnaire → CDISC ODM 1.3.2 (XML) ──
-// toOdm(questionnaire, { issues?, now? }) → XML text. Stored originals (see to-fhir.js) are written back while the questionnaire still says what they said.
+// toOdm(questionnaire, { issues?, now?, embedOriginal? }) → XML text. Stored originals (see to-fhir.js) are written back while the questionnaire still says what they said.
 // ODM has forms, item groups (not nested), items and code lists; whatever it cannot hold is reported in opts.issues.
 import { FHIR } from '../../urls/fhir.js';
 import { defaultRangeMessage } from './to-fhir.js';
 import { APP_URL } from '../../urls/app.js';
 import { xpathOf } from './expression.js';
+import { parseXml } from './xml.js';
+import { fingerprintOf, ORIGINAL_ELEMENT } from './fingerprint.js';
 import { isHelp } from '../help-item.js';
 import { aliasesOf, isWritableCode } from './codes.js';
 
@@ -59,6 +61,9 @@ const translationsOf = (node, target = '_text') => {
 const HANDLED = new Set([FHIR.constraint, FHIR.calculatedExpression, FHIR.enableWhenExpression, FHIR.maxDecimalPlaces, FHIR.minValue, FHIR.maxValue, FHIR.minOccurs, FHIR.maxOccurs]);
 const HANDLED_GROUP = new Set([FHIR.enableWhenExpression, FHIR.minOccurs, FHIR.maxOccurs]); // a group has no calculation or range check in ODM
 const NAMED = new Map([[FHIR.hidden, 'the hidden flag'], [FHIR.hiddenSdc, 'the hidden flag'], [FHIR.itemControl, 'the item control'], [FHIR.initialExpression, 'the initial value'], [FHIR.minLength, 'the minimum length'], [FHIR.regex, 'the pattern']]);
+
+// JSON leaves U+FFFE and U+FFFF as they are, and XML cannot hold them: written as escapes
+const storable = (q) => JSON.stringify(q).replace(/[\uFFFE\uFFFF]/g, (c) => `\\u${c.charCodeAt(0).toString(16)}`);
 
 /** The settings of an item or group that ODM has no place for, in words. */
 function unheld(node, { calculated, group = false }) {
@@ -379,5 +384,10 @@ export function toOdm(q, opts = {}) {
   if (q._title?.extension?.length) metadata.push('title translations');
   if (all(q.item).some((i) => i.extension?.some((e) => e.url === FHIR.constraint && e.extension?.some((x) => x._valueString?.extension?.length)))) metadata.push('translations of constraint messages');
   if (metadata.length) warn('', `Questionnaire ${metadata.join(', ')} ${metadata.length > 1 ? 'have' : 'has'} no ODM form and ${metadata.length > 1 ? 'are' : 'is'} not exported.`);
-  return lines.join('\n');
+  const xml = lines.join('\n');
+  if (!opts.embedOriginal) return xml;
+  // a vendor extension comes last in its MetaDataVersion
+  const vendor = `      <fqb:${ORIGINAL_ELEMENT} xmlns:fqb="${esc(NS)}" fingerprint="${fingerprintOf(parseXml(xml))}">${esc(storable(q))}</fqb:${ORIGINAL_ELEMENT}>\n`;
+  const end = xml.lastIndexOf('    </MetaDataVersion>');
+  return xml.slice(0, end) + vendor + xml.slice(end);
 }

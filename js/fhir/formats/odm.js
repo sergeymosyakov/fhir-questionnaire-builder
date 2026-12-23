@@ -11,7 +11,12 @@ formatRegistry.register({
   reportTitle:      'ODM Export — Compatibility Report',
   validatorFilter:  v => !v.fhirOnly,
   /** Returns ODM XML text from a base FHIR R4 Questionnaire object. */
-  build(baseQ) { return fromFHIR(baseQ); },
+  options: [{
+    id:    'embedOriginal',
+    label: 'Keep the original questionnaire in the file',
+    tip:   'The whole FHIR questionnaire is stored inside the ODM file, so that loading the file here gives it back whole, as long as the file was not edited. Whoever receives the file can read all of it, design notes included.',
+  }],
+  build(baseQ, opts) { return fromFHIR(baseQ, opts); },
   onBeforeReport() { odmCompatValidator.enabled = true; },
   onAfterExport()  { odmCompatValidator.enabled = false; },
   onCancel()       { odmCompatValidator.enabled = false; },

@@ -57,11 +57,32 @@ class SaveFormatModal extends Modal {
         if (prev?.onCancel) prev.onCancel();
         this._format = v;
         _saveFormat(v);
+        this._renderOptions();
       },
     });
 
     row.append(lbl, this._sel.el);
+    this._options = document.createElement('div');
     this.body.appendChild(row);
+    this.body.appendChild(this._options);
+    this._checked = {}; // option id → ticked, for this opening of the dialog
+  }
+
+  _renderOptions() {
+    this._options.textContent = '';
+    for (const o of formatRegistry.get(this._format)?.options ?? []) {
+      const label = document.createElement('label');
+      label.className = 'lf-format-option';
+      label.dataset.tipTitle = o.label;
+      label.dataset.tipBody = o.tip;
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.dataset.testid = `save-option-${o.id}`;
+      box.checked = !!this._checked[o.id];
+      box.onchange = () => { this._checked[o.id] = box.checked; };
+      label.append(box, document.createTextNode(` ${o.label}`));
+      this._options.appendChild(label);
+    }
   }
 
   /** @param {{ fileName, tree, values }} deps */
@@ -78,6 +99,8 @@ class SaveFormatModal extends Modal {
       this._format = deps?.fhirTarget ?? 'R4';
     }
     this._sel.setValue(this._format);
+    this._checked = {};
+    this._renderOptions();
     this.setTitle('Export Questionnaire');
     super.open();
   }
@@ -118,6 +141,7 @@ class SaveFormatModal extends Modal {
   _exportWithFormat(fmt) {
     const { fileName, tree, values } = this._deps;
     const baseQ     = buildFHIRObject();
+    const opts      = { ...this._checked };
     const reportQ   = fmt.isBuilderVersion ? fmt.build(baseQ) : baseQ; // the report judges the file as written, so it knows the version
     const suggested = (fileName || '').trim() || 'questionnaire';
 
@@ -134,7 +158,7 @@ class SaveFormatModal extends Modal {
         onExport: () => {
           fmt.onAfterExport?.();
           let content;
-          try { content = fmt.build(baseQ); } catch (err) { showError(`Export failed: ${err.message}`); this._finish(); return; }
+          try { content = fmt.build(baseQ, opts); } catch (err) { showError(`Export failed: ${err.message}`); this._finish(); return; }
           showPrompt('Save as:', suggested + '.' + fmt.ext, name => {
             if (name === null) { this._finish(); return; }
             const trimmed = name.replace(new RegExp(`\\.${fmt.ext}$`, 'i'), '');

@@ -12,7 +12,8 @@
 //                                  non-FHIR formats)
 //   ext             : string     — file extension ('json' | 'csv')
 //   mimeType        : string     — MIME type for download blob
-//   build(baseQ)    : function   — transforms base FHIR object; returns JSON
+//   options         : {id,label,tip}[]? — checkboxes of the export dialog, off by default; passed to build
+//   build(baseQ, opts) : function — transforms base FHIR object; returns JSON
 //                                  object (FHIR formats) or string (CSV formats)
 //   reportTitle     : string?    — validation modal title (default provided)
 //   onBeforeReport(): void?      — called before validation modal opens

@@ -108,6 +108,21 @@ lists what ODM cannot hold; you can export anyway.
 - **Names** — the identifiers of the file (OIDs) are the ones it came from; a question
   made in the builder gets an identifier made from its link id.
 
+## Keeping the original in the file
+
+The export dialog has a **Keep the original questionnaire in the file** box, off by
+default. With it ticked, the whole FHIR questionnaire is stored inside the ODM file (in
+an element of this builder's own, `OriginalQuestionnaire`). Other ODM software has no use
+for it; **anyone who receives the file can read all of it**, design notes included.
+
+When such a file is loaded here:
+
+- **The file was not edited** since it was exported — you get the original questionnaire
+  back exactly, with everything ODM cannot hold.
+- **Anything in the file was edited** — the original is not used at all: the file is
+  converted as an ordinary ODM file, and a warning says so. Indentation and the order of
+  attributes do not count as edits.
+
 Treat the round trip as lossless for what the converter reads. The exceptions: a
 formula in a language other than XPath comes back as it was but does nothing in the
 builder, and a calculation or condition you change in the builder is not written back as

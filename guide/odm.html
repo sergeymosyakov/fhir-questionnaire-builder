@@ -257,6 +257,19 @@ quantity answers (written as text) are reported.</li>
 <li><strong>Names</strong> — the identifiers of the file (OIDs) are the ones it came from; a question
 made in the builder gets an identifier made from its link id.</li>
 </ul>
+<h2 id="keeping-the-original-in-the-file">Keeping the original in the file</h2>
+<p>The export dialog has a <strong>Keep the original questionnaire in the file</strong> box, off by
+default. With it ticked, the whole FHIR questionnaire is stored inside the ODM file (in
+an element of this builder&#39;s own, <code>OriginalQuestionnaire</code>). Other ODM software has no use
+for it; <strong>anyone who receives the file can read all of it</strong>, design notes included.</p>
+<p>When such a file is loaded here:</p>
+<ul>
+<li><strong>The file was not edited</strong> since it was exported — you get the original questionnaire
+back exactly, with everything ODM cannot hold.</li>
+<li><strong>Anything in the file was edited</strong> — the original is not used at all: the file is
+converted as an ordinary ODM file, and a warning says so. Indentation and the order of
+attributes do not count as edits.</li>
+</ul>
 <p>Treat the round trip as lossless for what the converter reads. The exceptions: a
 formula in a language other than XPath comes back as it was but does nothing in the
 builder, and a calculation or condition you change in the builder is not written back as
@@ -270,6 +283,7 @@ worked out per entry in this builder; other FHIR software may read the first ent
       <div class="doc-toc-title">On this page</div>
       <a class="doc-toc-link doc-toc-link--h2" href="#importing-an-odm-file">Importing an ODM file</a>
       <a class="doc-toc-link doc-toc-link--h2" href="#exporting-to-odm">Exporting to ODM</a>
+      <a class="doc-toc-link doc-toc-link--h2" href="#keeping-the-original-in-the-file">Keeping the original in the file</a>
     </aside>
   </div>
 </body>
