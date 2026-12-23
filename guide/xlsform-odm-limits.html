@@ -156,8 +156,9 @@
 <p><a href="xlsform.html">XLSForm</a> and <a href="odm.html">CDISC ODM</a> were made for other tools, and they
 cannot say everything a FHIR questionnaire says (nor the other way round). This page
 lists what the converters <strong>do not</strong> carry over, so you can tell before you import or
-export. Most losses are named in the import report or the export compatibility report;
-the lines marked <em>not reported</em> are not. What happens to each item:</p>
+export. The import report or the export compatibility report names what is lost
+(additions that a vendor makes to an ODM file, outside the standard, are not listed).
+What happens to each item:</p>
 <ul>
 <li><strong>Kept</strong> — it is stored with the questionnaire and written back on export, but it does
 nothing in the builder.</li>
@@ -206,9 +207,9 @@ above 100, a calculation that cannot be converted or that reads a question insid
 repeat itself, text that is not a number, or any <code>repeat_count</code> on a repeat whose
 <code>required</code> cell is a condition, is <strong>kept</strong> and the repeat has no fixed size.</p>
 <p><strong>Read-only.</strong> A <code>read_only</code> condition on a group or on a note has no effect and is
-<strong>kept</strong> (FHIR does not allow a read-only note); a plain <code>read_only: yes</code> on a group is
-kept without a message (<em>not reported</em>). A condition that is not a true/false test is
-<strong>kept</strong> and the question stays editable.</p>
+<strong>kept</strong> (FHIR does not allow a read-only note), as is a plain <code>read_only: yes</code> on a
+group. A condition that is not a true/false test is <strong>kept</strong> and the question stays
+editable.</p>
 <p><strong>Appearance, parameters, media, messages.</strong></p>
 <ul>
 <li>Of the appearances only <code>multiline</code> (on a <code>text</code> question) and <code>minimal</code> (on a
@@ -250,11 +251,10 @@ than a spreadsheet cell allows is cut.</li>
 <ul>
 <li>Only the first <code>Study</code> is read, and one <code>MetaDataVersion</code> (a version of the study&#39;s
 definitions; you choose when there are several); the others are <strong>dropped</strong>. A file that is not ODM 1.3 gets a warning.</li>
-<li>Everything about participants&#39; data is <strong>dropped</strong> <em>(not reported)</em>: <code>ClinicalData</code>
+<li>Everything about participants&#39; data is <strong>dropped</strong>: <code>ClinicalData</code>
 (the entered answers), <code>AdminData</code> (users and sites), <code>ReferenceData</code> and
 <code>Association</code> (data linked to other data), audit records and signatures. Reading the answers in <code>ClinicalData</code> is on the roadmap, not available.</li>
-<li><code>Include</code> (a reference to another file), <code>Presentation</code> and <code>Annotations</code> are not
-read <em>(not reported)</em>.</li>
+<li><code>Include</code> (a reference to another file) and <code>Presentation</code> are not read.</li>
 <li>Data types with no FHIR counterpart (partial dates, intervals, durations, binary
 data) become text questions. A code list kept in an external dictionary without a web
 address becomes a text question; with a web address it becomes a question that takes
@@ -266,7 +266,9 @@ wins.</li>
 alternative name, such as an SDTM variable, a standard name used in clinical-trial
 submissions), measurement-unit definitions and the
 study events; they are written back on export but do nothing in the builder.</li>
-<li><strong>Dropped</strong> <em>(not reported)</em>: the <code>Alias</code> and rank of code-list entries; the <code>Role</code>,
+<li><strong>Dropped:</strong> the <code>Alias</code> and rank of code-list entries, the <code>Alias</code> of forms, groups,
+code lists and study events, the descriptions of questions and code lists, the archive
+layout of forms; the <code>Role</code>,
 <code>KeySequence</code> and <code>ImputationMethodOID</code> of a question in a group (what the question
 is used for in the study); the Define-XML parts (<code>ValueListDef</code>, <code>WhereClauseDef</code>,
 <code>CommentDef</code>: extra metadata for submission files); and a collection condition on a
@@ -284,8 +286,13 @@ condition that no question uses is <strong>dropped</strong> (reported as informa
 the listed options are written), the possibility of several answers, the repetition
 of a repeating question, a calculated number of entries, the read-only condition, and
 the questionnaire&#39;s own details. These are reported.</li>
-<li><strong>Dropped</strong> <em>(not reported)</em>: hidden flags, item controls, initial values, and the
-minimum length and pattern rules of a question.</li>
+<li><strong>Dropped:</strong> hidden flags, item controls, initial values, the minimum length and
+pattern rules, the prefix, definition and code of a question, a read-only setting,
+the extra settings and the code system of answer options, items nested under a
+question (help text included), constraints on a group, text formatting, the limits on
+the number of entries, the questionnaire&#39;s address, name, version and contained
+resources, translations of the title and of constraint messages, and any other
+extension.</li>
 <li>Attachment, reference and quantity answers are written as text.</li>
 <li>A group inside a group is written as a group of its own, and the conditions of the
 outer group do not apply to it.</li>

@@ -3,8 +3,9 @@
 [XLSForm](xlsform.md) and [CDISC ODM](odm.md) were made for other tools, and they
 cannot say everything a FHIR questionnaire says (nor the other way round). This page
 lists what the converters **do not** carry over, so you can tell before you import or
-export. Most losses are named in the import report or the export compatibility report;
-the lines marked *not reported* are not. What happens to each item:
+export. The import report or the export compatibility report names what is lost
+(additions that a vendor makes to an ODM file, outside the standard, are not listed).
+What happens to each item:
 
 - **Kept** — it is stored with the questionnaire and written back on export, but it does
   nothing in the builder.
@@ -57,9 +58,9 @@ repeat itself, text that is not a number, or any `repeat_count` on a repeat whos
 `required` cell is a condition, is **kept** and the repeat has no fixed size.
 
 **Read-only.** A `read_only` condition on a group or on a note has no effect and is
-**kept** (FHIR does not allow a read-only note); a plain `read_only: yes` on a group is
-kept without a message (*not reported*). A condition that is not a true/false test is
-**kept** and the question stays editable.
+**kept** (FHIR does not allow a read-only note), as is a plain `read_only: yes` on a
+group. A condition that is not a true/false test is **kept** and the question stays
+editable.
 
 **Appearance, parameters, media, messages.**
 - Of the appearances only `multiline` (on a `text` question) and `minimal` (on a
@@ -102,11 +103,10 @@ The export compatibility report lists these; you can still export.
 
 - Only the first `Study` is read, and one `MetaDataVersion` (a version of the study's
   definitions; you choose when there are several); the others are **dropped**. A file that is not ODM 1.3 gets a warning.
-- Everything about participants' data is **dropped** *(not reported)*: `ClinicalData`
+- Everything about participants' data is **dropped**: `ClinicalData`
   (the entered answers), `AdminData` (users and sites), `ReferenceData` and
   `Association` (data linked to other data), audit records and signatures. Reading the answers in `ClinicalData` is on the roadmap, not available.
-- `Include` (a reference to another file), `Presentation` and `Annotations` are not
-  read *(not reported)*.
+- `Include` (a reference to another file) and `Presentation` are not read.
 - Data types with no FHIR counterpart (partial dates, intervals, durations, binary
   data) become text questions. A code list kept in an external dictionary without a web
   address becomes a text question; with a web address it becomes a question that takes
@@ -118,7 +118,9 @@ The export compatibility report lists these; you can still export.
   alternative name, such as an SDTM variable, a standard name used in clinical-trial
   submissions), measurement-unit definitions and the
   study events; they are written back on export but do nothing in the builder.
-- **Dropped** *(not reported)*: the `Alias` and rank of code-list entries; the `Role`,
+- **Dropped:** the `Alias` and rank of code-list entries, the `Alias` of forms, groups,
+  code lists and study events, the descriptions of questions and code lists, the archive
+  layout of forms; the `Role`,
   `KeySequence` and `ImputationMethodOID` of a question in a group (what the question
   is used for in the study); the Define-XML parts (`ValueListDef`, `WhereClauseDef`,
   `CommentDef`: extra metadata for submission files); and a collection condition on a
@@ -136,8 +138,13 @@ The export compatibility report lists these; you can still export.
   the listed options are written), the possibility of several answers, the repetition
   of a repeating question, a calculated number of entries, the read-only condition, and
   the questionnaire's own details. These are reported.
-- **Dropped** *(not reported)*: hidden flags, item controls, initial values, and the
-  minimum length and pattern rules of a question.
+- **Dropped:** hidden flags, item controls, initial values, the minimum length and
+  pattern rules, the prefix, definition and code of a question, a read-only setting,
+  the extra settings and the code system of answer options, items nested under a
+  question (help text included), constraints on a group, text formatting, the limits on
+  the number of entries, the questionnaire's address, name, version and contained
+  resources, translations of the title and of constraint messages, and any other
+  extension.
 - Attachment, reference and quantity answers are written as text.
 - A group inside a group is written as a group of its own, and the conditions of the
   outer group do not apply to it.

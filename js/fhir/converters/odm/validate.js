@@ -9,6 +9,7 @@ export function validateOdm(odm) {
   const issues = [];
   const add = (severity, nodeId, message) => issues.push({ severity, nodeId: nodeId || '', message });
   if (!odm.forms.length) add('error', '', 'The file defines no form (no FormDef).');
+  for (const message of odm.ignored) add('warning', '', message);
   for (const d of odm.duplicates) add('warning', '', `${d} is defined more than once; the last definition is used.`);
   if (odm.studyCount > 1) add('warning', '', 'The file has several studies; only the first is read.');
   if (odm.mdvCount > 1) add('warning', '', `The study has several MetaDataVersions; only "${odm.mdv.name || odm.mdv.oid}" is read, the others are not imported and not exported.`);

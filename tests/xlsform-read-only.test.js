@@ -62,6 +62,8 @@ describe('conditional read_only', () => {
     const group = conv([['integer', 'age', 'Age', '', '', ''], ['begin group', 'gr', 'G', '', '${age} < 18', ''], ['text', 'x', 'X', '', '', ''], ['end group', '', '', '', '', '']]);
     expect(find(group.q.item, 'gr')._readOnly).toBeUndefined();
     expect(group.issues.some((i) => i.nodeId === 'gr' && /on a group/.test(i.message))).toBe(true);
+    const plain = conv([['begin group', 'gr', 'G', '', 'yes', ''], ['text', 'x', 'X', '', '', ''], ['end group', '', '', '', '', '']]);
+    expect(plain.issues.some((i) => i.nodeId === 'gr' && /on a group/.test(i.message))).toBe(true);
     const req = conv([['integer', 'age', 'Age', '', '', ''], ['text', 'r', 'R', '', '${age} < 18', 'yes']]);
     expect(req.issues.some((i) => i.nodeId === 'r' && /also required/.test(i.message))).toBe(true);
   });
