@@ -4,6 +4,7 @@ import { MODAL_REGISTRY } from './modal-registry.js';
 import { Modal } from './modal-base.js';
 import { ITEM_SECTIONS, renderItemSections } from './item-sections/index.js';
 import { nodePickerModal } from './node-picker-modal.js';
+import { untouched } from './section.js';
 import { AppEvents, EventState } from '../../events.js';
 
 class CodesModal extends Modal {
@@ -32,9 +33,9 @@ class CodesModal extends Modal {
     super.open();
   }
 
-  _buildPayload() {
+  _buildPayload(sections = ITEM_SECTIONS) {
     const p = this._pending;
-    return Object.assign({}, ...ITEM_SECTIONS.map(s => s.buildPatch(p, p.node)));
+    return Object.assign({}, ...sections.map(s => s.buildPatch(p, p.node)));
   }
 
   _openCopyTo() {
@@ -54,7 +55,8 @@ class CodesModal extends Modal {
     if (!this._pending) return;
     const { link, setActive } = this._pending;
     let { node } = this._pending;
-    node.applyPatch(this._buildPayload());
+    // only what was touched is written: the rest may hold shapes the dialog cannot show
+    node.applyPatch(this._buildPayload(ITEM_SECTIONS.filter(s => !untouched(s, this._pending, node))));
     for (const s of ITEM_SECTIONS) node = s.applyStaged(this._pending, node);
     const isActive = !!(node._codes?.length) || !!node._definition ||
                      !!(node._supportLinks?.length) || !!(node._unknownExtensions?.length) ||

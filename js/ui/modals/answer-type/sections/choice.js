@@ -16,7 +16,7 @@ function _buildRows(node) {
   const weights    = node._optionWeights   || {};
 
   if (node._rawAnswerOptions) {
-    return node._rawAnswerOptions.map(o => {
+    return node._rawAnswerOptions.map((o, from) => {
       let code = '', label = '', valueType = 'coding', system = '';
       if (o.valueCoding) {
         code      = o.valueCoding.code    || o.valueCoding.display || '';
@@ -38,7 +38,7 @@ function _buildRows(node) {
       }
       const key = code || label;
       return {
-        code, label, system, valueType,
+        code, label, system, valueType, from,
         score:     ords[key]     !== undefined ? String(ords[key])     : '',
         prefix:    prefixes[key] || '',
         weight:    weights[key]  !== undefined ? String(weights[key])  : '',
@@ -354,9 +354,12 @@ class ChoiceSection extends AnswerTypeSection {
       pending.draftSrc = which;
       _updateItemControlRows();
     };
-    optRadio.onchange  = () => { if (optRadio.checked)  { pending.draftAVS = ''; _showOnly('options'); } };
+    // the value set is remembered while another source is looked at, and comes back with it
+    const _leaveValueSet = () => { if (pending.draftAVS) pending.lastAVS = pending.draftAVS; pending.draftAVS = ''; };
+    optRadio.onchange  = () => { if (optRadio.checked)  { _leaveValueSet(); _showOnly('options'); } };
     avsRadio.onchange  = () => {
       if (avsRadio.checked) {
+        if (!pending.draftAVS && pending.lastAVS) pending.draftAVS = pending.lastAVS;
         _showOnly('valueset');
         if (!pending.draftAVS) {
           if (containedVS.length) {
@@ -370,8 +373,8 @@ class ChoiceSection extends AnswerTypeSection {
         }
       }
     };
-    exprRadio.onchange = () => { if (exprRadio.checked) { pending.draftAVS = ''; _showOnly('expression'); } };
-    candRadio.onchange = () => { if (candRadio.checked) { pending.draftAVS = ''; _showOnly('candidate'); } };
+    exprRadio.onchange = () => { if (exprRadio.checked) { _leaveValueSet(); _showOnly('expression'); } };
+    candRadio.onchange = () => { if (candRadio.checked) { _leaveValueSet(); _showOnly('candidate'); } };
 
     // ── answerConstraint (R4B/R5) ────────────────────────────────────────────
     const aconstRow = document.createElement('div');
@@ -475,11 +478,15 @@ class ChoiceSection extends AnswerTypeSection {
 
         // _rawAnswerOptions is the only stored representation — preserve extra
         // Coding properties (system, etc.) from any pre-existing entry.
-        const optKey = raw => raw.valueCoding ? 'c:' + (raw.valueCoding.code || raw.valueCoding.display || '')
+        const codingKey = (system, code) => 'c:' + (system || '') + '|' + code;
+        const optKey = raw => raw.valueCoding ? codingKey(raw.valueCoding.system, raw.valueCoding.code || raw.valueCoding.display || '')
           : raw.valueReference ? 'r:' + raw.valueReference.reference
           : ['String', 'Integer', 'Date', 'Time'].map(k => raw['value' + k] !== undefined ? k + ':' + raw['value' + k] : null).find(Boolean);
         const oldByKey = new Map();
-        for (const raw of node._rawAnswerOptions || []) { const k = optKey(raw); if (k) oldByKey.set(k, raw); }
+        for (const raw of node._rawAnswerOptions || []) {
+          const k = optKey(raw);
+          if (k) oldByKey.set(k, raw);
+        }
         const synced = rows.map(r => {
           const code  = r.code.trim();
           const label = r.label.trim();
@@ -491,10 +498,13 @@ class ChoiceSection extends AnswerTypeSection {
           if (vt === 'time')      return { ...keep('Time:' + code), valueTime: code };
           if (vt === 'reference') return { ...keep('r:' + code), valueReference: { reference: code, ...(label && label !== code ? { display: label } : {}) } };
           // coding: preserve existing entry (system, version, etc.) but apply system/code/display from row
-          const existing = oldByKey.get('c:' + code);
           const newSys = (r.system || '').trim() || undefined;
+          // the option the row came from, while it keeps its code: the system may be edited, codes may repeat
+          const own = node._rawAnswerOptions?.[r.from];
+          const existing = (own?.valueCoding && (own.valueCoding.code || own.valueCoding.display || '') === code) ? own : oldByKey.get(codingKey(newSys, code));
           if (existing?.valueCoding) {
             const vCoding = { ...existing.valueCoding, code, display: label };
+            if (existing.valueCoding.display === undefined && label === code) delete vCoding.display;
             if (newSys) vCoding.system = newSys;
             else delete vCoding.system;
             return { ...existing, valueCoding: vCoding };

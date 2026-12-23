@@ -28,7 +28,7 @@ const TYPE_ITEMS = [
 
 export function createOptionsEditor({ rows = [], onchange = () => {}, testidPrefix = 'opt', showType = false } = {}) {
   // internal state — array of row objects (mutable)
-  let _rows = rows.map(r => ({ code: r.code || '', label: r.label || '', system: r.system || '', score: r.score ?? '', prefix: r.prefix || '', weight: r.weight ?? '', exclusive: !!r.exclusive, ...(showType ? { valueType: r.valueType || 'coding' } : {}) }));
+  let _rows = rows.map(r => ({ code: r.code || '', label: r.label || '', system: r.system || '', score: r.score ?? '', prefix: r.prefix || '', weight: r.weight ?? '', exclusive: !!r.exclusive, ...(r.from !== undefined ? { from: r.from } : {}), ...(showType ? { valueType: r.valueType || 'coding' } : {}) }));
 
   const wrap = document.createElement('div');
   wrap.className = showType ? 'opt-editor opt-editor--typed' : 'opt-editor';
@@ -227,7 +227,7 @@ export function createOptionsEditor({ rows = [], onchange = () => {}, testidPref
     el: wrap,
     getRows() { return _rows; },
     setRows(newRows) {
-      _rows = newRows.map(r => ({ code: r.code || '', label: r.label || '', system: r.system || '', score: r.score ?? '', prefix: r.prefix || '', weight: r.weight ?? '', exclusive: !!r.exclusive, ...(showType ? { valueType: r.valueType || 'coding' } : {}) }));
+      _rows = newRows.map(r => ({ code: r.code || '', label: r.label || '', system: r.system || '', score: r.score ?? '', prefix: r.prefix || '', weight: r.weight ?? '', exclusive: !!r.exclusive, ...(r.from !== undefined ? { from: r.from } : {}), ...(showType ? { valueType: r.valueType || 'coding' } : {}) }));
       _renderRows();
     },
   };

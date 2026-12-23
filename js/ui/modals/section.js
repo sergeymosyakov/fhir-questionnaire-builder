@@ -31,6 +31,15 @@ export class Section {
   build(_pending) { return document.createElement('div'); }
 }
 
+/**
+ * True while the draft fields of a section still hold what they were filled with from the node:
+ * Apply then writes nothing, so what the dialog cannot show stays as it was.
+ */
+export function untouched(section, pending, node) {
+  const was = section.initPending(node);
+  return Object.keys(was).every((k) => JSON.stringify(pending[k]) === JSON.stringify(was[k]));
+}
+
 // ── Shared tip helper ─────────────────────────────────────────────────────────
 
 /** Apply data-tip-* attributes to an element from a tip descriptor object. */

@@ -3,6 +3,10 @@ import { ITEM_SECTIONS } from './registry.js';
 import { makeCollapsible } from './helpers.js';
 import { TermSearch } from '../../term-search.js';
 
+/** The rows that say something (a Coding needs no code), copied so the draft stays the dialog's own. */
+export const filledCodes = (codes) => structuredClone(codes.filter((c) => [c.system, c.code, c.display].some((x) => x?.trim())))
+  .map((c) => Object.fromEntries(Object.entries(c).filter(([, x]) => x !== '')));
+
 class CodesSection extends ItemSection {
   initPending(node) {
     return { codes: JSON.parse(JSON.stringify(node._codes || [])) };
@@ -13,7 +17,7 @@ class CodesSection extends ItemSection {
       testid:      'item-props-codes-toggle',
       tip:         { title: 'Item codes', body: 'Coding(s) that identify the meaning of this question in a clinical terminology (e.g. LOINC, SNOMED CT).', fhir: 'Questionnaire.item.code', spec: 'R4' },
       label:       'Codes',
-      countFn:     () => pending.codes.filter(c => c.code.trim()).length,
+      countFn:     () => filledCodes(pending.codes).length,
       initialOpen: true,
       liveUpdate:  true,
       buildBody:   ({ el }) => { renderCodesEditor(pending.codes, el, 'code'); },
@@ -21,13 +25,13 @@ class CodesSection extends ItemSection {
   }
 
   commit(pending, node) {
-    const filtered = pending.codes.filter(c => c.code.trim());
+    const filtered = filledCodes(pending.codes);
     if (filtered.length) node._codes = filtered;
     else delete node._codes;
   }
 
   buildPatch(pending, _node) {
-    const filtered = pending.codes.filter(c => c.code.trim());
+    const filtered = filledCodes(pending.codes);
     return { _codes: filtered.length ? filtered : null };
   }
 }

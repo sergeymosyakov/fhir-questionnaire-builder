@@ -31,6 +31,7 @@ function _resetQrMeta() {
 
 // undo/redo re-dispatch LOADED without detail — keep the user's QR metadata
 document.addEventListener(AppEvents.QUESTIONNAIRE_LOADED, e => { if (e.detail) _resetQrMeta(); });
+for (const gone of [AppEvents.QUESTIONNAIRE_CLEARED, AppEvents.QUESTIONNAIRE_NEW]) document.addEventListener(gone, () => _resetQrMeta());
 document.addEventListener(AppEvents.QR_LOADED, e => {
   _qrMeta.status        = e.detail.status        || 'in-progress';
   _qrMeta.subject       = e.detail.subject       || '';

@@ -119,7 +119,7 @@ class NumericSection extends AnswerTypeSection {
       if (newMin !== undefined) node._minValue = newMin; else delete node._minValue;
       if (newMax !== undefined) node._maxValue = newMax; else delete node._maxValue;
       if (stepV !== undefined && stepV > 0) { node._sliderStep = _round ? Math.round(stepV) : stepV; node._itemControl = 'slider'; } else { if ((node._sliderStep !== undefined || pending.draftSliderOff) && node._itemControl === 'slider') delete node._itemControl; delete node._sliderStep; } // a slider imported without a step stays
-      if (node.itemType === 'decimal' && decP !== undefined && decP >= 0) node._maxDecimalPlaces = decP; else delete node._maxDecimalPlaces;
+      if ((node.itemType === 'decimal' || node.itemType === 'quantity') && decP !== undefined && decP >= 0) node._maxDecimalPlaces = decP; else delete node._maxDecimalPlaces;
     } else {
       delete node._minValue;
       delete node._maxValue;
@@ -141,6 +141,7 @@ class NumericSection extends AnswerTypeSection {
     return {
       draftMinValue:          node._minValue          !== undefined ? String(node._minValue)          : '',
       draftMaxValue:          node._maxValue          !== undefined ? String(node._maxValue)          : '',
+      draftSliderOff:         false,
       draftSliderStep:        node._sliderStep        !== undefined ? String(node._sliderStep)        : '',
       draftMaxDecimalPlaces:  node._maxDecimalPlaces  !== undefined ? String(node._maxDecimalPlaces)  : '',
     };

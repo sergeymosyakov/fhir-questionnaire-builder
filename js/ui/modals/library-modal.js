@@ -74,7 +74,9 @@ class LibraryModal extends Modal {
       groupEl.className = 'lib-group';
       groupEl.dataset.testid = 'lib-group-' + group.id;
 
-      const hdr = document.createElement('div');
+      const hdr = document.createElement('button');
+      hdr.type = 'button';
+      hdr.setAttribute('aria-expanded', String(isOpen));
       hdr.className = 'lib-group-hdr';
       hdr.dataset.testid = 'lib-group-hdr-' + group.id;
 
@@ -91,7 +93,8 @@ class LibraryModal extends Modal {
       body.style.display = isOpen ? '' : 'none';
 
       group.items.forEach((item, idx) => {
-        const row = document.createElement('div');
+        const row = document.createElement('button');
+        row.type = 'button';
         row.className = 'lib-item';
         row.dataset.testid = 'lib-item-' + group.id + '-' + idx;
         row.dataset.file   = item.file;
@@ -126,6 +129,7 @@ class LibraryModal extends Modal {
       hdr.addEventListener('click', () => {
         const nowOpen = body.style.display !== 'none';
         body.style.display = nowOpen ? 'none' : '';
+        hdr.setAttribute('aria-expanded', String(!nowOpen));
         arrow.textContent = nowOpen ? '\u25BA' : '\u25BC';
       });
 

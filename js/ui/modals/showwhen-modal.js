@@ -106,6 +106,7 @@ class ShowWhenModal extends ExprAwareModal {
     if (!this._pending) return;
     const patch = this._buildPayload();
     const { node } = this._pending;
+    patch._enableWhenText = null; // the targets' old wording describes their old rule
     // allowedType=null — enableWhen applies to both items and groups
     nodePickerModal.open(node.id, (ids) => {
       document.dispatchEvent(new CustomEvent(AppEvents.COPY_TO_NODES, {
