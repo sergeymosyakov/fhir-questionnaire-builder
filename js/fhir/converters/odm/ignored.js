@@ -30,7 +30,7 @@ export function ignoredContent(root, mdv) {
   count(entries.filter((e) => has(e, 'Rank')).length, 'the Rank of code-list entries');
   count(entries.filter((e) => kids(e, 'Alias').length).length, 'the Alias of code-list entries');
   count(['FormDef', 'ItemGroupDef', 'CodeList', 'StudyEventDef'].reduce((n, tag) => n + kids(mdv, tag).filter((d) => kids(d, 'Alias').length).length, 0), 'the Alias of forms, groups, code lists and study events');
-  count(['ItemDef', 'CodeList'].reduce((n, tag) => n + kids(mdv, tag).filter((d) => kids(d, 'Description').length).length, 0), 'the Description of questions and code lists');
+  count(kids(mdv, 'CodeList').filter((d) => kids(d, 'Description').length).length, 'the Description of code lists');
   count(all(mdv, 'ArchiveLayout').length, 'the archive layout of forms (ArchiveLayout)');
   count(all(mdv, 'ImputationMethod').length, 'imputation methods');
   count(all(mdv, 'ExternalQuestion').length, 'references to external questions');

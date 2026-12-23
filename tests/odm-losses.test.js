@@ -20,7 +20,8 @@ describe('export', () => {
     ['the pattern', { extension: [ext(FHIR.regex, { valueString: 'x' })] }],
     ['the prefix', { prefix: '1.' }],
     ['the definition', { definition: 'http://x' }],
-    ['the code', { code: [{ code: 'c' }] }],
+    ['the codes without a code system address', { code: [{ code: 'c' }] }],
+    ['the display names', { code: [{ system: 'http://loinc.org', code: '1', display: 'One' }] }],
     ['the read-only setting', { readOnly: true }],
     ['the "entryFormat" extension', { extension: [ext('http://hl7.org/fhir/StructureDefinition/entryFormat', { valueString: 'x' })] }],
   ])('says %s', (what, extra) => {
@@ -36,9 +37,8 @@ describe('export', () => {
     expect(said(issues, 'g', /limits on the number of entries/)).toBe(true);
   });
   it('says nested items, a group constraint, the code system and options without a code, and what the questionnaire carries', () => {
-    const help = { linkId: 'h', type: 'display', text: 'Help', extension: [ext(FHIR.itemControl, { valueCodeableConcept: { coding: [{ code: 'help' }] } })] };
     const issues = exportIssues([
-      { linkId: 'a', type: 'string', text: 'A', item: [help] },
+      { linkId: 'a', type: 'string', text: 'A', item: [{ linkId: 'h', type: 'display', text: 'Note' }] },
       { linkId: 'g', type: 'group', text: 'G', extension: [ext(FHIR.constraint)], item: q({ linkId: 'z' }) },
       { linkId: 'c', type: 'choice', text: 'C', answerOption: [{ valueCoding: { system: 'http://loinc.org', code: '1' } }, { valueDate: '2020-01-01' }] },
       { linkId: 'n', type: 'integer', text: 'N', extension: [ext(FHIR.minValue, { valueQuantity: { value: 1 } })] },
@@ -74,7 +74,7 @@ describe('import', () => {
   });
   it('says which settings of references and code lists are not read, with how many', () => {
     const m = messages('<ItemGroupDef OID="G" Name="G"><ItemRef ItemOID="I" OrderNumber="1" Role="x" KeySequence="1" ImputationMethodOID="m"/></ItemGroupDef><ItemDef OID="I" Name="I" DataType="text"><Description><TranslatedText>d</TranslatedText></Description><CodeListRef CodeListOID="C"/></ItemDef><CodeList OID="C" Name="C" DataType="text"><CodeListItem CodedValue="1" Rank="1"><Decode><TranslatedText>a</TranslatedText></Decode><Alias Context="x" Name="y"/></CodeListItem></CodeList><StudyEventDef OID="E" Name="E" Repeating="No" Type="Common"><FormRef FormOID="F" Mandatory="Yes" CollectionExceptionConditionOID="c"/></StudyEventDef>');
-    for (const re of [/Role of a question in a group \(1\)/, /KeySequence/, /ImputationMethodOID/, /Rank of code-list entries \(1\)/, /Alias of code-list entries/, /Description of questions and code lists \(1\)/, /form or study event reference \(1\)/]) expect(m).toMatch(re);
+    for (const re of [/Role of a question in a group \(1\)/, /KeySequence/, /ImputationMethodOID/, /Rank of code-list entries \(1\)/, /Alias of code-list entries/, /form or study event reference \(1\)/]) expect(m).toMatch(re);
   });
   it('is quiet about a file that holds only what is read, including the sample', () => {
     expect(messages(BASE)).toBe('');

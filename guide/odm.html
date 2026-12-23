@@ -170,6 +170,11 @@ the order of their order numbers, and a group marked repeating can be repeated. 
 file has several forms, each form becomes a group that holds its groups.</li>
 <li><strong>Questions</strong> — the question text becomes the label; the name is used when there is
 none. A question or item group that is marked mandatory is required.</li>
+<li><strong>Help texts</strong> — the description of a question becomes its help button (with its
+translations).</li>
+<li><strong>Question codes</strong> — an <code>Alias</code> whose <code>Context</code> is the web or <code>urn:</code> address of a code
+system (for example <code>http://loinc.org</code>) becomes a code of the question; its <code>Name</code> is
+the code. Other aliases, such as SDTM names, are only kept.</li>
 <li><strong>Data types</strong> — <code>text</code> and <code>string</code> → text (a <code>text</code> longer than 255 characters is a
 multi-line box), <code>integer</code>, <code>float</code> and <code>double</code> → number, <code>date</code>, <code>time</code>, <code>datetime</code>,
 <code>boolean</code>, <code>URI</code>. The length becomes the maximum length and the number of significant
@@ -203,7 +208,7 @@ always shown.</li>
 becomes a rule on the answer, with the error message of the check. A <strong>hard</strong> check is
 an error that fails the form; a <strong>soft</strong> check is a warning. An empty answer passes.</li>
 <li><strong>Languages</strong> — the texts of the first language are shown; the texts of other languages
-(questions, group descriptions, decoded answers) become translations, so the preview&#39;s
+(questions, help texts, group descriptions, decoded answers) become translations, so the preview&#39;s
 language menu can switch to them.</li>
 <li><strong>What is kept</strong> — study, form, group and item attributes the builder has no field for,
 aliases (such as SDTM names) and the study events are stored with the form so an
@@ -227,6 +232,10 @@ flag; a choice question gets a code list (identical lists are written once). Lim
 in the builder (minimum and maximum) become hard range checks. A rule from an imported
 range check is written back as that check while it still says what it said; a rule you
 added yourself has no ODM form and is reported.</li>
+<li><strong>Help texts and codes</strong> — the help text of a question is written as its
+description, and each code of a question as an <code>Alias</code> (the code system as <code>Context</code>,
+the code as <code>Name</code>). The display name of a code is not written, and a code without a
+code system cannot be; both are reported.</li>
 <li><strong>Show conditions</strong> — a condition on when a question or group is shown is written as a
 collection condition: ODM text that says when the question is <em>not</em> collected
 (<code>not(...)</code>, with the questions named by their identifiers). A condition that came

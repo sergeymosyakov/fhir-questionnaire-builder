@@ -1,6 +1,8 @@
 // REDCap action tags and field notes <-> FHIR item settings, shared by both converters and the export report.
 import { FHIR } from '../../urls/fhir.js';
 import { APP_URL } from '../../urls/app.js';
+import { isHelp } from '../help-item.js';
+export { isHelp };
 
 /** What the import turned into FHIR settings: only those may be taken out again on export. */
 export const APPLIED_EXT = APP_URL.redcapNs + 'applied';
@@ -36,8 +38,6 @@ export function scanTags(annotation) {
 }
 
 // a help text and nothing else: one with a condition or settings of its own stays a field of the dictionary
-export const isHelp = (c) => c.type === 'display' && !c.enableWhen?.length && !!c.extension?.length
-  && c.extension.every((e) => e?.url === FHIR.itemControl && e.valueCodeableConcept?.coding?.some((k) => k.code === 'help'));
 
 const codeOf = (o) => String(o.valueCoding?.code ?? o.valueString ?? o.valueInteger ?? '');
 const codingOrValue = (v) => (v.valueCoding ? String(v.valueCoding.code ?? '') : String(v.valueString ?? v.valueInteger ?? ''));

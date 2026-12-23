@@ -49,6 +49,15 @@ test.describe('ODM import', () => {
     await expect(page.locator('[data-preview-id="I.SEX"]')).toBeVisible();
   });
 
+  test('the description of a question is its help button', async ({ page }) => {
+    await start(page);
+    await loadOdm(page, SAMPLE_XML);
+    const subject = page.locator('[data-preview-id="I.SUBJID"]');
+    await expect(subject).toBeVisible({ timeout: 15_000 });
+    await page.locator('[data-preview-id="I.SUBJID-help"]').getByTestId('display-itemcontrol-help-toggle').click(); // a translated help text is a row of its own
+    await expect(page.getByTestId('display-itemcontrol-help-content').first()).toContainText('enrolment card');
+  });
+
   test('a range check is a rule: an age under 18 fails it, 30 passes it', async ({ page }) => {
     await start(page);
     await loadOdm(page, SAMPLE_XML);
@@ -144,7 +153,7 @@ test.describe('ODM export', () => {
     expect(file.suggestedFilename()).toMatch(/\.xml$/i);
     const xml = readFileSync(await file.path(), 'utf8');
     expect(xml).toContain('<ODM xmlns="http://www.cdisc.org/ns/odm/v1.3" ODMVersion="1.3.2"');
-    for (const piece of ['<FormDef OID="F.DM"', '<ItemGroupDef OID="IG.AE" Name="AE" Repeating="Yes"', '<ItemDef OID="I.AGE" Name="AGE" DataType="integer"', '<RangeCheck Comparator="GE" SoftHard="Hard">', '<CodeList OID="CL.SEX"', '<MethodDef OID="M.AGEMONTHS"', '<ConditionDef OID="C.MILD"', 'MethodOID="M.AGEMONTHS"', 'CollectionExceptionConditionOID="C.MILD"', 'xml:lang="fr"']) expect(xml).toContain(piece);
+    for (const piece of ['<FormDef OID="F.DM"', '<ItemGroupDef OID="IG.AE" Name="AE" Repeating="Yes"', '<ItemDef OID="I.AGE" Name="AGE" DataType="integer"', '<RangeCheck Comparator="GE" SoftHard="Hard">', '<CodeList OID="CL.SEX"', '<MethodDef OID="M.AGEMONTHS"', '<ConditionDef OID="C.MILD"', 'MethodOID="M.AGEMONTHS"', 'CollectionExceptionConditionOID="C.MILD"', 'xml:lang="fr"', 'The number printed on the enrolment card.', '<Alias Context="http://loinc.org" Name="30525-0"/>']) expect(xml).toContain(piece);
   });
 
   test('a calculation made in the builder is exported as a FHIRPath formula', async ({ page }) => {

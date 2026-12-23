@@ -36,12 +36,55 @@
               "url": "http://fhir-qb.app/odm/item",
               "valueString": "{\"oid\":\"I.SUBJID\",\"name\":\"SUBJID\",\"dataType\":\"text\",\"length\":\"12\",\"attrs\":{\"SDSVarName\":\"SUBJID\"},\"aliases\":[{\"context\":\"SDTM\",\"name\":\"DM.SUBJID\"}],\"units\":[],\"hasQuestion\":true}"
             }
+          ],
+          "item": [
+            {
+              "linkId": "I.SUBJID-help",
+              "text": "The number printed on the enrolment card.",
+              "type": "display",
+              "extension": [
+                {
+                  "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
+                  "valueCodeableConcept": {
+                    "coding": [
+                      {
+                        "system": "http://hl7.org/fhir/questionnaire-item-control",
+                        "code": "help"
+                      }
+                    ]
+                  }
+                }
+              ],
+              "_text": {
+                "extension": [
+                  {
+                    "url": "http://hl7.org/fhir/StructureDefinition/translation",
+                    "extension": [
+                      {
+                        "url": "lang",
+                        "valueCode": "fr"
+                      },
+                      {
+                        "url": "content",
+                        "valueString": "Le numéro imprimé sur la carte d’inclusion."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
           ]
         },
         {
           "linkId": "I.AGE",
           "text": "Age (years)",
           "type": "integer",
+          "code": [
+            {
+              "system": "http://loinc.org",
+              "code": "30525-0"
+            }
+          ],
           "_text": {
             "extension": [
               {
@@ -63,7 +106,7 @@
           "extension": [
             {
               "url": "http://fhir-qb.app/odm/item",
-              "valueString": "{\"oid\":\"I.AGE\",\"name\":\"AGE\",\"dataType\":\"integer\",\"length\":\"3\",\"attrs\":{},\"aliases\":[{\"context\":\"SDTM\",\"name\":\"DM.AGE\"}],\"units\":[],\"hasQuestion\":true}"
+              "valueString": "{\"oid\":\"I.AGE\",\"name\":\"AGE\",\"dataType\":\"integer\",\"length\":\"3\",\"attrs\":{},\"aliases\":[{\"context\":\"SDTM\",\"name\":\"DM.AGE\"},{\"context\":\"http://loinc.org\",\"name\":\"30525-0\"}],\"units\":[],\"hasQuestion\":true,\"codesFromAliases\":true}"
             },
             {
               "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-constraint",

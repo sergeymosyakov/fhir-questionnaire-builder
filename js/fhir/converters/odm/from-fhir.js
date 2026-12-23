@@ -5,6 +5,8 @@ import { FHIR } from '../../urls/fhir.js';
 import { defaultRangeMessage } from './to-fhir.js';
 import { APP_URL } from '../../urls/app.js';
 import { xpathOf } from './expression.js';
+import { isHelp } from '../help-item.js';
+import { aliasesOf, isWritableCode } from './codes.js';
 
 const NS = APP_URL.odmNs;
 const ODM_NS = 'http://www.cdisc.org/ns/odm/v1.3';
@@ -70,7 +72,12 @@ function unheld(node, { calculated, group = false }) {
     for (const [url, what] of [[FHIR.minValue, 'the minimum value'], [FHIR.maxValue, 'the maximum value']]) {
       if (fhirExt(node, url).some((e) => [e.valueInteger, e.valueDecimal, e.valueDate, e.valueDateTime, e.valueTime].every((v) => v === undefined) || Object.keys(e).some((k) => k.startsWith('_value')))) out.add(what);
     }
-    if (node.item?.length) out.add('the items nested under it (including its help text)');
+    const help = node.item?.find(isHelp); // the first one is written as the description
+    if (node.item?.some((c) => c !== help)) out.add('the items nested under it');
+    if (help?._text?.extension?.some((e) => e.url !== FHIR.translation)) out.add('the formatting of the help text');
+    if (help && Object.keys(help).some((k) => !['linkId', 'type', 'text', '_text', 'extension'].includes(k))) out.add('the other settings of the help text');
+    if (node.code?.some((c) => !isWritableCode(c))) out.add('the codes without a code system address and a code');
+    if (node.code?.some((c) => isWritableCode(c) && Object.entries(c).some(([k, v]) => k !== 'system' && k !== 'code' && v !== ''))) out.add('the display names and other details of the codes');
   }
   const options = node.answerOption || [];
   if (options.some((o) => o.valueCoding?.system)) out.add('the code system of the answer options');
@@ -82,7 +89,8 @@ function unheld(node, { calculated, group = false }) {
   if (node.answerOption?.some((o) => o.extension?.length)) out.add('the extra settings of the answer options');
   if ([FHIR.minOccurs, FHIR.maxOccurs].some((url) => fhirExt(node, url).some((e) => !e._valueInteger))) out.add('the limits on the number of entries');
   if (node.readOnly && !calculated) out.add('the read-only setting');
-  for (const [field, what] of [['prefix', 'the prefix'], ['definition', 'the definition'], ['code', 'the code'], ['disabledDisplay', 'the disabled display']]) if (node[field]?.length) out.add(what);
+  for (const [field, what] of [['prefix', 'the prefix'], ['definition', 'the definition'], ['disabledDisplay', 'the disabled display']]) if (node[field]?.length) out.add(what);
+  if (group && node.code?.length) out.add('the code');
   return [...out];
 }
 const nowhere = (what, list) => `For ${what}: no ODM form here for ${list.join(', ')}; not exported.`;
@@ -203,7 +211,7 @@ export function toOdm(q, opts = {}) {
   const emitItem = (item, ref) => {
     const m = stored(item, 'item', null);
     const type = item.type;
-    if (type === 'display') { warn(item.linkId, `"${item.linkId}" is a note: ODM has no static text, so it is not exported.`); return; }
+    if (type === 'display') { warn(item.linkId, isHelp(item) ? `"${item.linkId}" is a help text of no question (the help of a group, for example): ODM has no place for it, so it is not exported.` : `"${item.linkId}" is a note: ODM has no static text, so it is not exported.`); return; }
     const oid = unique('item', m?.oid ?? `I.${item.linkId}`, !!m?.oid);
     oidOf.set(item.linkId, oid);
     const choice = type === 'choice' || type === 'open-choice';
@@ -251,12 +259,14 @@ export function toOdm(q, opts = {}) {
 
     const listOid = choice ? listFor(item, choice ? (stored(item, 'codelist')?.dataType ?? 'text') : '') : null;
     const showQuestion = item.text && (m?.hasQuestion || item.text !== (m?.name ?? item.linkId));
+    const help = item.item?.find(isHelp);
     const body = [
+      help ? wrap('Description', texts(help.text, help), '      ') : '',
       showQuestion ? wrap('Question', texts(item.text, item), '      ') : '',
       ...(sameKind ? (m?.units || []) : []).filter((u) => units.some((x) => x.oid === u)).map((u) => `      <MeasurementUnitRef MeasurementUnitOID="${esc(u)}"/>`),
       ...rangeXml,
       listOid ? `      <CodeListRef CodeListOID="${esc(listOid)}"/>` : '',
-      ...((m?.aliases || []).map((a) => `      <Alias Context="${esc(a.context)}" Name="${esc(a.name)}"/>`)),
+      ...(aliasesOf(item.code || [], m).map((a) => `      <Alias Context="${esc(a.context)}" Name="${esc(a.name)}"/>`)),
     ].filter(Boolean);
     const attrs = `OID="${esc(oid)}" Name="${esc(m?.name ?? id(item.linkId))}" DataType="${esc(dataType)}"${length !== undefined && length !== null && length !== '' ? ` Length="${esc(length)}"` : ''}${digits !== undefined && digits !== null ? ` SignificantDigits="${esc(digits)}"` : ''}${attrsOf(m?.attrs)}`;
     itemDefs.push(body.length ? `    <ItemDef ${attrs}>\n${body.join('\n')}\n    </ItemDef>` : `    <ItemDef ${attrs}/>`);
