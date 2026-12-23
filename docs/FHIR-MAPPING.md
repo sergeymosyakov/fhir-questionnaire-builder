@@ -782,7 +782,7 @@ Converter: `js/fhir/converters/odm/` (import: Questionnaires ▾ → From file�
 | ODM | FHIR | Notes |
 |---|---|---|
 | `FormDef` (one) | the questionnaire; its name is the `title` and is kept in `fhir-qb.app/odm/form` | several forms: one top-level group each (`fhir-qb.app/odm/formdef`) |
-| `ItemGroupDef` | `item` of type `group`; `Repeating="Yes"` → `repeats` | `ItemGroupRef` order; the description is the text, the name is kept |
+| `ItemGroupDef` | `item` of type `group`; `Repeating="Yes"` → `repeats` | `ItemGroupRef` order, its `Mandatory="Yes"` → `required`; the description is the text, the name is kept |
 | `ItemDef` / `ItemRef` | `item`; `Mandatory="Yes"` → `required` | `Question` text is the label; OID is the `linkId` |
 | `DataType` | `text`/`string` → `string` (`text` when `Length` > 255), `integer`, `float`/`double` → `decimal`, `date`, `time`, `datetime` → `dateTime`, `boolean`, `URI` → `url` | partial dates, intervals, binary → `string` with a report |
 | `Length` / `SignificantDigits` | `maxLength` / `maxDecimalPlaces` | kept to write back |

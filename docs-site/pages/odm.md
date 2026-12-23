@@ -19,7 +19,7 @@ pick your file. The converter maps ODM concepts to FHIR:
   the order of their order numbers, and a group marked repeating can be repeated. When a
   file has several forms, each form becomes a group that holds its groups.
 - **Questions** — the question text becomes the label; the name is used when there is
-  none. A question that is marked mandatory is required.
+  none. A question or item group that is marked mandatory is required.
 - **Data types** — `text` and `string` → text (a `text` longer than 255 characters is a
   multi-line box), `integer`, `float` and `double` → number, `date`, `time`, `datetime`,
   `boolean`, `URI`. The length becomes the maximum length and the number of significant
@@ -70,7 +70,9 @@ lists what ODM cannot hold; you can export anyway.
 
 - **Structure** — the questionnaire becomes one form. Each top-level group is an item
   group; questions outside a group are put in a group of their own. ODM item groups do
-  not nest, so a group inside a group is written as a group of its own.
+  not nest, so a group inside a group is written as a group of its own. A required
+  group (other than one that stands for a whole form) is written as mandatory, and so is the group made for loose questions when one of
+  them is required.
 - **Questions** — each question becomes an item with its data type, length and mandatory
   flag; a choice question gets a code list (identical lists are written once). Limits set
   in the builder (minimum and maximum) become hard range checks. A rule from an imported

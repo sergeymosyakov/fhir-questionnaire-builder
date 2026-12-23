@@ -1,4 +1,5 @@
 // What ODM import and export cannot carry is said, not dropped silently.
+import { APP_URL } from '../js/fhir/urls/app.js';
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { parseOdm, validateOdm, fromFHIR } from '../js/fhir/converters/odm/index.js';
@@ -49,6 +50,10 @@ describe('export', () => {
     expect(said(issues, 'n', /minimum value/)).toBe(true);
     const meta = []; fromFHIR({ resourceType: 'Questionnaire', status: 'draft', title: 'T', url: 'http://x', name: 'n', contained: [{ resourceType: 'ValueSet' }], item: q({}) }, { issues: meta });
     expect(meta.map((i) => i.message).join(' ')).toMatch(/name, url, contained/);
+  });
+  it('names the required flag of a form', () => {
+    const form = { linkId: 'f', type: 'group', text: 'F', required: true, item: q({}), extension: [{ url: `${APP_URL.odmNs}formdef`, valueString: JSON.stringify({ oid: 'F1', name: 'F' }) }] };
+    expect(said(exportIssues([form]), 'f', /the required flag/)).toBe(true);
   });
   it('is quiet about a plain question', () => { expect(exportIssues(q({ required: true, maxLength: 5 }))).toEqual([]); });
   it('is quiet about the sample read back and written again', () => {

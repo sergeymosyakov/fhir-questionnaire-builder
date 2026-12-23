@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import fhirpath from 'fhirpath';
 import { parseOdm, validateOdm, toFHIR, fromFHIR } from '../js/fhir/converters/odm/index.js';
+import { APP_URL } from '../js/fhir/urls/app.js';
 import { rangeCheckPath } from '../js/fhir/converters/odm/to-fhir.js';
 import { FHIR } from '../js/fhir/urls/fhir.js';
 
@@ -453,5 +454,39 @@ describe('review fixes: valid output, safe expressions, identifiers kept', () =>
     const msg = issues.map((i) => i.message).join('\n');
     expect(msg).toMatch(/group "g" the show-when condition/);
     expect(msg).toMatch(/several answers/);
+  });
+});
+
+describe('toOdm: a required group', () => {
+  const flags = (q) => [...back(q).matchAll(/<ItemGroupRef ItemGroupOID="[^"]*" OrderNumber="\d+" Mandatory="(Yes|No)"/g)].map((m) => m[1]);
+  const group = (extra = {}, item = {}) => ({ resourceType: 'Questionnaire', status: 'draft', item: [{ linkId: 'g', type: 'group', text: 'G', ...extra, item: [{ linkId: 'a', type: 'string', text: 'A', ...item }] }] });
+  it('is mandatory only when it is required', () => {
+    expect(flags(group())).toEqual(['No']);
+    expect(flags(group({ required: false }))).toEqual(['No']);
+    expect(flags(group({ required: true }))).toEqual(['Yes']);
+  });
+  it('the group made for loose questions is mandatory when one of them is', () => {
+    const loose = (required) => ({ resourceType: 'Questionnaire', status: 'draft', item: [{ linkId: 'a', type: 'string', text: 'A', required }] });
+    expect(flags(loose(true))).toEqual(['Yes']);
+    expect(flags(loose(false))).toEqual(['No']);
+  });
+  it('an imported group keeps its flag, and follows the builder after a change', () => {
+    const q = conv().q;
+    expect(flags(q)).toEqual(['Yes', 'No']);
+    expect(find(q.item, 'IG.AE').required).toBeUndefined();
+    const g = find(q.item, 'IG.DM');
+    expect(g.required).toBe(true);
+    delete g.required;
+    expect(flags(q)[0]).toBe('No');
+  });
+  it('an imported empty mandatory group is not required, and is written back as mandatory', () => {
+    const xml = '<?xml version="1.0"?><ODM xmlns="http://www.cdisc.org/ns/odm/v1.3" ODMVersion="1.3.2"><Study OID="S"><MetaDataVersion OID="M" Name="M"><FormDef OID="F" Name="F" Repeating="No"><ItemGroupRef ItemGroupOID="E" Mandatory="Yes"/></FormDef><ItemGroupDef OID="E" Name="E" Repeating="No"/></MetaDataVersion></Study></ODM>';
+    const q = toFHIR(parseOdm(xml), {});
+    expect(find(q.item, 'E').required).toBeUndefined();
+    expect(flags(q)).toEqual(['Yes']);
+  });
+  it('a group stored by an earlier import keeps the flag it was imported with', () => {
+    const old = group({ extension: [{ url: `${APP_URL.odmNs}itemgroup`, valueString: JSON.stringify({ oid: 'G', name: 'G', refMandatory: true }) }] });
+    expect(flags(old)).toEqual(['Yes']);
   });
 });
