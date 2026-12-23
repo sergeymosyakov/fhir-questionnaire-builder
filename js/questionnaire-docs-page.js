@@ -249,6 +249,11 @@ function renderItem(entry) {
   const children = [head];
   const tt = translationList(entry.translations);
   if (tt) children.push(tt);
+  if (entry.help) {
+    children.push(el('p', { className: 'qdoc-detail', testid: 'qdoc-help-text', text: `Help: ${entry.help.text}` }));
+    const htt = translationList(entry.help.translations);
+    if (htt) children.push(htt);
+  }
   if (entry.appearance) children.push(renderAppearance(entry.appearance));
   if (entry.readOnlyWhen) {
     const p = el('p', { className: 'qdoc-detail' });

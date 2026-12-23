@@ -17,6 +17,7 @@ import { FHIR } from './urls/fhir.js';
 import { cqfExpressionExt } from './cqf-expression.js';
 import { joinCodes, splitCodes } from './checklist-codec.js';
 import { W3C_URL } from './urls/w3c.js';
+import { helpKeyOf } from './converters/help-item.js';
 
 // Escape text for embedding in XHTML
 function _esc(s) {
@@ -28,7 +29,7 @@ function _esc(s) {
 const _helpItems = new WeakMap(); // synthesized help item -> its parent's id, for the duplicate-id pass
 function _helpTextItem(node) {
   const item = {
-    linkId: node._helpLinkId || node.id + '-help',
+    linkId: helpKeyOf(node),
     text: node._helpText,
     type: 'display',
     extension: [{ url: FHIR.itemControl, valueCodeableConcept: { coding: [{ system: FHIR.itemControlCS, code: 'help' }] } }],

@@ -54,8 +54,9 @@ test.describe('ODM import', () => {
     await loadOdm(page, SAMPLE_XML);
     const subject = page.locator('[data-preview-id="I.SUBJID"]');
     await expect(subject).toBeVisible({ timeout: 15_000 });
-    await page.locator('[data-preview-id="I.SUBJID-help"]').getByTestId('display-itemcontrol-help-toggle').click(); // a translated help text is a row of its own
-    await expect(page.getByTestId('display-itemcontrol-help-content').first()).toContainText('enrolment card');
+    await expect(page.locator('[data-preview-id="I.SUBJID-help"]')).toHaveCount(0); // the button is on the question itself
+    await subject.getByTestId('display-itemcontrol-help-toggle').click();
+    await expect(subject.getByTestId('display-itemcontrol-help-content')).toContainText('enrolment card');
   });
 
   test('a range check is a rule: an age under 18 fails it, 30 passes it', async ({ page }) => {
@@ -125,6 +126,9 @@ test.describe('ODM import', () => {
     await page.getByTestId('lang-menu-item-fr').click();
     await expect(page.locator('[data-preview-id="I.AGE"]')).toContainText('Âge (années)');
     await expect(page.locator('[data-preview-id="IG.DM"]')).toContainText('À propos du participant');
+    const subject = page.locator('[data-preview-id="I.SUBJID"]');
+    await subject.getByTestId('display-itemcontrol-help-toggle').click();
+    await expect(subject.getByTestId('display-itemcontrol-help-content')).toContainText('carte d’inclusion');
   });
 
   test('a file that is not ODM is refused with a message', async ({ page }) => {

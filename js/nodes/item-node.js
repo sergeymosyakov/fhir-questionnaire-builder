@@ -131,7 +131,7 @@ export class ItemNode extends BaseNode {
     const body = document.createElement('div');
     body.className = 'item-body';
     body.appendChild(label);
-    if (this._helpText) body.appendChild(this._buildHelpToggle(c => { c.textContent = this._helpText; }, { spaced: true }));
+    if (this._helpText) body.appendChild(this._buildAttachedHelp(rc));
     if (optionalBadge) body.appendChild(optionalBadge);
     this._buildSupportLinks(body, rc);
     this._buildVisHint(body, rc);

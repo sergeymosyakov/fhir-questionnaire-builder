@@ -4,7 +4,7 @@
 import { nextId } from '../id.js';
 import * as explainModal from '../ui/modals/explain-modal.js';
 import { uiStr } from '../preview/render-ctx.js';
-import { AppEvents } from '../events.js';
+import { AppEvents, EventState } from '../events.js';
 import { defaultBus } from '../core/events/bus.js';
 import { sanitizeHtml } from '../core/html-sanitizer.js';
 import { renderMarkdownInline } from '../core/markdown.js';
@@ -12,6 +12,7 @@ import { compareValue } from '../eval.js';
 import { isDescendant, isUnsafeKey } from '../utils.js';
 import { parseRenderStyle } from '../fhir/render-style.js';
 import { describeExpression } from '../fhir/expr-builder/describe-expression.js';
+import { helpKeyOf } from '../fhir/converters/help-item.js';
 // Structured enableWhen breakdown: each condition with expected/actual + pass.
 // Shared by the tooltip audit string and the click-to-explain modal.
 export function buildEnableWhenRows(enableWhen, enableBehavior, getAll) {
@@ -116,6 +117,7 @@ export class BaseNode {
    * null value = delete the key from node; any other value = assign to node.
    */
   applyPatch(patch) {
+    if (patch._helpText === null && this._helpText) this._dropHelpTranslations();
     for (const [key, val] of Object.entries(patch)) {
       if (isUnsafeKey(key)) continue;
       if (val === null) delete this[key];
@@ -528,6 +530,27 @@ export class BaseNode {
     else el.textContent = this.title;
   }
 
+  get helpKey() { return helpKeyOf(this); }
+
+  /** The help text in the language shown (its translation, else as written). */
+  helpText(rc) {
+    const items = rc?.activeLanguage ? rc.translations?.[rc.activeLanguage]?.items : null;
+    return (items && Object.hasOwn(items, this.helpKey) && items[this.helpKey]) || this._helpText;
+  }
+
+  // the translations of a removed help text go with it, else a new text would show them
+  _dropHelpTranslations() {
+    const questDoc = EventState.get(AppEvents.APP_CONTEXT_READY)?.questDoc;
+    const key = this.helpKey;
+    const isTaken = nodes => !!nodes?.some(n => n.id === key || (n !== this && n._helpText && n.helpKey === key) || isTaken(n.children));
+    if (isTaken(questDoc?.tree)) return; // an item or another help text holds that linkId: the translations are its own
+    for (const store of Object.values(questDoc?.translations || {})) delete store.items?.[key];
+  }
+
+  _buildAttachedHelp(rc) {
+    return this._buildHelpToggle(c => { c.textContent = this.helpText(rc); }, { spaced: true });
+  }
+
   // Build the label element. Overridden in GroupNode, ItemNode, DisplayNode.
   // rc is optional — passed during preview render for translation lookup.
   // item-label marks this as the row's label span for CSS, independent of DOM position.
@@ -614,7 +637,7 @@ export class BaseNode {
     const body = document.createElement('div');
     body.className = 'item-body';
     body.appendChild(label);
-    if (this._helpText) body.appendChild(this._buildHelpToggle(c => { c.textContent = this._helpText; }, { spaced: true }));
+    if (this._helpText) body.appendChild(this._buildAttachedHelp(rc));
     this._buildSupportLinks(body, rc);
     this._buildVisHint(body, rc);
     row.appendChild(body);

@@ -329,7 +329,7 @@ Split out of `docs/CONTEXT.md` (see that file for the rest of the architecture d
 | `js/fhir/converters/odm/validate.js` | `validateOdm(model) → Issue[]` — no form, references to undefined groups/items/code lists/methods/conditions, several MetaDataVersions, external lists with no address, unsupported data types |
 | `js/fhir/converters/odm/to-fhir.js` | `toFHIR(model, opts) → Questionnaire` — forms/item groups/items/code lists, range checks as questionnaire-constraint (`rangeCheckPath`), other languages as translations, `MethodDef`/`ConditionDef` as calculated/show expressions (via `expression.js`), external code lists as value sets; originals kept in `fhir-qb.app/odm/*` extensions |
 | `js/fhir/converters/odm/codes.js` | ODM `Alias` whose `Context` is a code-system address ↔ `item.code` (`aliasesOf`, `isCodeAlias`) |
-| `js/fhir/converters/help-item.js` | `isHelp` / `helpItem` — the help text of a question as a nested FHIR item, shared by the converters |
+| `js/fhir/converters/help-item.js` | `isHelp` / `helpItem` / `helpKeyOf` — the help text of a question as a nested FHIR item and the linkId it travels under, shared by the converters and the builder |
 | `js/fhir/converters/odm/expression.js` | `methodPath` / `conditionPath` — an ODM `FormalExpression` in XPath (items named by OID) as FHIRPath, through the XLSForm translator |
 | `js/ui/modals/odm-version-modal.js` | `odmVersionModal.open(versions) → Promise<oid\|null>` — which MetaDataVersion of an ODM file to import |
 | `js/fhir/converters/odm/from-fhir.js` | `toOdm(q, { issues?, now? }) → ODM 1.3.2 XML` (exported as `fromFHIR`) — one study/event/form, item groups (nested groups flattened), items, code lists; stored originals written back while they still hold |
@@ -725,6 +725,7 @@ Split out of `docs/CONTEXT.md` (see that file for the rest of the architecture d
 | `tests/item-media-roundtrip.test.js` | Unit tests — itemMedia kept on questions, notes and groups |
 | `tests/odm-xml.test.js` | Unit tests — the XML reader (attributes, entities, CDATA, namespaces, refused input, DOCTYPE) |
 | `tests/odm-help-codes.test.js` | Unit tests — ODM Description ↔ help text, Alias ↔ question code |
+| `tests/translate-help.test.js` | Unit tests — an attached help text in the translation review table and the documentation |
 | `tests/odm.test.js` | Unit tests — ODM parse, validation, import, export and the round trip of the sample |
 | `tests/xlsform-translations.test.js` | Unit tests — XLSForm language columns are FHIR translations (label, hint, options) and come back from them (edited, removed, added) |
 | `tests/status-badge-entries.test.js` | Unit tests — the form PASS/FAIL badge counts constraints, required and range rules of items inside repeat entries, each on its own entry |
