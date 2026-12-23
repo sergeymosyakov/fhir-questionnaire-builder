@@ -98,7 +98,7 @@ describe('REDCapCompatValidator', () => {
     const q = makeQ([
       group('f', 'F', [
         item('q2', 'Q2', 'string', {
-          enableWhenExpression: { language: 'text/fhirpath', expression: "%resource.item.where(linkId='q1').answer.value = true" },
+          extension: [{ url: FHIR.enableWhenExpression, valueExpression: { language: 'text/fhirpath', expression: "%resource.item.where(linkId='q1').answer.value = true" } }],
         }),
       ]),
     ]);

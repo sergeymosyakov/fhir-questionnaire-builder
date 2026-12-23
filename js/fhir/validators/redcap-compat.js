@@ -9,23 +9,46 @@
 import { Validator } from './base.js';
 import { FHIR } from '../urls/fhir.js';
 import { APP_URL } from '../urls/app.js';
+import { branchingOf, calcOf, checkboxIdsOf, unwritableCondition } from '../converters/redcap/from-fhir.js';
+import { canTranspile } from '../converters/redcap/calc-transpiler.js';
 import { TEXT_VALIDATION_EXT } from '../converters/redcap/validation-types.js';
 
 const _ITEM_CTRL = FHIR.itemControl;
 const RC         = APP_URL.redcapNs;
 
-// SDC / FHIR extensions that have no REDCap equivalent
-const UNSUPPORTED_EXTS = new Set([
-  FHIR.answerExpression,
-  FHIR.initialExpression,
-  FHIR.choiceColumn,
-  FHIR.itemContext,
-  FHIR.constraint,
-  FHIR.variable,
-  FHIR.variableSdc,
-  FHIR.itemPopulationContext,
-  FHIR.itemExtractionContext,
-]);
+// extensions the exporter turns into REDCap, or that have a check of their own below
+const HANDLED_EXTS = new Set([_ITEM_CTRL, FHIR.calculatedExpression, FHIR.minValue, FHIR.maxValue, FHIR.enableWhenExpression, FHIR.hidden, FHIR.hiddenSdc, FHIR.initialExpression, FHIR.minLength, FHIR.regex]);
+const METADATA = ['url', 'name', 'version', 'identifier', 'publisher', 'description', 'purpose', 'copyright', 'contact', 'useContext', 'jurisdiction', 'code', 'contained'];
+
+// a REDCap dropdown: one answer only
+const isDropDown = (item) => !!item.extension?.some((e) => e?.url === _ITEM_CTRL && e.valueCodeableConcept?.coding?.[0]?.code === 'drop-down');
+
+/** Settings of an item or group that the Data Dictionary export does not write, in words. */
+function unwritten(item) {
+  const has = (...urls) => (item.extension || []).some((e) => urls.includes(e?.url));
+  const group = item.type === 'group';
+  const out = [];
+  if (has(FHIR.hidden, FHIR.hiddenSdc)) out.push('the hidden flag');
+  if (has(FHIR.enableWhenExpression)) out.push('the FHIRPath show-when condition (no branching logic for it)');
+  if (item.initial?.length || has(FHIR.initialExpression) || item.answerOption?.some((o) => o.initialSelected)) out.push('the initial value');
+  if (item.readOnly && !has(FHIR.calculatedExpression) && item.type !== 'display') out.push('the read-only setting');
+  if (item._readOnly?.extension?.length) out.push('the read-only condition');
+  if (item.maxLength) out.push('the maximum length');
+  if (has(FHIR.minLength)) out.push('the minimum length');
+  if (has(FHIR.regex)) out.push('the pattern');
+  if (item.prefix) out.push('the prefix');
+  if (item.definition) out.push('the definition');
+  if (item.repeats && (isDropDown(item) || !['choice', 'open-choice'].includes(item.type))) out.push('the repetition');
+  if (item.answerOption?.some((o) => o.valueCoding?.system)) out.push('the code system of the answer options');
+  if (item._text?.extension?.length) out.push('the translations or text formatting');
+  if (item.answerOption?.some((o) => o.extension?.length || o._valueCoding?._display || o._valueString)) out.push('the extra settings of the answer options (scores, translations)');
+  if (item.answerConstraint && item.answerConstraint !== 'optionsOnly') out.push('the answer constraint');
+  if (item.disabledDisplay) out.push('the disabled display');
+  if (!group && unwritableCondition(item)) out.push('the current show-when condition (it compares a quantity or a reference)');
+  if (group && item.enableWhen?.length) out.push('the show-when condition of the group (its fields are always shown)');
+  if (group && item.required) out.push('the required flag');
+  return out;
+}
 
 /** Recursively walk FHIR item array. cb(item, depth) called for each item. */
 function walk(items, cb, depth = 0) {
@@ -57,6 +80,7 @@ export class REDCapCompatValidator extends Validator {
 
     // Track max group nesting depth
     let maxGroupDepth = 0;
+    const checkboxIds = checkboxIdsOf(questJson.item);
 
     walk(questJson.item, (item, depth) => {
       const id = item.linkId || '(unknown)';
@@ -72,10 +96,15 @@ export class REDCapCompatValidator extends Validator {
         }
       }
 
+      const lost = unwritten(item);
+      const extra = [...new Set((item.extension || []).map((e) => e?.url).filter((u) => u && !u.startsWith(RC) && !HANDLED_EXTS.has(u)))];
+      for (const url of extra) issues.push({ severity: 'warning', nodeId: id, message: `"${item.text || id}": extension "${url.split('/').pop()}" has no REDCap equivalent and will be dropped.` });
+      if (lost.length) issues.push({ severity: 'warning', nodeId: id, message: `"${item.text || id}": not written to REDCap: ${lost.join(', ')}.` });
+
       if (item.type === 'group') return; // rest of checks for field items only
 
       // ── answerValueSet by URL ─────────────────────────────────────────
-      if (item.answerValueSet && !hasRcOrigin(item)) {
+      if (item.answerValueSet) {
         issues.push({
           severity: 'error', nodeId: id,
           message: `"${item.text || id}": answerValueSet by URL ("${item.answerValueSet}") cannot be represented in REDCap — choices must be inline. The field will be exported with empty choices.`,
@@ -83,18 +112,10 @@ export class REDCapCompatValidator extends Validator {
       }
 
       // ── item.code ─────────────────────────────────────────────────────
-      if (item.code && item.code.length > 0 && !hasRcOrigin(item)) {
+      if (item.code && item.code.length > 0) {
         issues.push({
           severity: 'warning', nodeId: id,
           message: `"${item.text || id}": item.code (FHIR Coding) has no REDCap equivalent and will be dropped.`,
-        });
-      }
-
-      // ── enableWhen with FHIRPath expression ───────────────────────────
-      if (item.enableWhenExpression && !hasRcOrigin(item)) {
-        issues.push({
-          severity: 'warning', nodeId: id,
-          message: `"${item.text || id}": FHIRPath-based enableWhenExpression cannot be translated to REDCap branching logic. The branching condition will be lost.`,
         });
       }
 
@@ -110,48 +131,41 @@ export class REDCapCompatValidator extends Validator {
         }
       }
 
-      // ── Unsupported extensions ────────────────────────────────────────
-      if (!hasRcOrigin(item)) {
-        for (const e of item.extension || []) {
-          if (UNSUPPORTED_EXTS.has(e?.url)) {
-            const shortName = e.url.split('/').pop();
-            issues.push({
-              severity: 'warning', nodeId: id,
-              message: `"${item.text || id}": extension "${shortName}" has no REDCap equivalent and will be dropped.`,
-            });
-          }
-        }
-      }
-
       // ── Item types with no REDCap equivalent ──────────────────────────
-      if (!hasRcOrigin(item)) {
-        if (item.type === 'reference') {
-          issues.push({
-            severity: 'warning', nodeId: id,
-            message: `"${item.text || id}": type "reference" (FHIR resource reference) has no REDCap equivalent — will be exported as a text field.`,
-          });
-        }
-        if (item.type === 'quantity') {
-          issues.push({
-            severity: 'warning', nodeId: id,
-            message: `"${item.text || id}": type "quantity" (value + unit) has no direct REDCap equivalent — will be exported as a text field. Consider splitting into two fields.`,
-          });
-        }
+      if (item.type === 'open-choice') {
+        const lost = isDropDown(item) ? 'the free answer is not exported' : 'it is exported as a text field, where neither the options nor the free answer work';
+        issues.push({ severity: 'warning', nodeId: id, message: `"${item.text || id}": REDCap has no choice with a free answer — ${lost}.` });
+      }
+      if (item.type === 'reference') {
+        issues.push({
+          severity: 'warning', nodeId: id,
+          message: `"${item.text || id}": type "reference" (FHIR resource reference) has no REDCap equivalent — will be exported as a text field.`,
+        });
+      }
+      if (item.type === 'quantity') {
+        issues.push({
+          severity: 'warning', nodeId: id,
+          message: `"${item.text || id}": type "quantity" (value + unit) has no direct REDCap equivalent — will be exported as a text field. Consider splitting into two fields.`,
+        });
       }
 
-      // ── calculatedExpression (inform, not block) ──────────────────────
-      if (!hasRcOrigin(item)) {
-        const calcExt = (item.extension || []).find(
-          e => e?.url === FHIR.calculatedExpression
-        );
-        if (calcExt) {
-          issues.push({
-            severity: 'warning', nodeId: id,
-            message: `"${item.text || id}": calculatedExpression uses FHIRPath — stored as a REDCap calc formula annotation. Manual adjustment in REDCap will be required.`,
-          });
-        }
+      // ── formulas and branching logic written from the builder ─────────
+      const calc = calcOf(item);
+      const formula = item.extension?.find((e) => e?.url === `${RC}calc-expression`)?.valueString;
+      if (formula && !calc && !canTranspile(formula)) {
+        issues.push({ severity: 'warning', nodeId: id, message: `"${item.text || id}": the imported formula is not written, because the question is not a decimal number any more.` });
+      }
+      if (calc?.fhirpath) {
+        issues.push({ severity: 'warning', nodeId: id, message: `"${item.text || id}": the calculation is written as a FHIRPath formula, which REDCap cannot run. Rewrite it in REDCap.` });
+      }
+      if (branchingOf(item, checkboxIds).replaced) {
+        issues.push({ severity: 'warning', nodeId: id, message: `"${item.text || id}": the imported branching logic, which was never applied here, is replaced by the conditions set in the builder.` });
       }
     });
+
+    const metadata = METADATA.filter((f) => questJson[f]?.length);
+    if (questJson.extension?.some((e) => e?.url && !e.url.startsWith(RC) && !e.url.endsWith('builder-target-version'))) metadata.push('extensions');
+    if (metadata.length) issues.push({ severity: 'warning', nodeId: '', message: `The questionnaire's ${metadata.join(', ')} cannot be written to a Data Dictionary.` });
 
     return issues;
   }

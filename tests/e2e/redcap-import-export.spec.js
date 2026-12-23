@@ -33,6 +33,7 @@ import path from 'path';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'url';
 import { clickAddRootGroup } from './helpers/builder.js';
+import { parseCSV } from '../../js/fhir/converters/redcap/parse-csv.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SAMPLE_CSV  = path.resolve(__dirname, '../../sampledata/redcap-clinical-demo.csv');
@@ -245,5 +246,30 @@ test.describe('REDCap text validation round trip', () => {
     const text = readFileSync(await download.path(), 'utf8');
     expect(text).toMatch(/^mail,.*,email,/m);
     expect(text).toMatch(/^visit,.*,date_dmy,/m);
+  });
+});
+
+test.describe('REDCap CSV round trip', () => {
+  test('an untouched import exports the same conditions, formulas, choices and names', async ({ page }) => {
+    await freshStart(page);
+    await loadREDCapCSV(page, SAMPLE_CSV);
+    await expect(page.locator('[data-node-id]').first()).toBeVisible({ timeout: 15_000 });
+    await openDropdownItem(page, 'export-btn', 'export-quest-item');
+    await pickCustomSelect(page, 'save-format-select', 'redcap');
+    await page.getByTestId('saveFormatModalApply').click();
+    // a general (not REDCap) warning of the sample opens the report
+    await expect(validateModalBody(page)).toContainText('No issues found');
+    await page.getByTestId('validate-export-btn').click();
+    const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('prompt-save').click()]);
+    // a section header may repeat on each field or sit on the first one only: carried down before comparing
+    const pick = (text) => {
+      let form; let header = '';
+      return parseCSV(text).map((r) => {
+        if (r.form !== form) { form = r.form; header = ''; }
+        header = r.sectionHeader || header;
+        return [r.variable, r.form, header, r.fieldType, r.choices, r.branchingLogic];
+      });
+    };
+    expect(pick(readFileSync(await download.path(), 'utf8'))).toEqual(pick(readFileSync(SAMPLE_CSV, 'utf8')));
   });
 });
