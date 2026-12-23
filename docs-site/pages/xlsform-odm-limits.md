@@ -114,12 +114,12 @@ The export compatibility report lists these; you can still export.
 - A range check that cannot be converted is **kept** but not checked. When an `OID` (the
   identifier of a form, group, question or list) is defined twice, the last definition
   wins.
-- **Kept:** attributes the builder has no field for, `Alias` elements of questions (an
-  alternative name, such as an SDTM variable, a standard name used in clinical-trial
-  submissions), measurement-unit definitions and the
+- **Kept:** attributes the builder has no field for, `Alias` elements of questions that
+  are not codes (an alternative name, such as an SDTM variable, a standard name used in
+  clinical-trial submissions), measurement-unit definitions and the
   study events; they are written back on export but do nothing in the builder.
 - **Dropped:** the `Alias` and rank of code-list entries, the `Alias` of forms, groups,
-  code lists and study events, the descriptions of questions and code lists, the archive
+  code lists and study events, the descriptions of code lists, the archive
   layout of forms; the `Role`,
   `KeySequence` and `ImputationMethodOID` of a question in a group (what the question
   is used for in the study); the Define-XML parts (`ValueListDef`, `WhereClauseDef`,
@@ -139,9 +139,11 @@ The export compatibility report lists these; you can still export.
   of a repeating question, a calculated number of entries, the read-only condition, and
   the questionnaire's own details. These are reported.
 - **Dropped:** hidden flags, item controls, initial values, the minimum length and
-  pattern rules, the prefix, definition and code of a question, a read-only setting,
-  the extra settings and the code system of answer options, items nested under a
-  question (help text included), constraints on a group, text formatting, the limits on
+  pattern rules, the prefix and definition of a question, the code of a group, the
+  display name of a question's code and a code without a code system, a read-only
+  setting, the extra settings and the code system of answer options, items nested under a
+  question other than its first help text, the help text of a group, a condition on a
+  help text, constraints on a group, text formatting, the limits on
   the number of entries, the questionnaire's address, name, version and contained
   resources, translations of the title and of constraint messages, and any other
   extension.

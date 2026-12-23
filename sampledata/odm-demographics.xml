@@ -46,6 +46,10 @@
         <ItemRef ItemOID="I.AENOTE" OrderNumber="4" Mandatory="No" CollectionExceptionConditionOID="C.MILD"/>
       </ItemGroupDef>
       <ItemDef OID="I.SUBJID" Name="SUBJID" DataType="text" Length="12" SDSVarName="SUBJID">
+        <Description>
+          <TranslatedText xml:lang="en">The number printed on the enrolment card.</TranslatedText>
+          <TranslatedText xml:lang="fr">Le numéro imprimé sur la carte d’inclusion.</TranslatedText>
+        </Description>
         <Question>
           <TranslatedText xml:lang="en">Subject identifier</TranslatedText>
           <TranslatedText xml:lang="fr">Identifiant du sujet</TranslatedText>
@@ -66,6 +70,7 @@
           <ErrorMessage><TranslatedText xml:lang="en">An age above 100 is unusual: please check.</TranslatedText></ErrorMessage>
         </RangeCheck>
         <Alias Context="SDTM" Name="DM.AGE"/>
+        <Alias Context="http://loinc.org" Name="30525-0"/>
       </ItemDef>
       <ItemDef OID="I.SEX" Name="SEX" DataType="text" Length="1">
         <Question>

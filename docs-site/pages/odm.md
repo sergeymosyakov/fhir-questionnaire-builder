@@ -20,6 +20,11 @@ pick your file. The converter maps ODM concepts to FHIR:
   file has several forms, each form becomes a group that holds its groups.
 - **Questions** — the question text becomes the label; the name is used when there is
   none. A question or item group that is marked mandatory is required.
+- **Help texts** — the description of a question becomes its help button (with its
+  translations).
+- **Question codes** — an `Alias` whose `Context` is the web or `urn:` address of a code
+  system (for example `http://loinc.org`) becomes a code of the question; its `Name` is
+  the code. Other aliases, such as SDTM names, are only kept.
 - **Data types** — `text` and `string` → text (a `text` longer than 255 characters is a
   multi-line box), `integer`, `float` and `double` → number, `date`, `time`, `datetime`,
   `boolean`, `URI`. The length becomes the maximum length and the number of significant
@@ -53,7 +58,7 @@ pick your file. The converter maps ODM concepts to FHIR:
   becomes a rule on the answer, with the error message of the check. A **hard** check is
   an error that fails the form; a **soft** check is a warning. An empty answer passes.
 - **Languages** — the texts of the first language are shown; the texts of other languages
-  (questions, group descriptions, decoded answers) become translations, so the preview's
+  (questions, help texts, group descriptions, decoded answers) become translations, so the preview's
   language menu can switch to them.
 - **What is kept** — study, form, group and item attributes the builder has no field for,
   aliases (such as SDTM names) and the study events are stored with the form so an
@@ -78,6 +83,10 @@ lists what ODM cannot hold; you can export anyway.
   in the builder (minimum and maximum) become hard range checks. A rule from an imported
   range check is written back as that check while it still says what it said; a rule you
   added yourself has no ODM form and is reported.
+- **Help texts and codes** — the help text of a question is written as its
+  description, and each code of a question as an `Alias` (the code system as `Context`,
+  the code as `Name`). The display name of a code is not written, and a code without a
+  code system cannot be; both are reported.
 - **Show conditions** — a condition on when a question or group is shown is written as a
   collection condition: ODM text that says when the question is *not* collected
   (`not(...)`, with the questions named by their identifiers). A condition that came

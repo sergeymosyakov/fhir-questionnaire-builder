@@ -56,7 +56,7 @@ export function parseOdm(text, opts = {}) {
     items.set(oid, {
       oid, name: attr(el, 'Name') || oid, dataType: (attr(el, 'DataType') || 'text').trim(),
       length: attr(el, 'Length'), significantDigits: attr(el, 'SignificantDigits'),
-      question: textsOf(kid(el, 'Question')),
+      question: textsOf(kid(el, 'Question')), description: textsOf(kid(el, 'Description')),
       codeListOid: attr(kid(el, 'CodeListRef'), 'CodeListOID'),
       rangeChecks: kids(el, 'RangeCheck').map((r) => ({
         comparator: (attr(r, 'Comparator') || '').trim().toUpperCase(), softHard: (attr(r, 'SoftHard') || 'Soft').trim(),

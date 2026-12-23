@@ -6,6 +6,8 @@ import { langColumn } from '../xlsform/lang.js';
 import { methodPath, conditionPath } from './expression.js';
 import { FHIR } from '../../urls/fhir.js';
 import { APP_URL } from '../../urls/app.js';
+import { helpItem } from '../help-item.js';
+import { isCodeAlias } from './codes.js';
 
 const NS = APP_URL.odmNs;
 const odmExt = (name, value) => ({ url: NS + name, valueString: JSON.stringify(value) });
@@ -53,7 +55,8 @@ export function toFHIR(odm, opts = {}) {
 
   // the language of the form: the first one named; a text with no language counts as that language
   const all = [...odm.items.values()].flatMap((i) => i.question).concat([...odm.itemGroups.values()].flatMap((g) => g.description), odm.forms.flatMap((f) => f.description), [...odm.codeLists.values()].flatMap((c) => c.items.flatMap((x) => x.decode)));
-  const def = all.find((t) => t.lang)?.lang ?? '';
+  const helps = [...odm.items.values()].flatMap((i) => i.description); // a help text decides the language only when nothing else names one
+  const def = (all.find((t) => t.lang) ?? helps.find((t) => t.lang))?.lang ?? '';
   const pick = (texts) => (texts.find((t) => t.lang === def) ?? texts.find((t) => !t.lang) ?? texts[0])?.text ?? '';
   const trExts = (texts) => { // the other languages: a translation each (a language that names no code is left out)
     const shown = pick(texts);
@@ -87,7 +90,9 @@ export function toFHIR(odm, opts = {}) {
     const length = Number(d.length);
     if (type === 'string' && dt === 'text' && Number.isFinite(length) && length > LONG_TEXT) type = 'text';
     const item = { linkId, text: pick(d.question) || d.name, type };
-    const extension = [odmExt('item', { oid: d.oid, name: d.name, dataType: d.dataType, length: d.length, significantDigits: d.significantDigits, attrs: d.attrs, aliases: d.aliases, units: d.units, hasQuestion: d.question.length > 0 })];
+    const codes = d.aliases.filter(isCodeAlias).map((a) => ({ system: a.context, code: a.name }));
+    const extension = [odmExt('item', { oid: d.oid, name: d.name, dataType: d.dataType, length: d.length, significantDigits: d.significantDigits, attrs: d.attrs, aliases: d.aliases, units: d.units, hasQuestion: d.question.length > 0, ...(codes.length ? { codesFromAliases: true } : {}) })];
+    if (codes.length) item.code = codes;
     Object.assign(item, withText(d.question));
     if (ref.mandatory) item.required = true;
     if (list && !list.external) {
@@ -121,6 +126,12 @@ export function toFHIR(odm, opts = {}) {
     });
     if (checks.length) extension.push(odmExt('rangechecks', checks));
     item.extension = extension;
+    if (d.description.length) { // the description of a question is its help text
+      let helpId = `${linkId}-help`;
+      while (usedIds.has(helpId) || odm.items.has(helpId) || odm.itemGroups.has(helpId)) helpId += '_h';
+      usedIds.add(helpId);
+      item.item = [{ ...helpItem(helpId, pick(d.description)), ...withText(d.description) }];
+    }
     if (ref.methodOid) pending.push({ item, kind: 'method', oid: ref.methodOid });
     if (ref.conditionOid) pending.push({ item, kind: 'condition', oid: ref.conditionOid });
     if (isPartialType(dt)) note('warning', linkId, `Data type "${d.dataType}" of "${linkId}" has no FHIR counterpart: it is a text question.`);
