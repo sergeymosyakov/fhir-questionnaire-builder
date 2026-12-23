@@ -126,6 +126,18 @@ test.describe('XLSForm import', () => {
     await expect(page.locator('[data-preview-id="age"] .preview-constraint-badge').first()).toHaveAttribute('data-tip-body', /L'âge doit être compris entre 0 et 120/);
   });
 
+  test('a repeat_count that is a calculation sets the number of entries from the answer', async ({ page }) => {
+    await start(page);
+    await loadXlsform(page, SAMPLE_XLSX);
+    await expect(page.locator('[data-preview-id="full_name"]')).toBeVisible({ timeout: 15_000 });
+    const entries = page.locator('[data-rg-group="phones"] > .rg-inst');
+    await expect(entries).toHaveCount(2); // the default of the question
+    await page.locator('[data-preview-id="phone_count"] input').first().fill('4');
+    await commitInputAndRender(page);
+    await expect(entries).toHaveCount(4);
+    await expect(page.locator('[data-rg-group="phones"]').getByTestId('rg-add-btn')).toBeDisabled(); // no more than the answer
+  });
+
   test('a required that is a condition applies while it holds', async ({ page }) => {
     await start(page);
     await loadXlsform(page, SAMPLE_XLSX);

@@ -213,7 +213,8 @@ export class GroupNode extends BaseNode {
   _renderInstances(target, rc) {
     const parentPath = rc.instancePath || [];
     pruneEntryIcons(rc, this.id, parentPath);
-    const min = (this._minOccurs && this._minOccurs > 0) ? this._minOccurs : 1;
+    const limits = rc.occursOf(this, parentPath);
+    const min = (limits.min && limits.min > 0) ? limits.min : 1;
     let count = rc.instanceCount(this.id, parentPath);
     while (count < min) { rc.addInstance(this.id, parentPath); count++; }
 
@@ -253,7 +254,7 @@ export class GroupNode extends BaseNode {
       wrap.appendChild(block);
     }
 
-    const max = this._maxOccurs;
+    const max = limits.max;
     const atMax = max !== undefined && count >= max;
     const add = document.createElement('button');
     add.type = 'button';

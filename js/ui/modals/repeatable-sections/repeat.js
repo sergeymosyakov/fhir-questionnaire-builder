@@ -8,6 +8,8 @@ class RepeatSection extends RepeatableSection {
       draftRepeats: !!node.repeats,
       draftMin:     node._minOccurs !== undefined ? String(node._minOccurs) : '',
       draftMax:     node._maxOccurs !== undefined ? String(node._maxOccurs) : '',
+      draftMinExpr: node._minOccursExpr || '',
+      draftMaxExpr: node._maxOccursExpr || '',
     };
   }
 
@@ -111,8 +113,32 @@ class RepeatSection extends RepeatableSection {
     maxHint.className   = 'repeat-modal-hint';
     maxHint.textContent = 'questionnaire-maxOccurs';
 
+    // Calculated limits: a FHIRPath that gives the number (cqf-expression on the value)
+    const calc = (labelText, testid, urlName, bodyText, draftKey) => {
+      const lbl = document.createElement('label');
+      lbl.textContent      = labelText;
+      lbl.className        = 'repeat-modal-lbl';
+      lbl.dataset.tipTitle = labelText.replace(/:$/, '') + ' (calculated)';
+      lbl.dataset.tipBody  = bodyText;
+      lbl.dataset.tipFhir  = `item.extension[${urlName}].valueInteger.extension[cqf-expression]`;
+      lbl.dataset.tipSpec  = 'SDC';
+      const inp = document.createElement('textarea');
+      inp.rows = 1;
+      inp.className      = 'panel-inp-sm repeat-modal-expr';
+      inp.dataset.testid = testid;
+      inp.placeholder    = 'FHIRPath giving a whole number (optional)';
+      inp.setAttribute('aria-label', labelText + ' as a FHIRPath');
+      inp.value          = pending[draftKey];
+      inp.oninput = () => { pending[draftKey] = inp.value; };
+      return [lbl, inp];
+    };
+    const minCalc = calc('Min (calculated):', 'repeat-modal-min-expr', 'questionnaire-minOccurs', 'A FHIRPath that gives the minimum number of answers from the other answers (for example a count asked earlier). It replaces the number above while it gives a whole number. Like the number, it is exported only on a required item.', 'draftMinExpr');
+    const maxCalc = calc('Max (calculated):', 'repeat-modal-max-expr', 'questionnaire-maxOccurs', 'A FHIRPath that gives the maximum number of answers from the other answers. It replaces the number above while it gives a whole number (at most 100).', 'draftMaxExpr');
+
     grid.appendChild(minLbl); grid.appendChild(minInp); grid.appendChild(minHint);
+    grid.append(...minCalc);
     grid.appendChild(maxLbl); grid.appendChild(maxInp); grid.appendChild(maxHint);
+    grid.append(...maxCalc);
     card.appendChild(grid);
     section.appendChild(card);
 
@@ -132,10 +158,14 @@ class RepeatSection extends RepeatableSection {
       const max = pending.draftMax !== '' ? parseInt(pending.draftMax, 10) : undefined;
 
       if (min !== undefined && !isNaN(min)) node._minOccurs = min; else delete node._minOccurs;
+      node._minOccursExpr = pending.draftMinExpr.trim() || undefined;
+      node._maxOccursExpr = pending.draftMaxExpr.trim() || undefined;
 
       if (max !== undefined && !isNaN(max)) {
         node._maxOccurs = max;
         // Trim extra instances/rows that now exceed maxOccurs
+        // (a calculated maximum is applied by the preview: nothing is trimmed here)
+        if (node._maxOccursExpr) return;
         if (node.type === 'group') {
           // Group instances live in the tree store — trim via removeInstance
           const currentCount = answerStore?.instanceCount(node.id) ?? 0;
@@ -159,6 +189,8 @@ class RepeatSection extends RepeatableSection {
     } else {
       delete node._minOccurs;
       delete node._maxOccurs;
+      delete node._minOccursExpr;
+      delete node._maxOccursExpr;
     }
   }
 }

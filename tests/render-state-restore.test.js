@@ -5,7 +5,7 @@ import { GroupNode } from '../js/nodes/group-node.js';
 function makeRc() {
   const rc = {
     resultMap: 'root-map', visible: 'root-visible', instancePath: [],
-    instanceCount: () => 2, addInstance: vi.fn(), removeInstance: vi.fn(),
+    instanceCount: () => 2, addInstance: vi.fn(), removeInstance: vi.fn(), occursOf: (n) => ({ min: n._minOccurs, max: n._maxOccurs }),
     evalChildren: () => [], bus: {},
   };
   return rc;

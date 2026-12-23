@@ -167,6 +167,10 @@ This page explains, in plain terms, what each group of features does for you.</p
 <ul>
 <li><strong>Calculated answers</strong> — fill a read-only field automatically from other
 answers, e.g. compute BMI from height and weight (<code>calculatedExpression</code>).</li>
+<li><strong>A number of entries that follows an answer</strong> — let a repeating group start with, and
+allow at most, as many entries as another answer says (&quot;How many phone numbers?&quot; →
+that many rows). Set it in <strong>Repeatable → Min / Max (calculated)</strong> with a formula (a
+<code>cqf-expression</code> on <code>minOccurs</code> / <code>maxOccurs</code>).</li>
 <li><strong>Read-only while a condition holds</strong> — lock a field only when another answer
 says so, e.g. a guardian name that is read-only for adults. Set it in <strong>States →
 Read-only when</strong> with a formula (a <code>cqf-expression</code> on <code>readOnly</code>). While the

@@ -37,6 +37,8 @@ class RepeatableModal extends Modal {
       repeats:    p.draftRepeats || null,
       _minOccurs: (min !== null && !isNaN(min)) ? min : null,
       _maxOccurs: (max !== null && !isNaN(max)) ? max : null,
+      _minOccursExpr: (p.draftRepeats && p.draftMinExpr.trim()) || null,
+      _maxOccursExpr: (p.draftRepeats && p.draftMaxExpr.trim()) || null,
     };
   }
 

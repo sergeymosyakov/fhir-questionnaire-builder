@@ -16,6 +16,7 @@ function setup(path) {
     set: (id, v) => writes.push({ op: 'set', id, v, path: JSON.stringify(rc.instancePath) }),
     remove: (id) => writes.push({ op: 'remove', id, path: JSON.stringify(rc.instancePath) }),
     buildControl: () => document.createElement('input'),
+    occursOf: (n) => ({ min: n._minOccurs, max: n._maxOccurs }),
     translations: {},
   };
   const node = new ItemNode({ title: 'x', itemType: 'text', repeats: true });

@@ -4,10 +4,10 @@ import { createGroupNode, createItemNode } from '../nodes/index.js';
 import { itemExtensions, optionExtensions, itemControlCode } from './item-extensions/index.js';
 import { joinCodes } from './checklist-codec.js';
 import { FHIR } from './urls/fhir.js';
+import { cqfExpressionOf } from './cqf-expression.js';
 import {
   fhirTypeToItemType,
   applyVisibility,
-  cqfExpressionOf,
   analyseContainedValueSet,
   _collectUnknownExtensions,
   _collectModifierExtensions,

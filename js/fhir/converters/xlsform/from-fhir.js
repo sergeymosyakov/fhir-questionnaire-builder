@@ -3,6 +3,7 @@
 // A stored original (see to-fhir.js) is written back only while it still means what the questionnaire says,
 // or when it never had a FHIR form; a field the user removed in the builder stays removed.
 import { parseExpr, toEnableWhen, toFhirPath, requiredWhenPath, requiredKey, constraintKey, togglesOf } from './expr.js';
+import { cqfExpressionOf } from '../../cqf-expression.js';
 import { classifyType, xlsTypeFor, COLUMNS, TODAY, MAX_NAME, fixedRepeatCount } from './types.js';
 import { writeWorkbook } from './xlsx.js';
 import { langColumn } from './lang.js';
@@ -56,8 +57,16 @@ function optionOf(o) {
 function repeatCountFor(item, kept) {
   const fixed = fixedRepeatCount(item);
   if (fixed !== undefined) return String(fixed);
+  if (calculatedCountHolds(item)) return kept || '';
   return xlExt(item, 'repeat_count_applied') ? '' : kept || '';
 }
+// a calculated repeat_count: minOccurs and maxOccurs both carry the FHIRPath the import made of it, unchanged
+export const calculatedCountHolds = (item) => {
+  const made = xlExt(item, 'repeat_count_expr');
+  const at = (url) => (item.extension || []).find((e) => e.url === url);
+  const of = (url) => cqfExpressionOf(at(url)?._valueInteger);
+  return !!made && of(FHIR.minOccurs) === made && of(FHIR.maxOccurs) === made && at(FHIR.minOccurs).valueInteger === undefined && at(FHIR.maxOccurs).valueInteger === undefined; // a number set beside it is a change
+};
 // the FHIRPath of stored XLSForm text, in the current form and the earlier one (stored questionnaires keep the form they were made with)
 const fhirPathsOf = (text, ctx) => (text ? [false, true].map((legacy) => toFhirPath(parseExpr(text), { ...ctx, legacy })) : []);
 const sameFhirPath = (text, stored, ctx) => !!stored && fhirPathsOf(text, ctx).includes(stored);
@@ -221,7 +230,7 @@ export function toSheets(q, opts = {}) {
     const messageTrs = (key) => translationsIn((item.extension || []).find((e) => e.url === FHIR.constraint && e.extension?.some((x) => x.url === 'key' && x.valueId === key))?.extension.find((x) => x.url === 'human')?._valueString?.extension);
     const messages = { constraint_message: messageTrs(constraintKey(item.linkId)), required_message: condRequired ? messageTrs(requiredKey(item.linkId)) : {} };
     const common = () => {
-      const impliedByCount = xlExt(item, 'required_implied') && fixedRepeatCount(item) !== undefined;
+      const impliedByCount = xlExt(item, 'required_implied') && (fixedRepeatCount(item) !== undefined || calculatedCountHolds(item));
       if (item.required && xlExt(item, 'required_implied') && !impliedByCount) note('warning', item.linkId, 'This repeat was required only because of its repeat_count, which no longer applies; it is exported as required.');
       if (item.required && !impliedByCount) { row.required = 'yes'; row.required_message = xlExt(item, 'required_message') || ''; }
       else if (condRequired || unconv.has('required')) { row.required = xlExt(item, 'required') || ''; row.required_message = xlExt(item, 'required_message') || ''; }

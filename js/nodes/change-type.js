@@ -72,6 +72,8 @@ export function changeNodeType(node, newType, tree, _answerStore) {
     newNode.repeats = false;
     delete newNode._minOccurs;
     delete newNode._maxOccurs;
+    delete newNode._minOccursExpr;
+    delete newNode._maxOccursExpr;
   }
 
   return newNode;

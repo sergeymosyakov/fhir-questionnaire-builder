@@ -88,7 +88,7 @@ export class GTableRenderer {
     // ── Footer: Add row button ──────────────────────────────────────────────
     if (group.repeats) {
       const count = rc.instanceCount(group.id, instancePath);
-      const max   = group._maxOccurs;
+      const max   = rc.occursOf(group, instancePath).max;
       const atMax = max !== undefined && count >= max;
 
       const tfoot  = table.createTFoot();
@@ -125,7 +125,8 @@ export class GTableRenderer {
   _renderRepeatingRows(tbody, rc, instancePath) {
     const group = this._group;
     pruneEntryIcons(rc, group.id, instancePath);
-    const min = (group._minOccurs != null && group._minOccurs > 0) ? group._minOccurs : 1;
+    const limits = rc.occursOf(group, instancePath);
+    const min = (limits.min != null && limits.min > 0) ? limits.min : 1;
     let count = rc.instanceCount(group.id, instancePath);
     while (count < min) { rc.addInstance(group.id, instancePath); count++; }
 

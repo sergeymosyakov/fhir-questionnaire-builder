@@ -39,6 +39,10 @@ const survey = [
   ['begin repeat', 'contacts', 'Emergency contacts (two)', '', '', '', '', '', '', '', '', '', '2'],
   ['text', 'contact_name', 'Contact name'],
   ['end repeat'],
+  ['integer', 'phone_count', 'How many phone numbers?', '', '', '', '', '', '', '2'],
+  ['begin repeat', 'phones', 'Phone numbers', '', '', '', '', '', '', '', '', '', '${phone_count}'],
+  ['text', 'phone', 'Phone number'],
+  ['end repeat'],
   ['datetime', 'filled_at', 'Form opened at', '', '', '', '', '', '', 'now()'],
   ['select_one yes_no or_other', 'referral', 'How did you hear about us?'],
   ['image', 'photo', 'Photo of your prescription (optional)'],
@@ -58,7 +62,7 @@ const settings = [['form_title', 'form_id', 'version', 'default_language'], ['He
 const FR = {
   intro: "Formulaire d'accueil santé — répondez à toutes les questions que vous pouvez.", about: 'À propos de vous', full_name: 'Nom complet', visit_date: 'Date de la visite',
   age: 'Âge en années', sex: 'Sexe', guardian: 'Nom du parent ou tuteur', school: 'École', body: 'Mesures', height_cm: 'Taille (cm)', weight_kg: 'Poids (kg)', habits: 'Habitudes',
-  smoker: 'Fumez-vous ?', medicines: 'Médicaments que vous prenez', medicine: 'Nom du médicament', dose_mg: 'Dose (mg)', symptoms: 'Symptômes actuels',
+  smoker: 'Fumez-vous ?', medicines: 'Médicaments que vous prenez', medicine: 'Nom du médicament', dose_mg: 'Dose (mg)', symptoms: 'Symptômes actuels', phone_count: 'Combien de numéros de téléphone ?', phones: 'Numéros de téléphone', phone: 'Numéro de téléphone',
 };
 const FR_HINT = { full_name: "Comme sur votre pièce d'identité", guardian: 'Nécessaire pour toute personne de moins de 18 ans' };
 const FR_CHOICE = { female: 'Femme', male: 'Homme', other: 'Autre', yes: 'Oui', no: 'Non', cough: 'Toux', fever: 'Fièvre', fatigue: 'Fatigue', headache: 'Mal de tête' };

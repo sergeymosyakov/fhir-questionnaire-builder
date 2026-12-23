@@ -18,6 +18,10 @@ These make a form *react* to what the user enters (all powered by
 
 - **Calculated answers** — fill a read-only field automatically from other
   answers, e.g. compute BMI from height and weight (`calculatedExpression`).
+- **A number of entries that follows an answer** — let a repeating group start with, and
+  allow at most, as many entries as another answer says ("How many phone numbers?" →
+  that many rows). Set it in **Repeatable → Min / Max (calculated)** with a formula (a
+  `cqf-expression` on `minOccurs` / `maxOccurs`).
 - **Read-only while a condition holds** — lock a field only when another answer
   says so, e.g. a guardian name that is read-only for adults. Set it in **States →
   Read-only when** with a formula (a `cqf-expression` on `readOnly`). While the
