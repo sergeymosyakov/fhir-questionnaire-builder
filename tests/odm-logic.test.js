@@ -190,6 +190,19 @@ describe('FHIRPath formulas', () => {
   });
 });
 
+describe('what ODM cannot hold of the newer SDC extensions', () => {
+  it('a calculated number of entries and a read-only condition are reported, not exported', () => {
+    const cqf = { extension: [{ url: FHIR.cqfExpression, valueExpression: { language: 'text/fhirpath', expression: 'true' } }] };
+    const q = { resourceType: 'Questionnaire', status: 'draft', title: 'T', item: [
+      { linkId: 'g', type: 'group', text: 'G', repeats: true, required: true, extension: [{ url: FHIR.maxOccurs, _valueInteger: cqf }], item: [{ linkId: 'x', type: 'string', text: 'X', readOnly: false, _readOnly: cqf }] },
+    ] };
+    const issues = [];
+    back(q, issues);
+    expect(issues.some((i) => i.nodeId === 'g' && /calculated number of entries/.test(i.message))).toBe(true);
+    expect(issues.some((i) => i.nodeId === 'x' && /read-only condition/.test(i.message))).toBe(true);
+  });
+});
+
 describe('ExternalCodeList → answerValueSet', () => {
   const file = (external) => wrapOdm(FORM('<ItemRef ItemOID="I.C" OrderNumber="1"/>') + `<ItemDef OID="I.C" Name="C" DataType="text"><CodeListRef CodeListOID="CL.X"/></ItemDef><CodeList OID="CL.X" Name="X" DataType="text"><ExternalCodeList ${external}/></CodeList>`);
   it('a web address is the value set of a choice', () => {

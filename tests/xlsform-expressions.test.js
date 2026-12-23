@@ -146,10 +146,46 @@ describe('repeat_count', () => {
     ext(find(e.item, 'fixed'), 'questionnaire-maxOccurs').valueInteger = 9;
     expect(row(e, 'fixed').repeat_count ?? '').toBe('');
   });
-  it('a calculated count has no FHIR form: it is kept as text and said', () => {
-    expect(ext(find(q.item, 'calc'), 'questionnaire-minOccurs')).toBeUndefined();
-    expect(issues.some((i) => i.nodeId === 'calc' && /calculated/.test(i.message))).toBe(true);
+  it('a calculated count is a FHIRPath on minOccurs and maxOccurs (cqf-expression), and the group is required', () => {
+    const g = find(q.item, 'calc');
+    const of = (url) => g.extension.find((e) => e.url.endsWith(url))?._valueInteger?.extension?.[0]?.valueExpression?.expression;
+    expect(of('questionnaire-minOccurs')).toBeTruthy();
+    expect(of('questionnaire-minOccurs')).toBe(of('questionnaire-maxOccurs'));
+    expect(ext(g, 'questionnaire-minOccurs').valueInteger).toBeUndefined();
+    expect(g.required).toBe(true);
+    expect(issues.some((i) => i.nodeId === 'calc' && /number of entries follows the answer/.test(i.message))).toBe(true);
+  });
+  it('the export writes the calculated count back and not the implied required; a changed expression drops it', () => {
     expect(row(q, 'calc').repeat_count).toBe('${n}');
+    expect(row(q, 'calc').required ?? '').toBe('');
+    const e = JSON.parse(JSON.stringify(q));
+    find(e.item, 'calc').extension.find((x) => x.url.endsWith('questionnaire-maxOccurs'))._valueInteger.extension[0].valueExpression.expression = '5';
+    expect(row(e, 'calc').repeat_count ?? '').toBe('');
+  });
+  it('a number set beside the expression is a change: repeat_count is not written back', () => {
+    const e = JSON.parse(JSON.stringify(q));
+    find(e.item, 'calc').extension.find((x) => x.url.endsWith('questionnaire-minOccurs')).valueInteger = 3;
+    expect(row(e, 'calc').repeat_count ?? '').toBe('');
+  });
+  it('the compatibility report does not flag a calculated count the export writes back', async () => {
+    const { XLSFormCompatValidator } = await import('../js/fhir/validators/xlsform-compat.js');
+    const v = new XLSFormCompatValidator();
+    expect((await v._run(q)).filter((i) => i.nodeId === 'calc')).toEqual([]);
+    const e = JSON.parse(JSON.stringify(q));
+    find(e.item, 'calc').extension.find((x) => x.url.endsWith('questionnaire-maxOccurs'))._valueInteger.extension[0].valueExpression.expression = '5';
+    expect((await v._run(e)).some((i) => i.nodeId === 'calc' && /maxOccurs|minOccurs/.test(i.message))).toBe(true);
+  });
+  it('a count that cannot be told (text, a question inside the repeat, a conditional required) is kept as text and said', () => {
+    const { q: other, issues: notes } = conv([
+      ['integer', 'm', 'M'],
+      ['begin repeat', 'a', 'A', '', '', '', '', "concat(${m}, 'x')"], ['integer', 'k', 'K'], ['end repeat'],
+      ['begin repeat', 'b', 'B', '', '', '', '', '${k2}'], ['integer', 'k2', 'K2'], ['end repeat'],
+      ['begin repeat', 'c', 'C', '${m} > 1', '', '', '', '${m}'], ['text', 'z', 'Z'], ['end repeat'],
+    ]);
+    for (const id of ['a', 'b', 'c']) {
+      expect(find(other.item, id).extension?.some((e) => e.url.endsWith('questionnaire-maxOccurs'))).toBeFalsy();
+      expect(notes.some((i) => i.nodeId === id && /kept but not applied/.test(i.message))).toBe(true);
+    }
   });
 });
 

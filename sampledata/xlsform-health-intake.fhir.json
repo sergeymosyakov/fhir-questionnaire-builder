@@ -1672,6 +1672,155 @@
       ]
     },
     {
+      "linkId": "phone_count",
+      "text": "How many phone numbers?",
+      "type": "integer",
+      "initial": [
+        {
+          "valueInteger": 2
+        }
+      ],
+      "_text": {
+        "extension": [
+          {
+            "url": "http://hl7.org/fhir/StructureDefinition/translation",
+            "extension": [
+              {
+                "url": "lang",
+                "valueCode": "fr"
+              },
+              {
+                "url": "content",
+                "valueString": "Combien de numéros de téléphone ?"
+              }
+            ]
+          }
+        ]
+      },
+      "extension": [
+        {
+          "url": "http://fhir-qb.app/xlsform/extra",
+          "valueString": "{\"label::French (fr)\":\"Combien de numéros de téléphone ?\"}"
+        },
+        {
+          "url": "http://fhir-qb.app/xlsform/translated_cols",
+          "valueString": "[\"label::French (fr)\"]"
+        }
+      ]
+    },
+    {
+      "linkId": "phones",
+      "text": "Phone numbers",
+      "type": "group",
+      "item": [
+        {
+          "linkId": "phone",
+          "text": "Phone number",
+          "type": "string",
+          "_text": {
+            "extension": [
+              {
+                "url": "http://hl7.org/fhir/StructureDefinition/translation",
+                "extension": [
+                  {
+                    "url": "lang",
+                    "valueCode": "fr"
+                  },
+                  {
+                    "url": "content",
+                    "valueString": "Numéro de téléphone"
+                  }
+                ]
+              }
+            ]
+          },
+          "extension": [
+            {
+              "url": "http://fhir-qb.app/xlsform/extra",
+              "valueString": "{\"label::French (fr)\":\"Numéro de téléphone\"}"
+            },
+            {
+              "url": "http://fhir-qb.app/xlsform/translated_cols",
+              "valueString": "[\"label::French (fr)\"]"
+            }
+          ]
+        }
+      ],
+      "repeats": true,
+      "required": true,
+      "_text": {
+        "extension": [
+          {
+            "url": "http://hl7.org/fhir/StructureDefinition/translation",
+            "extension": [
+              {
+                "url": "lang",
+                "valueCode": "fr"
+              },
+              {
+                "url": "content",
+                "valueString": "Numéros de téléphone"
+              }
+            ]
+          }
+        ]
+      },
+      "extension": [
+        {
+          "url": "http://fhir-qb.app/xlsform/repeat_count",
+          "valueString": "${phone_count}"
+        },
+        {
+          "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-minOccurs",
+          "_valueInteger": {
+            "extension": [
+              {
+                "url": "http://hl7.org/fhir/StructureDefinition/cqf-expression",
+                "valueExpression": {
+                  "language": "text/fhirpath",
+                  "expression": "%resource.repeat(item).where(linkId='phone_count').answer.first().select(valueDecimal | valueInteger)"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-maxOccurs",
+          "_valueInteger": {
+            "extension": [
+              {
+                "url": "http://hl7.org/fhir/StructureDefinition/cqf-expression",
+                "valueExpression": {
+                  "language": "text/fhirpath",
+                  "expression": "%resource.repeat(item).where(linkId='phone_count').answer.first().select(valueDecimal | valueInteger)"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "url": "http://fhir-qb.app/xlsform/repeat_count_expr",
+          "valueString": "%resource.repeat(item).where(linkId='phone_count').answer.first().select(valueDecimal | valueInteger)"
+        },
+        {
+          "url": "http://fhir-qb.app/xlsform/repeat_count_applied",
+          "valueString": "1"
+        },
+        {
+          "url": "http://fhir-qb.app/xlsform/required_implied",
+          "valueString": "1"
+        },
+        {
+          "url": "http://fhir-qb.app/xlsform/extra",
+          "valueString": "{\"label::French (fr)\":\"Numéros de téléphone\"}"
+        },
+        {
+          "url": "http://fhir-qb.app/xlsform/translated_cols",
+          "valueString": "[\"label::French (fr)\"]"
+        }
+      ]
+    },
+    {
       "linkId": "filled_at",
       "text": "Form opened at",
       "type": "dateTime",

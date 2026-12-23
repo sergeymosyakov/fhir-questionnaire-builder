@@ -159,6 +159,26 @@ function isReadOnlyNow(node, ctx, path) {
   }
 }
 
+// The most entries a calculated limit may ask for: a larger number would render that many rows at once.
+export const OCCURS_CAP = 100;
+
+// The fewest and most entries of a repeating item now: a limit that is a FHIRPath (cqf-expression on minOccurs / maxOccurs)
+// is worked out from the answers (a non-negative whole number, else the written value is used).
+export function occursOf(node, ctx, path) {
+  const dynamic = (expr) => {
+    if (!expr || !ctx?.fp || !ctx.qr) return undefined;
+    try {
+      const qr = scopedQR(ctx, path);
+      const v = ctx.fp.evaluate(qr, expr, { resource: qr, ...(ctx.envVars || {}) }, fhirModel())[0];
+      return Number.isInteger(v) && v >= 0 ? Math.min(v, OCCURS_CAP) : undefined;
+    } catch (e) {
+      console.warn(`A limit of "${node.id}" failed to evaluate:`, e.message);
+      return undefined;
+    }
+  };
+  return { min: dynamic(node._minOccursExpr) ?? node._minOccurs, max: dynamic(node._maxOccursExpr) ?? node._maxOccurs };
+}
+
 // evaluateNode handles external conditions (enableWhen / enableWhenExpression).
 // Form-value checks (calcFormOk) are applied separately in the preview renderer
 // so that typing in a control does NOT trigger a full DOM rebuild on each input event.

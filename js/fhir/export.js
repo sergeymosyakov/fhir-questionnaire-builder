@@ -14,6 +14,7 @@ import './formats/odm.js';
 import { AppEvents, EventState } from '../events.js';
 import { downloadJSON } from './download.js';
 import { FHIR } from './urls/fhir.js';
+import { cqfExpressionExt } from './cqf-expression.js';
 import { joinCodes, splitCodes } from './checklist-codec.js';
 import { W3C_URL } from './urls/w3c.js';
 
@@ -236,7 +237,7 @@ export function nodeToFHIRItem(node) {
   // a read-only condition (SDC: cqf-expression on readOnly); the static value stays as the default
   if (node._readOnlyExpr && !itemInvariants.forbids(node, 'readOnly')) {
     fhirItem.readOnly = !!node._readOnly;
-    fhirItem._readOnly = { extension: [{ url: FHIR.cqfExpression, valueExpression: { language: 'text/fhirpath', expression: node._readOnlyExpr } }] };
+    fhirItem._readOnly = { extension: [cqfExpressionExt(node._readOnlyExpr)] };
   }
   if (node._disabledDisplay) fhirItem.disabledDisplay = node._disabledDisplay;
   // que-6: display items cannot have repeats (R4 invariant)

@@ -10,6 +10,7 @@ import { parseExpr, toEnableWhen, toFhirPath, isExpression, isBoolean, resultTyp
 import { langColumn } from './lang.js';
 import { mediaOf, contentTypeOf } from './media.js';
 import { FHIR } from '../../urls/fhir.js';
+import { cqfExpressionExt } from '../../cqf-expression.js';
 import { APP_URL } from '../../urls/app.js';
 
 const XL = APP_URL.xlsformNs;
@@ -149,7 +150,17 @@ export function toFHIR(parsed, opts = {}) {
           extensions.push(ext(FHIR.minOccurs, 'Integer', n), ext(FHIR.maxOccurs, 'Integer', n));
           keep('repeat_count_applied', '1');
           if (!isTrue(r.required)) { item.required = true; keep('required_implied', '1'); }
-        } else if (!WHOLE_NUMBER.test(text)) note('info', r.__row, r.name, `repeat_count "${r.repeat_count}" is calculated or not a whole number: it is kept but not applied, FHIR has no calculated number of rows.`);
+        } else if (!WHOLE_NUMBER.test(text)) {
+          const ast = parseExpr(text);
+          const fp = !conditionalRequired && ast && isExpression(ast) && resultType(ast, typeOf) === 'decimal' ? toFhirPath(ast, { typeOf, repeatChain: chains.get(r) }) : null;
+          if (fp) { // a calculated number of entries: SDC allows a FHIRPath on minOccurs and maxOccurs (cqf-expression)
+            for (const url of [FHIR.minOccurs, FHIR.maxOccurs]) extensions.push({ url, _valueInteger: { extension: [cqfExpressionExt(fp)] } });
+            keep('repeat_count_expr', fp);
+            keep('repeat_count_applied', '1');
+            if (!isTrue(r.required)) { item.required = true; keep('required_implied', '1'); }
+            note('info', r.__row, r.name, `repeat_count "${r.repeat_count}" is applied: the number of entries follows the answer (cqf-expression on minOccurs and maxOccurs, at most ${MAX_FIXED_REPEAT}).`);
+          } else note('info', r.__row, r.name, `repeat_count "${r.repeat_count}" is kept but not applied: ${conditionalRequired ? 'the required cell is a condition (R4 allows minOccurs on a required item only)' : 'it is not a calculation that can be written as FHIRPath, or it reads a question inside this repeat'}.`);
+        }
         else note('info', r.__row, r.name, `repeat_count "${r.repeat_count}" is kept but not applied: ${n < 1 ? 'a repeat starts with at least one entry' : n > MAX_FIXED_REPEAT ? `more than ${MAX_FIXED_REPEAT} entries` : 'the required cell is a condition'}.`);
       }
     } else {

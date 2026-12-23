@@ -50,9 +50,16 @@ FHIR:
   from 1 to 100 (for example `2`) sets the repeat to exactly that many entries. The group is also
   marked required, because FHIR allows a minimum number of entries only on a required
   item; exporting writes the number back to `repeat_count` and does not add a `required`
-  column. A `repeat_count` that is calculated from another answer, is `0`, is above 100, or
-  sits on a repeat whose `required` cell is a condition is not applied: the text is
-  kept and reported, and the repeat has no fixed size.
+  column. A `repeat_count` that is **calculated from another answer** (for example
+  `${phone_count}`) sets the number of entries from that answer: the SDC guide lets a
+  FHIRPath (a `cqf-expression`) sit on the minimum and maximum number of entries, so the
+  form starts with that many entries, no more can be added, and it follows the answer
+  when it changes (at most 100; an answer that is empty or not a whole number leaves the
+  repeat without a limit; entries already there stay when the answer drops, and can be removed by hand). Exporting writes the calculation back to `repeat_count`. A
+  `repeat_count` that is `0`, is above 100, reads a question inside the repeat itself, is
+  not a number, or sits on a repeat whose `required` cell is a condition is not applied:
+  the text is kept and reported, and the repeat has no fixed size. Software that does not
+  know the extension ignores the calculated size.
 - **Conditions (`relevant`)** — simple conditions become "show when" rules:
   comparisons such as `${age} >= 18`, `selected(${symptoms}, 'cough')`, "is answered"
   (`${name} != ''`), and several of these joined by only `and` or only `or`. Other

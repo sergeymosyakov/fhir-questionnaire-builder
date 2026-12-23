@@ -313,7 +313,7 @@ export class ItemNode extends BaseNode {
       wrap.appendChild(rowEl);
     }
 
-    const maxOccurs = this._maxOccurs;
+    const maxOccurs = rc.occursOf(this, rc.instancePath || []).max;
     const atMax = maxOccurs !== undefined && (n + 1) >= maxOccurs;
 
     const addBtn = document.createElement('button');

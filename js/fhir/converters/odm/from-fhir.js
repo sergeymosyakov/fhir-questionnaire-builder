@@ -232,6 +232,7 @@ export function toOdm(q, opts = {}) {
   const emitGroup = (g, fallbackName, out) => {
     const m = stored(g, 'itemgroup', null);
     const conditionOid = conditionFor(g, 'the group');
+    if ([FHIR.minOccurs, FHIR.maxOccurs].some((url) => fhirExt(g, url).some((e) => e._valueInteger))) warn(g.linkId, `The calculated number of entries of "${g.linkId}" has no ODM form and is not exported.`);
     const oid = unique('group', m?.oid ?? `IG.${g.linkId}`, !!m?.oid);
     const own = []; const nested = [];
     for (const c of g.item || []) (c.type === 'group' ? nested : own).push(c);

@@ -5,7 +5,7 @@ import { GroupNode } from './nodes/group-node.js';
 import { _evalAnswerOpts, keepOffered } from './nodes/choice-helpers.js';
 import { AppEvents, EventState } from './events.js';
 import { highlightJson } from './utils.js';
-import { evaluateNode } from './eval.js';
+import { evaluateNode, occursOf } from './eval.js';
 import { buildQR } from './fhir/qr-builder.js';
 import { evalCalcNodes, buildVarEnv, evalInitialExprNodes, buildCalcCache, entryQR, answersSnapshot, withWhole } from './fhir/calc.js';
 import { buildFHIRObject } from './fhir/export.js';
@@ -104,6 +104,7 @@ export class PreviewForm {
       _rc.instanceCount   = (id, p) => answerStore.instanceCount(id, p);
       _rc.addInstance     = (id, p) => { this._entryChanges++; return answerStore.addInstance(id, p); };
       _rc.removeInstance  = (id, i, p) => { this._entryChanges++; answerStore.removeInstance(id, i, p); };
+      _rc.occursOf        = (node, p) => occursOf(node, _rc.ctx, p);
       _rc.evalChildren    = (children, p) => {
         const r = [];
         for (const ch of children) evaluateNode(ch, _rc.ctx, r, false, p);
@@ -553,8 +554,8 @@ export class PreviewForm {
     const curCounts = new Map(repNodes.map(r => [r.node.id, this._answerStore.data[r.node.id]?.length ?? 1]));
     // Also track JSON size of instance data so enableWhen changes INSIDE instances
     // (e.g. inside a gtable row) force a partial rebuild rather than a fast path.
-    // a field inside a repeat may be locked by an answer outside it: such a group also follows every answer
-    const hasRoExpr = n => !!n._readOnlyExpr || (n.children || []).some(hasRoExpr);
+    // a field inside a repeat may be locked by an answer outside it, and a repeat may have a calculated number of entries: such a group also follows every answer
+    const hasRoExpr = n => !!n._readOnlyExpr || !!n._minOccursExpr || !!n._maxOccursExpr || (n.children || []).some(hasRoExpr);
     const dataSzOf  = (id, node) => { const d = this._answerStore.data[id]; return d || hasRoExpr(node) ? hashOf(JSON.stringify(d ?? 0) + (hasRoExpr(node) ? JSON.stringify(this._answerStore.data) : '')) : 0; }; // a same-length edit must still change it
     const curDataSz = new Map(repNodes.map(r => [r.node.id, dataSzOf(r.node.id, r.node)]));
     const repSig    = repNodes.map(r => `${curCounts.get(r.node.id)}:${curDataSz.get(r.node.id)}`).join(',');

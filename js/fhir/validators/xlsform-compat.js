@@ -4,7 +4,7 @@ import { Validator } from './base.js';
 import { FHIR } from '../urls/fhir.js';
 import { APP_URL } from '../urls/app.js';
 import { BUILDER_VERSION_EXTENSION_URL } from '../format-registry.js';
-import { toSheets } from '../converters/xlsform/from-fhir.js';
+import { toSheets, calculatedCountHolds } from '../converters/xlsform/from-fhir.js';
 import { fixedRepeatCount } from '../converters/xlsform/types.js';
 import { togglesOf } from '../converters/xlsform/expr.js';
 
@@ -41,7 +41,7 @@ export class XLSFormCompatValidator extends Validator {
       if (item.type === 'quantity')  warn(id, `"${label}": type "quantity" (value + unit) has no XLSForm equivalent — exported as a text question.`);
       if (item.type === 'url')       warn(id, `"${label}": type "url" has no XLSForm equivalent — exported as a text question.`);
       if (item.code?.length) warn(id, `"${label}": item.code has no XLSForm equivalent and is dropped.`);
-      const fixedRepeat = fixedRepeatCount(item) !== undefined; // written as repeat_count
+      const fixedRepeat = fixedRepeatCount(item) !== undefined || calculatedCountHolds(item); // written as repeat_count
       const made = (item.extension || []).find((e) => e?.url === XL + 'choice_filter_toggles')?.valueString; // the toggles that came from a choice_filter go back as its text, while unchanged
       const keptFilter = !!made && stableToggles(togglesOf(item, FHIR.answerOptionsToggleExpression)) === stableToggles(parse(made));
       for (const e of item.extension || []) {
