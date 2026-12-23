@@ -55,7 +55,10 @@ test('the Repeatable dialog shows the calculated limit and a new one is applied'
   await expect(page.getByTestId('repeat-modal-max-expr')).toHaveValue(EXPR);
   await page.getByTestId('repeat-modal-max-expr').fill('');
   await page.getByTestId('repeat-modal-min-expr').fill(EXPR);
+  // Apply re-renders the preview: an answer typed while it renders would lose its change event
+  const rendered = page.evaluate(() => new Promise((r) => document.addEventListener('preview:render-done', r, { once: true })));
   await page.getByTestId('repeatableModalApply').click();
+  await rendered;
   await expect(page.getByTestId('repeatableModal')).toBeHidden();
   await page.locator('[data-preview-id="n"] input').first().fill('3');
   await commitInputAndRender(page);
