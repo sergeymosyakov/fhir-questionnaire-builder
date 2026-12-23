@@ -64,6 +64,7 @@ export class CopyPaste {
 
     const { remapped, idMap } = remapSubtree(fhirItem, collectNodeIds(this._questDoc.tree), 'copy');
     const node = fhirItemToNode(remapped, new Map(), this._questDoc.contained || []);
+    this._resetHelpIds(node);
     if (position === 'before') this._insertBefore(node, anchorId);
     else                       this._insertAfter(node, anchorId);
 
@@ -80,6 +81,12 @@ export class CopyPaste {
         MODAL_REGISTRY.get('pasteWarning')?.open(externalRefs, structuralHits);
       });
     }
+  }
+
+  // a copy takes the default help id of its own linkId: a shared one would share the translations
+  _resetHelpIds(node) {
+    delete node._helpLinkId;
+    node.children?.forEach(c => this._resetHelpIds(c));
   }
 
   // ── Private: tree traversal ────────────────────────────────────────────────

@@ -19,11 +19,14 @@ import {
 // text is an attachment, not a real tree node — collapsed onto the parent's
 // _helpText instead (see js/fhir/export.js for the reverse synthesis).
 const _HELP_PLAIN_KEYS = new Set(['linkId', 'type', 'text', 'extension']);
+// translations live in the translations store under the child's linkId, so they survive the fold
+const _isTranslationOnly = c => !!c.linkId && !!c.text && Object.keys(c._text ?? {}).every(k => k === 'extension')
+  && (c._text?.extension || []).every(e => e?.url === FHIR.translation);
 function _isHelpAttachment(fhirChild) {
   if (fhirChild.type !== 'display') return false;
   if (itemControlCode(fhirChild) !== 'help') return false;
   // anything beyond text + the help control (modifierExtension, enableWhen, other extensions...) has no home on the parent: keep it a real child
-  return Object.keys(fhirChild).every(k => _HELP_PLAIN_KEYS.has(k))
+  return Object.keys(fhirChild).every(k => _HELP_PLAIN_KEYS.has(k) || (k === '_text' && _isTranslationOnly(fhirChild)))
     && (fhirChild.extension || []).every(e => e?.url === FHIR.itemControl);
 }
 
@@ -32,7 +35,8 @@ function _importChildren(fhirItem, node, linkIdMap, contained) {
   for (const child of fhirItem.item || []) {
     if (!node._helpText && _isHelpAttachment(child)) {
       node._helpText = child.text || '';
-      if (child.linkId && child.linkId !== node.id + '-help') node._helpLinkId = child.linkId;
+      // a translated one is pinned to its id: renaming the question must not orphan the translations
+      if (child.linkId && (child._text || child.linkId !== node.id + '-help')) node._helpLinkId = child.linkId;
       continue;
     }
     const n = fhirItemToNode(child, linkIdMap, contained);

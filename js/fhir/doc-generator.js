@@ -218,6 +218,7 @@ function walkNode(node, linkIdMap, translations, fp, depth, out, contained) {
     itemType: node.itemType || null,
     title: node.title || '(no text)',
     translations: translationsFor('item', node.id, translations),
+    help: node._helpText ? { text: node._helpText, translations: translationsFor('item', node.helpKey, translations) } : null,
     cardinality: cardinality(node),
     flags: flags(node),
     appearance: appearanceOf(node),

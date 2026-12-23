@@ -129,6 +129,7 @@ export class TranslateModal extends Modal {
         } else if (node.title) {
           entries.push({ key: node.id, original: node.title, translated: _own(store.items, node.id) ?? '' });
         }
+        if (node._helpText) entries.push({ key: node.helpKey, original: node._helpText, translated: _own(store.items, node.helpKey) ?? '' });
         const opts = _getOptionLabels(node);
         for (const { code, display } of opts) {
           if (display) {
@@ -176,6 +177,7 @@ export class TranslateModal extends Modal {
         } else if (node.title) {
           entries.push({ key: node.id, original: node.title });
         }
+        if (node._helpText) entries.push({ key: node.helpKey, original: node._helpText });
         // answerOption labels from the node model
         const opts = _getOptionLabels(node);
         for (const { code, display } of opts) {

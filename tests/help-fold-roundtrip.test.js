@@ -73,6 +73,40 @@ describe('help child folded into _helpText', () => {
     expect(child.extension).toContainEqual(extra);
   });
 
+  const tr = (lang, content) => ({ url: FHIR.translation, extension: [{ url: 'lang', valueCode: lang }, { url: 'content', valueString: content }] });
+
+  it('a translated help child folds too, and keeps its translations and id', () => {
+    const q = cycle([{ linkId: 'q1', type: 'string', text: 'Q', item: [help({ linkId: 'q1-help', _text: { extension: [tr('fr', 'Aide')] } })] }]);
+    expect(questDoc.tree[0]).toMatchObject({ _helpText: 'Hint', _helpLinkId: 'q1-help', children: [] });
+    expect(q.item[0].item[0]).toMatchObject({ linkId: 'q1-help', text: 'Hint' });
+    expect(q.item[0].item[0]._text.extension).toEqual([tr('fr', 'Aide')]);
+  });
+
+  it('keeps the translations when the question is renamed', () => {
+    cycle([{ linkId: 'q1', type: 'string', text: 'Q', item: [help({ linkId: 'q1-help', _text: { extension: [tr('fr', 'Aide')] } })] }]);
+    questDoc.tree[0].id = 'renamed';
+    expect(buildFHIRObject().item[0].item[0]._text.extension).toEqual([tr('fr', 'Aide')]);
+  });
+
+  it('shows the help text in the language of the preview, else as written', () => {
+    cycle([{ linkId: 'q1', type: 'string', text: 'Q', item: [help({ _text: { extension: [tr('fr', 'Aide')] } })] }]);
+    const node = questDoc.tree[0];
+    expect(node.helpText({ activeLanguage: 'fr', translations: questDoc.translations })).toBe('Aide');
+    expect(node.helpText({ activeLanguage: 'de', translations: questDoc.translations })).toBe('Hint');
+    expect(node.helpText({})).toBe('Hint');
+  });
+
+  it('a help child with formatted text stays a real child', () => {
+    const _text = { extension: [{ url: FHIR.renderingXhtml, valueString: '<b>Hint</b>' }] };
+    const q = cycle([{ linkId: 'q1', type: 'string', text: 'Q', item: [help({ _text })] }]);
+    expect(questDoc.tree[0]._helpText).toBeFalsy();
+    expect(q.item[0].item[0]._text).toEqual(_text);
+  });
+
+  it('imports a help child whose _text is null', () => {
+    expect(importFHIR({ resourceType: 'Questionnaire', status: 'draft', item: [{ linkId: 'q1', type: 'string', text: 'Q', item: [help({ _text: null })] }] })).toBe(true);
+  });
+
   it('a plain help child still folds and re-exports with the default id', () => {
     const q = cycle([{ linkId: 'q1', type: 'string', text: 'Q', item: [help({ linkId: 'q1-help' })] }]);
     expect(q.item[0].item).toHaveLength(1);
