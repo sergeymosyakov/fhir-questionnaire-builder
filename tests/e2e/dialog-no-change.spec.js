@@ -10,6 +10,7 @@ import { test, expect } from '@playwright/test';
 import { FHIR } from '../../js/fhir/urls/fhir.js';
 import { loadFixtureFile } from './helpers/load-fixture.js';
 import { openDropdownItem, pickCustomSelect } from './helpers/dropdown.js';
+import { mockTerminologyExpand } from './helpers/terminology.js';
 
 const control = (code) => ({ url: FHIR.itemControl, valueCodeableConcept: { coding: [{ system: FHIR.itemControlCS, code }] } });
 const ITEMS = [
@@ -30,7 +31,7 @@ const ITEMS = [
 
 async function load(page) {
   await page.addInitScript(() => localStorage.clear());
-  await page.route('**/ValueSet/$expand**', (r) => r.fulfill({ json: { resourceType: 'ValueSet', expansion: { contains: [{ code: 'x', display: 'X' }] } } }));
+  await mockTerminologyExpand(page);
   await page.goto('/');
   await page.waitForSelector('[data-testid="add-menu-btn"]', { timeout: 10_000 });
   const buffer = Buffer.from(JSON.stringify({ resourceType: 'Questionnaire', status: 'draft', title: 'T', item: ITEMS }));
