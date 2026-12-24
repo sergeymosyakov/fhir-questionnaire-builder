@@ -33,6 +33,7 @@ class ContainedPanel extends Panel {
       this._card.style.display = '';
       this.refresh();
     });
+    document.addEventListener(AppEvents.QUESTIONNAIRE_META_CHANGED, () => this.refresh());
     document.addEventListener(AppEvents.QUESTIONNAIRE_CLEARED, () => {
       this._card.style.display = 'none';
     });

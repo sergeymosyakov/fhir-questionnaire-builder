@@ -174,7 +174,8 @@ export async function init() {
 
   // Keyboard: the tooltip of the focused control.
   document.addEventListener('focusin', e => {
-    if (_isMobile() || !e.target.matches?.(':focus-visible')) return;
+    // a text field counts as focus-visible on a click too: its tooltip would sit over what is being typed
+    if (_isMobile() || !e.target.matches?.(':focus-visible') || e.target.matches('input, textarea, [contenteditable]')) return;
     const t = e.target.closest('[data-tip-title],[data-tip-body]');
     if (t) _show(t);
   });

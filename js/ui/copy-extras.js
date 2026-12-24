@@ -1,5 +1,7 @@
 // What a copied node needs beside its own JSON: the translations kept by linkId and the contained resources it points to.
 
+import { keyOwner, collectNodeIds } from '../fhir/linkid-remap.js';
+
 const nodeKeys = (node, out = []) => {
   out.push([node.id, node.helpKey]);
   for (const c of node.children ?? []) nodeKeys(c, out);
@@ -23,12 +25,14 @@ const rewriteRefs = (value, ids) => {
 export function carriedBy(node, fhirItem, questDoc) {
   const keys = nodeKeys(node);
   const ids = new Set(keys.flat());
+  const known = new Set([...collectNodeIds(questDoc.tree ?? []), ...ids]);
   const translations = [];
   for (const [lang, tables] of Object.entries(questDoc.translations ?? {})) {
     for (const [table, entries] of Object.entries(tables)) {
       if (!entries || typeof entries !== 'object') continue;
       for (const [key, text] of Object.entries(entries)) {
-        if (ids.has(key.split('__')[0])) translations.push({ lang, table, key, text });
+        const id = keyOwner(key, known);
+        if (ids.has(id)) translations.push({ lang, table, id, rest: key.slice(id.length), text });
       }
     }
   }
@@ -45,7 +49,8 @@ export function carriedBy(node, fhirItem, questDoc) {
 
 /** Adds the carried resources the form lacks; one whose id is taken by another resource gets a new id, and fhirItem follows it. */
 export function restoreContained(fhirItem, carried, questDoc) {
-  if (!carried.length) return;
+  if (!carried.length) return false;
+  const before = questDoc.contained?.length ?? 0;
   const list = (questDoc.contained ??= []);
   const renamed = new Map();
   const copies = structuredClone(carried);
@@ -61,6 +66,7 @@ export function restoreContained(fhirItem, carried, questDoc) {
     resource.id = renamed.get(resource.id) ?? resource.id;
     if (!list.some(r => r.id === resource.id)) list.push(resource);
   }
+  return list.length > before;
 }
 
 export function restoreTranslations(node, carried, questDoc) {
@@ -68,10 +74,9 @@ export function restoreTranslations(node, carried, questDoc) {
   const ids = new Map();
   carried.keys.forEach(([id, help], i) => { ids.set(id, fresh[i]?.[0]); ids.set(help, fresh[i]?.[1]); });
   const all = (questDoc.translations ??= {});
-  for (const { lang, table, key, text } of carried.translations) {
-    const [id, ...rest] = key.split('__');
+  for (const { lang, table, id, rest, text } of carried.translations) {
     if (!ids.get(id)) continue;
     all[lang] ??= { title: '', items: {}, opts: {}, ui: {}, xhtml: {}, markdown: {}, msgs: {} };
-    (all[lang][table] ??= {})[[ids.get(id), ...rest].join('__')] = text;
+    (all[lang][table] ??= {})[ids.get(id) + rest] = text;
   }
 }

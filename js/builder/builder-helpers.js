@@ -100,17 +100,20 @@ export function buildLinkIdInput(node) {
   inp.value = node.id;
   inp.className = 'node-linkid-input';
   inp.dataset.testid = 'node-linkid-input';
-  inp.oninput = () => { node.id = inp.value.trim() || node.id; _notify(); };
-  // references follow once the new id is finished, not at every keystroke
-  let before = node.id;
-  inp.addEventListener('focus', () => { before = node.id; });
-  inp.addEventListener('change', () => {
+  // The id changes once it is finished, together with what refers to it. No builder rebuild here: it would swallow the click that left the field.
+  let refsAt = node.id; // the id the references name: an id shared with another item leaves them behind until it is unique again
+  inp.onchange = () => {
+    const value = inp.value.trim();
+    if (!value) { inp.value = node.id; return; }
+    node.id = value;
     const questDoc = EventState.get(AppEvents.APP_CONTEXT_READY)?.questDoc;
-    if (!questDoc || !renameLinkId(node, before, questDoc)) return;
-    before = node.id;
-    document.dispatchEvent(new CustomEvent(AppEvents.REINIT_FORM));
-    document.dispatchEvent(new CustomEvent(AppEvents.BUILDER_RERENDER));
-  });
+    if (questDoc && renameLinkId(node, refsAt, questDoc)) {
+      refsAt = value;
+      // silent: the progress overlay would take the click that left the field
+      document.dispatchEvent(new CustomEvent(AppEvents.REINIT_FORM, { detail: { silent: true } }));
+    }
+    _notify();
+  };
   return inp;
 }
 

@@ -120,19 +120,21 @@ class PatientEditModal extends Modal {
   }
 
   _read({ inp, def }) {
-    const raw = def.type === 'checkbox' ? inp.checked : inp._csel ? inp._csel.getValue() : inp.value;
-    return toExpr(def.type, raw);
+    return def.type === 'checkbox' ? inp.checked : inp._csel ? inp._csel.getValue() : inp.value;
   }
 
   // Nothing changed writes nothing; a change also adds the variables still missing, but never rewrites an untouched one.
   _apply() {
     if (!this._inputs) return;
-    const fields = Object.entries(this._inputs).map(([name, field]) => ({ name, expression: this._read(field), shown: field.shown }));
+    const fields = Object.entries(this._inputs).map(([name, field]) => {
+      const raw = this._read(field);
+      return { name, expression: toExpr(field.def.type, raw), changed: raw !== field.shown };
+    });
     this._inputs = null;
     this.close();
-    if (fields.every(f => f.expression === f.shown)) return;
+    if (!fields.some(f => f.changed)) return;
     const variables = fields
-      .filter(f => f.expression !== f.shown || !this._currentVars.some(v => v.name === f.name))
+      .filter(f => f.changed || !this._currentVars.some(v => v.name === f.name))
       .map(({ name, expression }) => ({ name, expression }));
     _applyVars(variables);
     document.dispatchEvent(new CustomEvent(AppEvents.PATIENT_CTX_APPLIED));

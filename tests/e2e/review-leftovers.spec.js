@@ -2,6 +2,7 @@
 // data-testid registry:
 //   add-menu-btn / add-root-group-btn / group-add-btn / add-menu-item   building a form
 //   node-linkid-input              linkId field of a node card
+//   variables-card-count           number of variables
 //   patient-preset-btn / patientCtxModal / patientCtxModalApply         Patient ▾ → Custom…
 //   more-btn / view-simple-item    a header menu and one of its items
 //   rich-tooltip                   the tooltip
@@ -20,7 +21,9 @@ test('a renamed linkId stays the one the response uses', async ({ page }) => {
   const itemId = await addItemToGroup(page, '1');
   const input = page.locator(`[data-node-id="${itemId}"]`).getByTestId('node-linkid-input');
   await input.fill('smoker');
-  await input.blur();
+  // one click leaves the field and reaches what was clicked
+  await page.locator('[data-node-id="1"]').getByTestId('group-add-btn').click();
+  await expect(page.locator('[data-testid="add-menu-item"]:visible').first()).toBeVisible();
   await expect(page.locator('[data-preview-id="smoker"]')).toBeVisible();
 });
 
@@ -30,9 +33,7 @@ test('Custom patient context applied without a change writes no variables', asyn
   await page.locator('[data-preset="custom"]').click();
   await page.getByTestId('patientCtxModalApply').click();
   await expect(page.getByTestId('patientCtxModal')).toBeHidden();
-  await openMenu(page.getByTestId('patient-preset-btn'), page.locator('[data-preset="custom"]'));
-  await page.locator('[data-preset="custom"]').click();
-  await expect(page.getByTestId('patient-ctx-age')).toHaveValue('30'); // still the shown default, nothing was saved
+  await expect(page.getByTestId('variables-card-count')).toHaveText('');
 });
 
 test('Escape closes a header menu and returns focus to its button', async ({ page }) => {

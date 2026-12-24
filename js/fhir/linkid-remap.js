@@ -21,6 +21,14 @@ export function collectNodeIds(nodes, out = []) {
   return out;
 }
 
+/** The linkId a translation key belongs to: `id`, or the longest id it starts with in `id__code`. */
+export function keyOwner(key, ids) {
+  if (ids.has(key)) return key;
+  let owner = null;
+  for (const id of ids) if (key.startsWith(id + '__') && id.length > (owner?.length ?? -1)) owner = id;
+  return owner;
+}
+
 /** linkIds referenced by `linkId = '…'` tokens in a FHIRPath expression. */
 export function linkIdRefsIn(expr) {
   const refs = [...expr.matchAll(LINKID_REF_RE)].map(m => m[3]);

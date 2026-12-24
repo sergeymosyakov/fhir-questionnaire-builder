@@ -67,7 +67,7 @@ export class CopyPaste {
     let fhirItem;
     try { fhirItem = JSON.parse(this._clip); } catch { return; }
 
-    restoreContained(fhirItem, this._extras.contained, this._questDoc);
+    const addedContained = restoreContained(fhirItem, this._extras.contained, this._questDoc);
     const { remapped, idMap } = remapSubtree(fhirItem, collectNodeIds(this._questDoc.tree), 'copy');
     const node = fhirItemToNode(remapped, new Map(), this._questDoc.contained || []);
     this._resetHelpIds(node);
@@ -81,6 +81,7 @@ export class CopyPaste {
 
     document.dispatchEvent(new CustomEvent(AppEvents.REINIT_FORM));
     document.dispatchEvent(new CustomEvent(AppEvents.BUILDER_RERENDER));
+    if (addedContained) document.dispatchEvent(new CustomEvent(AppEvents.QUESTIONNAIRE_META_CHANGED));
 
     if (externalRefs.length || structuralHits.length) {
       // Modal renders after re-render so the paste is already visible

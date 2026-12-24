@@ -72,12 +72,14 @@ function _save() {
 
 async function _write() {
   if (!_enabled || !_questMeta) return;
+  let storing = false;
   try {
     const q = _build();
     if (!q.item || q.item.length === 0) return;
     const content = _content(q);
     if (content === _baseline) return;
     const key = _getKey(q);
+    storing = true;
     await storage.setItem(KEY_PREFIX  + key, JSON.stringify(q));
     await storage.setItem(META_PREFIX + key, JSON.stringify({
       savedAt: new Date().toISOString(),
@@ -88,7 +90,7 @@ async function _write() {
     _warned = false;
     document.dispatchEvent(new CustomEvent(AppEvents.AUTOSAVE_SAVED, { detail: { date: new Date() } }));
   } catch (_) { // no AUTOSAVE_SAVED, so the UI never claims a save that failed
-    if (!_warned) showWarn('Autosave failed: the browser storage may be full. Save a copy of the questionnaire to a file.');
+    if (!_warned) showWarn(`Autosave failed${storing ? ': the browser storage may be full' : ''}. Save a copy of the questionnaire to a file.`);
     _warned = true;
   }
 }

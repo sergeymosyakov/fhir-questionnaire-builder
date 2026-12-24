@@ -5,6 +5,9 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 const showWarn = vi.fn();
 vi.mock('../js/ui/toast.js', () => ({ showWarn, showError: vi.fn(), showInfo: vi.fn() }));
 let release;
+vi.mock('../js/auth/auth.js', () => ({ onAuthChange: vi.fn(), signOut: vi.fn(), signInWithGitHub: vi.fn() }));
+vi.mock('../js/auth/supabase-client.js', () => ({ supabase: {} }));
+vi.mock('../js/ui/progress.js', () => ({ progress: { show: vi.fn(), hide: vi.fn(), update: vi.fn() } }));
 vi.mock('../js/fhir/templates.js', () => ({ loadTemplateGroup: () => new Promise(r => { release = r; }), loadTemplateLibrary: async () => [] }));
 
 const { AppEvents, EventState } = await import('../js/events.js');
@@ -42,6 +45,91 @@ describe('renaming a linkId', () => {
     doc.tree.push(createItemNode('text', { id, title: 'C' }));
     expect(renameLinkId(doc.tree[0], 'a', doc)).toBe(false);
     expect(doc.tree[1].enableWhen[0].question).toBe('a');
+  });
+});
+
+describe('the linkId field', () => {
+  const setup = async () => {
+    const { buildLinkIdInput } = await import('../js/builder/builder-helpers.js');
+    const source = createItemNode('checkbox', { id: 'a', title: 'A' });
+    const other = createItemNode('text', { id: 'b', title: 'B' });
+    other.enableWhen = [{ question: 'a', operator: '=', answerBoolean: true }];
+    EventState._set(AppEvents.APP_CONTEXT_READY, { questDoc: { tree: [source, other], meta: {}, variables: [], translations: {} } });
+    const input = buildLinkIdInput(source);
+    const type = (value) => { input.value = value; input.dispatchEvent(new Event('input')); input.dispatchEvent(new Event('change')); };
+    return { source, other, input, type };
+  };
+
+  it('keeps the old id while typing and takes it back when left empty', async () => {
+    const { source, other, input, type } = await setup();
+    input.value = 'ab';
+    input.dispatchEvent(new Event('input'));
+    expect(source.id).toBe('a');
+    type('');
+    expect([source.id, input.value, other.enableWhen[0].question]).toEqual(['a', 'a', 'a']);
+  });
+
+  it('moves the references after a taken id is corrected', async () => {
+    const { other, type } = await setup();
+    type('b');
+    expect(other.enableWhen[0].question).toBe('a');
+    other.id = 'b';
+    type('c');
+    expect(other.enableWhen[0].question).toBe('c');
+  });
+
+  it('leaves the translations of a linkId that only starts alike', async () => {
+    const doc = { tree: [createItemNode('text', { id: 'q2', title: '' }), createItemNode('text', { id: 'q__1', title: '' })],
+      translations: { fr: { items: { q: 'x', q__1: 'y' }, opts: { q__a: 'A', q__1__a: 'B' } } } };
+    renameLinkId(doc.tree[0], 'q', doc);
+    expect(doc.translations.fr.items).toEqual({ q2: 'x', q__1: 'y' });
+    expect(doc.translations.fr.opts).toEqual({ q2__a: 'A', q__1__a: 'B' });
+  });
+});
+
+describe('preview search', () => {
+  it('keeps the current match over a re-render and does not scroll again', async () => {
+    const { PreviewSearch } = await import('../js/ui/search.js');
+    const scroll = Element.prototype.scrollIntoView = vi.fn();
+    document.body.innerHTML = '<input id="i"><button id="p"></button><button id="n"></button><span id="c"></span><div id="f"><div data-preview-id="1">x</div><div data-preview-id="2">x</div></div>';
+    const $ = (id) => document.getElementById(id);
+    const search = new PreviewSearch({ els: { input: $('i'), prevBtn: $('p'), nextBtn: $('n'), counter: $('c'), lform: $('f'), fhirJsonView: null, searchWrap: null } });
+    $('i').value = 'x';
+    search._onInput();
+    search._navigate(1);
+    scroll.mockClear();
+    search.refresh();
+    expect($('c').textContent).toBe('2 / 2');
+    expect(scroll).not.toHaveBeenCalled();
+    search.destroy();
+  });
+});
+
+describe('cloud save after signing in', () => {
+  it('appears for a form that was already open', async () => {
+    const { AuthPanel } = await import('../js/ui/auth-panel.js');
+    const panel = Object.create(AuthPanel.prototype);
+    const userMenu = { el: document.createElement('div'), setUser: (u) => { userMenu.el.style.display = u ? '' : 'none'; } };
+    userMenu.setUser(null);
+    Object.assign(panel, { _userMenu: userMenu, _signInBtn: document.createElement('button'), _cloudSaveBtn: document.createElement('div') });
+    panel._cloudSaveBtn.style.display = 'none';
+    panel._initReactive();
+    AuthPanel._questDocTree = [{}];
+    panel._setAuthUI({ user_metadata: {} });
+    expect(panel._cloudSaveBtn.style.display).toBe('');
+    AuthPanel._questDocTree = null;
+  });
+});
+
+describe('default value of a quantity with answer options', () => {
+  it('says why there is nothing to set', async () => {
+    await import('../js/ui/modals/initial-sections/init-value.js');
+    const { INITIAL_SECTIONS } = await import('../js/ui/modals/initial-sections/registry.js');
+    const node = { itemType: 'quantity', _nonChoiceOptions: true, _rawAnswerOptions: [] };
+    const host = document.createElement('div');
+    host.append(INITIAL_SECTIONS.find((s) => s.constructor.name === 'InitValueSection').build({ node }));
+    expect(host.querySelector('[data-testid="initial-quantity-options-hint"]')).not.toBeNull();
+    expect(host.querySelector('[data-testid="initial-number-input"]')).toBeNull();
   });
 });
 

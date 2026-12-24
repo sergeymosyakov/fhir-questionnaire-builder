@@ -1,5 +1,5 @@
 // After a linkId is renamed, moves what pointed at the old one: conditions, expressions and translations.
-import { rewriteExpression, collectNodeIds } from '../fhir/linkid-remap.js';
+import { rewriteExpression, collectNodeIds, keyOwner } from '../fhir/linkid-remap.js';
 
 const plain = v => Array.isArray(v) || (v && Object.getPrototypeOf(v) === Object.prototype);
 
@@ -29,14 +29,16 @@ export function renameLinkId(node, before, questDoc) {
   const idMap = new Map([[before, after]]);
   rewriteNodes(questDoc.tree, idMap);
   rewriteValue(questDoc.variables, idMap);
+  rewriteValue(questDoc.meta?._rawQuestExtensions, idMap);
   if (!node._helpLinkId) idMap.set(before + '-help', after + '-help');
+  const known = new Set([...ids, ...idMap.keys()]);
   for (const tables of Object.values(questDoc.translations ?? {})) {
     for (const entries of Object.values(tables)) {
       if (!plain(entries)) continue;
       for (const key of Object.keys(entries)) {
-        const [id, ...rest] = key.split('__');
+        const id = keyOwner(key, known);
         if (!idMap.has(id)) continue;
-        entries[[idMap.get(id), ...rest].join('__')] = entries[key];
+        entries[idMap.get(id) + key.slice(id.length)] = entries[key];
         delete entries[key];
       }
     }
