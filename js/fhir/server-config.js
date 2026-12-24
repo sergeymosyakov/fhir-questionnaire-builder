@@ -90,23 +90,30 @@ export class SupabaseConfigProvider extends ServerConfigProvider {
   constructor(cache = {}) {
     super();
     this._cache = { ...cache };
-    this._cleared = new Set(); // removed here: a later merge must not bring them back
+    this._changes = new Map(); // key → value or null, not yet stored
   }
   get(key) { return this._cache[key] ?? null; }
   set(key, value) {
-    if (value == null) { delete this._cache[key]; this._cleared.add(key); }
-    else { this._cache[key] = value; this._cleared.delete(key); }
+    if (value == null) delete this._cache[key];
+    else this._cache[key] = value;
+    this._changes.set(key, value ?? null);
   }
   get writable() { return true; }
   get remote() { return true; }
   get label() { return 'Cloud (your account)'; }
   /** Replace entire cache (call after fetching from Supabase). */
-  hydrate(data) { this._cache = { ...data }; this._cleared.clear(); }
-  /** Stored values with this session's changes on top. */
-  mergedWith(stored) {
-    const out = { ...stored, ...this._cache };
-    for (const key of this._cleared) delete out[key];
-    return out;
+  hydrate(data) { this._cache = { ...data }; this._changes.clear(); }
+  /** Take the stored values, keeping the changes that are not stored yet. */
+  rebase(stored) {
+    this._cache = { ...stored };
+    for (const [key, value] of this._changes) {
+      if (value == null) delete this._cache[key];
+      else this._cache[key] = value;
+    }
+  }
+  /** Forget the changes that `stored` now holds; a newer one stays. */
+  saved(stored) {
+    for (const [key, value] of this._changes) if ((stored[key] ?? null) === value) this._changes.delete(key);
   }
   toJSON() { return { ...this._cache }; }
 }

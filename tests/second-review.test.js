@@ -34,6 +34,14 @@ describe('REDCap variable names on export', () => {
     expect(note.branchingLogic).toBe('[weight_kg:value] > 1');
   });
 
+  it('leaves bracketed text alone', () => {
+    const q = { item: [{ linkId: 'Yes', type: 'string', text: 'Yes' }, { linkId: 'b', type: 'choice', text: 'Choose [Yes]', answerOption: [{ valueCoding: { code: '1', display: 'Pick [Yes]' } }] }] };
+    const [, built] = parseCSV(fromFHIR(q));
+    expect([built.fieldLabel, built.choices]).toEqual(['Choose [Yes]', '1, Pick [Yes]']);
+    const [, note] = roundTrip(row('Note', 'text'), row('b', 'text', { label: '[Note: see below]' }));
+    expect(note.fieldLabel).toBe('[Note: see below]');
+  });
+
   it('only warns on import about a name over 26 characters', () => {
     const severities = (name) => validateCSV(parseCSV([HEAD, row(name, 'text')].join('\n'))).map((i) => i.severity);
     expect(severities(LONG)).toEqual(['warning']);
@@ -46,7 +54,7 @@ describe('a setting cleared before the stored ones were read', () => {
     const p = new SupabaseConfigProvider();
     p.set('fhirBaseUrl', null);
     p.set('nlmApiBaseUrl', 'https://new.example');
-    expect(p.mergedWith({ fhirBaseUrl: 'https://old.example', sdcServerUrl: 'https://sdc.example' }))
+    expect((p.rebase({ fhirBaseUrl: 'https://old.example', sdcServerUrl: 'https://sdc.example' }), p.toJSON()))
       .toEqual({ nlmApiBaseUrl: 'https://new.example', sdcServerUrl: 'https://sdc.example' });
   });
 
@@ -54,9 +62,11 @@ describe('a setting cleared before the stored ones were read', () => {
     const p = new SupabaseConfigProvider();
     p.set('fhirBaseUrl', null);
     p.set('fhirBaseUrl', 'https://again.example');
-    expect(p.mergedWith({}).fhirBaseUrl).toBe('https://again.example');
+    p.rebase({});
+    expect(p.get('fhirBaseUrl')).toBe('https://again.example');
     p.set('fhirBaseUrl', null);
     p.hydrate({});
-    expect(p.mergedWith({ fhirBaseUrl: 'https://old.example' }).fhirBaseUrl).toBe('https://old.example');
+    p.rebase({ fhirBaseUrl: 'https://old.example' });
+    expect(p.get('fhirBaseUrl')).toBe('https://old.example');
   });
 });

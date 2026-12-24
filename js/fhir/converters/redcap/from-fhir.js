@@ -162,7 +162,7 @@ export function choiceOf(o) {
 const VARIABLE = /^[a-z][a-z0-9_]{0,99}$/; // what REDCap accepts; it recommends 26, the length a new name is cut to
 
 // [name], [name(code)] and [name:modifier] of stored REDCap text follow a renamed variable
-const renameRefs = (text, nameOf) => String(text).replace(/\[([A-Za-z][\w.-]*)((?:\([^\][()]*\))?(?::[^\][]*)?)\]/g, (_, id, rest) => `[${nameOf(id)}${rest}]`);
+const renameRefs = (text, nameOf) => String(text).replace(/\[([A-Za-z][\w.-]*)((?:\([^\][()]*\))?(?::[\w-]+)*)\]/g, (_, id, rest) => `[${nameOf(id)}${rest}]`);
 
 /** linkId → variable name for every field, made valid and unique where the linkId is not a REDCap name. */
 export function variableNamesOf(items) {
@@ -196,7 +196,9 @@ export function contextOf(items) {
   const walk = (list) => { for (const it of list || []) { byId.set(it.linkId, it); codes.set(it.linkId, writtenCodes(it.answerOption)); walk(it.item); } };
   walk(items);
   const names = variableNamesOf(items);
-  return { byId, names, codes, checkboxIds: checkboxIdsOf(items), nameOf: (id) => names.get(id) ?? id, codeOf: (id, code) => codes.get(id)?.get(code) ?? code, typeOf: (id) => byId.get(id)?.type };
+  // only a form that came from REDCap pipes [name] into its texts; elsewhere brackets are just text
+  const piping = [...byId.values()].some((it) => it.extension?.some((e) => e?.url?.startsWith(RC)));
+  return { byId, names, codes, piping, checkboxIds: checkboxIdsOf(items), nameOf: (id) => names.get(id) ?? id, codeOf: (id, code) => codes.get(id)?.get(code) ?? code, typeOf: (id) => byId.get(id)?.type };
 }
 
 /** Get numeric extension value (minValue / maxValue). */
@@ -344,8 +346,9 @@ function flattenItems(items, formName, sectionHdr, out, ctx, depth = 0) {
       'Matrix Ranking?':          matrixRanking ? 'y' : '',
       'Field Annotation':         annotation,
     };
-    const piped = ['Section Header', 'Field Label', 'Field Note', 'Branching Logic (Show field only if...)', 'Field Annotation'];
-    if (!calc?.fhirpath) piped.push('Choices, Calculations, OR Slider Labels');
+    const piped = ['Branching Logic (Show field only if...)', 'Field Annotation'];
+    if (ctx.piping) piped.push('Section Header', 'Field Label', 'Field Note');
+    if (ctx.piping && !calc?.fhirpath) piped.push('Choices, Calculations, OR Slider Labels');
     for (const column of piped) row[column] = renameRefs(row[column] ?? '', ctx.nameOf);
     out.push(row);
     hdr = '';

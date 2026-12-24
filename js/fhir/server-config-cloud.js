@@ -28,6 +28,14 @@ export const supabaseProvider = new SupabaseConfigProvider();
 serverConfig.register(supabaseProvider);
 
 let _loadedFor = null; // whose cloud settings the provider holds
+let _savingFor = null; // whose changes are still to be stored
+let _user = null;      // whom the provider's values belong to
+let _epoch = 0;        // bumped by a write and a sign-out: an older read no longer counts
+
+function _switchTo(userId) {
+  if (_user && _user !== userId) clearSettings(); // another account must not inherit anything
+  _user = userId;
+}
 
 async function _readSettings(userId) {
   return supabase
@@ -42,10 +50,13 @@ async function _readSettings(userId) {
  * @param {string} userId
  */
 export async function loadSettings(userId) {
+  _switchTo(userId);
+  const at = _epoch;
   try {
     const { data, error } = await _readSettings(userId);
-    if (error) return;
-    if (data?.server_config) supabaseProvider.hydrate(data.server_config);
+    if (error || _user !== userId || at !== _epoch) return;
+    if (_savingFor === userId) supabaseProvider.rebase(data?.server_config); // a save failed: its changes stay
+    else if (data?.server_config) supabaseProvider.hydrate(data.server_config);
     _loadedFor = userId;
   } catch { /* offline or table missing — silently fall back to localStorage */ }
 }
@@ -55,11 +66,14 @@ export async function loadSettings(userId) {
  * @param {string} userId
  */
 export async function saveSettings(userId) {
+  _switchTo(userId);
+  _savingFor = userId;
   if (_loadedFor !== userId) { // the read failed earlier: merge, or the upsert would erase the rest
     const { data, error: readError } = await _readSettings(userId);
     if (readError) throw new Error(readError.message);
+    if (_user !== userId) throw new Error('Signed out while saving.');
     if (_loadedFor !== userId) { // an overlapping save may have merged already, and forgotten what was cleared
-      supabaseProvider.hydrate(supabaseProvider.mergedWith(data?.server_config));
+      supabaseProvider.rebase(data?.server_config);
       _loadedFor = userId;
     }
   }
@@ -69,11 +83,17 @@ export async function saveSettings(userId) {
     { onConflict: 'user_id' }
   );
   if (error) throw new Error(error.message); // the caller tells the user the cloud sync failed
+  if (_user !== userId) return;
+  supabaseProvider.saved(config);
+  _epoch++;
 }
 
 /** Clear the provider cache (call on logout). */
 export function clearSettings() {
   _loadedFor = null;
+  _savingFor = null;
+  _user = null;
+  _epoch++;
   supabaseProvider.hydrate({});
 }
 
