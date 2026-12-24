@@ -91,7 +91,7 @@ describe('the linkId field', () => {
   });
 
   it('moves references of later renames after a duplicate was corrected', async () => {
-    const { source, other, type } = await setup();
+    const { other, type } = await setup();
     other.id = 'a'; // two items share "a": the condition below belongs to the one that keeps it
     type('c');
     other.enableWhen[0].question = 'c';
