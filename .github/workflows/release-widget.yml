@@ -11,11 +11,11 @@
 #
 # Release notes: the notes file docs/releases/widget/<semver>.md must exist (checked first, before install and tests); it is the release body, no commit list is generated.
 #
-# Jobs: `verify` (read-only: version, notes check, install, lint, tests, build) → `publish` (write + OIDC:
-# GitHub Release, npm, NuGet) publishes exactly the files `verify` built, so dependency
-# install scripts never run with publishing rights.
+# Jobs: `verify` (read-only: version, notes check, install, lint, unit tests, build) and `e2e` (read-only,
+# same 3 shards as CI) → `publish` (write + OIDC: GitHub Release, npm, NuGet) publishes exactly the files
+# `verify` built, so dependency install scripts never run with publishing rights.
 #
-# dry_run: runs verify, NuGet pack and `npm pack --dry-run`; skips release creation and the npm/NuGet login and push.
+# dry_run: runs verify, e2e, NuGet pack and `npm pack --dry-run`; skips release creation and the npm/NuGet login and push.
 #
 # Trigger: manual only (Actions → "Release widget" → Run workflow).
 name: Release widget
@@ -42,7 +42,7 @@ concurrency:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 15
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'
     permissions:
       contents: read
@@ -91,13 +91,6 @@ jobs:
         if: ${{ !inputs.nuget_only }}
       - run: npm test
         if: ${{ !inputs.nuget_only }}
-      - run: sudo rm -f /etc/apt/sources.list.d/google-chrome.list*
-        if: ${{ !inputs.nuget_only }}
-      - run: npx playwright install --with-deps chromium
-        if: ${{ !inputs.nuget_only }}
-      - run: npx playwright test --grep-invert @perf --max-failures=1
-        if: ${{ !inputs.nuget_only }}
-
       - run: npm run build:widget
 
       - name: Checksums
@@ -110,8 +103,44 @@ jobs:
           path: dist/
           if-no-files-found: error
 
+  # The job itself always runs (steps are skipped on nuget_only), so `publish` can simply need it.
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: ${{ !inputs.nuget_only }}
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: ${{ !inputs.nuget_only }}
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+        if: ${{ !inputs.nuget_only }}
+      - run: sudo rm -f /etc/apt/sources.list.d/google-chrome.list*
+        if: ${{ !inputs.nuget_only }}
+      - run: npx playwright install --with-deps chromium
+        if: ${{ !inputs.nuget_only }}
+      - run: npx playwright test --shard=${{ matrix.shard }}/3 --grep-invert @perf --max-failures=1
+        if: ${{ !inputs.nuget_only }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: test-results-${{ matrix.shard }}
+          path: test-results/
+          retention-days: 30
+
   publish:
-    needs: verify
+    needs: [verify, e2e]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'

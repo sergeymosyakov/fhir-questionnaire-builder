@@ -55,9 +55,9 @@ confirmation before triggering, per WORKFLOW RULE 1 in `.github/copilot-instruct
    `nuget_only=true` for a normal release — that input is the recovery-only path
    (see below).
 5. Find the run and watch it to completion: `gh run list --workflow=release-widget.yml
-   --limit 1` then `gh run watch <id>`. Takes ~10-15 min. Two jobs: `verify` (read-only:
-   compute tag → check the release notes exist → lint → unit → e2e (chromium only, `--grep-invert @perf`) → build widget →
-   artifact) then `publish` (write + OIDC: NuGet pack → GitHub Release → npm publish → NuGet
+   --limit 1` then `gh run watch <id>`. Takes ~15-25 min (the slowest e2e shard, then `publish`). Three jobs: `verify` (read-only:
+   compute tag → check the release notes exist → lint → unit → build widget → artifact) and `e2e` (read-only, chromium,
+   `--grep-invert @perf`, the same 3 shards as CI) run side by side, then `publish` (write + OIDC: NuGet pack → GitHub Release → npm publish → NuGet
    publish), so dependency install scripts never run with publishing rights.
 6. Verify all three artifacts actually landed — **do not trust the job's green
    checkmark alone**:
