@@ -65,6 +65,7 @@ export class ItemNode extends BaseNode {
     }
     const nested = document.createElement('div');
     nested.className = 'preview-nested';
+    nested.dataset.entryOf = this.id; // a repeating checkbox is rebuilt too
     this._appendChildRows(nested, rc);
     if (nested.childElementCount > 0) target.appendChild(nested);
   }
@@ -72,6 +73,7 @@ export class ItemNode extends BaseNode {
   _appendEntry(target, rc, parentPath, idx) {
     const nested = document.createElement('div');
     nested.className = 'preview-nested rg-inst';
+    nested.dataset.entryOf = this.id;
     const path = [...parentPath, { id: entriesKey(this), idx }];
     const saved = { map: rc.resultMap, visible: rc.visible, path: rc.instancePath };
     try {

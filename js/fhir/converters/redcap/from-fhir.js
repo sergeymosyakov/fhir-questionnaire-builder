@@ -159,7 +159,10 @@ export function choiceOf(o) {
   return value === undefined ? null : { code: String(value), label: String(value) };
 }
 
-const VARIABLE = /^[a-z][a-z0-9_]{0,25}$/; // REDCap's rule
+const VARIABLE = /^[a-z][a-z0-9_]{0,99}$/; // what REDCap accepts; it recommends 26, the length a new name is cut to
+
+// [name], [name(code)] and [name:modifier] of stored REDCap text follow a renamed variable
+const renameRefs = (text, nameOf) => String(text).replace(/\[([A-Za-z][\w.-]*)((?:\([^\][()]*\))?(?::[^\][]*)?)\]/g, (_, id, rest) => `[${nameOf(id)}${rest}]`);
 
 /** linkId → variable name for every field, made valid and unique where the linkId is not a REDCap name. */
 export function variableNamesOf(items) {
@@ -321,7 +324,7 @@ function flattenItems(items, formName, sectionHdr, out, ctx, depth = 0) {
     const qNum         = rcExt(item.extension, 'question-number')   ?? '';
     const matrixRanking = rcExt(item.extension, 'matrix-ranking')   ?? false;
 
-    out.push({
+    const row = {
       'Variable / Field Name':    ctx.nameOf(item.linkId),
       'Form Name':                formName,
       'Section Header':           hdr,
@@ -340,7 +343,11 @@ function flattenItems(items, formName, sectionHdr, out, ctx, depth = 0) {
       'Matrix Group Name':        matrixGroup,
       'Matrix Ranking?':          matrixRanking ? 'y' : '',
       'Field Annotation':         annotation,
-    });
+    };
+    const piped = ['Section Header', 'Field Label', 'Field Note', 'Branching Logic (Show field only if...)', 'Field Annotation'];
+    if (!calc?.fhirpath) piped.push('Choices, Calculations, OR Slider Labels');
+    for (const column of piped) row[column] = renameRefs(row[column] ?? '', ctx.nameOf);
+    out.push(row);
     hdr = '';
     const nested = (item.item || []).filter((c) => c !== help);
     if (nested.length) flattenItems(nested, formName, '', out, ctx, depth + 1);

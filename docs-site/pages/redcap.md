@@ -60,7 +60,7 @@ the settings the Data Dictionary export does not write, such as minimum length a
 pattern rules, the show condition of a group, and hidden or read-only groups.
 
 A question id that is not a valid REDCap variable name (lower-case letters, digits and `_`, at
-most 26) is rewritten, also in branching logic. REDCap separates choices with `|` and a code from
+most 100) is rewritten to at most 26, also in branching logic, imported REDCap formulas and text that pipes it. REDCap separates choices with `|` and a code from
 its label with `,`, so those characters are replaced. A section has no end in a Data Dictionary:
 a question after a sub-group becomes part of it. The report names each case.
 

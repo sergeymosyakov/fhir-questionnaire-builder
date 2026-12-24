@@ -6,7 +6,7 @@
 //
 // Checks:
 //   1. Required columns present in the row set (structural)
-//   2. Variable name format: /^[a-z][a-z0-9_]{0,25}$/ (REDCap limit 26 chars)
+//   2. Variable name format: /^[a-z][a-z0-9_]{0,99}$/; over 26 chars is a warning
 //   3. fieldType is one of the known REDCap types
 //   4. choices required (and parseable) for radio/checkbox/dropdown
 //   5. choices must NOT be present for non-choice types (warn)
@@ -23,7 +23,7 @@ export const REDCAP_FIELD_TYPES = new Set([
 const CHOICE_TYPES = new Set(['radio', 'checkbox', 'dropdown']);
 
 /** Regex for a valid REDCap variable name. */
-const VAR_RE = /^[a-z][a-z0-9_]{0,25}$/;
+const VAR_RE = /^[a-z][a-z0-9_]{0,99}$/;
 
 /**
  * Validate an array of parsed REDCap rows.
@@ -62,7 +62,12 @@ export function validateCSV(rows) {
       issues.push({
         severity: 'error', nodeId: id,
         message: `Row ${lineNum}: variable name "${row.variable}" is invalid. ` +
-                 'Must start with a lowercase letter and contain only [a-z0-9_], max 26 chars.',
+                 'Must start with a lowercase letter and contain only [a-z0-9_], max 100 chars.',
+      });
+    } else if (row.variable?.length > 26) {
+      issues.push({
+        severity: 'warning', nodeId: id,
+        message: `Row ${lineNum}: variable name "${row.variable}" is longer than the 26 characters REDCap recommends.`,
       });
     }
 

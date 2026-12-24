@@ -8,7 +8,9 @@ vi.mock('../js/storage/storage.js', () => ({
   setItem, getItem: vi.fn(async () => null), removeItem, keys: vi.fn(async () => []),
 }));
 let title = 'T';
-const q = () => ({ url: 'http://x/q', title, item: [{ linkId: '1' }] });
+let url = 'http://x/q';
+const meta = { _rawIdentifier: [] };
+const q = () => ({ url, title, identifier: [...meta._rawIdentifier], item: [{ linkId: '1' }] });
 const versioned = () => ({ ...q(), extension: [{ url: 'target', valueCode: '5.0' }] });
 vi.mock('../js/fhir/export.js', () => ({ buildFHIRObject: q, buildFHIRObjectVersioned: versioned }));
 const showWarn = vi.fn();
@@ -20,7 +22,7 @@ const { init, clearDraft } = await import('../js/ui/autosave.js');
 describe('autosave', () => {
   it('does not dispatch AUTOSAVE_SAVED when the write rejects', async () => {
     vi.useFakeTimers();
-    document.dispatchEvent(new CustomEvent(AppEvents.APP_CONTEXT_READY, { detail: { questDoc: { meta: { _rawIdentifier: [] } } } }));
+    document.dispatchEvent(new CustomEvent(AppEvents.APP_CONTEXT_READY, { detail: { questDoc: { meta } } }));
     const saved = vi.fn();
     document.addEventListener(AppEvents.AUTOSAVE_SAVED, saved);
     await init();
@@ -29,6 +31,21 @@ describe('autosave', () => {
     expect(saved).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(15_000);
     expect(showWarn).toHaveBeenCalledTimes(1); // said once, not every 15 s
+    vi.useRealTimers();
+  });
+
+  it('stores the identifier a draft without a url is filed under', async () => {
+    vi.useFakeTimers();
+    setItem.mockClear();
+    setItem.mockImplementation(async () => {});
+    url = undefined;
+    title = 'no url';
+    await init();
+    await vi.advanceTimersByTimeAsync(15_000);
+    const [key, value] = setItem.mock.calls[0];
+    expect(key).toBe(`autosave:${JSON.parse(value).identifier[0].value}`);
+    url = 'http://x/q';
+    title = 'T';
     vi.useRealTimers();
   });
 

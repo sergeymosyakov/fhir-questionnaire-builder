@@ -234,7 +234,7 @@ FHIRPath formula is written as it is, and REDCap cannot run it). The report also
 the settings the Data Dictionary export does not write, such as minimum length and
 pattern rules, the show condition of a group, and hidden or read-only groups.</p>
 <p>A question id that is not a valid REDCap variable name (lower-case letters, digits and <code>_</code>, at
-most 26) is rewritten, also in branching logic. REDCap separates choices with <code>|</code> and a code from
+most 100) is rewritten to at most 26, also in branching logic, imported REDCap formulas and text that pipes it. REDCap separates choices with <code>|</code> and a code from
 its label with <code>,</code>, so those characters are replaced. A section has no end in a Data Dictionary:
 a question after a sub-group becomes part of it. The report names each case.</p>
 <p>Text that a spreadsheet would run as a formula (starting <code>=</code>, <code>+</code>, <code>-</code> or <code>@</code>) is written with a leading <code>&#39;</code>, which the
