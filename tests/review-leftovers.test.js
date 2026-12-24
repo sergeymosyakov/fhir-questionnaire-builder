@@ -90,6 +90,15 @@ describe('the linkId field', () => {
     expect(other.enableWhen[0].question).toBe('c');
   });
 
+  it('moves references of later renames after a duplicate was corrected', async () => {
+    const { source, other, type } = await setup();
+    other.id = 'a'; // two items share "a": the condition below belongs to the one that keeps it
+    type('c');
+    other.enableWhen[0].question = 'c';
+    type('d');
+    expect(other.enableWhen[0].question).toBe('d');
+  });
+
   it('leaves the help translation of another item alone', () => {
     const helped = createItemNode('text', { id: 'q__x', title: '' });
     const doc = { tree: [createItemNode('text', { id: 'q2', title: '' }), helped], translations: { fr: { items: { 'q__x-help': 'Aide' } } } };

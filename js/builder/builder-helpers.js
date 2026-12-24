@@ -108,9 +108,10 @@ export function buildLinkIdInput(node) {
     node._refsAt ??= node.id;
     node.id = value;
     const questDoc = EventState.get(AppEvents.APP_CONTEXT_READY)?.questDoc;
-    if (node._refsAt === value) delete node._refsAt;
-    else if (questDoc && renameLinkId(node, node._refsAt, questDoc)) {
-      delete node._refsAt;
+    const renamed = questDoc && renameLinkId(node, node._refsAt, questDoc);
+    // still owed only while the new id is shared; otherwise what stayed behind belongs to the item holding the old id
+    if (!questDoc || collectNodeIds(questDoc.tree).filter(id => id === value).length < 2) delete node._refsAt;
+    if (renamed) {
       // silent: the progress overlay would take the click that left the field
       document.dispatchEvent(new CustomEvent(AppEvents.REINIT_FORM, { detail: { silent: true } }));
     }

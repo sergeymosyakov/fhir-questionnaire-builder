@@ -176,7 +176,8 @@ export async function init() {
   let tabbed = false;
   document.addEventListener('keydown', e => { tabbed = e.key === 'Tab'; }, true);
   document.addEventListener('mousedown', () => { tabbed = false; }, true);
-  document.addEventListener('input', () => _hide(), true); // out of the way of what is being typed
+  // out of the way of what is being typed; a sheet opened by a tap stays (a tapped checkbox label fires input too)
+  document.addEventListener('input', () => { if (!_shownByClick) _hide(); }, true);
   document.addEventListener('focusin', e => {
     if (_isMobile() || !tabbed) return;
     const t = e.target.closest('[data-tip-title],[data-tip-body]');
