@@ -8,6 +8,7 @@
 import { fhirModel } from './fhir-model.js';
 import { regexMatches } from './safe-regex.js';
 import { referenceTypesOf } from './reference-types.js';
+import { splitCodes } from './checklist-codec.js';
 
 // Item types that have form-value validation logic in the preview.
 // CHECKABLE_TYPES: any validation exists (mandatory empty-check, format, or required-file).
@@ -62,10 +63,13 @@ export function refTypeMismatch(value, allowedType) {
   const allowed = [allowedType].flat().filter(Boolean);
   if (!allowed.length) return false;
   const ref = value && typeof value === 'object' ? value.reference : '';
-  if (!ref) return false;
-  const t = refResourceType(ref);
+  // a reference given by identifier only says its type in `type`
+  const t = ref ? refResourceType(ref) : value?.identifier ? resourceName(value.type) : '';
   return !!t && !allowed.includes(t); // a urn: or #contained reference names no type, so it cannot mismatch
 }
+
+/** `Reference.type` is a uri: the full StructureDefinition address names the same resource. */
+export const resourceName = (type) => String(type || '').replace(/^.*\//, '');
 
 /** The resource type a reference names: 'Patient/1', 'http://x/fhir/Patient/9' and 'Patient/1/_history/2' say Patient; urn:uuid:… and #id say nothing. */
 export function refResourceType(ref) {
@@ -81,7 +85,10 @@ export function parseRelativeRef(ref) {
 
 // Range, precision, length or pattern limits on the answer value.
 export const hasValueRule = (node) => node._minValue !== undefined || node._maxValue !== undefined ||
-  node._maxDecimalPlaces !== undefined || !!node._minLength || !!node._regex;
+  node._maxDecimalPlaces !== undefined || !!node._minLength || !!node._maxLength || !!node._regex;
+
+// A repeating question that asks for a number of answers.
+export const countsAnswers = (node) => node.type !== 'group' && !!node.repeats && (node._minOccurs > 0 || !!node._minOccursExpr);
 
 // True when the node carries any rule that can make calcFormOk fail — the single
 // source for "does this item count toward a group's aggregate pass/fail".
@@ -89,7 +96,7 @@ export function hasEnforceableRule(node) {
   return (isMandatory(node) && CHECKABLE_TYPES.has(node.itemType)) ||
     !!(node._calculatedExpr && node._readOnly && node.itemType === 'checkbox') ||
     node.constraint?.length > 0 ||
-    hasValueRule(node) ||
+    hasValueRule(node) || countsAnswers(node) ||
     (node.itemType === 'attachment' && node._maxFileSizeMB !== undefined) ||
     (node.itemType === 'reference' && !!node.referenceResource);
 }
@@ -104,7 +111,7 @@ export const showsCheckIcon = (node) => hasEnforceableRule(node) || node.itemTyp
  * @param {object} store — AnswerStore instance (get(id) / data)
  * @param {Array}  [path] — instance path for a field inside a repeating group
  */
-export function calcFormOk(node, store, path) {
+export function calcFormOk(node, store, path, min = node._minOccurs) {
   if (path && path.length) {
     const base = store;                                    // scope all reads to the instance
     store = { get: id => base.get(id, path) };
@@ -113,6 +120,12 @@ export function calcFormOk(node, store, path) {
   for (let i = 1; i <= extra; i++) {                       // rows 1..n; row 0 is checked below
     const rowStore = { get: id => store.get(id === node.id ? node.id + '$$' + i : id) };
     if (!rowOk(node, rowStore)) return false;
+  }
+  if (node.type !== 'group' && node.repeats && min > 0) {
+    const rows = [store.get(node.id), ...Array.from({ length: extra }, (_, i) => store.get(node.id + '$$' + (i + 1)))]
+      .filter(v => v !== undefined && v !== null && v !== '');
+    const given = node.itemType === 'checklist' && rows.length ? splitCodes(rows[0]).length : rows.length;
+    if (given < min && (given > 0 || isMandatory(node))) return false; // an optional question left empty is fine
   }
   return rowOk(node, store);
 }
@@ -138,6 +151,7 @@ function rowOk(node, store) {
     if (!val || val === '') return !isMandatory(node);
     if (!_isValidUrl(val)) return false;
     if (node._minLength && String(val).length < node._minLength) return false;
+    if (node._maxLength && String(val).length > node._maxLength) return false;
     if (node._regex && !regexMatches(node._regex, val)) return false;
     return true;
   }
@@ -168,6 +182,10 @@ function rowOk(node, store) {
     const val = store.get(node.id);
     if (val && typeof val !== 'object' && String(val).length < node._minLength) return false;
   }
+  if (node._maxLength && node.itemType === 'text') { // a loaded or computed answer is not held back by the input's own limit
+    const val = store.get(node.id);
+    if (typeof val === 'string' && val.length > node._maxLength) return false;
+  }
   if (node._regex) {
     const val = store.get(node.id);
     if (val && typeof val !== 'object' && !regexMatches(node._regex, val)) return false;
@@ -176,7 +194,7 @@ function rowOk(node, store) {
   if (node.itemType === 'reference') {
     if (!isMandatory(node)) return true;
     const val = store.get(node.id);
-    return val != null && typeof val === 'object' && !!val.reference;
+    return val != null && typeof val === 'object' && !!(val.reference || val.identifier);
   }
   if (node.itemType === 'quantity') {
     if (!isMandatory(node)) return true;

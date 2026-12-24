@@ -34,9 +34,11 @@ function _isHelpAttachment(fhirChild) {
 
 /** Import fhirItem.item[] into node.children, collapsing the first help attachment into node._helpText. */
 function _importChildren(fhirItem, node, linkIdMap, contained) {
+  let helpAt = -1;
   for (const child of fhirItem.item || []) {
     if (!node._helpText && _isHelpAttachment(child)) {
       node._helpText = child.text || '';
+      helpAt = node.children.length;
       node._helpControl = JSON.parse(JSON.stringify(child.extension[0]));
       // a translated one is pinned to its id: renaming the question must not orphan the translations
       if (child.linkId && (child._text || child.linkId !== node.id + '-help')) node._helpLinkId = child.linkId;
@@ -45,6 +47,7 @@ function _importChildren(fhirItem, node, linkIdMap, contained) {
     const n = fhirItemToNode(child, linkIdMap, contained);
     if (n) node.children.push(n);
   }
+  if (helpAt >= 0 && node.children[helpAt]) node._helpBefore = node.children[helpAt].id; // the sibling it stood before
 }
 
 function fhirQuestionToItem(fhirItem, linkIdMap, contained) {

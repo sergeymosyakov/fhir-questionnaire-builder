@@ -118,6 +118,7 @@ export class QuantityNode extends ItemNode {
       else { errMsg.style.display = 'none'; }
     };
 
+    let retyped = false; // once another number was typed, the loaded comparator is gone for good
     const update = () => {
       const { v, u, vNum, hasVal, hasUnit, defaultOnly } = read();
       showMessage();
@@ -126,7 +127,11 @@ export class QuantityNode extends ItemNode {
       const prev = current && !stored.incomplete ? current : null;
       const sameUnit = prev && u === (prev.code ?? prev.unit);
       // an unchanged unit keeps its stored display, system, code and comparator; only the value moves
-      setValue(node.id, (hasVal && hasUnit) ? (sameUnit ? { ...prev, value: vNum } : { value: vNum, unit: u, ...unitCoding(u) }) : partial ? { incomplete: true, pending: { value: v, unit: u } } : undefined);
+      // a comparator ("< 5") described the loaded number, not one typed over it
+      const { comparator: _dropped, ...unitOnly } = prev || {};
+      retyped ||= hasVal && !!prev && Number(prev.value) !== vNum;
+      const kept = retyped ? unitOnly : prev;
+      setValue(node.id, (hasVal && hasUnit) ? (sameUnit ? { ...kept, value: vNum } : { value: vNum, unit: u, ...unitCoding(u) }) : partial ? { incomplete: true, pending: { value: v, unit: u } } : undefined);
       _reCalc(); onChange();
     };
 

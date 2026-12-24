@@ -18,7 +18,7 @@ const makeCtx = (store, extra = {}) => ({
 afterEach(() => { document.body.innerHTML = ''; vi.useRealTimers(); });
 
 describe('quantity answers', () => {
-  it('editing the value keeps a stored unit display, code, system and comparator', () => {
+  it('editing the value keeps a stored unit display, code and system, not the comparator of the old number', () => {
     const node = createItemNode('quantity', { id: 'q' });
     const store = { v: { value: 70, unit: 'kilogram', system: UCUM, code: 'kg', comparator: '>' } };
     const wrap = node.buildControl(makeCtx(store));
@@ -26,7 +26,7 @@ describe('quantity answers', () => {
     const num = wrap.querySelector('input');
     num.value = '71';
     num.oninput();
-    expect(store.v).toEqual({ value: 71, unit: 'kilogram', system: UCUM, code: 'kg', comparator: '>' });
+    expect(store.v).toEqual({ value: 71, unit: 'kilogram', system: UCUM, code: 'kg' });
   });
 });
 

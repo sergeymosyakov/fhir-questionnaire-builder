@@ -239,8 +239,9 @@ export class ChoiceNode extends ItemNode {
         _lookupTimer = setTimeout(async () => {
           if (!node._answerValueSet) { statusEl.textContent = 'No ValueSet configured'; statusEl.style.display = ''; return; }
           try {
-            const serverUrl = terminologyService.getServer(node, ctx.questMeta ?? null);
-            const results = await terminologyService.expandWithFilter(node._answerValueSet, serverUrl, filter);
+            const service = ctx.terminology || terminologyService;
+            const serverUrl = service.getServer(node, ctx.questMeta ?? null);
+            const results = await service.expandWithFilter(node._answerValueSet, serverUrl, filter);
             if (seq !== _lookupSeq) return;
             statusEl.textContent = results.length ? '' : 'No results';
             statusEl.style.display = results.length ? 'none' : '';

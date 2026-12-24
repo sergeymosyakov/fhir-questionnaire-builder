@@ -109,6 +109,13 @@ export class AnswerStore {
     arr[p.index] = v;
   }
 
+  /** Removes a question's answers from every entry of the repeats above it (`keys` = their entry keys, outermost first). */
+  removeInEntries(id, keys) {
+    let scopes = [this.data];
+    for (const key of keys) scopes = scopes.flatMap(s => [own(s, key) || []].flat().filter(e => e && typeof e === 'object'));
+    for (const scope of scopes) delete scope[id];
+  }
+
   /** Remove by row-address: plain 'id' → all rows; 'id$$i' → one row; 'id$$n' → extra rows. */
   remove(key, path) {
     const scope = this._scope(path);
@@ -182,7 +189,7 @@ export class AnswerStore {
 
   constructor(bus = defaultBus) {
     bus.on(AppEvents.ANSWER_SET,    e => this.set(e.detail.id, e.detail.value, e.detail.path));
-    bus.on(AppEvents.ANSWER_DELETE, e => this.remove(e.detail.id, e.detail.path));
+    bus.on(AppEvents.ANSWER_DELETE, e => (e.detail.within ? this.removeInEntries(e.detail.id, e.detail.within) : this.remove(e.detail.id, e.detail.path)));
     bus.on(AppEvents.ANSWERS_CLEAR, () => this.clear());
   }
 }

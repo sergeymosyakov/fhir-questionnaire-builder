@@ -89,3 +89,21 @@ test('each answer of a repeating question keeps its own sub-answers', async ({ p
   await expect(doses).toHaveCount(1);
   await expect(doses.first()).toHaveValue('2');
 });
+
+test('an initial value shows in its field and too few or too long answers fail', async ({ page }) => {
+  await page.addInitScript(() => localStorage.clear());
+  await page.goto('/');
+  await page.waitForSelector('[data-testid="add-menu-btn"]', { timeout: 10_000 });
+  const SDC = 'http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-';
+  const item = [
+    { linkId: 'z', type: 'string', text: 'Z', extension: [{ url: SDC + 'initialExpression', valueExpression: { language: 'text/fhirpath', expression: "'10'" } }] },
+    { linkId: 'short', type: 'string', text: 'Short', maxLength: 3 },
+    { linkId: 'many', type: 'string', text: 'Many', repeats: true, required: true, extension: [{ url: 'http://hl7.org/fhir/StructureDefinition/questionnaire-minOccurs', valueInteger: 3 }] },
+  ];
+  const buffer = Buffer.from(JSON.stringify({ resourceType: 'Questionnaire', status: 'draft', title: 'T', item }));
+  await loadFixtureFile(page, { name: 'q.json', mimeType: 'application/json', buffer });
+  await expect(field(page, 'z')).toHaveValue('10');
+  await answers(page, [str('short', 'toolong'), str('many', 'x')]);
+  await expect(page.locator('#lform [data-preview-id="short"] .icon-fail')).toBeVisible();
+  await expect(page.locator('#lform [data-preview-id="many"] .icon-fail').first()).toBeVisible();
+});

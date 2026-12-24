@@ -56,6 +56,8 @@ export function buildAnswer(fhirItem, v, resolve) {
       if (ordExt !== undefined)
         coding.extension = [{ url: ORDINAL_URL, valueDecimal: ordExt.valueDecimal }];
     }
+    // free text loaded into a list rendering of an open-choice stays text: it is none of the options
+    if (t === 'open-choice' && !opt && !picked && fhirItem.answerOption?.length && !resolve?.(fhirItem.linkId, codeStr)) return { valueString: codeStr };
     // Value-set-backed items have no answerOption: take system/display from the resolved value set (or a loaded response)
     if (!opt && resolve) {
       const r = resolve(fhirItem.linkId, codeStr);
@@ -72,15 +74,19 @@ export function buildAnswer(fhirItem, v, resolve) {
     const qv = parseFloat(v?.value);
     if (isNaN(qv)) return null;
     return { valueQuantity: {
-      value: qv, ...(v?.unit ? { unit: v.unit } : {}),
+      value: qv, ...(v?.comparator ? { comparator: v.comparator } : {}), ...(v?.unit ? { unit: v.unit } : {}),
       ...(v?.system ? { system: v.system } : {}), ...(v?.code ? { code: v.code } : {}),
     } };
   }
   if (t === 'url')       return { valueUri: String(v) };
   if (t === 'reference') {
     // ref-1 needs a reference or identifier; a display alone is not an answer
-    if (!v?.reference) return null;
-    return { valueReference: { reference: String(v.reference), ...(v.display ? { display: String(v.display) } : {}) } };
+    if (!v?.reference && !v?.identifier) return null;
+    return { valueReference: {
+      ...(v.reference ? { reference: String(v.reference) } : {}),
+      ...(v.type ? { type: String(v.type) } : {}), ...(v.identifier ? { identifier: v.identifier } : {}),
+      ...(v.display ? { display: String(v.display) } : {}),
+    } };
   }
   return { valueString: String(v) };
 }

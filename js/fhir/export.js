@@ -40,6 +40,12 @@ function _helpTextItem(node) {
   return item;
 }
 
+// The help child goes back before the sibling it preceded, else to the end.
+function _insertHelp(items, node) {
+  const at = items.findIndex(i => i.linkId === node._helpBefore);
+  items.splice(at < 0 ? items.length : at, 0, _helpTextItem(node));
+}
+
 // A help child keeps the linkId it was imported with; if that now clashes with another item, fall back to <parent>-help (made unique)
 function _dedupeHelpIds(items) {
   const count = new Map();
@@ -187,7 +193,7 @@ export function nodeToFHIRItem(node) {
 
   if (node.type === 'group') {
     const children = node.children.map(nodeToFHIRItem);
-    if (node._helpText) children.push(_helpTextItem(node));
+    if (node._helpText) _insertHelp(children, node);
     if (children.length) fhirItem.item = children;
   } else if (emitsAnswerOptions(node)) {
     // Round-trip: preserve the original non-valueCoding FHIR answerOption[] types
@@ -238,7 +244,7 @@ export function nodeToFHIRItem(node) {
   // synthesizes an item[] on a display-type node.
   if (node.type === 'item' && !itemInvariants.forbids(node, 'children') && !itemInvariants.forbids(node, 'helpText') && (node.children?.length > 0 || node._helpText)) {
     fhirItem.item = (node.children || []).map(nodeToFHIRItem);
-    if (node._helpText) fhirItem.item.push(_helpTextItem(node));
+    if (node._helpText) _insertHelp(fhirItem.item, node);
   }
 
   // answerConstraint (R5 native; downgraded to a cross-version extension for R4/R4B)
@@ -439,21 +445,7 @@ function _exportTranslations(q, translations) {
         fi._text.extension = _mergeTranslationExts(fi._text.extension || [], textExts);
       }
 
-      // answerOption labels
-      for (const ao of fi.answerOption || []) {
-        const code = ao.valueCoding?.code || ao.valueString || ao.valueInteger?.toString();
-        if (!code) continue;
-        const key = fi.linkId + '__' + code;
-        const known = langs.filter(l => Object.hasOwn(translations[l].opts, key)); // a blanked one removes what the option had
-        if (!known.length) continue;
-        const optExts = known.filter(l => translations[l].opts[key]).map(l => _translationExt(l, translations[l].opts[key]));
-        if (ao.valueCoding) {
-          const coding = _withTranslations({ ...ao._valueCoding }, '_display', known, optExts);
-          if (Object.keys(coding).length) ao._valueCoding = coding; else delete ao._valueCoding;
-        } else {
-          _withTranslations(ao, ao.valueString !== undefined ? '_valueString' : '_valueInteger', known, optExts);
-        }
-      }
+      applyOptionTranslations(fi, translations);
 
       // constraint messages: a translation on the `human` text of each questionnaire-constraint
       for (const c of (fi.extension || []).filter(e => e?.url === FHIR.constraint)) {
@@ -488,6 +480,25 @@ function _exportTranslations(q, translations) {
     }
   }
   if (!q.extension.length) delete q.extension;
+}
+
+/** Puts the translations of the option labels, as they stand now, on an exported item's answerOption[]. */
+export function applyOptionTranslations(fi, translations) {
+  const langs = Object.keys(translations || {});
+  for (const ao of fi.answerOption || []) {
+    const code = ao.valueCoding?.code || ao.valueString || ao.valueInteger?.toString();
+    if (!code) continue;
+    const key = fi.linkId + '__' + code;
+    const known = langs.filter(l => Object.hasOwn(translations[l].opts || {}, key)); // a blanked one removes what the option had
+    if (!known.length) continue;
+    const optExts = known.filter(l => translations[l].opts[key]).map(l => _translationExt(l, translations[l].opts[key]));
+    if (ao.valueCoding) {
+      const coding = _withTranslations({ ...ao._valueCoding }, '_display', known, optExts);
+      if (Object.keys(coding).length) ao._valueCoding = coding; else delete ao._valueCoding;
+    } else {
+      _withTranslations(ao, ao.valueString !== undefined ? '_valueString' : '_valueInteger', known, optExts);
+    }
+  }
 }
 
 function _translationExt(lang, content) {

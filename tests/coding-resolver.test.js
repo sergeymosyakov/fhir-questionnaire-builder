@@ -42,7 +42,7 @@ describe('collectResponseCodings', () => {
   it('skips items without a linkId', () => {
     expect(Object.keys(collectResponseCodings([{ answer: [{ valueCoding: { system: SYS, code: 'a' } }] }]))).toEqual([]);
   });
-  it('finds codings in nested items and answer items, skipping codes without detail', () => {
+  it('finds codings in nested items and answer items, keeping a code without detail', () => {
     const out = collectResponseCodings([
       { linkId: 'g', item: [{ linkId: 'a', answer: [{ valueCoding: { code: 'c1', display: 'One' } }] }] },
       { linkId: 'p', answer: [{ valueBoolean: true, item: [{ linkId: 'b', answer: [{ valueCoding: { system: SYS, code: 'c2' } }] }] }] },
@@ -50,7 +50,7 @@ describe('collectResponseCodings', () => {
     ]);
     expect(out.a.c1).toEqual({ display: 'One' });
     expect(out.b.c2).toEqual({ system: SYS });
-    expect(out.bare).toBeUndefined();
+    expect(out.bare['only-code']).toEqual({}); // it was answered as a coding
   });
 });
 

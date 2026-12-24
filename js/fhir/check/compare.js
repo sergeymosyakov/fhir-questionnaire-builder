@@ -5,7 +5,7 @@ import { planScenarios } from './reachability.js';
 import { answerLines } from './report.js';
 import { loadForm } from './load-form.js';
 import { readReference } from './reference.js';
-import { createRunner } from './scenario-runner.js';
+import { createRunner, asText } from './scenario-runner.js';
 import { rawOptsToPairs } from '../../utils.js';
 import { splitCodes } from '../checklist-codec.js';
 import { roundTrip } from './round-trip.js';
@@ -16,7 +16,6 @@ const TOLERANCE = 1e-9;
 const SLICE_MS = 40;
 const yieldToUi = () => new Promise((r) => setTimeout(r, 0));
 
-const asText = (v) => (v && typeof v === 'object' ? String(v.value ?? v.code ?? '') : String(v)); // a quantity answers by its value
 const plain = (v) => (v && typeof v === 'object' && 'code' in v && !('value' in v) ? v.code : v); // a loaded coding answers by its code (a quantity keeps its value)
 const isNumber = (s) => String(Number(s)) === s; // "7", "0.5" — not "007" or "1.0", which are text
 export const sameValue = (a, b) => {
@@ -46,7 +45,8 @@ function savedScenarios(reference, calcs, tree) {
     const flat = (map) => Object.entries(map).flatMap(([id, list]) => (subOwner(id) === null ? [[id, list]] : flat(list[0] || {})));
     for (const [id, list] of flat(values)) {
       const v = plain(Array.isArray(list) ? list[0] : list);
-      if (calcIds.has(id)) recorded[id] = v === undefined || v === null || v === '' ? null : asText(v);
+      const given = [list].flat().map(plain).filter((x) => x !== undefined && x !== null && x !== '');
+      if (calcIds.has(id)) recorded[id] = given.length ? given.map(asText).join(', ') : null;
       else if (v !== undefined && v !== null && v !== '') answers[id] = v;
     }
     return { answers, recorded };
