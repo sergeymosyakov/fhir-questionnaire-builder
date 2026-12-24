@@ -328,9 +328,8 @@ async function init() {
     const key = btn.dataset.reset;
     btn.disabled = !_isSet(key);
     btn.addEventListener('click', () => {
-      const inCloud = _currentUser && supabaseProvider.get(key) != null;
       _lsProvider.set(key, null);
-      if (inCloud) {
+      if (_currentUser) { // even when unread: the stored value would come back
         supabaseProvider.set(key, null);
         saveSettings(_currentUser.id).catch(() => _showStatus('Reset here, but the cloud sync failed.', true));
       }

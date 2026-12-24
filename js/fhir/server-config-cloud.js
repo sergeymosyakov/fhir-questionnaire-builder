@@ -58,8 +58,10 @@ export async function saveSettings(userId) {
   if (_loadedFor !== userId) { // the read failed earlier: merge, or the upsert would erase the rest
     const { data, error: readError } = await _readSettings(userId);
     if (readError) throw new Error(readError.message);
-    supabaseProvider.hydrate({ ...data?.server_config, ...supabaseProvider.toJSON() });
-    _loadedFor = userId;
+    if (_loadedFor !== userId) { // an overlapping save may have merged already, and forgotten what was cleared
+      supabaseProvider.hydrate(supabaseProvider.mergedWith(data?.server_config));
+      _loadedFor = userId;
+    }
   }
   const config = supabaseProvider.toJSON();
   const { error } = await supabase.from(TABLE).upsert(

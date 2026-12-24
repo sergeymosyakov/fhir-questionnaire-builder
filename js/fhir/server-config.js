@@ -90,17 +90,24 @@ export class SupabaseConfigProvider extends ServerConfigProvider {
   constructor(cache = {}) {
     super();
     this._cache = { ...cache };
+    this._cleared = new Set(); // removed here: a later merge must not bring them back
   }
   get(key) { return this._cache[key] ?? null; }
   set(key, value) {
-    if (value == null) delete this._cache[key];
-    else this._cache[key] = value;
+    if (value == null) { delete this._cache[key]; this._cleared.add(key); }
+    else { this._cache[key] = value; this._cleared.delete(key); }
   }
   get writable() { return true; }
   get remote() { return true; }
   get label() { return 'Cloud (your account)'; }
   /** Replace entire cache (call after fetching from Supabase). */
-  hydrate(data) { this._cache = { ...data }; }
+  hydrate(data) { this._cache = { ...data }; this._cleared.clear(); }
+  /** Stored values with this session's changes on top. */
+  mergedWith(stored) {
+    const out = { ...stored, ...this._cache };
+    for (const key of this._cleared) delete out[key];
+    return out;
+  }
   toJSON() { return { ...this._cache }; }
 }
 

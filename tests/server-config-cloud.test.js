@@ -34,6 +34,16 @@ describe('supabaseProvider registration', () => {
   });
 });
 
+describe('overlapping saves after a failed read', () => {
+  it('keep a cleared value cleared', async () => {
+    clearSettings();
+    supabaseProvider.set('fhirBaseUrl', null);
+    h.chain.maybeSingle.mockResolvedValue({ data: { server_config: { fhirBaseUrl: 'https://old.example' } }, error: null });
+    await Promise.all([saveSettings('u9'), saveSettings('u9')]);
+    expect(h.chain.upsert.mock.calls.at(-1)[0].server_config).toEqual({});
+  });
+});
+
 describe('loadSettings', () => {
   it('queries user_settings by user id and hydrates the provider', async () => {
     h.chain.maybeSingle.mockResolvedValue({ data: { server_config: { fhirBaseUrl: 'https://x.example' } }, error: null });

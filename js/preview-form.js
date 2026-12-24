@@ -662,6 +662,9 @@ export class PreviewForm {
         const oldRow = r.node._previewEl;
         if (!oldRow || !document.contains(oldRow)) continue;      // safety guard
 
+        // a locked repeating question has its sub-items beside the row, one block per answer
+        while (oldRow.nextElementSibling?.dataset.entryOf === r.node.id) oldRow.nextElementSibling.remove();
+
         // Repeating groups render their instances (rg-instances / gtable table) as a
         // SIBLING of the header row in the parent container — not inside the header.
         // Capture this sibling BEFORE the replace so we can remove it afterward,

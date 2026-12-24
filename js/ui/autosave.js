@@ -74,11 +74,12 @@ async function _write() {
   if (!_enabled || !_questMeta) return;
   let storing = false;
   try {
-    const q = _build();
+    let q = _build();
     if (!q.item || q.item.length === 0) return;
     const content = _content(q);
     if (content === _baseline) return;
     const key = _getKey(q);
+    if (!q.url) q = _build(); // the draft must carry the identifier it is filed under
     storing = true;
     await storage.setItem(KEY_PREFIX  + key, JSON.stringify(q));
     await storage.setItem(META_PREFIX + key, JSON.stringify({
