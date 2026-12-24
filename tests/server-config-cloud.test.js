@@ -20,7 +20,7 @@ import { supabaseProvider, loadSettings, saveSettings, clearSettings } from '../
 import { serverConfig } from '../js/fhir/server-config.js';
 
 beforeEach(() => {
-  supabaseProvider.hydrate({});
+  clearSettings(); // no account or pending change carries over
   h.from.mockClear();
   h.chain.select.mockClear();
   h.chain.eq.mockClear();
@@ -41,6 +41,72 @@ describe('overlapping saves after a failed read', () => {
     h.chain.maybeSingle.mockResolvedValue({ data: { server_config: { fhirBaseUrl: 'https://old.example' } }, error: null });
     await Promise.all([saveSettings('u9'), saveSettings('u9')]);
     expect(h.chain.upsert.mock.calls.at(-1)[0].server_config).toEqual({});
+  });
+});
+
+describe('a reload after a failed save', () => {
+  it.each([
+    ['the write', () => h.chain.upsert.mockResolvedValueOnce({ error: { message: 'down' } })],
+    ['the read before it', () => h.chain.maybeSingle.mockResolvedValueOnce({ data: null, error: { message: 'down' } })],
+  ])('keeps the unsaved changes when %s failed', async (_name, fail) => {
+    clearSettings();
+    h.chain.maybeSingle.mockResolvedValue({ data: { server_config: { fhirBaseUrl: 'https://old.example', sdcServerUrl: 'https://sdc.example' } }, error: null });
+    supabaseProvider.set('fhirBaseUrl', null);
+    supabaseProvider.set('nlmApiBaseUrl', 'https://new.example');
+    fail();
+    await expect(saveSettings('u8')).rejects.toThrow('down');
+    await loadSettings('u8'); // a token refresh
+    expect(supabaseProvider.toJSON()).toEqual({ nlmApiBaseUrl: 'https://new.example', sdcServerUrl: 'https://sdc.example' });
+  });
+
+  it('takes the stored values again once the save succeeded', async () => {
+    clearSettings();
+    supabaseProvider.set('nlmApiBaseUrl', 'https://new.example');
+    await saveSettings('u8');
+    h.chain.maybeSingle.mockResolvedValue({ data: { server_config: { nlmApiBaseUrl: 'https://elsewhere.example' } }, error: null });
+    await loadSettings('u8');
+    expect(supabaseProvider.get('nlmApiBaseUrl')).toBe('https://elsewhere.example');
+  });
+});
+
+describe('another session while a request is running', () => {
+  const stored = (url) => ({ data: { server_config: { fhirBaseUrl: url } }, error: null });
+  const held = () => {
+    let release;
+    h.chain.maybeSingle.mockReturnValueOnce(new Promise((r) => { release = r; }));
+    return (v) => release(v);
+  };
+
+  it('gives another account nothing of the previous one', async () => {
+    clearSettings();
+    supabaseProvider.set('nlmApiBaseUrl', 'https://a.example');
+    h.chain.upsert.mockResolvedValueOnce({ error: { message: 'down' } });
+    await expect(saveSettings('a')).rejects.toThrow('down');
+    await loadSettings('b');
+    expect(supabaseProvider.toJSON()).toEqual({});
+  });
+
+  it('writes nothing when signed out during the read before a save', async () => {
+    clearSettings();
+    const release = held();
+    const saving = saveSettings('a');
+    clearSettings();
+    release(stored('https://old.example'));
+    await expect(saving).rejects.toThrow('Signed out');
+    expect(h.chain.upsert).not.toHaveBeenCalled();
+    expect(supabaseProvider.toJSON()).toEqual({});
+  });
+
+  it('ignores a read that a save has overtaken', async () => {
+    clearSettings();
+    await loadSettings('a');
+    const release = held();
+    const loading = loadSettings('a');
+    supabaseProvider.set('fhirBaseUrl', 'https://new.example');
+    await saveSettings('a');
+    release(stored('https://old.example'));
+    await loading;
+    expect(supabaseProvider.get('fhirBaseUrl')).toBe('https://new.example');
   });
 });
 
