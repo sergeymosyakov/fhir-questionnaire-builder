@@ -74,6 +74,15 @@ describe('fhirAuthHeaderFor / reauthHeaderFor', () => {
   it('falls back to the debug bridge (empty when no credentials saved)', async () => {
     expect(await fhirAuthHeaderFor(BASE, 'FHIR_BASE')).toEqual({});
   });
+  it('does not send the debug credentials to an address outside the configured servers', async () => {
+    const saved = { 'fhirqb.debugLogin.tokenUrl': 'https://idp.example/token', 'fhirqb.debugLogin.clientId': 'id', 'fhirqb.debugLogin.clientSecret': 'secret' };
+    vi.stubGlobal('sessionStorage', { getItem: (key) => saved[key] ?? null });
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    expect(await fhirAuthHeaderFor('https://evil.example.com/r4/Patient')).toEqual({});
+    expect(fetchMock).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
   it('reauth refreshes the token and returns the new header', async () => {
     oauth.getValidAccessToken.mockReturnValue('fresh');
     cfg.sdcServerUrl = BASE;

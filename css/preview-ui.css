@@ -310,3 +310,6 @@
   .bool-seg { display: inline-flex; width: auto; max-width: 360px; }
 }
 .expr-error { color: var(--c-err); font-size: inherit; margin-top: 2px; }
+
+/* rich text of a loaded file paints and takes clicks inside its own box only */
+.rich-clipped { display: inline-block; max-width: calc(100% - 7em); vertical-align: top; contain: paint; }

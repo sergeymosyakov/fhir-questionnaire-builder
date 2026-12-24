@@ -14,7 +14,7 @@
  * issue #63) — never logged, never stored.
  */
 
-import { isAllowedTarget, MAX_BODY_BYTES, isAllowedOrigin } from './cors-proxy-rules.js';
+import { isAllowedTarget, MAX_BODY_BYTES, isAllowedOrigin, isAllowedMethod, isAllowedPort } from './cors-proxy-rules.js';
 
 const MAX_REDIRECTS = 3;
 
@@ -46,7 +46,8 @@ export default {
     if (targetUrl.protocol !== 'https:') {
       return new Response('Only HTTPS targets allowed', { status: 403, headers: corsHeaders(origin) });
     }
-    const pathOk = isAllowedTarget(targetUrl);
+    if (!isAllowedMethod(request.method, targetUrl)) return new Response('Method not allowed', { status: 405, headers: corsHeaders(origin) });
+    const pathOk = isAllowedTarget(targetUrl) && isAllowedPort(targetUrl);
     if (!pathOk) {
       return new Response('Target path not allowed', { status: 403, headers: corsHeaders(origin) });
     }
@@ -78,7 +79,7 @@ export default {
         // Each hop must pass the same rules; credentials never leave the original host.
         let next;
         try { next = new URL(location, hopUrl); } catch { return new Response('Bad redirect', { status: 502, headers: corsHeaders(origin) }); }
-        if (hop >= MAX_REDIRECTS || next.protocol !== 'https:' || !isAllowedTarget(next)) {
+        if (hop >= MAX_REDIRECTS || next.protocol !== 'https:' || !isAllowedTarget(next) || !isAllowedPort(next)) {
           return new Response('Redirect not allowed', { status: 502, headers: corsHeaders(origin) });
         }
         if (next.host !== hopUrl.host) {
@@ -96,7 +97,8 @@ export default {
 
       return new Response(body, {
         status:  upstream.status,
-        headers: { ...corsHeaders(origin), 'Content-Type': contentType },
+        // whatever the target sends must not run as a page of the proxy
+        headers: { ...corsHeaders(origin), 'Content-Type': contentType, 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "sandbox; default-src 'none'" },
       });
     } catch (err) {
       return new Response('Upstream error', { status: 502, headers: corsHeaders(origin) });

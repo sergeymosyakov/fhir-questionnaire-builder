@@ -64,6 +64,9 @@ most 26) is rewritten, also in branching logic. REDCap separates choices with `|
 its label with `,`, so those characters are replaced. A section has no end in a Data Dictionary:
 a question after a sub-group becomes part of it. The report names each case.
 
+Text that a spreadsheet would run as a formula (starting `=`, `+`, `-` or `@`) is written with a leading `'`, which the
+import takes off again.
+
 A hidden or read-only question, its initial value, the length limit of a text field and
 its help text are written as action tags and the field note, also for a questionnaire
 that did not come from REDCap.

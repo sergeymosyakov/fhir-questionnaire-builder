@@ -41,6 +41,26 @@ const COLUMN_MAP = {
   'field annotation':             'annotation',
 };
 
+// free text: anything starting = + - @, except a number or a "- " / "+ " bullet with no call, pipe or reference in it
+function runsAsText(text) {
+  if (!/^[=+\-@]/.test(text) || Number.isFinite(Number(text))) return false;
+  return !(/^[+-] /.test(text) && !/[|!&=]|[\w.]\(/.test(text) && !REACHES_OUT.test(text));
+}
+const REACHES_OUT = /(HYPERLINK|WEBSERVICE|IMAGE|IMPORT\w*)\s*\(|\|[^]*!|['\]][A-Za-z0-9_]*![A-Za-z$]/i;
+// "-1, No | …" choices (no formula has a comma there) and "@HIDDEN" action tags are what those cells are for
+const isData = (text) => /^[+-]?\d+(\.\d+)?\s*,/.test(text) || (/^([+-]?\d+(\.\d+)?\s*\||@[A-Z][A-Z0-9_-]*([\s=(,]|$))/.test(text) && !REACHES_OUT.test(text));
+const RUNS = {
+  text: runsAsText,
+  data: (text) => !isData(text) && runsAsText(text),
+  calc: (text) => /^=/.test(text) || (/^[+\-@]/.test(text) && (REACHES_OUT.test(text) || text.includes('|'))), // "-[a]+1" is a REDCap formula
+};
+
+/** True when a cell of this kind needs a leading ' to stay text in a spreadsheet (any ' already there counts). */
+export const needsGuard = (kind, text) => RUNS[kind](String(text).replace(/^'+/, ''));
+
+/** The kind of a cell: of the column (row key) in a row of this field type. */
+export const cellKind = (key, fieldType) => (key === 'annotation' ? 'data' : key === 'choices' ? (fieldType === 'calc' ? 'calc' : 'data') : 'text');
+
 /** Parse a single RFC-4180 CSV line into an array of cell strings. */
 function parseLine(line) {
   const cells = [];
@@ -158,6 +178,8 @@ export function parseCSV(text) {
     for (const [key, idx] of Object.entries(colIndex)) {
       row[key] = (cells[idx] ?? '').trim();
     }
+
+    for (const key of Object.keys(row)) if (row[key].startsWith("'") && needsGuard(cellKind(key, row.fieldType), row[key].slice(1))) row[key] = row[key].slice(1);
 
     // Skip rows without a variable name (e.g. trailing blank rows)
     if (row.variable) rows.push(row);
