@@ -175,6 +175,8 @@ jobs:
             --exclude=/.claude \
             --exclude=/js/fhir-qb.code-workspace \
             --exclude=/wrangler.toml \
+            --exclude=/dev-fhir-login.html \
+            --exclude=/js/dev \
             --exclude=/start.ps1 \
             --exclude=/CLAUDE.md \
             --exclude='/*.config.js' \

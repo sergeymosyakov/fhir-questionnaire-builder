@@ -188,7 +188,7 @@ jobs:
           PKG_REPO: ${{ github.repository }}
           DRY_RUN: ${{ inputs.dry_run }}
         run: |
-          npm install -g npm@11.21.0   # >= 11.5.1 needed for Trusted Publishing; pinned for reproducibility
+          npm --version   # Trusted Publishing needs >= 11.5.1, which the npm of Node 24 is; nothing is installed in this privileged job
           node -e '
             const fs = require("fs");
             const pkg = {

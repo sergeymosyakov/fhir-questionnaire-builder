@@ -26,8 +26,8 @@ describe('DropdownMenu _setHtml', () => {
     window.DOMPurify = { sanitize };
     const m = new DropdownMenu({ label: 'Menu &#x25BE;' });
     const item = m._item('i1', 'ok <b>bold</b><script>evil()</script>');
-    expect(sanitize).toHaveBeenCalledWith('Menu &#x25BE;');
-    expect(sanitize).toHaveBeenCalledWith('ok <b>bold</b><script>evil()</script>');
+    expect(sanitize).toHaveBeenCalledWith('Menu &#x25BE;', expect.any(Object));
+    expect(sanitize).toHaveBeenCalledWith('ok <b>bold</b><script>evil()</script>', expect.any(Object));
     expect(m._btn.textContent).toBe('Menu ▾');
     expect(item.innerHTML).toBe('ok <b>bold</b>');
     expect(item.querySelector('script')).toBeNull();

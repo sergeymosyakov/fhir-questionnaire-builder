@@ -214,23 +214,37 @@ export function refreshAccessToken(serverKey) {
   return _refreshing.get(serverKey);
 }
 
+// one tab at a time: a one-time refresh token sent by two tabs signs both out
+const _alone = (name, task) => (globalThis.navigator?.locks ? globalThis.navigator.locks.request(name, task) : task());
+
 async function _refresh(serverKey) {
   const cfg    = _serverSettings(serverKey);
   const stored = getStoredToken(serverKey);
   if (!cfg || !stored?.refreshToken) throw new Error('no-refresh-token');
-  const data = await _exchangeToken(cfg, new URLSearchParams({
-    grant_type:    'refresh_token',
-    refresh_token: stored.refreshToken,
-    client_id:     cfg.clientId,
-  }));
-  // Another tab signed in or out meanwhile: this answer belongs to a login that is gone.
-  if (localStorage.getItem(_tokenKey(serverKey, 'refreshToken')) !== stored.refreshToken) return getValidAccessToken(serverKey);
-  _storeToken(serverKey, null, { // a renewal keeps the binding the login made
-    accessToken:  data.access_token,
-    refreshToken: data.refresh_token || stored.refreshToken, // some IdPs don't rotate it
-    expiresIn:    data.expires_in,
+  // Another tab signed in, renewed or signed out meanwhile: this answer belongs to a login that is gone.
+  const replaced = () => localStorage.getItem(_tokenKey(serverKey, 'refreshToken')) !== stored.refreshToken;
+  return _alone(`fhirqb-refresh-${serverKey}`, async () => {
+    if (replaced()) return getValidAccessToken(serverKey); // renewed while this tab waited
+    let data;
+    try {
+      data = await _exchangeToken(cfg, new URLSearchParams({
+        grant_type:    'refresh_token',
+        refresh_token: stored.refreshToken,
+        client_id:     cfg.clientId,
+      }));
+    } catch (err) {
+      const current = replaced() && getValidAccessToken(serverKey);
+      if (current) return current; // the other tab used the one-time refresh token first: its login stands
+      throw err;
+    }
+    if (replaced()) return getValidAccessToken(serverKey);
+    _storeToken(serverKey, null, { // a renewal keeps the binding the login made
+      accessToken:  data.access_token,
+      refreshToken: data.refresh_token || stored.refreshToken, // some IdPs don't rotate it
+      expiresIn:    data.expires_in,
+    });
+    return data.access_token;
   });
-  return data.access_token;
 }
 
 /**

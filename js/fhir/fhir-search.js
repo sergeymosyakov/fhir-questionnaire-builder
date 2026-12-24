@@ -35,7 +35,9 @@ export async function fhirAuthHeaderFor(url, serverKey) {
   } catch { /* invalid URL, fall through */ }
   const oauthToken = serverKey && sameOrigin(url, serverKey && serverConfig.get(CONFIG_KEYS[serverKey])) && getValidAccessToken(serverKey);
   if (oauthToken) return { Authorization: `Bearer ${oauthToken}` };
-  return getFhirAuthHeader();
+  // the debug credentials are for the configured servers, not for any address a questionnaire names
+  const configured = ['FHIR_BASE', 'SDC_SERVER'].some((key) => sameOrigin(url, serverConfig.get(CONFIG_KEYS[key])));
+  return configured ? getFhirAuthHeader() : {};
 }
 
 /**

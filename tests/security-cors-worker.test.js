@@ -92,7 +92,7 @@ describe('worker redirects and errors', () => {
   it('does not resend a request body to another host on 307', async () => {
     const fetchMock = vi.fn(async () => redirect(307, 'https://other.example/fhir/Patient'));
     vi.stubGlobal('fetch', fetchMock);
-    const r = await call('https://tx.example/fhir/Patient', { method: 'POST', body: '{"a":1}' });
+    const r = await call('https://tx.example/fhir/ValueSet/$expand', { method: 'POST', body: '{"a":1}' });
     expect(r.status).toBe(502);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });

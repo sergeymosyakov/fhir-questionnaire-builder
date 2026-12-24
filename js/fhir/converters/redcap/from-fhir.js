@@ -17,6 +17,7 @@ import { transpileCalc, legacyTranspileCalc, canTranspile } from './calc-transpi
 import { FHIR } from '../../urls/fhir.js';
 import { APP_URL } from '../../urls/app.js';
 import { textValidationToFhirType, validationForFhirType } from './validation-types.js';
+import { needsGuard, cellKind } from './parse-csv.js';
 
 const RC         = APP_URL.redcapNs;
 const ITEM_CTRL  = FHIR.itemControl;
@@ -69,15 +70,19 @@ function getExt(extensions, url) {
 /** Escape a CSV cell — wrap in quotes if it contains comma, quote, or newline. */
 function csvCell(val) {
   const s = String(val ?? '');
-  if (s.includes(',') || s.includes('"') || s.includes('\n')) {
+  if (/[",\r\n]/.test(s)) {
     return '"' + s.replace(/"/g, '""') + '"';
   }
   return s;
 }
 
+// what a spreadsheet would run gets a leading ', which the importer takes off again
+const CELL_KEYS = { 'Choices, Calculations, OR Slider Labels': 'choices', 'Field Annotation': 'annotation' };
+const inert = (column, value, fieldType) => (needsGuard(cellKind(CELL_KEYS[column], fieldType), value) ? `'${value}` : value);
+
 /** Serialise one Row dict to a CSV line. */
 function rowToLine(r) {
-  return HEADERS.map(h => csvCell(r[h] ?? '')).join(',');
+  return HEADERS.map(h => csvCell(inert(h, r[h] ?? '', r['Field Type']))).join(',');
 }
 
 /** Convert FHIR item type + context to REDCap field type. */

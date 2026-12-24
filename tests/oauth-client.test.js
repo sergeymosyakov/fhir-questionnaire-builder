@@ -137,6 +137,36 @@ describe('refreshAccessToken', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps the login another tab renewed when the one-time refresh token is refused here', async () => {
+    localStorage.setItem('fhirqb.oauthToken.FHIR_BASE.refreshToken', 'used-once');
+    localStorage.setItem('fhirqb.oauthToken.FHIR_BASE.accessToken', 'old');
+    localStorage.setItem('fhirqb.oauthToken.FHIR_BASE.expiresAt', String(Date.now() - 1000));
+    vi.stubGlobal('fetch', vi.fn(async () => {
+      localStorage.setItem('fhirqb.oauthToken.FHIR_BASE.refreshToken', 'from-other-tab');
+      localStorage.setItem('fhirqb.oauthToken.FHIR_BASE.accessToken', 'theirs');
+      localStorage.setItem('fhirqb.oauthToken.FHIR_BASE.expiresAt', String(Date.now() + 60_000));
+      return { ok: false, status: 400 };
+    }));
+    await expect(refreshAccessToken('FHIR_BASE')).resolves.toBe('theirs');
+  });
+
+  it('does not send a refresh token another tab has used while this one waited', async () => {
+    localStorage.setItem('fhirqb.oauthToken.FHIR_BASE.refreshToken', 'first');
+    localStorage.setItem('fhirqb.oauthToken.FHIR_BASE.accessToken', 'old');
+    localStorage.setItem('fhirqb.oauthToken.FHIR_BASE.expiresAt', String(Date.now() - 1000));
+    vi.stubGlobal('navigator', { locks: { request: async (name, task) => { // the other tab held the lock and renewed
+      localStorage.setItem('fhirqb.oauthToken.FHIR_BASE.refreshToken', 'second');
+      localStorage.setItem('fhirqb.oauthToken.FHIR_BASE.accessToken', 'theirs');
+      localStorage.setItem('fhirqb.oauthToken.FHIR_BASE.expiresAt', String(Date.now() + 60_000));
+      return task();
+    } } });
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(refreshAccessToken('FHIR_BASE')).resolves.toBe('theirs');
+    expect(fetchMock).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
   it('keeps the old refresh token if the server does not rotate it', async () => {
     localStorage.setItem('fhirqb.oauthToken.FHIR_BASE.accessToken', 'old-access');
     localStorage.setItem('fhirqb.oauthToken.FHIR_BASE.expiresAt', String(Date.now() - 1));

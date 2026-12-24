@@ -66,6 +66,9 @@ export function applyRenderStyle(el, raw) {
   }
 }
 
+// drawings, formulas, styles and any element not on this list may paint outside their line
+const NEEDS_CLIPPING = /<(?!\/|(?:p|b|i|u|s|em|strong|a|br|span|div|ul|ol|li|sub|sup|code|pre|small|mark|del|h[1-6])\b)|style=/i;
+
 export class BaseNode {
   /** Shared collapse state for all nodes with children (group and item). */
   static _collapseMap = new Map();
@@ -497,6 +500,12 @@ export class BaseNode {
     return (msgs && Object.hasOwn(msgs, key) && msgs[key]) || c.human; // a blank translation is no translation
   }
 
+  // HTML of a loaded file; anything but plain text formatting is clipped to the label, so it cannot paint over the page
+  _setRich(el, html) {
+    el.innerHTML = html;
+    el.classList?.toggle('rich-clipped', NEEDS_CLIPPING.test(html));
+  }
+
   // Apply XHTML / markdown / plain text to label element.
   // Priority: rendering-xhtml > rendering-markdown > translation > plain text.
   _applyLabelContent(el, rc) {
@@ -506,14 +515,14 @@ export class BaseNode {
     const tr = lang && rc?.translations?.[lang];
     // 1. Translated XHTML (per-language rich text)
     if (own(tr?.xhtml) != null) {
-      el.innerHTML = sanitizeHtml(tr.xhtml[this.id]) ?? '';
+      this._setRich(el, sanitizeHtml(tr.xhtml[this.id]) ?? '');
       return;
     }
     // 2. Translated Markdown (per-language)
     if (own(tr?.markdown) != null) {
       const md = tr.markdown[this.id];
       const html = renderMarkdownInline(md);
-      if (html != null) el.innerHTML = html;
+      if (html != null) this._setRich(el, html);
       else el.textContent = md;
       return;
     }
@@ -525,8 +534,8 @@ export class BaseNode {
     // 3. Original rendering-xhtml / rendering-markdown / plain title
     const xhtml = this._renderXhtml ? sanitizeHtml(this._renderXhtml) : null;
     const md = xhtml == null && this._renderMarkdown ? renderMarkdownInline(this._renderMarkdown) : null;
-    if (xhtml != null) el.innerHTML = xhtml;
-    else if (md != null) el.innerHTML = md;
+    if (xhtml != null) this._setRich(el, xhtml);
+    else if (md != null) this._setRich(el, md);
     else el.textContent = this.title;
   }
 
