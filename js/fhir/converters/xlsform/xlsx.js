@@ -22,6 +22,9 @@ function colIndex(ref) {
   return n - 1;
 }
 
+// Excel writes a character XML cannot hold, a carriage return among them, as _x000D_
+const unescapeCell = (s) => s.replace(/_x([0-9A-Fa-f]{4})_/g, (m, hex) => String.fromCharCode(parseInt(hex, 16))).replace(/\r\n?/g, '\n');
+
 // text of <t> children, skipping phonetic runs
 function richText(node) {
   let out = '';
@@ -70,7 +73,8 @@ export function readWorkbook(bytes, wanted) {
           else if (type === 'inlineStr') { const is = els(c, 'is')[0]; value = is ? richText(is) : ''; }
           else if (type === 'b') value = v === '1' ? 'TRUE' : 'FALSE';
           else if (type === 'e') value = '';
-          else if (type !== 'str' && /e/i.test(v) && Number.isFinite(Number(v))) value = String(Number(v)); // Excel writes 0.001 as 1E-3
+          else if (type !== 'str' && /[.e]/i.test(v) && Number.isFinite(Number(v))) value = String(Number(v)); // Excel writes 0.001 as 1E-3 and 1.1 as 1.1000000000000001
+          if (type === 's' || type === 'str' || type === 'inlineStr') value = unescapeCell(value);
           const ref = c.getAttribute('r');
           const col = ref ? colIndex(ref) : next;
           if (!(col >= 0 && col < MAX_COL)) throw new Error(`Sheet "${s.getAttribute('name')}" is too large`);
@@ -93,7 +97,7 @@ export function readWorkbook(bytes, wanted) {
   return sheets;
 }
 
-const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+const esc = (s) => String(s).replace(/_(?=x[0-9A-Fa-f]{4}_)/g, '_x005F_').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
   .replace(/[\p{Cc}\p{Cs}\uFFFE\uFFFF]/gu, (c) => (c === '\t' || c === '\n' || c === '\r' ? c : '')); // XML 1.0 has no room for other control characters or lone surrogates
 
 function colName(i) {

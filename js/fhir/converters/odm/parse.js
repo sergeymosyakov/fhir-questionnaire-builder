@@ -31,6 +31,13 @@ function extraAttrs(el, kind) {
   return out;
 }
 
+// the namespaces declared anywhere in the file, prefix → URI: an attribute written back needs its declaration
+function namespacesOf(el, out = {}) {
+  for (const a of el.attributes) if (a.name.startsWith('xmlns:')) out[a.name.slice(6)] ??= a.value;
+  for (const c of el.children) namespacesOf(c, out);
+  return out;
+}
+
 // a MethodDef or ConditionDef: its description and its formal expressions (each in the language named by Context)
 const definitionOf = (el) => ({
   oid: attr(el, 'OID'), name: attr(el, 'Name') || attr(el, 'OID'), type: attr(el, 'Type') || '', description: textsOf(kid(el, 'Description')),
@@ -80,7 +87,7 @@ export function parseOdm(text, opts = {}) {
     const entries = [...el.children].filter((c) => c.localName === 'CodeListItem' || c.localName === 'EnumeratedItem');
     codeLists.set(oid, {
       oid, name: attr(el, 'Name') || oid, dataType: (attr(el, 'DataType') || 'text').trim(), external: externalOf(kid(el, 'ExternalCodeList')),
-      items: entries.map((c) => ({ coded: attr(c, 'CodedValue') ?? '', decode: c.localName === 'CodeListItem' ? textsOf(kid(c, 'Decode')) : [], enumerated: c.localName === 'EnumeratedItem' })),
+      items: entries.map((c) => ({ coded: attr(c, 'CodedValue') ?? '', order: order(c), decode: c.localName === 'CodeListItem' ? textsOf(kid(c, 'Decode')) : [], enumerated: c.localName === 'EnumeratedItem' })).sort(byOrder),
       attrs: extraAttrs(el, 'CodeList'),
     });
   }
@@ -123,7 +130,7 @@ export function parseOdm(text, opts = {}) {
     odmVersion: attr(root, 'ODMVersion') || '', fileOid: attr(root, 'FileOID') || '',
     study: { oid: attr(study, 'OID') || '', name: (kid(globals, 'StudyName')?.textContent || '').trim(), description: (kid(globals, 'StudyDescription')?.textContent || '').trim(), protocolName: (kid(globals, 'ProtocolName')?.textContent || '').trim() },
     mdv: { oid: attr(mdvEl, 'OID') || '', name: attr(mdvEl, 'Name') || '', description: attr(mdvEl, 'Description') || '' },
-    events, forms, itemGroups, items, codeLists, duplicates, ignored: ignoredContent(root, mdvEl),
+    events, forms, itemGroups, items, codeLists, namespaces: namespacesOf(root), duplicates, ignored: ignoredContent(root, mdvEl),
     original: originalIn(root, kid(mdvEl, ORIGINAL_ELEMENT)),
     units: kids(kid(study, 'BasicDefinitions'), 'MeasurementUnit').map((u) => ({ oid: attr(u, 'OID') || '', name: attr(u, 'Name') || '', symbol: textsOf(kid(u, 'Symbol')) })).filter((u) => u.oid),
     methods: defsOf('MethodDef'), conditions: defsOf('ConditionDef'),

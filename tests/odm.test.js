@@ -246,10 +246,10 @@ describe('toOdm: a questionnaire that did not come from ODM', () => {
     expect(s.events).toEqual([['SE.1', ['F.1']]]);
     expect(s.forms.map((f) => [f[0], f[1]])).toEqual([['F.1', 'Intake']]);
   });
-  it('puts loose questions in a group of their own, then the groups, and flattens a nested one', () => {
-    expect(s.groups.map((g) => g[0])).toEqual(['IG.F.1.main', 'IG.a', 'IG.b']);
+  it('puts loose questions in groups of their own where they stand, and flattens a nested group', () => {
+    expect(s.groups.map((g) => g[0])).toEqual(['IG.F.1.main', 'IG.a', 'IG.b', 'IG.F.1.main2']);
     expect(s.groups.find((g) => g[0] === 'IG.b')[2]).toBe(true);
-    expect(s.forms[0][3]).toEqual(['IG.F.1.main', 'IG.a', 'IG.b']);
+    expect(s.forms[0][3]).toEqual(['IG.F.1.main', 'IG.a', 'IG.b', 'IG.F.1.main2']);
   });
   it('maps the types and writes the options of an open choice', () => {
     const t = (id) => s.items.find((i) => i[0] === `I.${id}`);

@@ -56,6 +56,12 @@ export class XLSFormCompatValidator extends Validator {
           if (k.code && !(WRITTEN_CONTROLS.has(k.code) && usable)) warn(id, `"${label}": the item control "${k.code}" has no XLSForm equivalent for this question and is dropped.`);
         }
       }
+      const options = item.answerOption || [];
+      if (options.some((o) => [...(o.extension || []), ...(o.valueCoding?.extension || [])].some((e) => e?.url === FHIR.ordinalValue || e?.url === FHIR.itemWeight))) warn(id, `"${label}": the scores of the answer options have no XLSForm equivalent and are dropped.`);
+      if (options.some((o) => o.valueCoding?.system)) warn(id, `"${label}": the code system of the answer options has no XLSForm equivalent and is dropped.`);
+      const made2 = (item.extension || []).some((e) => e?.url === XL + 'read_only_toggle'); // one made from a read_only condition is reported with the sheets
+      if (item._readOnly?.extension?.length && !made2) warn(id, `"${label}": the read-only condition has no XLSForm equivalent here and is dropped.`);
+      if (item.disabledDisplay) warn(id, `"${label}": the disabled display has no XLSForm equivalent and is dropped.`);
       for (const field of ['prefix', 'definition']) if (item[field]) warn(id, `"${label}": item.${field} has no XLSForm equivalent and is dropped.`);
     });
 

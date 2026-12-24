@@ -35,7 +35,7 @@ pick your file. The converter maps ODM concepts to FHIR:
   list kept in an external dictionary that gives a web address (`href`) becomes a
   choice question that takes its answers from the value set at that address. An
   external list with only a dictionary name and no address has no options here: the
-  question is a plain text, reported.
+  question is a plain text, reported; the dictionary is written back on export.
 - **Versions** — when the study has several versions of its definitions
   (`MetaDataVersion`), you are asked which one to import. Only that one is imported and
   written back; the others are left out, and the report says so.
@@ -74,7 +74,7 @@ Choose **Save ▾ → Questionnaire…**, pick **CDISC ODM 1.3 (.xml)**. A compa
 lists what ODM cannot hold; you can export anyway.
 
 - **Structure** — the questionnaire becomes one form. Each top-level group is an item
-  group; questions outside a group are put in a group of their own. ODM item groups do
+  group; questions outside a group are put in a group of their own, where they stand. ODM item groups do
   not nest, so a group inside a group is written as a group of its own. A required
   group (other than one that stands for a whole form) is written as mandatory, and so is the group made for loose questions when one of
   them is required.
