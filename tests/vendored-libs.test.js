@@ -17,3 +17,13 @@ describe('vendored libraries', () => {
     expect(unix(readFileSync(file, 'utf8')) === unix(built)).toBe(true);
   });
 });
+
+// A peer range that stops short of the installed version makes `npm i <anything>` fail, which is how a deploy broke.
+describe('peer ranges', () => {
+  const json = (file) => JSON.parse(readFileSync(file, 'utf8'));
+  const major = json('node_modules/fhirpath/package.json').version.split('.')[0];
+
+  it('fhir-structuremap-js accepts the installed fhirpath', () => {
+    expect(json('node_modules/fhir-structuremap-js/package.json').peerDependencies.fhirpath).toContain(`^${major}.`);
+  });
+});
