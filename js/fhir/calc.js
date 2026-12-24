@@ -100,7 +100,7 @@ export const answersSnapshot = (v) => {
 };
 
 /** QuestionnaireResponse holding only the entry at `path` of each repeating group on it. */
-export const entryQR = (base, values, resolve, path) => buildQR(base, scopeValues(values, path), resolve, { itemText: true });
+export const entryQR = (base, values, resolve, path, prune = (qr) => qr) => prune(buildQR(base, scopeValues(values, path), resolve, { itemText: true }), path);
 
 function findQrItem(items, id) {
   for (const it of items || []) {
@@ -198,7 +198,7 @@ export function buildCalcCache(nodes, variables = []) {
   };
 }
 
-export function evalCalcNodes(nodes, qr, fp, values, envVars = {}, base = null, cachedCtx = null, resolve = undefined, errors = null) {
+export function evalCalcNodes(nodes, qr, fp, values, envVars = {}, base = null, cachedCtx = null, resolve = undefined, errors = null, prune = (q) => q) {
   const env = { resource: qr, ...envVars };
   const nodeMap = cachedCtx?.nodeMap || indexNodes(nodes);
   const order   = cachedCtx?.order   || topoOrder(buildDepGraph(nodes, [])).order;
@@ -219,7 +219,7 @@ export function evalCalcNodes(nodes, qr, fp, values, envVars = {}, base = null, 
       const fhirItem = fhirMap.get(id);
       for (const { path, scope } of entries) {
         try {
-          const own = buildQR(base, scopeValues(values, path), resolve, { itemText: true }); // rebuilt each time so it holds every value written so far
+          const own = entryQR(base, values, resolve, path, prune); // rebuilt each time so it holds every value written so far
           const value = coerceResult(node, fp.evaluate(own, node._calculatedExpr, { ...env, resource: own }, fhirModel()));
           scope[id] = [value];
           if (fhirItem) {
@@ -264,20 +264,34 @@ export function evalCalcNodes(nodes, qr, fp, values, envVars = {}, base = null, 
 // Called once on form load and on manual re-init (↺ button in Variables panel).
 // `cqlValues` (nodeId -> value) carries pre-resolved text/cql-identifier results —
 // see js/fhir/sdc-cql-eval.js; CQL execution is async and runs before this (sync) pass.
-export function evalInitialExprNodes(nodes, qr, fp, values, envVars = {}, cqlValues = {}, errors = null) {
+const rowsKey = (v) => JSON.stringify((Array.isArray(v) ? v : [v]).filter(x => x !== undefined && x !== null && x !== ''));
+
+// `written` (linkId → what this pass put there last) keeps it from overwriting an answer the form got from elsewhere:
+// typed, loaded or populated. Without it every result is written.
+export function evalInitialExprNodes(nodes, qr, fp, values, envVars = {}, cqlValues = {}, errors = null, written = null) {
+  const put = (node, value) => {
+    if (written) {
+      const now = rowsKey(values[node.id]);
+      const ownRows = written.has(node.id) ? now === written.get(node.id)
+        : now === '[]' || now === rowsKey(node._initialValues ?? node._initialValue);
+      if (!ownRows) return;
+      written.set(node.id, rowsKey(value));
+    }
+    values[node.id] = value;
+  };
   const env = { resource: qr, ...envVars };
   for (const node of nodes) {
     if (node._initialExprLanguage === 'text/cql-identifier') {
-      if (Object.hasOwn(cqlValues, node.id)) values[node.id] = cqlValues[node.id];
+      if (Object.hasOwn(cqlValues, node.id)) put(node, cqlValues[node.id]);
     } else if (node._initialExpr) {
       try {
         const result = fp.evaluate(qr, node._initialExpr, env, fhirModel());
-        values[node.id] = coerceResult(node, result);
+        put(node, coerceResult(node, result));
       } catch (e) {
         errors?.set(node.id, e.message);
       }
     }
-    if (node.children?.length) evalInitialExprNodes(node.children, qr, fp, values, envVars, cqlValues, errors);
+    if (node.children?.length) evalInitialExprNodes(node.children, qr, fp, values, envVars, cqlValues, errors, written);
   }
 }
 

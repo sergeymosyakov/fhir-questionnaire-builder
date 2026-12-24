@@ -257,13 +257,15 @@ builder&#39;s preview panel (see <a href="preview-modes.html">Preview, Patient V
 </tbody></table>
 <h2 id="reading-and-setting-answers">Reading and setting answers</h2>
 <pre><code class="language-js">const qr = widget.getResponse();   // current answers as a QuestionnaireResponse
-widget.setResponse(existingQR);    // load answers back in
+widget.setResponse(existingQR);    // load answers back in (replaces the current ones)
 widget.setLanguage(&#39;es&#39;);          // switch language
 widget.setConfig({ language: &#39;es&#39; }); // after creation only the language can change
 widget.populate(&#39;Patient/123&#39;);    // fill answers from a patient on your FHIR server
 widget.structureMapPopulate(&#39;Patient/123&#39;); // same, using a StructureMap
 widget.destroy();                  // remove it and free listeners
 </code></pre>
+<p>A question that a condition has switched off is left out of the response, and the
+form&#39;s logic treats it as unanswered.</p>
 <p><code>populate()</code> and <code>structureMapPopulate()</code> need <code>fhirBaseUrl</code>; the other display
 options (search, validation, tooltips and so on) are fixed when the widget is
 created.</p>

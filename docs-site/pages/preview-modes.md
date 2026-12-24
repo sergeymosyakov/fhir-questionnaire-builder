@@ -48,7 +48,7 @@ Logic like calculations and `enableWhen` often depends on facts about the patien
 without leaving the builder. Picking a preset populates the questionnaire
 variables `%age`, `%gender`, `%bmi`, `%pregnant`, `%smoker`, `%proc` and
 `%comorb`, and re-evaluates every `initialExpression` so the form reflects that
-patient. Choose **✏ Custom…** to set the values by hand.
+patient (an answer you typed or loaded yourself is kept). Choose **✏ Custom…** to set the values by hand.
 
 This is meant for **testing** the form's behaviour against different scenarios —
 it is not a data-capture feature.

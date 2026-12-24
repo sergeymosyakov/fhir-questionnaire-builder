@@ -16,6 +16,8 @@ import {
   _buildAtableControl, siblingSelectedCodes, filterSiblingSelected, baseRowId,
 } from './choice-helpers.js';
 
+let radioGroups = 0;
+
 /** Position a portal dropdown below (or above) its anchor; copy font-size from fontSrc. */
 function _positionDropEl(dropEl, anchor, fontSrc) {
   const rect = anchor.getBoundingClientRect();
@@ -350,7 +352,7 @@ export class RadioNode extends ItemNode {
     } else if (node._choiceOrientation === 'vertical') wrap.classList.add('ctrl-wrap--vertical');
     else if (node._choiceOrientation === 'horizontal') wrap.classList.add('ctrl-wrap--horizontal');
 
-    const rbName = 'radio_' + node.id;
+    const rbName = `radio_${node.id}_${++radioGroups}`; // per control: repeat entries and widgets share the linkId
 
     // itemControl=atable: one row for the question, answers as table columns.
     if (node._itemControl === 'atable') {
@@ -508,7 +510,7 @@ export class OpenChoiceNode extends ItemNode {
     });
     el.addEventListener('change', () => { BaseNode.notifyChanged(ctx.bus); });
     // a picked option opens the full list (to change the pick); typed text filters it
-    el.addEventListener('focus', () => { if (parsed.length) openDrop(isCoded(current) ? '' : el.value); });
+    el.addEventListener('focus', () => { if (parsed.length && !el.dataset.restoring) openDrop(isCoded(current) ? '' : el.value); });
     // the field keeps focus after a pick, so a later click must reopen the list itself
     el.addEventListener('click', () => { if (parsed.length && !_open) openDrop(isCoded(current) ? '' : el.value); });
     el.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });

@@ -1,6 +1,6 @@
 // Download current answers as a FHIR R4 QuestionnaireResponse JSON
 import { buildFHIRObject } from './export.js';
-import { buildQR } from './qr-builder.js';
+import { buildResponse } from './enabled-response.js';
 import { downloadJSON } from './download.js';
 
 import { AppEvents, EventState } from '../events.js';
@@ -13,7 +13,7 @@ import { AppEvents, EventState } from '../events.js';
 export function exportQR(fileName, meta) {
   const { answerStore, questDoc } = EventState.get(AppEvents.APP_CONTEXT_READY) || {};
   const fhirQ = buildFHIRObject();
-  const qr    = buildQR(fhirQ, answerStore.toValueMap(), answerStore.codingResolver(questDoc.tree));
+  const qr    = buildResponse(fhirQ, questDoc, answerStore);
   qr.status   = (meta && meta.status)  || 'in-progress';
   if (meta && meta.id)      qr.id       = meta.id;
   if (meta && meta.language) qr.language = meta.language;

@@ -5,7 +5,7 @@ import { Modal }        from './modal-base.js';
 import { AppEvents }    from '../../events.js';
 import { downloadJSON } from '../../fhir/download.js';
 import { buildFHIRObject } from '../../fhir/export.js';
-import { buildQR }         from '../../fhir/qr-builder.js';
+import { buildResponse } from '../../fhir/enabled-response.js';
 import { definitionExtract } from '../../fhir/sdc-definition-extract.js';
 import { EventState }   from '../../events.js';
 
@@ -24,7 +24,7 @@ export class DefExtractModal extends Modal {
     if (!ctx?.questDoc || !ctx?.answerStore) return;
 
     const questJson = buildFHIRObject();
-    const qr = buildQR(questJson, ctx.answerStore.toValueMap(), ctx.answerStore.codingResolver(ctx.questDoc.tree));
+    const qr = buildResponse(questJson, ctx.questDoc, ctx.answerStore);
     this._result = definitionExtract(questJson, qr);
 
     this._renderBody();
