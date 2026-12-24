@@ -60,7 +60,7 @@ new PatientProfile();
 // ── Self-wiring singletons — each subscribes to APP_CONTEXT_READY ─────────
 new QRAnswersManager();
 new QuestionnaireLoader();
-new PreviewForm({ chrome: { search, statusBadge, languageMenu }, progress, notify: { error: showError, info: showInfo } });
+new PreviewForm({ holidayGreeting: true, chrome: { search, statusBadge, languageMenu }, progress, notify: { error: showError, info: showInfo } });
 
 // header-actions and builder self-mount on import
 
