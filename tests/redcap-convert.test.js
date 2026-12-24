@@ -110,8 +110,8 @@ describe('toFHIR', () => {
   });
 
   it('converts branching logic to enableWhen', () => {
-    const q = make([mkrow('q2', 'f', 'text', 'Q2', '', { branch: "[q1] = '1'" })]);
-    const item = q.item[0].item[0];
+    const q = make([mkrow('q1', 'f', 'text', 'Q1'), mkrow('q2', 'f', 'text', 'Q2', '', { branch: "[q1] = '1'" })]);
+    const item = q.item[0].item[1];
     expect(item.enableWhen).toHaveLength(1);
     expect(item.enableWhen[0].question).toBe('q1');
   });

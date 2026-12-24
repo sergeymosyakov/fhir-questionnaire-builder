@@ -15,9 +15,13 @@ FHIR:
   the matching questionnaire item types.
 - **Choices** → answer options.
 - **Branching logic** → `enableWhen` visibility conditions, including "is answered" / "is not answered"
-  (`[field] <> ''` / `[field] = ''`) and a single ticked checkbox option (`[field(3)] = '1'`).
+  (`[field] <> ''` / `[field] = ''`) and a single ticked checkbox option (`[field(3)] = '1'`). A
+  comparison follows the type of the field it reads: `[smoker] = '1'` on a yes/no field means "yes".
+  Logic that cannot be converted (two fields compared, `AND` mixed with `OR`, functions, a field
+  that is not in the file) is reported; the question is then always shown.
 - **Calculated fields** → FHIRPath `calculatedExpression` where the formula can be
-  translated.
+  translated; radio and dropdown answers count as their codes, yes/no as 1 or 0. A formula that
+  cannot be translated (`datediff`, smart variables, checkbox options, …) is reported and kept.
 - **Section headers** → groups inside the form. As in REDCap, a header sits on the
   first field of a section and covers the fields after it until the next header.
 - **Date limits** (minimum / maximum of a date field) → date limits on the item.
@@ -38,7 +42,8 @@ FHIR:
   and `@READONLY` on a required field that starts empty (it could never be filled in).
 
 The file is checked as it loads, and any rows that can't be represented are
-reported so you know what to review.
+reported so you know what to review. A file that is not UTF-8 is read as Windows-1252
+(what Excel often saves), also reported.
 
 ## Exporting to a REDCap Data Dictionary
 
@@ -53,6 +58,11 @@ or condition you write in the builder that has no REDCap form is named in the re
 FHIRPath formula is written as it is, and REDCap cannot run it). The report also names
 the settings the Data Dictionary export does not write, such as minimum length and
 pattern rules, the show condition of a group, and hidden or read-only groups.
+
+A question id that is not a valid REDCap variable name (lower-case letters, digits and `_`, at
+most 26) is rewritten, also in branching logic. REDCap separates choices with `|` and a code from
+its label with `,`, so those characters are replaced. A section has no end in a Data Dictionary:
+a question after a sub-group becomes part of it. The report names each case.
 
 A hidden or read-only question, its initial value, the length limit of a text field and
 its help text are written as action tags and the field note, also for a questionnaire

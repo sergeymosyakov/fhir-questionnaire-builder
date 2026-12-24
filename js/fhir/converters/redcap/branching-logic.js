@@ -51,6 +51,7 @@ function parseClause(clause) {
   const [, variable, rawOp, rawVal] = m;
   const operator = OP_MAP[rawOp];
   if (!operator) return null;
+  if (/^\s*\[/.test(rawVal)) return null; // a comparison of two fields has no enableWhen form
 
   let value;
   // Unquote string values
@@ -64,13 +65,13 @@ function parseClause(clause) {
   }
 
   // [field(3)] addresses one checkbox option: only "ticked" has an enableWhen equivalent
-  const box = variable.match(/^(\w+)\((\w+)\)$/);
+  const box = variable.match(/^(\w+)\((-?[\w.]+)\)$/);
   if (box) {
     const ticked = (operator === '=' && String(value) === '1') || (operator === '!=' && String(value) === '0');
     return ticked ? { question: box[1], operator: '=', value: box[2], isString: true } : null;
   }
 
-  return { question: variable, operator, value };
+  return /^\w+$/.test(variable) ? { question: variable, operator, value } : null;
 }
 
 /**
@@ -178,6 +179,35 @@ export function branchingToEnableWhen(expr) {
   return { enableWhen, enableBehavior: behavior };
 }
 
+const DATE_SHAPES = { date: [/^\d{4}-\d{2}-\d{2}$/, 'answerDate'], dateTime: [/^\d{4}-\d{2}-\d{2}T/, 'answerDateTime'], time: [/^\d{2}:\d{2}(:\d{2})?$/, 'answerTime'] };
+
+// the answer of a parsed condition in the type of the question it reads; null when that question cannot be compared so
+function typedCondition(ew, target) {
+  if (!target) return null;
+  if (ew.operator === 'exists') return ew;
+  const raw = String(ew.answerDecimal ?? ew.answerCoding?.code ?? ew.answerInteger ?? (ew.answerBoolean === undefined ? ew.answerString : Number(ew.answerBoolean)) ?? '');
+  const equality = ew.operator === '=' || ew.operator === '!=';
+  const answer = (key, value) => ({ question: ew.question, operator: ew.operator, [key]: value });
+  const number = raw.trim() === '' ? NaN : Number(raw);
+  switch (target.type) {
+    case 'boolean': return !equality ? (Number.isFinite(number) ? ew : null) : raw === '1' || raw === '0' ? answer('answerBoolean', raw === '1') : null;
+    case 'integer': return Number.isInteger(number) ? answer('answerInteger', number) : Number.isFinite(number) ? answer('answerDecimal', number) : null;
+    case 'decimal': return Number.isFinite(number) ? answer('answerDecimal', number) : null;
+    case 'choice': case 'open-choice': return equality || Number.isFinite(number) ? answer('answerCoding', { code: raw }) : null; // codes are ordered as numbers
+    case 'string': case 'text': return equality ? answer('answerString', raw) : Number.isFinite(number) ? ew : null;
+    default: {
+      const [shape, key] = DATE_SHAPES[target.type] ?? [];
+      return shape?.test(raw) ? answer(key, raw) : null;
+    }
+  }
+}
+
+/** Every condition typed to the question it reads (byId: linkId → item); null when one of them cannot be. */
+export function typeConditions(enableWhen, byId) {
+  const typed = enableWhen.map((w) => typedCondition(w, byId.get(w.question)));
+  return typed.includes(null) ? null : typed;
+}
+
 /**
  * Convert FHIR enableWhen array back to REDCap branching logic string.
  *
@@ -185,26 +215,27 @@ export function branchingToEnableWhen(expr) {
  * @param {'all'|'any'} enableBehavior
  * @returns {string}
  */
-export function enableWhenToBranching(enableWhen, enableBehavior, checkboxIds = new Set()) {
+export function enableWhenToBranching(enableWhen, enableBehavior, checkboxIds = new Set(), nameOf = (id) => id, codeOf = (id, code) => code) {
   if (!enableWhen || enableWhen.length === 0) return '';
 
   const op = enableBehavior === 'any' ? ' OR ' : ' AND ';
 
   const parts = enableWhen.map(ew => {
     const fhirOp = ew.operator || '=';
-    if (fhirOp === 'exists') return `[${ew.question}] ${ew.answerBoolean === false ? '=' : '<>'} ''`;
+    if (fhirOp === 'exists') return `[${nameOf(ew.question)}] ${ew.answerBoolean === false ? '=' : '<>'} ''`;
     if (checkboxIds.has(ew.question) && fhirOp === '=' && ew.answerCoding?.code !== undefined) {
-      return `[${ew.question}(${ew.answerCoding.code})] = '1'`;
+      return `[${nameOf(ew.question)}(${codeOf(ew.question, ew.answerCoding.code)})] = '1'`;
     }
-    const question = `[${ew.question}]`;
+    const question = `[${nameOf(ew.question)}]`;
+    const quoted = (s) => (String(s).includes("'") ? `"${s}"` : `'${s}'`);
     const redcapOp = FHIR_OP_TO_REDCAP[fhirOp] ?? '=';
 
     let val;
     if (ew.answerDecimal !== undefined)       val = String(ew.answerDecimal);
     else if (ew.answerInteger !== undefined)   val = String(ew.answerInteger);
     else if (ew.answerBoolean !== undefined)   val = ew.answerBoolean ? '1' : '0';
-    else if (ew.answerCoding?.code !== undefined) val = `'${ew.answerCoding.code}'`;
-    else if (ew.answerString !== undefined)    val = `'${ew.answerString}'`;
+    else if (ew.answerCoding?.code !== undefined) val = quoted(codeOf(ew.question, ew.answerCoding.code));
+    else if (ew.answerString !== undefined)    val = quoted(codeOf(ew.question, ew.answerString));
     else if ((ew.answerDate ?? ew.answerDateTime ?? ew.answerTime) !== undefined) val = `'${ew.answerDate ?? ew.answerDateTime ?? ew.answerTime}'`;
     else                                       val = "''";
 

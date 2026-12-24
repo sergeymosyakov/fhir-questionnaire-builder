@@ -9,7 +9,7 @@
 import { Validator } from './base.js';
 import { FHIR } from '../urls/fhir.js';
 import { APP_URL } from '../urls/app.js';
-import { branchingOf, calcOf, checkboxIdsOf, unwritableCondition } from '../converters/redcap/from-fhir.js';
+import { branchingOf, calcOf, choiceOf, contextOf, recoded, unwritableCondition } from '../converters/redcap/from-fhir.js';
 import { tagsOf } from '../converters/redcap/action-tags.js';
 import { canTranspile } from '../converters/redcap/calc-transpiler.js';
 import { TEXT_VALIDATION_EXT } from '../converters/redcap/validation-types.js';
@@ -25,11 +25,11 @@ const METADATA = ['url', 'name', 'version', 'identifier', 'publisher', 'descript
 const isDropDown = (item) => !!item.extension?.some((e) => e?.url === _ITEM_CTRL && e.valueCodeableConcept?.coding?.[0]?.code === 'drop-down');
 
 /** Settings of an item or group that the Data Dictionary export does not write, in words. */
-function unwritten(item) {
+function unwritten(item, ctx) {
   const has = (...urls) => (item.extension || []).some((e) => urls.includes(e?.url));
   const group = item.type === 'group';
   const out = [];
-  const tagged = group ? null : tagsOf(item, !!calcOf(item)); // a field says these with action tags
+  const tagged = group ? null : tagsOf(recoded(item, ctx), !!calcOf(item, ctx)); // a field says these with action tags
   if (tagged) out.push(...tagged.unwritten);
   if (group && has(FHIR.hidden, FHIR.hiddenSdc)) out.push('the hidden flag');
   if (has(FHIR.enableWhenExpression)) out.push('the FHIRPath show-when condition (no branching logic for it)');
@@ -83,7 +83,16 @@ export class REDCapCompatValidator extends Validator {
 
     // Track max group nesting depth
     let maxGroupDepth = 0;
-    const checkboxIds = checkboxIdsOf(questJson.item);
+    const ctx = contextOf(questJson.item);
+    // a REDCap section runs until the next header, so a field after a sub-group is read as part of it
+    const sectionEnds = (items, depth) => {
+      let section = null;
+      for (const child of items || []) {
+        if (child.type === 'group') { if (depth === 1) section = child; sectionEnds(child.item, depth + 1); }
+        else if (section) { issues.push({ severity: 'warning', nodeId: child.linkId || '', message: `"${child.text || child.linkId}": REDCap has no end of a section, so it becomes part of the section "${section.text || section.linkId}" before it.` }); section = null; }
+      }
+    };
+    sectionEnds(questJson.item, 0);
 
     walk(questJson.item, (item, depth) => {
       const id = item.linkId || '(unknown)';
@@ -99,10 +108,12 @@ export class REDCapCompatValidator extends Validator {
         }
       }
 
-      const lost = unwritten(item);
+      const lost = unwritten(item, ctx);
       const extra = [...new Set((item.extension || []).map((e) => e?.url).filter((u) => u && !u.startsWith(RC) && !HANDLED_EXTS.has(u)))];
       for (const url of extra) issues.push({ severity: 'warning', nodeId: id, message: `"${item.text || id}": extension "${url.split('/').pop()}" has no REDCap equivalent and will be dropped.` });
       if (lost.length) issues.push({ severity: 'warning', nodeId: id, message: `"${item.text || id}": not written to REDCap: ${lost.join(', ')}.` });
+      const name = ctx.names.get(String(item.linkId));
+      if (name && name !== item.linkId) issues.push({ severity: 'warning', nodeId: id, message: `"${item.text || id}": "${item.linkId}" is not a valid REDCap variable name; it is written as "${name}".` });
 
       if (item.type === 'group') return; // rest of checks for field items only
 
@@ -113,6 +124,12 @@ export class REDCapCompatValidator extends Validator {
           message: `"${item.text || id}": answerValueSet by URL ("${item.answerValueSet}") cannot be represented in REDCap — choices must be inline. The field will be exported with empty choices.`,
         });
       }
+
+      if (item.type === 'url') issues.push({ severity: 'warning', nodeId: id, message: `"${item.text || id}": type "url" has no REDCap equivalent — will be exported as a text field.` });
+      const choices = (item.answerOption || []).map(choiceOf);
+      if (choices.includes(null)) issues.push({ severity: 'warning', nodeId: id, message: `"${item.text || id}": answer options that are references cannot be written to REDCap.` });
+      if (choices.some((c) => c && (/[,|]/.test(c.code) || c.label.includes('|')))) issues.push({ severity: 'warning', nodeId: id, message: `"${item.text || id}": REDCap separates choices with "|" and a code from its label with ",": in codes both are written as "_", in labels "|" as "/".` });
+      if (item.enableWhen?.some((w) => /'[^]*"|"[^]*'/.test(w.answerString ?? w.answerCoding?.code ?? ''))) issues.push({ severity: 'warning', nodeId: id, message: `"${item.text || id}": the show-when condition compares with a text holding both kinds of quotes, which branching logic cannot say.` });
 
       // ── item.code ─────────────────────────────────────────────────────
       if (item.code && item.code.length > 0) {
@@ -153,7 +170,7 @@ export class REDCapCompatValidator extends Validator {
       }
 
       // ── formulas and branching logic written from the builder ─────────
-      const calc = calcOf(item);
+      const calc = calcOf(item, ctx);
       const formula = item.extension?.find((e) => e?.url === `${RC}calc-expression`)?.valueString;
       if (formula && !calc && !canTranspile(formula)) {
         issues.push({ severity: 'warning', nodeId: id, message: `"${item.text || id}": the imported formula is not written, because the question is not a decimal number any more.` });
@@ -161,7 +178,7 @@ export class REDCapCompatValidator extends Validator {
       if (calc?.fhirpath) {
         issues.push({ severity: 'warning', nodeId: id, message: `"${item.text || id}": the calculation is written as a FHIRPath formula, which REDCap cannot run. Rewrite it in REDCap.` });
       }
-      if (branchingOf(item, checkboxIds).replaced) {
+      if (branchingOf(item, ctx).replaced) {
         issues.push({ severity: 'warning', nodeId: id, message: `"${item.text || id}": the imported branching logic, which was never applied here, is replaced by the conditions set in the builder.` });
       }
     });

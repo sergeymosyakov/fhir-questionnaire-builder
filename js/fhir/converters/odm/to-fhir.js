@@ -110,7 +110,8 @@ export function toFHIR(odm, opts = {}) {
       extension.push(odmExt('codelist', { oid: list.oid, name: list.name, dataType: list.dataType, external: list.external, attrs: list.attrs }));
       note('info', linkId, `The external code list of "${linkId}" is used as the value set ${list.external.href}.`);
     }
-    if (item.type === 'string' && Number.isFinite(length) && length > 0) item.maxLength = length;
+    if ((item.type === 'string' || item.type === 'text') && Number.isFinite(length) && length > 0) item.maxLength = length;
+    if (list?.external && !item.answerValueSet) extension.push(odmExt('codelist', { oid: list.oid, name: list.name, dataType: list.dataType, external: list.external, attrs: list.attrs }));
     if (item.type === 'decimal' && d.significantDigits !== undefined && Number.isFinite(Number(d.significantDigits))) extension.push({ url: FHIR.maxDecimalPlaces, valueInteger: Number(d.significantDigits) });
     // RangeCheck → a rule over the answer (a Soft check is a warning); the originals are kept to write back
     const checks = d.rangeChecks.map((c, i) => {
@@ -156,7 +157,7 @@ export function toFHIR(odm, opts = {}) {
 
   const q = { resourceType: 'Questionnaire', status: 'draft', title: opts.title || odm.study.name || odm.forms[0]?.name || 'ODM form', item: [], extension: [] };
   if (odm.study.description) q.description = odm.study.description;
-  q.extension.push(odmExt('study', { fileOid: odm.fileOid, odmVersion: odm.odmVersion, study: odm.study, mdv: odm.mdv, events: odm.events, defaultLanguage: def, units: odm.units, title: q.title, description: q.description ?? '' })); // title and description as imported: an edit is told from them
+  q.extension.push(odmExt('study', { fileOid: odm.fileOid, odmVersion: odm.odmVersion, study: odm.study, mdv: odm.mdv, events: odm.events, defaultLanguage: def, units: odm.units, namespaces: odm.namespaces, title: q.title, description: q.description ?? '' })); // title and description as imported: an edit is told from them
 
   const formMeta = (f) => ({ oid: f.oid, name: f.name, repeating: f.repeating, hasDescription: f.description.length > 0, description: f.description, attrs: f.attrs });
   if (odm.forms.length === 1) { // one form: its groups are the questionnaire

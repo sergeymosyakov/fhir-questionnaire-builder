@@ -11,12 +11,19 @@ export function parseXlsform(bytes) {
   if (!survey) throw new Error('The workbook has no "survey" sheet');
   const choices  = find(sheets, 'choices');
   const settings = rowsToObjects(find(sheets, 'settings')?.rows || []);
+  const surveyRows = rowsToObjects(survey.rows);
+  // "readonly" is accepted as a spelling of read_only
+  if (surveyRows.header.includes('readonly') && !surveyRows.header.includes('read_only')) {
+    surveyRows.header = surveyRows.header.map((h) => (h === 'readonly' ? 'read_only' : h));
+    surveyRows.names.read_only = 'read_only';
+    for (const r of surveyRows.rows) { r.read_only = r.readonly; delete r.readonly; }
+  }
   return {
     original: storedIn(find(sheets, ORIGINAL_SHEET), () => readWorkbook(bytes)),
     settingsDuplicates: settings.header.filter((h, i) => settings.header.indexOf(h) !== i),
     skippedSheets: sheets.skipped || [],
     settingsRowCount: settings.rows.length,
-    survey:   rowsToObjects(survey.rows),
+    survey:   surveyRows,
     choices:  rowsToObjects(choices?.rows || []),
     settings: settings.rows[0] || {},
   };

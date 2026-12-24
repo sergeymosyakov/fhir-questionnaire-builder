@@ -15,6 +15,7 @@
 //   alignment         valueCode    — custom alignment code
 //   identifier        valueBoolean — identifier flag
 //   field-note        valueString  — field note (also the question's help text)
+//   branching-kept    valueBoolean — the branching logic was not applied as enableWhen
 //   applied           valueString  — which action tags and notes became FHIR settings
 //   form-name         valueString  — on root group: original REDCap form name
 //   section-header    valueString  — on section group: original section header text
@@ -33,7 +34,7 @@
 //   descriptive → display
 //   sql         → choice  (stored as redcap/sql-query; options empty)
 
-import { branchingToEnableWhen } from './branching-logic.js';
+import { branchingToEnableWhen, typeConditions } from './branching-logic.js';
 import { applyTags } from './action-tags.js';
 import { transpileCalc, canTranspile } from './calc-transpiler.js';
 import { FHIR } from '../../urls/fhir.js';
@@ -76,7 +77,7 @@ function parseChoices(choices) {
 }
 
 /** Build a FHIR item from a single REDCap row. */
-function buildItem(row) {
+function buildItem(row, typeOf) {
   const extensions = [];
 
   // ── Determine FHIR type ──────────────────────────────────────────────────
@@ -131,7 +132,7 @@ function buildItem(row) {
         extensions.push(ext(RC + 'calc-expression', 'String', row.choices));
         // Attempt to transpile REDCap formula to FHIRPath
         if (canTranspile(row.choices)) {
-          const fhirpath = transpileCalc(row.choices);
+          const fhirpath = transpileCalc(row.choices, typeOf);
           if (fhirpath) {
             extensions.push({
               url: CALC_EXPR_URL,
@@ -205,18 +206,6 @@ function buildItem(row) {
     extensions.push(ext(RC + 'matrix-ranking', 'Boolean', row.matrixRanking !== '0'));
   }
 
-  // ── enableWhen (branching logic) ─────────────────────────────────────────
-  let enableWhen;
-  let enableBehavior;
-  if (row.branchingLogic.trim()) {
-    const parsed = branchingToEnableWhen(row.branchingLogic);
-    if (parsed) {
-      enableWhen    = parsed.enableWhen;
-      enableBehavior = parsed.enableBehavior;
-    }
-    // If null → too complex; original stored in extension above
-  }
-
   // ── Build item object ────────────────────────────────────────────────────
   const item = {
     linkId: row.variable,
@@ -227,10 +216,6 @@ function buildItem(row) {
   if (row.required === 'y' || row.required === '1') item.required = true;
   if (repeats) item.repeats = true;
   if (answerOption && answerOption.length > 0) item.answerOption = answerOption;
-  if (enableWhen && enableWhen.length > 0) {
-    item.enableWhen = enableWhen;
-    if (enableBehavior) item.enableBehavior = enableBehavior;
-  }
   // ── action tags and the field note ───────────────────────────────────────
   const applied = applyTags(item, row.annotation, extensions);
   if (row.fieldNote.trim() && fhirType !== 'display') { // the note is the help text of the question
@@ -243,11 +228,26 @@ function buildItem(row) {
   return item;
 }
 
+// branching logic as enableWhen once every question has its type; what cannot be applied is reported (the text stays for export)
+function applyLogic(rows, byId, issues) {
+  const warn = (nodeId, message) => issues.push({ severity: 'warning', nodeId, message });
+  for (const row of rows) {
+    const item = byId.get(row.variable);
+    if (row.fieldType === 'calc' && row.choices.trim() && !canTranspile(row.choices)) warn(row.variable, `"${row.variable}": the formula "${row.choices}" cannot be converted, so nothing is calculated. It is kept for REDCap export.`);
+    if (!row.branchingLogic.trim()) continue;
+    const parsed = branchingToEnableWhen(row.branchingLogic);
+    const enableWhen = parsed && typeConditions(parsed.enableWhen, byId);
+    if (enableWhen) { Object.assign(item, { enableWhen, enableBehavior: parsed.enableBehavior }); continue; }
+    (item.extension ??= []).push(ext(RC + 'branching-kept', 'Boolean', true)); // never applied: an empty enableWhen does not mean "removed"
+    warn(row.variable, `"${row.variable}": the branching logic "${row.branchingLogic}" cannot be converted, so the question is always shown. It is kept for REDCap export.`);
+  }
+}
+
 /**
  * Convert parsed REDCap Data Dictionary rows to a FHIR R4 Questionnaire.
  *
  * @param {Array<object>} rows         Output of parseCSV().
- * @param {{ title?: string, status?: string }} [opts]
+ * @param {{ title?: string, status?: string, issues?: Array }} [opts]  what could not be applied is added to issues
  * @returns {object}  FHIR Questionnaire JSON.
  */
 export function toFHIR(rows, opts = {}) {
@@ -270,6 +270,9 @@ export function toFHIR(rows, opts = {}) {
   // Build FHIR item tree
   const rootItems = [];
   const usedIds = new Set(rows.map((r) => r.variable)); // a form or section id never takes a variable's linkId
+  const byId = new Map(); // variable → item: conditions and formulas follow the type of what they read
+  const rowTypes = new Map(rows.map((r) => [r.variable, r.fieldType]));
+  const typeOf = (name) => (['radio', 'checkbox', 'dropdown'].includes(rowTypes.get(name)) ? 'choice' : ['yesno', 'truefalse'].includes(rowTypes.get(name)) ? 'boolean' : undefined);
 
   for (const formName of formOrder) {
     const { rows: formRows } = formMap.get(formName);
@@ -287,7 +290,7 @@ export function toFHIR(rows, opts = {}) {
 
     const formChildren = [];
     for (const { header, rows: sectionRows } of sections) {
-      const items = sectionRows.map(buildItem);
+      const items = sectionRows.map((row) => { const item = buildItem(row, typeOf); byId.set(row.variable, item); return item; });
 
       if (header === NO_SECTION) {
         formChildren.push(...items);
@@ -314,6 +317,8 @@ export function toFHIR(rows, opts = {}) {
     };
     rootItems.push(formGroup);
   }
+
+  applyLogic(rows, byId, opts.issues ?? []);
 
   return {
     resourceType: 'Questionnaire',

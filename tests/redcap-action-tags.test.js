@@ -93,7 +93,7 @@ describe('REDCap action tags: what is only kept', () => {
   it('a help text with a condition of its own stays a field', () => {
     const q = load(['a', 'text', '', '', '', 'Read me']);
     find(q.item, 'a').item[0].enableWhen = [{ question: 'a', operator: 'exists', answerBoolean: true }];
-    expect(Object.keys(rows(q))).toEqual(['a', 'a-help']);
+    expect(Object.keys(rows(q))).toEqual(['a', 'a_help']); // "a-help" is not a REDCap name
     expect(rows(q).a.fieldNote).toBe('');
   });
 });

@@ -168,10 +168,14 @@ the matching questionnaire item types.</p>
 <li><p><strong>Choices</strong> → answer options.</p>
 </li>
 <li><p><strong>Branching logic</strong> → <code>enableWhen</code> visibility conditions, including &quot;is answered&quot; / &quot;is not answered&quot;
-(<code>[field] &lt;&gt; &#39;&#39;</code> / <code>[field] = &#39;&#39;</code>) and a single ticked checkbox option (<code>[field(3)] = &#39;1&#39;</code>).</p>
+(<code>[field] &lt;&gt; &#39;&#39;</code> / <code>[field] = &#39;&#39;</code>) and a single ticked checkbox option (<code>[field(3)] = &#39;1&#39;</code>). A
+comparison follows the type of the field it reads: <code>[smoker] = &#39;1&#39;</code> on a yes/no field means &quot;yes&quot;.
+Logic that cannot be converted (two fields compared, <code>AND</code> mixed with <code>OR</code>, functions, a field
+that is not in the file) is reported; the question is then always shown.</p>
 </li>
 <li><p><strong>Calculated fields</strong> → FHIRPath <code>calculatedExpression</code> where the formula can be
-translated.</p>
+translated; radio and dropdown answers count as their codes, yes/no as 1 or 0. A formula that
+cannot be translated (<code>datediff</code>, smart variables, checkbox options, …) is reported and kept.</p>
 </li>
 <li><p><strong>Section headers</strong> → groups inside the form. As in REDCap, a header sits on the
 first field of a section and covers the fields after it until the next header.</p>
@@ -216,7 +220,8 @@ and <code>@READONLY</code> on a required field that starts empty (it could never
 </li>
 </ul>
 <p>The file is checked as it loads, and any rows that can&#39;t be represented are
-reported so you know what to review.</p>
+reported so you know what to review. A file that is not UTF-8 is read as Windows-1252
+(what Excel often saves), also reported.</p>
 <h2 id="exporting-to-a-redcap-data-dictionary">Exporting to a REDCap Data Dictionary</h2>
 <p>Open <strong>Save ▾</strong>, choose the export format <strong>REDCap CSV — Data Dictionary (.csv)</strong>,
 and download. Before the file is produced, a <strong>compatibility report</strong> runs and
@@ -228,6 +233,10 @@ or condition you write in the builder that has no REDCap form is named in the re
 FHIRPath formula is written as it is, and REDCap cannot run it). The report also names
 the settings the Data Dictionary export does not write, such as minimum length and
 pattern rules, the show condition of a group, and hidden or read-only groups.</p>
+<p>A question id that is not a valid REDCap variable name (lower-case letters, digits and <code>_</code>, at
+most 26) is rewritten, also in branching logic. REDCap separates choices with <code>|</code> and a code from
+its label with <code>,</code>, so those characters are replaced. A section has no end in a Data Dictionary:
+a question after a sub-group becomes part of it. The report names each case.</p>
 <p>A hidden or read-only question, its initial value, the length limit of a text field and
 its help text are written as action tags and the field note, also for a questionnaire
 that did not come from REDCap.</p>

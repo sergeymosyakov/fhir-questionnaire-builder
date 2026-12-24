@@ -30,7 +30,7 @@
 import { test, expect } from '@playwright/test';
 import { openDropdownItem, pickCustomSelect } from './helpers/dropdown.js';
 import path from 'path';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'url';
 import { clickAddRootGroup } from './helpers/builder.js';
 import { parseCSV } from '../../js/fhir/converters/redcap/parse-csv.js';
@@ -280,5 +280,20 @@ test.describe('REDCap action tags in the form', () => {
     const form = page.locator('#lform');
     await expect(form).toContainText(new RegExp(`Date of Lab Tests.{0,20}read-only\\s*${today}`)); // locked and already filled
     await expect(form.getByRole('textbox', { name: 'First Name' })).toBeVisible();
+  });
+});
+
+test.describe('REDCap import report', () => {
+  test('reads a Windows-1252 file and names the logic it cannot apply', async ({ page }, testInfo) => {
+    const file = testInfo.outputPath('windows-1252.csv');
+    const head = 'Variable / Field Name,Form Name,Field Type,Field Label,Branching Logic (Show field only if...)';
+    writeFileSync(file, Buffer.from(`${head}\na,f,text,Température,\nb,f,text,Second,[a] = [c]\n`, 'latin1'));
+    await freshStart(page);
+    await loadREDCapCSV(page, file);
+    const report = page.getByTestId('validateModalBody');
+    await expect(report).toContainText('Windows-1252');
+    await expect(report).toContainText('cannot be converted');
+    await page.getByTestId('validateModalClose').click();
+    await expect(page.locator('#lform')).toContainText('Température');
   });
 });

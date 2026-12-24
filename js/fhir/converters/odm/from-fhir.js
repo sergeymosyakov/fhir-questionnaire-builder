@@ -186,12 +186,13 @@ export function toOdm(q, opts = {}) {
     const meta1 = stored(item, 'codelist', null);
     const opts1 = (item.answerOption || []).map((o) => ({ code: String(o.valueCoding?.code ?? o.valueString ?? o.valueInteger ?? ''), display: String(o.valueCoding?.display ?? o.valueCoding?.code ?? o.valueString ?? o.valueInteger ?? ''), tr: translationsOf(o, 'coding') })).filter((o) => o.code !== '');
     const href = typeof item.answerValueSet === 'string' && /^https?:\/\//i.test(item.answerValueSet) ? item.answerValueSet : null;
-    if (!opts1.length && href) { // a value set on a server: an external code list
-      const key = `${meta1?.oid ?? ''}\u0000${href}`;
+    const dictionary = !item.answerOption && meta1?.external && !meta1.external.href?.match(/^https?:/i) ? meta1.external : null;
+    if (!opts1.length && (href || dictionary)) { // a value set on a server, or a named dictionary: an external code list
+      const key = `${meta1?.oid ?? ''}\u0000${href ?? stable(dictionary)}`;
       if (listKeys.has(key)) return listKeys.get(key);
       const oid = unique('list', meta1?.oid ?? `CL.${item.linkId}`, !!meta1?.oid);
       listKeys.set(key, oid);
-      const e = meta1?.external && meta1.external.href === href ? meta1.external : { href };
+      const e = dictionary ?? (meta1?.external && meta1.external.href === href ? meta1.external : { href });
       const attrs = ['dictionary', 'version', 'ref', 'href'].filter((k) => e[k]).map((k) => ` ${k === 'dictionary' ? 'Dictionary' : k === 'version' ? 'Version' : k}="${esc(e[k])}"`).join('');
       codeLists.push(`    <CodeList OID="${esc(oid)}" Name="${esc(oneLine(meta1?.name || item.text || item.linkId))}" DataType="${esc(dt)}"${attrsOf(meta1?.attrs)}>\n      <ExternalCodeList${attrs}/>\n    </CodeList>`);
       return oid;
@@ -223,7 +224,8 @@ export function toOdm(q, opts = {}) {
     let dataType = sameKind ? m.dataType : choice ? (stored(item, 'codelist')?.dataType ?? 'text') : DATA_TYPE[type];
     if (!dataType) { dataType = 'text'; warn(item.linkId, `The type "${type}" of "${item.linkId}" has no ODM data type and is exported as text.`); }
     if (type === 'open-choice') warn(item.linkId, `"${item.linkId}" accepts a free answer besides the options; ODM cannot say that, so only the options are exported.`);
-    const length = sameKind && m.length !== undefined ? m.length : item.maxLength;
+    // the imported Length, unless the maximum length was changed in the builder
+    const length = sameKind && m.length !== undefined && (item.maxLength === undefined || Number(m.length) === item.maxLength) ? m.length : item.maxLength;
     const digits = fhirExt(item, FHIR.maxDecimalPlaces)[0]?.valueInteger ?? (sameKind ? m?.significantDigits : undefined);
     const dropped = [];
     const methodOid = methodFor(item, sameKind);
@@ -260,7 +262,8 @@ export function toOdm(q, opts = {}) {
       return `      <RangeCheck Comparator="${esc(c.comparator)}" SoftHard="${esc(c.softHard)}">\n${c.values.map((v) => `        <CheckValue>${esc(v)}</CheckValue>`).join('\n')}${msg.length ? `\n${wrap('ErrorMessage', msg, '        ')}` : ''}\n      </RangeCheck>`;
     });
 
-    const listOid = choice ? listFor(item, choice ? (stored(item, 'codelist')?.dataType ?? 'text') : '') : null;
+    const external = !choice && sameKind && !!stored(item, 'codelist')?.external; // a question whose list is in a dictionary
+    const listOid = choice || external ? listFor(item, stored(item, 'codelist')?.dataType ?? 'text') : null;
     const showQuestion = item.text && (m?.hasQuestion || item.text !== (m?.name ?? item.linkId));
     const help = item.item?.find(isHelp);
     const body = [
@@ -307,9 +310,19 @@ export function toOdm(q, opts = {}) {
     if (lost.length) warn(node.linkId, nowhere(`the form "${node.linkId}"`, lost));
     const oid = unique('form', meta1?.oid ?? 'F.1', !!meta1?.oid);
     const first = pushed.length;
-    const loose = items.filter((i) => i.type !== 'group');
-    if (loose.length) emitGroup({ linkId: `${oid}.main`, text: 'Questions', type: 'group', required: loose.some((i) => i.required), item: loose }, 'Questions', pushed);
-    for (const g of items.filter((i) => i.type === 'group')) emitGroup(g, undefined, pushed);
+    // questions outside a group go into one of their own where they stand, so the order stays
+    const runs = [];
+    for (const i of items) {
+      if (i.type === 'group') runs.push(i);
+      else if (runs.at(-1)?.loose) runs.at(-1).loose.push(i);
+      else runs.push({ loose: [i] });
+    }
+    let n = 0;
+    for (const run of runs) {
+      if (!run.loose) emitGroup(run, undefined, pushed);
+      else if (run.loose.every((i) => i.type === 'display')) run.loose.forEach((i) => emitItem(i, { n: 0 })); // notes alone make no group; each is reported
+      else emitGroup({ linkId: `${oid}.main${++n > 1 ? n : ''}`, text: 'Questions', type: 'group', required: run.loose.some((i) => i.required), item: run.loose }, 'Questions', pushed);
+    }
     if (pushed.length === first) emitGroup({ linkId: `${oid}.main`, text: 'Questions', type: 'group', item: [] }, 'Questions', pushed); // a form needs a group
     const refs = pushed.slice(first);
     const description = !meta1?.hasDescription ? '' : wrap('Description', Array.isArray(meta1.description) ? meta1.description : texts(node?.text ?? '', node), '        ');
@@ -339,11 +352,15 @@ export function toOdm(q, opts = {}) {
   }
   const eventsOut = events.length ? events : [{ oid: 'SE.1', name: 'Visit', repeating: 'No', type: 'Common', formRefs: forms.map((f) => ({ oid: f.oid, mandatory: 'Yes' })) }];
 
+  // the declarations the written-back vendor attributes need
+  const body = [...forms.map((f) => attrsOf(f.attrs)), ...itemGroups.map((g) => g.xml), ...itemDefs, ...codeLists].join('');
+  const declarations = Object.entries(meta.namespaces || {}).filter(([p]) => /^[A-Za-z_][\w.-]*$/.test(p) && body.includes(` ${p}:`)).map(([p, uri]) => ` xmlns:${p}="${esc(uri)}"`).join('');
+
   const mdvOid = meta.mdv?.oid || 'MDV.1';
   const mdvName = meta.mdv?.name || studyName;
   const lines = [
     '<?xml version="1.0" encoding="UTF-8"?>',
-    `<ODM xmlns="${ODM_NS}" ODMVersion="1.3.2" FileType="Snapshot" FileOID="${esc(meta.fileOid || `ODM.${id(studyOid)}`)}" CreationDateTime="${esc(opts.now ?? new Date().toISOString())}" Originator="FHIR Questionnaire Builder">`,
+    `<ODM xmlns="${ODM_NS}"${declarations} ODMVersion="1.3.2" FileType="Snapshot" FileOID="${esc(meta.fileOid || `ODM.${id(studyOid)}`)}" CreationDateTime="${esc(opts.now ?? new Date().toISOString())}" Originator="FHIR Questionnaire Builder">`,
     `  <Study OID="${esc(studyOid)}">`,
     '    <GlobalVariables>',
     `      <StudyName>${esc(studyName)}</StudyName>`,

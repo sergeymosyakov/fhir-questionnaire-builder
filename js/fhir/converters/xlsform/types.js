@@ -38,8 +38,8 @@ export function classifyType(raw) {
   const compact = String(raw ?? '').trim().toLowerCase().replace(/\s+/g, '_');
   if (/^begin (group|repeat)$/.test(words)) return { kind: words.endsWith('group') ? 'begin-group' : 'begin-repeat' };
   if (/^end (group|repeat)$/.test(words)) return { kind: words.endsWith('group') ? 'end-group' : 'end-repeat' };
-  const sel = /^(select_one|select_multiple)\s+(\S+)(\s+or_other)?$/i.exec(String(raw ?? '').trim().replace(/\s+/g, ' '));
-  if (sel) return { kind: 'item', fhirType: sel[3] ? 'open-choice' : 'choice', repeats: sel[1].toLowerCase() === 'select_multiple', list: sel[2], orOther: !!sel[3] };
+  const sel = /^(select[_ ]one|select[_ ]multiple)\s+(\S+)(\s+or_other)?$/i.exec(String(raw ?? '').trim().replace(/\s+/g, ' '));
+  if (sel) return { kind: 'item', fhirType: sel[3] ? 'open-choice' : 'choice', repeats: sel[1].toLowerCase().endsWith('multiple'), list: sel[2], orOther: !!sel[3] };
   if (METADATA.has(compact)) return { kind: 'skip' };
   if (UNSUPPORTED.has(compact) || /^select_(one|multiple)/.test(compact)) return { kind: 'unsupported' };
   if (SCALAR[compact]) return { kind: 'item', fhirType: SCALAR[compact], scalar: compact };

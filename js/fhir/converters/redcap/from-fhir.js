@@ -11,9 +11,9 @@
 //   - Item items → data dictionary rows
 //   - Groups nested deeper than 2 levels → flattened with a warning comment in fieldLabel
 
-import { enableWhenToBranching, branchingToEnableWhen } from './branching-logic.js';
+import { enableWhenToBranching, branchingToEnableWhen, typeConditions } from './branching-logic.js';
 import { writeAnnotation, isHelp, APPLIED_EXT } from './action-tags.js';
-import { transpileCalc, canTranspile } from './calc-transpiler.js';
+import { transpileCalc, legacyTranspileCalc, canTranspile } from './calc-transpiler.js';
 import { FHIR } from '../../urls/fhir.js';
 import { APP_URL } from '../../urls/app.js';
 import { textValidationToFhirType, validationForFhirType } from './validation-types.js';
@@ -118,16 +118,77 @@ function fhirTypeToValidation(item) {
 /** Serialise answerOption[] → "code, display | code, display" */
 function choicesToRedcap(answerOption) {
   if (!answerOption || answerOption.length === 0) return '';
-  return answerOption.map(o => {
-    if (o.valueCoding) {
-      const code    = o.valueCoding.code    || '';
-      const display = o.valueCoding.display || o.valueCoding.code || '';
-      return `${code}, ${display}`;
+  return answerOption.map(choiceOf).filter(Boolean).map((c) => `${c.code}, ${c.label.replace(/\|/g, '/')}`).join(' | ');
+}
+
+// code → the code as written: REDCap's separators replaced, and no two options on one code
+function writtenCodes(answerOption) {
+  const codes = (answerOption || []).map(choiceOf).filter(Boolean).map((c) => c.code);
+  const used = new Set(codes.filter((c) => !/[,|]/.test(c)));
+  const out = new Map();
+  for (const code of codes) {
+    if (!/[,|]/.test(code)) continue;
+    const base = code.replace(/[,|]/g, '_');
+    let next = base;
+    for (let n = 2; used.has(next); n++) next = `${base}_${n}`;
+    used.add(next);
+    out.set(code, next);
+  }
+  return out;
+}
+
+/** The item with its option codes as they are written, so choices, @DEFAULT and conditions agree. */
+export function recoded(item, { codes }) {
+  const map = codes.get(item.linkId);
+  if (!map?.size) return item;
+  const swap = (coding) => (coding && map.has(coding.code) ? { ...coding, code: map.get(coding.code), display: coding.display || coding.code } : coding);
+  const value = (o) => (o.valueCoding ? { ...o, valueCoding: swap(o.valueCoding) } : map.has(o.valueString) ? { ...o, valueString: map.get(o.valueString) } : o);
+  const option = ({ valueString, ...o }) => (map.has(valueString) ? { ...o, valueCoding: { code: map.get(valueString), display: valueString } } : value({ ...o, ...(valueString === undefined ? {} : { valueString }) })); // the label stays as written
+  return { ...item, answerOption: item.answerOption.map(option), ...(item.initial ? { initial: item.initial.map(value) } : {}) };
+}
+
+/** { code, label } of an answer option as it is said before REDCap's separators are replaced; null for a reference. */
+export function choiceOf(o) {
+  if (o.valueCoding) return { code: String(o.valueCoding.code || ''), label: String(o.valueCoding.display || o.valueCoding.code || '') };
+  const value = o.valueString ?? o.valueInteger ?? o.valueDate ?? o.valueTime;
+  return value === undefined ? null : { code: String(value), label: String(value) };
+}
+
+const VARIABLE = /^[a-z][a-z0-9_]{0,25}$/; // REDCap's rule
+
+/** linkId → variable name for every field, made valid and unique where the linkId is not a REDCap name. */
+export function variableNamesOf(items) {
+  const fields = [];
+  // every item that becomes a row: not a group, nor the help text written as the field note of its question
+  const walk = (list, note) => {
+    for (const it of list || []) {
+      if (it !== note && it.type !== 'group') fields.push(String(it.linkId));
+      walk(it.item, it.type === 'group' || it.type === 'display' ? undefined : it.item?.find(isHelp));
     }
-    if (o.valueString !== undefined) return `${o.valueString}, ${o.valueString}`;
-    if (o.valueInteger !== undefined) return `${o.valueInteger}, ${o.valueInteger}`;
-    return '';
-  }).filter(Boolean).join(' | ');
+  };
+  walk(items);
+  const used = new Set(fields.filter((id) => VARIABLE.test(id)));
+  const names = new Map();
+  for (const id of fields) {
+    if (VARIABLE.test(id)) { names.set(id, id); continue; }
+    const clean = id.toLowerCase().replace(/[^a-z0-9_]+/g, '_').replace(/^_+|_+$/g, '');
+    const base = (/^[a-z]/.test(clean) ? clean : `q_${clean}`).slice(0, 26);
+    let name = base;
+    for (let n = 2; used.has(name); n++) name = `${base.slice(0, 26 - String(n).length - 1)}_${n}`;
+    used.add(name);
+    names.set(id, name);
+  }
+  return names;
+}
+
+/** What branching logic and formulas need to know about the other questions. */
+export function contextOf(items) {
+  const byId = new Map();
+  const codes = new Map();
+  const walk = (list) => { for (const it of list || []) { byId.set(it.linkId, it); codes.set(it.linkId, writtenCodes(it.answerOption)); walk(it.item); } };
+  walk(items);
+  const names = variableNamesOf(items);
+  return { byId, names, codes, checkboxIds: checkboxIdsOf(items), nameOf: (id) => names.get(id) ?? id, codeOf: (id, code) => codes.get(id)?.get(code) ?? code, typeOf: (id) => byId.get(id)?.type };
 }
 
 /** Get numeric extension value (minValue / maxValue). */
@@ -151,27 +212,36 @@ export const unwritableCondition = (item) => !!item.enableWhen?.some((w) => w.op
   && ['answerDecimal', 'answerInteger', 'answerBoolean', 'answerCoding', 'answerString', 'answerDate', 'answerDateTime', 'answerTime'].every((k) => w[k] === undefined));
 
 /** Branching logic of an item: the imported text while enableWhen still says it, else what enableWhen says now. */
-export function branchingOf(item, checkboxIds) {
+export function branchingOf(item, { byId, checkboxIds, nameOf, codeOf }) {
   const stored = rcExt(item.extension, 'branching-logic') || '';
   const writable = item.enableWhen?.length && !unwritableCondition(item); // a part left out would change the meaning: nothing is written
-  const now = writable ? enableWhenToBranching(item.enableWhen, item.enableBehavior || 'all', checkboxIds) : '';
+  const now = writable ? enableWhenToBranching(item.enableWhen, item.enableBehavior || 'all', checkboxIds, nameOf, codeOf) : '';
   if (!stored) return { text: now, replaced: false };
+  // an earlier version turned a comparison of two fields into a comparison with the text "[field]"
+  if (item.enableWhen?.some((w) => String(w.answerCoding?.code).startsWith('['))) {
+    const bare = (t) => t.replace(/['"()\s]/g, '').replace(/!=/g, '<>').toLowerCase();
+    const restored = now.replace(/(['"])((?:\[[\w()-]+\])+)\1/g, '$2'); // [event][field] too
+    return { text: bare(restored) === bare(stored) ? stored : restored, replaced: false };
+  }
   const was = branchingToEnableWhen(stored);
-  if (!was) return { text: now || stored, replaced: !!now }; // never applied: kept until conditions are made in the builder
+  const typed = was && typeConditions(was.enableWhen, byId);
+  if (!was || (rcExt(item.extension, 'branching-kept') && !item.enableWhen?.length)) return { text: now || stored, replaced: !!now }; // never applied: kept until conditions are made in the builder
   if (unwritableCondition(item)) return { text: '', replaced: false };
   // what the stored text said, addressing the options it addressed: a question that changed between radio and checkbox no longer matches
   const boxes = new Set([...stored.matchAll(/\[(\w+)\(\w+\)\]/g)].map((m) => m[1]));
   const unquoted = (t) => t.replace(/(['"])([\w.-]*)\1/g, '$2');
-  return { text: unquoted(enableWhenToBranching(was.enableWhen, was.enableBehavior, boxes)) === unquoted(now) ? stored : now, replaced: false };
+  const then = [typed, was.enableWhen].filter(Boolean).map((ew) => unquoted(enableWhenToBranching(ew, was.enableBehavior, boxes, nameOf, codeOf)));
+  return { text: then.includes(unquoted(now)) ? stored : now, replaced: false };
 }
 
 /** Calculation of an item: { text, fhirpath } - the imported formula while unchanged, else the FHIRPath of the builder; null when none. */
-export function calcOf(item) {
+export function calcOf(item, { typeOf = () => undefined } = {}) {
   const stored = rcExt(item.extension, 'calc-expression');
   const now = getExt(item.extension, CALC_EXPR)?.valueExpression?.expression;
   if (stored !== undefined) {
     // a formula that never became FHIRPath goes with its question only while that is still the number it was imported as
-    const unchanged = canTranspile(stored) ? now === transpileCalc(stored) : !now && item.type === 'decimal';
+    const same = !!now && [legacyTranspileCalc(stored), transpileCalc(stored), transpileCalc(stored, typeOf)].includes(now);
+    const unchanged = canTranspile(stored) ? same : (!now || same) && item.type === 'decimal';
     if (unchanged) return { text: stored, fhirpath: false };
   }
   return now ? { text: now, fhirpath: true } : null;
@@ -186,7 +256,7 @@ export function calcOf(item) {
  * @param {Array}  out         Accumulator.
  * @param {number} depth       Nesting depth (0 = root call).
  */
-function flattenItems(items, formName, sectionHdr, out, depth = 0, checkboxIds = new Set()) {
+function flattenItems(items, formName, sectionHdr, out, ctx, depth = 0) {
   let hdr = sectionHdr; // REDCap puts a section header on the first field of the section only
   for (const item of items || []) {
     if (item.type === 'group') {
@@ -198,20 +268,20 @@ function flattenItems(items, formName, sectionHdr, out, depth = 0, checkboxIds =
       const rcSectionHdr = rcExt(item.extension, 'section-header') ? item.text || rcExt(item.extension, 'section-header') : '';
 
       if (depth === 0) {
-        flattenItems(item.item, rcFormName, '', out, depth + 1, checkboxIds);
+        flattenItems(item.item, rcFormName, '', out, ctx, depth + 1);
       } else if (depth === 1) {
         const newSection = rcSectionHdr || (rcFormName !== formName ? item.text : '');
-        flattenItems(item.item, formName, newSection, out, depth + 1, checkboxIds);
+        flattenItems(item.item, formName, newSection, out, ctx, depth + 1);
       } else {
         // Deep nesting — flatten without creating a new form/section
         const before = out.length;
-        flattenItems(item.item, formName, hdr, out, depth + 1, checkboxIds);
+        flattenItems(item.item, formName, hdr, out, ctx, depth + 1);
         if (out.length > before) hdr = '';
       }
       continue;
     }
 
-    const calc = calcOf(item);
+    const calc = calcOf(item, ctx);
     const sqlQuery = rcExt(item.extension, 'sql-query');
 
     // ── Field type, choices / formula ──────────────────────────────────────
@@ -223,10 +293,10 @@ function flattenItems(items, formName, sectionHdr, out, depth = 0, checkboxIds =
     if (calc) choices = calc.text;
     else if (fieldType === 'sql') choices = sqlQuery;
     else if (fieldType === 'slider' && sliderLabels !== undefined) choices = sliderLabels;
-    else choices = choicesToRedcap(item.answerOption);
+    else choices = choicesToRedcap(recoded(item, ctx).answerOption);
 
     // ── Branching logic ────────────────────────────────────────────────────
-    const branchingLogic = branchingOf(item, checkboxIds).text;
+    const branchingLogic = branchingOf(item, ctx).text;
 
     // ── Text validation ────────────────────────────────────────────────────
     // From the type even with REDCap extensions; text rows only (slider: "show number", calc: unused)
@@ -235,7 +305,7 @@ function flattenItems(items, formName, sectionHdr, out, depth = 0, checkboxIds =
     const validationMax  = numExt(item.extension, MAX_VAL);
 
     // ── Other RC fields ────────────────────────────────────────────────────
-    const annotation   = writeAnnotation(rcExt(item.extension, 'annotation'), item, !!calc);
+    const annotation   = writeAnnotation(rcExt(item.extension, 'annotation'), recoded(item, ctx), !!calc);
     const matrixGroup  = rcExt(item.extension, 'matrix-group')      ?? '';
     const alignment    = rcExt(item.extension, 'alignment')         ?? '';
     const identFlag    = rcExt(item.extension, 'identifier')        ?? false;
@@ -247,7 +317,7 @@ function flattenItems(items, formName, sectionHdr, out, depth = 0, checkboxIds =
     const matrixRanking = rcExt(item.extension, 'matrix-ranking')   ?? false;
 
     out.push({
-      'Variable / Field Name':    item.linkId,
+      'Variable / Field Name':    ctx.nameOf(item.linkId),
       'Form Name':                formName,
       'Section Header':           hdr,
       'Field Type':               fieldType,
@@ -268,7 +338,7 @@ function flattenItems(items, formName, sectionHdr, out, depth = 0, checkboxIds =
     });
     hdr = '';
     const nested = (item.item || []).filter((c) => c !== help);
-    if (nested.length) flattenItems(nested, formName, '', out, depth + 1, checkboxIds);
+    if (nested.length) flattenItems(nested, formName, '', out, ctx, depth + 1);
   }
 }
 
@@ -280,7 +350,7 @@ function flattenItems(items, formName, sectionHdr, out, depth = 0, checkboxIds =
  */
 export function fromFHIR(questJson) {
   const rows = [];
-  flattenItems(questJson.item || [], 'my_form', '', rows, 0, checkboxIdsOf(questJson.item));
+  flattenItems(questJson.item || [], 'my_form', '', rows, contextOf(questJson.item));
 
   const lines = [HEADERS.map(csvCell).join(',')];
   for (const row of rows) lines.push(rowToLine(row));

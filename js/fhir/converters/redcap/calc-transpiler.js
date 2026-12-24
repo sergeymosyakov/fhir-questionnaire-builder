@@ -33,12 +33,16 @@
 // Not supported (canTranspile returns false):
 //   datediff, age, stdev, getdate, now, contains (string)
 
+const FHIRPATH_WORDS = new Set(['repeat', 'where', 'first', 'select', 'iif', 'power', 'round', 'ceiling', 'floor', 'sqrt', 'abs', 'ln', 'log', 'exp', 'today', 'aggregate', 'empty', 'toDecimal', 'and', 'or', 'xor']);
 const RC_VAR_RE = /\[([a-z][a-z0-9_]*)\]/gi;
 const UNSUPPORTED_RE = /\b(datediff|age-years|age|stdev|getdate)\s*\(/i;
 
+// a choice counts as its code, a yes/no as 1 or 0, as REDCap stores them
+const ANSWER_AS_NUMBER = { code: 'valueCoding.code', choice: 'valueCoding.code.toDecimal() | valueInteger', boolean: 'valueBoolean.select(iif($this, 1, 0))' };
+
 /** FHIRPath navigation to a numeric answer on a QR item by linkId. */
-export function varRef(name) {
-  return `%resource.repeat(item).where(linkId='${name}').answer.first().select(valueDecimal | valueInteger)`;
+export function varRef(name, type) {
+  return `%resource.repeat(item).where(linkId='${name}').answer.first().select(${ANSWER_AS_NUMBER[type] ?? 'valueDecimal | valueInteger'})`;
 }
 
 /** Return position of the closing ')' matching the '(' at openPos. */
@@ -97,16 +101,23 @@ function extractLeftToken(s) {
  *  - Otherwise → read while [\w.] (possibly with leading '-')
  * Returns { right: token, rest: remainder }.
  */
-function extractRightToken(s) {
+function extractRightToken(s, legacy) { // legacy: a call after '^' was not taken whole
   const trimmed = s.trimStart();
   if (!trimmed) return { right: '', rest: '' };
   if (trimmed[0] === '(') {
-    const close = closeParen(trimmed, 0);
+    let close = closeParen(trimmed, 0);
+    for (let call; !legacy && close !== -1 && (call = /^\.\w+\(/.exec(trimmed.slice(close + 1)));) close = closeParen(trimmed, close + call[0].length);
     if (close !== -1) return { right: trimmed.slice(0, close + 1), rest: trimmed.slice(close + 1) };
   }
   let i = 0;
   if (trimmed[i] === '-') i++;
   while (i < trimmed.length && /[\w.]/.test(trimmed[i])) i++;
+  while (!legacy && trimmed[i] === '(') { // a function call and what is called on it
+    const close = closeParen(trimmed, i);
+    if (close === -1) break;
+    i = close + 1;
+    while (i < trimmed.length && /[\w.]/.test(trimmed[i])) i++;
+  }
   return { right: trimmed.slice(0, i), rest: trimmed.slice(i) };
 }
 
@@ -152,7 +163,7 @@ function transformFn(fn, args) {
 }
 
 /** Replace all REDCap-style function calls in expr with FHIRPath equivalents. */
-function replaceFunctions(expr) {
+function replaceFunctions(expr, legacy) {
   const fnRe = /\b(round|roundup|rounddown|sqrt|abs|floor|ceiling|ceil|log10|log|exp|if|min|max|mean|sum|today)\s*\(/gi;
   let result = '';
   let lastIndex = 0;
@@ -167,7 +178,7 @@ function replaceFunctions(expr) {
 
     const inner = expr.slice(openParen + 1, closePos);
     const rawArgs = splitArgs(inner);
-    const transpiledArgs = rawArgs.map(a => transpileExpr(a)); // recurse
+    const transpiledArgs = rawArgs.map(a => transpileExpr(a, legacy)); // recurse
 
     result += expr.slice(lastIndex, match.index);
     result += transformFn(fnName, transpiledArgs);
@@ -178,20 +189,20 @@ function replaceFunctions(expr) {
   return result;
 }
 
-/** Replace all depth-0 '^' operators with .power() calls. */
-function replacePower(expr) {
+/** Replace all '^' operators with .power() calls. */
+function replacePower(expr, legacy) {
   let changed = true;
   while (changed) {
     changed = false;
     let depth = 0;
     for (let i = 0; i < expr.length; i++) {
-      if (expr[i] === '(') { depth++; continue; }
-      if (expr[i] === ')') { depth--; continue; }
-      if (expr[i] === '^' && depth === 0) {
+      if (expr[i] === '(') depth++;
+      else if (expr[i] === ')') depth--;
+      else if (expr[i] === '^' && !(legacy && depth)) {
         const leftPart  = expr.slice(0, i);
         const rightPart = expr.slice(i + 1);
         const { left, prefix } = extractLeftToken(leftPart);
-        const { right, rest }  = extractRightToken(rightPart);
+        const { right, rest }  = extractRightToken(rightPart, legacy);
         expr = prefix + `${left}.power(${right})` + rest;
         changed = true;
         break;
@@ -202,10 +213,10 @@ function replacePower(expr) {
 }
 
 /** Core recursive transpiler for a single expression (no [var] replacement here). */
-function transpileExpr(expr) {
+function transpileExpr(expr, legacy) {
   expr = expr.trim();
-  expr = replaceFunctions(expr);
-  expr = replacePower(expr);
+  expr = replaceFunctions(expr, legacy);
+  expr = replacePower(expr, legacy);
   expr = expr.replace(/<>/g, '!=');
   return expr;
 }
@@ -214,14 +225,28 @@ function transpileExpr(expr) {
  * Transpile a REDCap calc formula to a FHIRPath expression.
  * Returns null for null/empty input.
  */
-export function transpileCalc(formula) {
+export function transpileCalc(formula, typeOf = () => undefined) {
   if (!formula || !formula.trim()) return null;
-  let expr = formula.trim();
-  // Step 1: Replace [variable] references
-  expr = expr.replace(RC_VAR_RE, (_, name) => varRef(name));
-  // Step 2: Transpile functions, power operator, operators
+  // Step 1: AND / OR as FHIRPath spells them, outside quoted text
+  let expr = formula.trim().replace(/('[^']*'|"[^"]*")|\b(and|or)\b(?![\]\w])/gi, (m, text, word) => text ?? word.toLowerCase());
+  // [x] = '1' compares numbers, as the references below yield them; [x] = 'f' compares the code of a choice
+  const asCode = new Set();
+  for (const m of expr.matchAll(/\[([^\]]+)\]\s*(?:<>|!=|=)\s*(['"])(?!-?\d+(?:\.\d+)?\2)/g)) if (typeOf(m[1]) === 'choice') asCode.add(m.index);
+  for (const m of expr.matchAll(/(['"])(?!-?\d+(?:\.\d+)?\1)[^'"]*\1\s*(?:<>|!=|=)\s*\[([^\]]+)\]/g)) if (typeOf(m[2]) === 'choice') asCode.add(m.index + m[0].lastIndexOf('['));
+  expr = expr.replace(RC_VAR_RE, (m, name, at) => (asCode.has(at) ? `[${name}__code]` : m))
+    .replace(/(\[[^\]]+\]\s*(?:<=|>=|<>|!=|=|<|>)\s*)(['"])(-?\d+(?:\.\d+)?)\2/g, '$1$3')
+    .replace(/(['"])(-?\d+(?:\.\d+)?)\1(\s*(?:<=|>=|<>|!=|=|<|>)\s*\[)/g, '$2$3');
+  // Step 2: references as placeholders, so operators see one token each
+  const names = [];
+  expr = expr.replace(RC_VAR_RE, (_, name) => `__v${names.push(name) - 1}__`);
+  // Step 3: Transpile functions, power operator, operators
   expr = transpileExpr(expr);
-  return expr;
+  return expr.replace(/__v(\d+)__/g, (_, n) => (names[n].endsWith('__code') ? varRef(names[n].slice(0, -6), 'code') : varRef(names[n], typeOf(names[n]))));
+}
+
+/** What earlier versions made of a formula: a questionnaire imported then still holds it. */
+export function legacyTranspileCalc(formula) {
+  return transpileExpr(formula.trim().replace(RC_VAR_RE, (_, name) => varRef(name)), true);
 }
 
 /**
@@ -230,6 +255,8 @@ export function transpileCalc(formula) {
  * in the round-trip extension only.
  */
 export function canTranspile(formula) {
-  if (!formula || !formula.trim()) return false;
-  return !UNSUPPORTED_RE.test(formula);
+  if (!formula || !formula.trim() || UNSUPPORTED_RE.test(formula)) return false;
+  // what is left after transpiling must be FHIRPath: no smart variables, checkbox references or unknown functions
+  const bare = transpileCalc(formula).replace(/'(?:[^'\\]|\\.)*'/g, "''");
+  return !/[[\]^"]/.test(bare) && [...bare.matchAll(/([A-Za-z_][\w-]*)\s*\(/g)].every((m) => FHIRPATH_WORDS.has(m[1]));
 }
