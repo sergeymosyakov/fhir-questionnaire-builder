@@ -1,4 +1,5 @@
 // ── Right panel: reactive preview form ─────────────────────────────────────────
+import { holidayGreetingHtml } from './ui/holiday-greeting.js';
 import { entryCount, entriesKey, isSubEntries, hasEntries } from './fhir/entries.js';
 import { _rc as _defaultRc, withLatestCtx, usablePending } from './preview/render-ctx.js';
 import { BaseNode } from './nodes/index.js';
@@ -562,6 +563,7 @@ export class PreviewForm {
         placeholder.className = 'preview-placeholder';
         placeholder.dataset.testid = 'preview-placeholder';
         placeholder.innerHTML =
+          holidayGreetingHtml() +
           '<div class="preview-placeholder-icon">\uD83D\uDCCB</div>' +
           '<div class="preview-placeholder-title">No questionnaire loaded</div>' +
           '<div class="preview-placeholder-hint">' +
