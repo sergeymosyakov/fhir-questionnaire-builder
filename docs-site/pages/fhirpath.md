@@ -33,7 +33,7 @@ has a **name** and an **expression** and is referenced elsewhere as `%name`.
 Variables are evaluated **in order**, and a later variable may reference an earlier
 one. They are imported and exported as `variable` extensions (files that use the older `sdc-questionnaire-variable` address are still read). The
 card's **↺ Re-init** button re-evaluates all variables and item `initialExpression`
-fields.
+fields; an answer you typed or loaded yourself is kept.
 
 ## Launch contexts
 

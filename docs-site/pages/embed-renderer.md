@@ -79,13 +79,16 @@ The widget has **no menus** — the host page decides what to show through
 
 ```js
 const qr = widget.getResponse();   // current answers as a QuestionnaireResponse
-widget.setResponse(existingQR);    // load answers back in
+widget.setResponse(existingQR);    // load answers back in (replaces the current ones)
 widget.setLanguage('es');          // switch language
 widget.setConfig({ language: 'es' }); // after creation only the language can change
 widget.populate('Patient/123');    // fill answers from a patient on your FHIR server
 widget.structureMapPopulate('Patient/123'); // same, using a StructureMap
 widget.destroy();                  // remove it and free listeners
 ```
+
+A question that a condition has switched off is left out of the response, and the
+form's logic treats it as unanswered.
 
 `populate()` and `structureMapPopulate()` need `fhirBaseUrl`; the other display
 options (search, validation, tooltips and so on) are fixed when the widget is

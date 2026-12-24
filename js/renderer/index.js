@@ -7,7 +7,7 @@ import { createSession } from '../core/session.js';
 import { createRenderCtx } from '../preview/render-ctx.js';
 import { importFHIR } from '../fhir/import.js';
 import { importQRAnswers } from '../fhir/qr-import.js';
-import { buildQR } from '../fhir/qr-builder.js';
+import { buildResponse } from '../fhir/enabled-response.js';
 import { AppEvents } from '../events.js';
 import { PreviewForm } from '../preview-form.js';
 import { PreviewSearch } from '../ui/search.js';
@@ -103,14 +103,19 @@ export class QuestionnaireRenderer {
 
     // Surface host events off the session bus.
     this._offs = [
-      bus.on(AppEvents.RESPONSE_CHANGED, () => this._emitter.emit('response-changed', this.getResponse())),
+      bus.on(AppEvents.RESPONSE_CHANGED, () => {
+        this._renderer.recalculate(); // the host gets the response as it is after the calculations
+        this._emitter.emit('response-changed', this.getResponse());
+      }),
       bus.on(AppEvents.PREVIEW_RENDER_DONE, () => this._emitter.emit('render')),
       bus.on(AppEvents.LANGUAGE_CHANGED, e => this._emitter.emit('language-changed', e.detail?.lang ?? '')),
     ];
 
     this._renderer.mount();
     if (questionnaire) this._loadQuestionnaire(questionnaire);
+    this._starting = true;
     if (response) this.setResponse(response);
+    this._starting = false;
     if (config.language) this.setLanguage(config.language);
     Promise.resolve().then(() => this._emitter.emit('ready'));
   }
@@ -206,13 +211,19 @@ export class QuestionnaireRenderer {
   getResponse() {
     const base = this._session.questDoc.rawFhir || { resourceType: 'Questionnaire', item: [] };
     const { answerStore, questDoc } = this._session;
-    return buildQR(base, answerStore.toValueMap(), answerStore.codingResolver(questDoc.tree));
+    return buildResponse(base, questDoc, answerStore);
   }
 
   /** Load answers from a QuestionnaireResponse and re-render. */
   setResponse(qr) {
-    const values = this._session.answerStore.toValueMap();
-    const { codings } = importQRAnswers(qr, values, this._session.questDoc.tree);
+    const values = Object.create(null); // the response replaces the answers: nothing of an earlier one stays
+    const { ok, error, codings } = importQRAnswers(qr, values, this._session.questDoc.tree);
+    if (!ok) {
+      const report = () => this._emitter?.emit('error', 'Cannot load answers: ' + error);
+      if (this._starting) Promise.resolve().then(report); // after the host can subscribe
+      else report();
+      return;
+    }
     this._session.answerStore.replaceAll(values, codings);
     this._session.bus.dispatch(AppEvents.QR_LOADED, {});
     this._session.bus.dispatch(AppEvents.RESPONSE_CHANGED);

@@ -5,6 +5,7 @@ import { fhirModel } from './fhir/fhir-model.js';
 import { scopedQR } from './fhir/form-checks.js';
 import { splitCodes } from './fhir/checklist-codec.js';
 import { isCoded } from './fhir/open-choice-value.js';
+import { carriesAnswer } from './fhir/qr-builder.js';
 
 // Marks every node in a subtree as visible-but-disabled.
 export function markAllDisabled(nodes, results) {
@@ -116,7 +117,9 @@ function compareText(current, coerced, operator) {
 // For repeating items: condition is met if ANY answer satisfies it (FHIR R4 spec).
 // `path` scopes the read to the current repeating-group instance; falls back to
 // the root scope when the referenced field is not present in the instance.
-function checkOneEnableWhen(ew, path, store) {
+function checkOneEnableWhen(ew, path, ctx) {
+  if (isOff(ew.question, path, ctx)) return compareValue(undefined, ew); // a switched-off question has no answer
+  const store = ctx.answerStore; // always the caller's store: a widget never reads the app's
   let all = store.getAll(ew.question, path);
   if (all.length === 0 && path && path.length) all = store.getAll(ew.question);
   if (all.length === 0) return compareValue(undefined, ew);
@@ -128,9 +131,8 @@ function checkOneEnableWhen(ew, path, store) {
 // 2. enableWhenExpression (SDC) — evaluate via FHIRPath
 // 3. Neither present → always visible
 function isNodeVisible(node, ctx, path) {
-  const store = ctx.answerStore; // always the caller's store: a widget never reads the app's
   if (node.enableWhen && node.enableWhen.length) {
-    const checks = node.enableWhen.map(ew => checkOneEnableWhen(ew, path, store));
+    const checks = node.enableWhen.map(ew => checkOneEnableWhen(ew, path, ctx));
     return node.enableBehavior === 'any' ? checks.some(Boolean) : checks.every(Boolean);
   }
   if (node.enableWhenExpression && ctx.fp && ctx.qr) {
@@ -146,6 +148,125 @@ function isNodeVisible(node, ctx, path) {
   }
   return true;
 }
+
+// ── Which questions are switched off ──
+// One key per question and repeat entry, so a condition is read once however long the chain behind it is.
+const instanceKey = (id, path) => `${path.map(s => `${s.id}#${s.idx}`).join('/')}:${id}`;
+const sortedKeys = (set) => [...set].sort().join();
+const isRepeating = (node) => node.type === 'group' && node.repeats;
+
+// linkId → the repeating groups above it
+function repeatsAbove(nodes, above = [], out = new Map()) {
+  for (const n of nodes) {
+    if (!out.has(n.id)) out.set(n.id, above);
+    if (n.children?.length) repeatsAbove(n.children, isRepeating(n) ? [...above, n.id] : above, out);
+  }
+  return out;
+}
+
+function isOff(id, path, ctx) {
+  if (!ctx.off?.size) return false;
+  const own = (ctx.repeats.get(id) || []).map(g => (path || []).find(s => s.id === g)).filter(Boolean);
+  return ctx.off.has(instanceKey(id, own));
+}
+
+export const hasConditions = (nodes) => (nodes || []).some(n => n.enableWhen?.length || n.enableWhenExpression || hasConditions(n.children));
+const countConditions = (nodes) => (nodes || []).reduce((sum, n) => sum + (n.enableWhen?.length || n.enableWhenExpression ? 1 : 0) + countConditions(n.children), 0);
+
+/**
+ * The evaluation context in which the switched-off questions have settled: their answers count neither for
+ * conditions nor in the response expressions read. A question hidden by extension is not switched off.
+ * @param {Function} response  path → a fresh response (the whole one for [], else that repeat entry)
+ * @param {Function} variables response → variable environment
+ */
+export function settleEnablement(tree, answerStore, { fp, response, variables }) {
+  const off = new Set();
+  const ctx = { tree, answerStore, fp, off, repeats: repeatsAbove(tree), envVars: {}, qr: null };
+  const conditional = hasConditions(tree);
+  const mark = (nodes, path, parentOff) => {
+    for (const node of nodes) {
+      if (node._hidden) continue;
+      const on = !parentOff && isNodeVisible(node, ctx, path);
+      if (on) off.delete(instanceKey(node.id, path));
+      else off.add(instanceKey(node.id, path));
+      if (!node.children?.length) continue;
+      if (!isRepeating(node)) { mark(node.children, path, !on); continue; }
+      const count = answerStore.instanceCount(node.id, path);
+      for (let idx = 0; idx < count; idx++) mark(node.children, [...path, { id: node.id, idx }], !on);
+    }
+  };
+  // a chain settles one link per pass at worst; conditions that contradict each other never do
+  const passes = countConditions(tree) + 2;
+  const seen = [];
+  const read = () => {
+    if (fp) {
+      ctx.qr = pruneDisabled(response([]), ctx);
+      ctx.envVars = variables(ctx.qr);
+      const entries = new Map();
+      ctx.qrFor = (path) => {
+        const key = JSON.stringify(path);
+        if (!entries.has(key)) entries.set(key, pruneDisabled(response(path), ctx, path));
+        return entries.get(key);
+      };
+    }
+  };
+  for (let pass = 0; pass < passes; pass++) {
+    const before = sortedKeys(off);
+    read();
+    if (!conditional) break;
+    mark(tree, [], false);
+    const after = sortedKeys(off);
+    if (after === before) break;
+    const again = seen.findIndex(s => s.signature === after);
+    if (again >= 0) { // conditions that contradict each other: only what is off in every round stays off
+      const rounds = seen.slice(again);
+      for (const key of [...off]) if (!rounds.every(r => r.keys.has(key))) off.delete(key);
+      read();
+      break;
+    }
+    seen.push({ signature: after, keys: new Set(off) });
+  }
+  return ctx;
+}
+
+// Takes the items of switched-off questions out of a response (in place): FHIR keeps disabled items out of it.
+// `entry` = the path an entry response was built for (it holds one entry of each repeating group on it).
+export function pruneDisabled(qr, ctx, entry = []) {
+  if (!ctx?.off?.size || !qr?.item) return qr;
+  const walk = (items, nodes, path) => {
+    for (const node of nodes) {
+      const found = items.filter(i => i.linkId === node.id);
+      if (!found.length) continue;
+      if (ctx.off.has(instanceKey(node.id, path))) {
+        for (const item of found) items.splice(items.indexOf(item), 1);
+        continue;
+      }
+      if (!node.children?.length) continue;
+      found.forEach((item, i) => {
+        const on = entry.find(s => s.id === node.id);
+        const inside = isRepeating(node) ? [...path, { id: node.id, idx: on ? on.idx : i }] : path;
+        const kids = node.type === 'group' ? item.item : item.answer?.[0]?.item;
+        if (!kids) return;
+        walk(kids, node.children, inside);
+        if (node.type !== 'group') dropEmptyAnswer(item);
+        else if (!item.item.length) delete item.item; // FHIR JSON has no empty arrays
+      });
+    }
+  };
+  walk(qr.item, ctx.tree, []);
+  return qr;
+}
+
+// a question whose only content was a switched-off sub-item is unanswered, not answered with nothing
+function dropEmptyAnswer(item) {
+  const [first] = item.answer;
+  const valued = Object.keys(first).some(k => k.startsWith('value'));
+  if (!first.item.length || (!valued && !first.item.some(carriesAnswer))) delete first.item;
+  if (!Object.keys(first).length) item.answer.shift();
+  if (!item.answer.length) delete item.answer;
+}
+
+export const offSignature = (ctx) => (ctx?.off ? sortedKeys(ctx.off) : '');
 
 // A read-only condition (cqf-expression on readOnly): true while its FHIRPath is true. Not true (empty, error) means editable.
 function isReadOnlyNow(node, ctx, path) {

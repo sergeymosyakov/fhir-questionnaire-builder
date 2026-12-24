@@ -32,7 +32,7 @@ export class QRAnswersManager {
   }
 
   apply(qr) {
-    const values = this._answerStore.toValueMap();
+    const values = Object.create(null); // the response replaces the answers: nothing of an earlier one stays
     const result = importQRAnswers(qr, values, this._tree);
     if (!result.ok) { notifyError('Cannot load answers: ' + result.error); return; }
     this._answerStore.replaceAll(values, result.codings);

@@ -5,7 +5,7 @@ import { GroupNode } from './nodes/group-node.js';
 import { _evalAnswerOpts, keepOffered } from './nodes/choice-helpers.js';
 import { AppEvents, EventState } from './events.js';
 import { highlightJson } from './utils.js';
-import { evaluateNode, occursOf } from './eval.js';
+import { evaluateNode, occursOf, pruneDisabled, settleEnablement, hasConditions, offSignature } from './eval.js';
 import { buildQR } from './fhir/qr-builder.js';
 import { evalCalcNodes, buildVarEnv, evalInitialExprNodes, buildCalcCache, entryQR, answersSnapshot, withWhole } from './fhir/calc.js';
 import { buildFHIRObject } from './fhir/export.js';
@@ -36,6 +36,36 @@ function _yield() {
 
 const hashOf = (str) => { let h = 5381; for (let i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) | 0; return h; };
 
+// Which field of which rendered row has the focus: a rebuild replaces the elements, so it is found again by place.
+const rowsOf = (lform, id) => [...lform.querySelectorAll(['data-preview-id', 'data-gtable-id'].map(a => `[${a}="${CSS.escape(id)}"]`).join(','))];
+
+function focusSnapshot(lform) {
+  const active = document.activeElement;
+  const row = active && lform.contains(active) ? active.closest('[data-preview-id], [data-gtable-id]') : null;
+  if (!row) return null;
+  const previewId = row.dataset.previewId ?? row.dataset.gtableId;
+  return {
+    previewId,
+    nth:        rowsOf(lform, previewId).indexOf(row), // repeat entries share the id
+    trigger:    active.classList?.contains('sc-trigger'), // a custom select has no input to find again
+    inputIndex: [...row.querySelectorAll('input, textarea, select')].indexOf(active),
+    selStart:   active.selectionStart,
+    selEnd:     active.selectionEnd,
+  };
+}
+
+function restoreFocus(lform, info) {
+  const row = info && rowsOf(lform, info.previewId)[info.nth];
+  if (!row) return;
+  if (info.trigger) { row.querySelector('.sc-trigger')?.focus(); return; }
+  const el = row.querySelectorAll('input, textarea, select')[info.inputIndex];
+  if (!el) return;
+  el.dataset.restoring = '1';
+  el.focus();
+  delete el.dataset.restoring;
+  try { el.setSelectionRange(info.selStart, info.selEnd); } catch { /* not all inputs support setSelectionRange */ }
+}
+
 export class PreviewForm {
   /** @param {{ session?, rc?, progress?, notify?, chrome?, previewMode? }} [opts] injected per instance; the defaults serve the app itself */
   constructor(opts = {}) {
@@ -62,9 +92,9 @@ export class PreviewForm {
     this._viewPrefs     = opts.viewPrefs || { showLinkId: true, showPrefix: true, showBadges: true, showHiddenItems: true };
     this._previewMode   = opts.previewMode || 'preview';
     this._lastCtx       = { fp: null, qr: null, env: {}, exprErrors: new Map() };
+    this._initWritten   = new Map(); // what the initial expressions last wrote, per linkId
+    this._initialised   = false;     // true once the initial values are in the answers
     this._initErrors    = new Map(); // failed initial expressions, shown next to the calc ones
-    this._preQR         = null;
-    this._preEnvVars    = null;
     this._renderVersion = 0;
     this._renderTimer    = null;   // debounce handle for RESPONSE_CHANGED
     this._calcCache      = null;   // { nodeMap, order } — cached dep-graph, invalidated on REINIT_FORM
@@ -124,6 +154,7 @@ export class PreviewForm {
     // ── Event listeners ─────────────────────────────────────────────────────
     this._bus.on(AppEvents.VIEW_PREF_CHANGE,   e => this._onViewPrefChange(e));
     this._bus.on(AppEvents.PREVIEW_MODE_CHANGE,e => this._onPreviewModeChange(e));
+    this._bus.on(AppEvents.ANSWERS_CLEAR,      () => { this._initWritten.clear(); this._initialised = false; });
     this._bus.on(AppEvents.REINIT_FORM,        e => this.reinitForm({ silent: e.detail?.silent }));
     this._bus.on(AppEvents.QUESTIONNAIRE_LOADED, () => {
       this._els.lform?.closest('.right-panel-body')?.scrollTo({ top: 0 });
@@ -175,6 +206,11 @@ export class PreviewForm {
   // ── Public API ──────────────────────────────────────────────────────────────
 
   getLastCtx() { return this._lastCtx; }
+
+  /** Bring calculated values and switched-off questions up to date now; the next render reuses the result. */
+  recalculate() {
+    try { this._reCalc(); } catch (err) { console.error(err); }
+  }
 
   collapseAll() {
     this._bus.dispatch(AppEvents.COLLAPSE_ALL_PREVIEW);
@@ -261,16 +297,10 @@ export class PreviewForm {
     if (!silent) progress.show('Applying initial values…');
     await _yield();
     const initMap = this._answerStore.toValueMap();
-    evalInitialExprNodes(this._tree, qr, fhirpath, initMap, envVars, cqlValues, initErrors);
+    evalInitialExprNodes(this._tree, qr, fhirpath, initMap, envVars, cqlValues, initErrors, this._initWritten);
     this._initErrors = initErrors;
     this._answerStore.merge(initMap);
-    // Rebuild qr from the now-merged answers, using the real item defs (questJson,
-    // not the empty `base` stub above) — the `qr` above reflects the pre-init
-    // snapshot, so an enableWhenExpression/calculatedExpression evaluated against it
-    // during the upcoming render would miss values initialExpression just wrote
-    // (notably a CQL-computed value driving a downstream enableWhenExpression).
-    this._preQR = buildQR(questJson, this._answerStore.toValueMap(), this._answerStore.codingResolver(this._tree), { itemText: true });
-    this._preEnvVars = envVars;
+    this._initialised = true;
     if (!silent) progress.show('Refreshing preview\u2026');
     await _yield();
     this._asyncRender(++this._renderVersion);
@@ -357,19 +387,20 @@ export class PreviewForm {
   }
 
   // path → the response holding just that repeat entry, from a copy of the answers taken now; built on first use
-  _entryQRs(base) {
+  _entryQRs(base, prune) {
     const cache = new Map();
     const values = answersSnapshot(this._answerStore.toValueMap());
     const resolve = this._answerStore.codingResolver(this._tree);
     return (path) => {
       const key = JSON.stringify(path);
-      if (!cache.has(key)) cache.set(key, entryQR(base, values, resolve, path));
+      if (!cache.has(key)) cache.set(key, entryQR(base, values, resolve, path, prune));
       return cache.get(key);
     };
   }
 
   // An answer that a toggle no longer offers (the region changed, so the town is gone) is dropped, as XLSForm does; true when one was. Questions inside repeats are left alone.
   _dropHiddenAnswers() {
+    if (this._initialised === false) return false; // toggles would judge answers against values not filled yet
     let dropped = false;
     const walk = (nodes) => {
       for (const n of nodes) {
@@ -389,23 +420,28 @@ export class PreviewForm {
 
   _reCalc(depth = 0) {
     if (fhirpath) {
-      let qr, envVars;
       const base = buildFHIRObject(this._session.questDoc);
-      if (this._preQR) {
-        qr = this._preQR; envVars = this._preEnvVars;
-        this._preQR = null; this._preEnvVars = null;
-      } else {
-        qr = buildQR(base, this._answerStore.toValueMap(), this._answerStore.codingResolver(this._tree), { itemText: true });
-        envVars = buildVarEnv(this._questVariables, qr, fhirpath);
-      }
-      envVars = withWhole(envVars, qr);
+      const resolve = this._answerStore.codingResolver(this._tree);
+      // switched-off questions are not in the response the expressions read
+      const settle = () => {
+        const values = answersSnapshot(this._answerStore.toValueMap());
+        return settleEnablement(this._tree, this._answerStore, {
+          fp: fhirpath,
+          response: (path) => entryQR(base, values, resolve, path),
+          variables: (q) => withWhole(buildVarEnv(this._questVariables, q, fhirpath), q),
+        });
+      };
+      const enabled = settle();
+      const { qr, envVars } = enabled;
+      const prune = (q, path) => pruneDisabled(q, enabled, path);
+      const asRead = hasConditions(this._tree) ? JSON.stringify(this._answerStore.toValueMap()) : ''; // calculations write straight into repeat entries
       const calcMap = this._answerStore.toValueMap();
       // Reuse cached dep-graph order (stable until questionnaire structure changes).
       if (!this._calcCache) {
         this._calcCache = buildCalcCache(this._tree, this._questVariables);
       }
       const exprErrors = new Map(this._initErrors);
-      evalCalcNodes(this._tree, qr, fhirpath, calcMap, envVars, base, this._calcCache, this._answerStore.codingResolver(this._tree), exprErrors);
+      evalCalcNodes(this._tree, qr, fhirpath, calcMap, envVars, base, this._calcCache, resolve, exprErrors, prune);
       this._lastCtx.exprErrors = exprErrors;
       this._answerStore.merge(calcMap);
       const env = { resource: qr, ...envVars };
@@ -415,15 +451,17 @@ export class PreviewForm {
       // Keeps calc badges/controls current even on the fast render path below,
       // which skips rebuilding controls when the visible node set is unchanged.
       this._bus.dispatch(AppEvents.REFRESH_CALC_BADGES);
-      const ctx = { answerStore: this._answerStore, fp: fhirpath, qr, envVars, qrFor: this._entryQRs(base) };
+      const ctx = { answerStore: this._answerStore, tree: this._tree, off: enabled.off, repeats: enabled.repeats, fp: fhirpath, qr, envVars, qrFor: this._entryQRs(base, prune) };
       // Stash so the next _asyncRender (triggered by RESPONSE_CHANGED) can reuse
       // this result instead of running evalCalcNodes a second time.
       ctx.entryChanges = this._entryChanges;
-      if (depth < 3 && this._dropHiddenAnswers()) return this._reCalc(depth + 1); // the answers changed: calculate again
+      // a calculated value may switch questions on or off: then this pass read the wrong answers
+      const moved = !!asRead && JSON.stringify(this._answerStore.toValueMap()) !== asRead && offSignature(settle()) !== offSignature(enabled);
+      if (depth < 3 && (moved || this._dropHiddenAnswers())) return this._reCalc(depth + 1); // calculate again
       this._pendingCtx = ctx;
       return ctx;
     }
-    return { answerStore: this._answerStore, fp: null, qr: null, envVars: {} };
+    return { answerStore: this._answerStore, tree: this._tree, fp: null, qr: null, envVars: {} };
   }
 
   _buildControl(node, iconEl, onAfterChange) {
@@ -556,7 +594,9 @@ export class PreviewForm {
     // (e.g. inside a gtable row) force a partial rebuild rather than a fast path.
     // a field inside a repeat may be locked by an answer outside it, and a repeat may have a calculated number of entries: such a group also follows every answer
     const hasRoExpr = n => !!n._readOnlyExpr || !!n._minOccursExpr || !!n._maxOccursExpr || (n.children || []).some(hasRoExpr);
-    const dataSzOf  = (id, node) => { const d = this._answerStore.data[id]; return d || hasRoExpr(node) ? hashOf(JSON.stringify(d ?? 0) + (hasRoExpr(node) ? JSON.stringify(this._answerStore.data) : '')) : 0; }; // a same-length edit must still change it
+    // a same-length edit must still change it, and so must a question inside switching on or off
+    const offInside = id => [...(ctx.off || [])].filter(k => k.includes(`${id}#`)).sort().join();
+    const dataSzOf  = (id, node) => { const d = this._answerStore.data[id]; const off = offInside(id); return d || off || hasRoExpr(node) ? hashOf(JSON.stringify(d ?? 0) + off + (hasRoExpr(node) ? JSON.stringify(this._answerStore.data) : '')) : 0; };
     const curDataSz = new Map(repNodes.map(r => [r.node.id, dataSzOf(r.node.id, r.node)]));
     const repSig    = repNodes.map(r => `${curCounts.get(r.node.id)}:${curDataSz.get(r.node.id)}`).join(',');
     const visibleSig = nodesSig + '\t' + repSig;
@@ -588,6 +628,7 @@ export class PreviewForm {
       _rc.translations = this._rawFhir?.translations ?? {};
       _rc.instancePath = [];
 
+      const focus = focusSnapshot(lform);
       for (const r of repNodes) {
         const curLen  = curCounts.get(r.node.id);
         const prevLen = this._lastRepCounts?.get(r.node.id) ?? 1;
@@ -620,6 +661,7 @@ export class PreviewForm {
       this._lastVisibleSig = visibleSig;
       this._lastRepCounts  = curCounts;
       this._lastRepDataSz  = curDataSz;
+      if (!lform.contains(document.activeElement)) restoreFocus(lform, focus); // its row was rebuilt
       // Refresh icons across all visible items (a repeat add may change required state)
       this._refreshItemMarks(results);
       this._refreshStatus(visible, ctx, statusBadge);
@@ -637,21 +679,7 @@ export class PreviewForm {
     const scrollPanel = lform.closest('.right-panel-body');
     const savedScroll = scrollPanel ? scrollPanel.scrollTop : 0;
 
-    const activeEl = document.activeElement;
-    let focusInfo = null;
-    if (activeEl && lform.contains(activeEl)) {
-      const row = activeEl.closest('[data-preview-id]');
-      if (row) {
-        const inputs = Array.from(row.querySelectorAll('input, textarea, select'));
-        focusInfo = {
-          previewId:  row.dataset.previewId,
-          trigger:    activeEl.classList?.contains('sc-trigger'), // a custom select has no input to find again
-          inputIndex: inputs.indexOf(activeEl),
-          selStart:   activeEl.selectionStart,
-          selEnd:     activeEl.selectionEnd,
-        };
-      }
-    }
+    const focus = focusSnapshot(lform);
 
     lform.innerHTML = '';
 
@@ -671,18 +699,7 @@ export class PreviewForm {
 
     if (scrollPanel && savedScroll) scrollPanel.scrollTop = savedScroll;
 
-    if (focusInfo) {
-      const row = lform.querySelector('[data-preview-id="' + CSS.escape(focusInfo.previewId) + '"]');
-      if (row && focusInfo.trigger) row.querySelector('.sc-trigger')?.focus();
-      else if (row) {
-        const inputs = Array.from(row.querySelectorAll('input, textarea, select'));
-        const el = inputs[focusInfo.inputIndex];
-        if (el) {
-          el.focus();
-          try { el.setSelectionRange(focusInfo.selStart, focusInfo.selEnd); } catch { /* not all inputs support setSelectionRange */ }
-        }
-      }
-    }
+    restoreFocus(lform, focus);
 
     this._refreshStatus(visible, ctx, statusBadge);
     search.refresh();
