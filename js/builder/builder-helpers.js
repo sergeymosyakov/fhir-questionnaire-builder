@@ -2,6 +2,7 @@
 // Extracted from base-node.js to keep it under the 500-line threshold.
 // Each function takes the node instance as its first argument.
 // Called via thin delegators on BaseNode: node._buildInlineTitleEditor(), etc.
+import { renameLinkId } from './linkid-rename.js';
 import * as dnd from './dnd.js';
 import { AppEvents, EventState } from '../events.js';
 import { NODE_REGISTRY } from '../nodes/registry.js';
@@ -98,7 +99,18 @@ export function buildLinkIdInput(node) {
   inp.type = 'text';
   inp.value = node.id;
   inp.className = 'node-linkid-input';
+  inp.dataset.testid = 'node-linkid-input';
   inp.oninput = () => { node.id = inp.value.trim() || node.id; _notify(); };
+  // references follow once the new id is finished, not at every keystroke
+  let before = node.id;
+  inp.addEventListener('focus', () => { before = node.id; });
+  inp.addEventListener('change', () => {
+    const questDoc = EventState.get(AppEvents.APP_CONTEXT_READY)?.questDoc;
+    if (!questDoc || !renameLinkId(node, before, questDoc)) return;
+    before = node.id;
+    document.dispatchEvent(new CustomEvent(AppEvents.REINIT_FORM));
+    document.dispatchEvent(new CustomEvent(AppEvents.BUILDER_RERENDER));
+  });
   return inp;
 }
 

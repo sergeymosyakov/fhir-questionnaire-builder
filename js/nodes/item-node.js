@@ -192,7 +192,7 @@ export class ItemNode extends BaseNode {
       this._constraintTip += '\n\nClick to explain.';
       cb.dataset.tipBody = this._constraintTip;
       const path = rc.instancePath;
-      cb.addEventListener('click', () => this._explain(firstExpr, rc, path));
+      BaseNode.asButton(cb, () => this._explain(firstExpr, rc, path));
     }
     row.appendChild(cb);
   }
@@ -392,7 +392,7 @@ export class ItemNode extends BaseNode {
       if (rc.showExplain) {
         const expr = this._calculatedExpr;
         const path = rc.instancePath;
-        badge.addEventListener('click', () => this._explain(expr, rc, path));
+        BaseNode.asButton(badge, () => this._explain(expr, rc, path));
       }
     } else {
       const s = rc.getValue(this.id);
@@ -425,7 +425,7 @@ export class ItemNode extends BaseNode {
     badge.dataset.tipSpec  = 'SDC';
     const expr = this._calculatedExpr;
     const path = rc.instancePath;
-    badge.addEventListener('click', () => this._explain(expr, rc, path));
+    BaseNode.asButton(badge, () => this._explain(expr, rc, path));
   }
 
   // Override _appendRow to also disable hidden-item inputs.

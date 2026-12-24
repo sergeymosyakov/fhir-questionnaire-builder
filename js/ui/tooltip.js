@@ -172,6 +172,15 @@ export async function init() {
     if (t) _hide();
   });
 
+  // Keyboard: the tooltip of the focused control.
+  document.addEventListener('focusin', e => {
+    if (_isMobile() || !e.target.matches?.(':focus-visible')) return;
+    const t = e.target.closest('[data-tip-title],[data-tip-body]');
+    if (t) _show(t);
+  });
+  document.addEventListener('focusout', () => { if (!_shownByClick) _hide(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') _hide(); });
+
   // Mobile: tap on tipped element shows bottom-sheet.
   // capture:true fires before any element-level stopPropagation calls.
   document.addEventListener('click', e => {

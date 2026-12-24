@@ -14,6 +14,7 @@
 //   containedResourceModalCancel Cancel button
 //   contained-edit-<i>           per-chip edit button
 //   contained-remove-<i>         per-chip remove button
+//   confirmModal / confirmModalApply / confirmModalCancel   removal confirmation
 //   contained-empty              empty-state text
 
 import { test, expect } from '@playwright/test';
@@ -129,13 +130,18 @@ test.describe('Contained resources — editable panel', () => {
     await expect(chips(page)).not.toContainText('ValueSet/vs-old');
   });
 
-  test('removes a resource', async ({ page }) => {
+  test('removes a resource after a confirmation', async ({ page }) => {
     await freshStart(page);
     await newQuestionnaire(page);
     await addResource(page, vsJson('vs-gone'));
     await expect(count(page)).toHaveText('1');
 
     await page.getByTestId('contained-remove-0').click();
+    await page.getByTestId('confirmModalCancel').click();
+    await expect(count(page)).toHaveText('1');
+
+    await page.getByTestId('contained-remove-0').click();
+    await page.getByTestId('confirmModalApply').click();
     await expect(page.getByTestId('contained-empty')).toBeVisible();
     await expect(count(page)).not.toBeVisible();
   });

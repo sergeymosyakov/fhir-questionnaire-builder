@@ -19,7 +19,7 @@ import { isAllowedTarget, MAX_BODY_BYTES, isAllowedOrigin, isAllowedMethod, isAl
 const MAX_REDIRECTS = 3;
 
 export default {
-  async fetch(request) {
+  async fetch(request, env) {
     const origin = request.headers.get('Origin');
 
     // Handle CORS preflight
@@ -28,6 +28,10 @@ export default {
     }
 
     if (!isAllowedOrigin(origin)) return new Response('Origin not allowed', { status: 403 });
+    const caller = request.headers.get('CF-Connecting-IP') || 'unknown';
+    if (env?.RATE_LIMITER && !(await env.RATE_LIMITER.limit({ key: caller })).success) {
+      return new Response('Too many requests', { status: 429, headers: { ...corsHeaders(origin), 'Retry-After': '60' } });
+    }
     const incoming = new URL(request.url);
     const target = incoming.searchParams.get('url');
 

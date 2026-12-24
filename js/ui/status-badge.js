@@ -156,11 +156,15 @@ export class StatusBadge {
       const row = document.createElement('div');
       row.className = 'status-dropdown-row';
       row.dataset.tipTitle = 'Click to navigate';
-      row.addEventListener('click', e => {
+      row.setAttribute('role', 'button');
+      row.tabIndex = 0;
+      const go = e => {
         e.stopPropagation();
         this._close();
         this._bus.dispatch(AppEvents.BUILDER_NAVIGATE, { id: item.id });
-      });
+      };
+      row.addEventListener('click', go);
+      row.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(e); } });
 
       const num = document.createElement('span');
       num.className   = 'status-dropdown-num';

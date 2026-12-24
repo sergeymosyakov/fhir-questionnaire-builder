@@ -49,6 +49,18 @@ describe('ItemNode in a repeat entry', () => {
     item()._buildConstraintBadge(document.createElement('div'), rc);
     expect(rc.calls).toEqual([{ id: 'dose', qr: 'qr-0' }]);
   });
+  it.each(['Enter', ' '])('opens the explanation from the keyboard (%j)', async (key) => {
+    const { BaseNode } = await import('../js/nodes/base-node.js');
+    const run = vi.fn();
+    const el = document.createElement('span');
+    BaseNode.asButton(el, run);
+    expect([el.getAttribute('role'), el.getAttribute('tabindex')]).toEqual(['button', '0']);
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: 'a' }));
+    expect(run).not.toHaveBeenCalled();
+    el.dispatchEvent(new KeyboardEvent('keydown', { key }));
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
   it('explains the constraint on the entry it was built for, even after the render has moved on', () => {
     show.mockClear();
     const rc = rcFor(P1);

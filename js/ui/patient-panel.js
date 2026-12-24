@@ -41,7 +41,7 @@ function toExpr(type, val) {
 
 function fromExpr(type, expr) {
   if (!expr)               return type === 'number' ? 0 : type === 'checkbox' ? false : '';
-  if (type === 'number')   return parseFloat(expr) || 0;
+  if (type === 'number')   return Number.isNaN(Number(expr)) ? '' : Number(expr); // an authored formula is not a number to edit
   if (type === 'checkbox') return expr.trim() === 'true';
   const m = expr.match(/^'(.*)'$/s);
   return m ? m[1].replace(/\\'/g, "'").replace(/\\\\/g, '\\') : expr;
@@ -114,22 +114,26 @@ class PatientEditModal extends Modal {
       row.appendChild(lbl);
       row.appendChild(inp);
       this.body.appendChild(row);
+      this._inputs[def.name].shown = this._read(this._inputs[def.name]);
     }
     super.open();
   }
 
+  _read({ inp, def }) {
+    const raw = def.type === 'checkbox' ? inp.checked : inp._csel ? inp._csel.getValue() : inp.value;
+    return toExpr(def.type, raw);
+  }
+
+  // Nothing changed writes nothing; a change also adds the variables still missing, but never rewrites an untouched one.
   _apply() {
     if (!this._inputs) return;
-    const variables = [];
-    for (const [name, { inp, def }] of Object.entries(this._inputs)) {
-      let raw;
-      if (def.type === 'checkbox') raw = inp.checked;
-      else if (inp._csel)          raw = inp._csel.getValue();
-      else                          raw = inp.value;
-      variables.push({ name, expression: toExpr(def.type, raw) });
-    }
+    const fields = Object.entries(this._inputs).map(([name, field]) => ({ name, expression: this._read(field), shown: field.shown }));
     this._inputs = null;
     this.close();
+    if (fields.every(f => f.expression === f.shown)) return;
+    const variables = fields
+      .filter(f => f.expression !== f.shown || !this._currentVars.some(v => v.name === f.name))
+      .map(({ name, expression }) => ({ name, expression }));
     _applyVars(variables);
     document.dispatchEvent(new CustomEvent(AppEvents.PATIENT_CTX_APPLIED));
     document.dispatchEvent(new CustomEvent(AppEvents.REINIT_FORM));

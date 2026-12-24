@@ -61,7 +61,7 @@ const STRATEGIES = { suffix: suffixMap, copy: copyMap };
 
 const swap = (idMap, id, quote) => (idMap.has(id) ? `${quote}${idMap.get(id)}${quote}` : `${quote}${id}${quote}`);
 
-function rewriteExpression(expr, idMap) {
+export function rewriteExpression(expr, idMap) {
   return expr
     .replace(LINKID_REF_RE, (m, head, quote, id) => head + swap(idMap, id, quote))
     .replace(LINKID_LIST_RE, (m, head, list, tail) =>

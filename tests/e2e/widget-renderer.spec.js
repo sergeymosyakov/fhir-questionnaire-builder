@@ -146,6 +146,16 @@ test.describe('QuestionnaireRenderer widget', () => {
     await expect(modal).toHaveCSS('position', 'fixed');
   });
 
+  test('the Explain badge opens from the keyboard', async ({ page }) => {
+    await page.goto(DEMO);
+    const badge = page.locator('[data-mode="preview"] .calc-badge--explain').first();
+    await expect(badge).toBeVisible({ timeout: 10_000 });
+    await badge.focus();
+    await expect(badge).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('[data-testid="explainModal"]')).toBeVisible();
+  });
+
   test('config.tooltips shows rich tooltips on hover', async ({ page }) => {
     await page.goto(DEMO);
     // A calc badge is always visible in design mode and carries a data-tip.

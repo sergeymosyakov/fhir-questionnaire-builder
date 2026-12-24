@@ -1,3 +1,12 @@
 name = "fhir-cors-proxy"
 main = "scripts/cors-proxy.worker.js"
 compatibility_date = "2026-08-26"
+
+# 300 requests a minute per caller address (per Cloudflare location)
+[[ratelimits]]
+name = "RATE_LIMITER"
+namespace_id = "1001"
+
+[ratelimits.simple]
+limit = 300
+period = 60
