@@ -5,6 +5,7 @@
 import { nodeToFHIRItem, applyOptionTranslations } from '../fhir/export.js';
 import { fhirItemToNode } from '../fhir/import-item.js';
 import { remapSubtree, linkIdRefsIn, collectNodeIds } from '../fhir/linkid-remap.js';
+import { carriedBy, restoreContained, restoreTranslations } from './copy-extras.js';
 import { MODAL_REGISTRY } from './modals/modal-registry.js';
 import { AppEvents, EventState } from '../events.js';
 
@@ -44,6 +45,7 @@ export class CopyPaste {
     const apply = (fi) => { applyOptionTranslations(fi, this._questDoc.translations); fi.item?.forEach(apply); };
     apply(fhirItem);
     this._clip = JSON.stringify(fhirItem);
+    this._extras = carriedBy(node, fhirItem, this._questDoc);
     navigator.clipboard?.writeText(this._clip).catch(() => {});
     document.dispatchEvent(new CustomEvent(AppEvents.CLIPBOARD_CHANGED, { detail: { hasClip: true } }));
     // Re-render so Paste-after buttons become active
@@ -65,9 +67,11 @@ export class CopyPaste {
     let fhirItem;
     try { fhirItem = JSON.parse(this._clip); } catch { return; }
 
+    const addedContained = restoreContained(fhirItem, this._extras.contained, this._questDoc);
     const { remapped, idMap } = remapSubtree(fhirItem, collectNodeIds(this._questDoc.tree), 'copy');
     const node = fhirItemToNode(remapped, new Map(), this._questDoc.contained || []);
     this._resetHelpIds(node);
+    restoreTranslations(node, this._extras, this._questDoc);
     if (position === 'before') this._insertBefore(node, anchorId);
     else                       this._insertAfter(node, anchorId);
 
@@ -77,6 +81,7 @@ export class CopyPaste {
 
     document.dispatchEvent(new CustomEvent(AppEvents.REINIT_FORM));
     document.dispatchEvent(new CustomEvent(AppEvents.BUILDER_RERENDER));
+    if (addedContained) document.dispatchEvent(new CustomEvent(AppEvents.QUESTIONNAIRE_META_CHANGED));
 
     if (externalRefs.length || structuralHits.length) {
       // Modal renders after re-render so the paste is already visible

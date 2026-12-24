@@ -2,7 +2,7 @@
 import { describe, it, expect, vi } from 'vitest';
 
 const listeners = {};
-globalThis.document = { addEventListener: (t, fn) => { (listeners[t] ||= []).push(fn); }, removeEventListener() {} };
+globalThis.document = { addEventListener: (t, fn) => { (listeners[t] ||= []).push(fn); }, removeEventListener() {}, dispatchEvent() {} };
 globalThis.window = { requestIdleCallback: (fn) => fn() };
 
 const { AppEvents } = await import('../js/events.js');
@@ -54,6 +54,22 @@ describe('history undo', () => {
     history.undo();
     expect(history.canRedo()).toBe(false);
     expect(history.canUndo()).toBe(true);
+    vi.useRealTimers();
+  });
+});
+
+describe('history and the FHIR version', () => {
+  it('a version switch is a step of its own, and undo switches back', () => {
+    vi.useFakeTimers();
+    let target = 'R4';
+    history.init({ buildFn: () => ({ title: 'v' }), importFn: () => {}, version: { get: () => target, set: (v) => { target = v; } } });
+    target = 'R5';
+    listeners[AppEvents.FHIR_VERSION_CHANGED].forEach((fn) => fn({ detail: { source: 'user' } }));
+    vi.advanceTimersByTime(500);
+    history.undo();
+    expect(target).toBe('R4');
+    history.redo();
+    expect(target).toBe('R5');
     vi.useRealTimers();
   });
 });

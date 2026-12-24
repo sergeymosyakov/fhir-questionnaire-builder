@@ -194,7 +194,7 @@ export class AuthPanel {
   // ── Reactivity ────────────────────────────────────────────────────────────
 
   _initReactive() {
-    const syncCloudSave = () => {
+    const syncCloudSave = this._syncCloudSave = () => {
       const saveBtn = this._cloudSaveBtn;
       const saveSep = this._cloudSaveSep;
       const loggedIn = this._userMenu.el.style.display !== 'none';
@@ -218,6 +218,7 @@ export class AuthPanel {
     if (user) {
       this._signInBtn.style.display  = 'none';
       this._userMenu.setUser(user);
+      this._syncCloudSave?.();
       if (loadItem) loadItem.style.display = '';
       if (loadSep)  loadSep.style.display  = '';
     } else {

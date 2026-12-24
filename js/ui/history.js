@@ -5,7 +5,7 @@
 // Stack resets automatically on questionnaire-loaded / questionnaire-cleared.
 //
 // API:
-//   init({ buildFn, importFn, onChange })
+//   init({ buildFn, importFn, onChange, version })  version = { get(), set(v) }: the FHIR target, part of every step
 //   undo() / redo()
 //   canUndo() / canRedo()  → boolean
 import { AppEvents, EventState } from '../events.js';
@@ -18,6 +18,8 @@ const _ric        = cb => (window.requestIdleCallback ?? (fn => setTimeout(fn, 0
 let _buildFn   = null;
 let _importFn  = null;
 let _onChange  = null;
+let _version   = null;
+let _versions  = [];   // FHIR target of each entry
 let _stack     = [];   // JSON strings, oldest first
 let _keys      = [];   // contentKey of the form each entry stands for
 let _cursor    = -1;   // index of current state
@@ -40,9 +42,11 @@ function _keyOf(q) {
 function _push(q) {
   _stack = _stack.slice(0, _cursor + 1);
   _keys  = _keys.slice(0, _cursor + 1);
+  _versions = _versions.slice(0, _cursor + 1);
+  _versions.push(_version?.get());
   _stack.push(JSON.stringify(q));
   _keys.push(_keyOf(q));
-  if (_stack.length > MAX) { _stack.shift(); _keys.shift(); }
+  if (_stack.length > MAX) { _stack.shift(); _keys.shift(); _versions.shift(); }
   _cursor = _stack.length - 1;
   _notify();
 }
@@ -50,7 +54,7 @@ function _push(q) {
 function _takeSnapshot() {
   if (!_buildFn || _restoring) return;
   const q = _buildFn();
-  if (_keyOf(q) !== _keys[_cursor]) _push(q); // answering in the preview changes nothing to undo
+  if (_keyOf(q) !== _keys[_cursor] || _version?.get() !== _versions[_cursor]) _push(q); // answering in the preview changes nothing to undo
   _pending = false;
   _notify();
 }
@@ -64,7 +68,8 @@ function _schedule() {
 }
 
 // ── Lifecycle ─────────────────────────────────────────────────────────────────
-export function init({ buildFn, importFn, onChange }) {
+export function init({ buildFn, importFn, onChange, version }) {
+  _version  = version ?? null;
   _buildFn  = buildFn;
   _importFn = importFn;
   _onChange = onChange ?? null;
@@ -100,6 +105,7 @@ export function init({ buildFn, importFn, onChange }) {
   // Track edits of questionnaire properties and translations
   document.addEventListener(AppEvents.QUESTIONNAIRE_META_CHANGED, () => _schedule());
   document.addEventListener(AppEvents.LANGUAGE_CHANGED, () => _schedule());
+  document.addEventListener(AppEvents.FHIR_VERSION_CHANGED, e => { if (e.detail?.source === 'user') _schedule(); });
 }
 
 // ── Undo / Redo ───────────────────────────────────────────────────────────────
@@ -115,6 +121,7 @@ export function undo() {
   try {
     if (_importFn(JSON.parse(_stack[_cursor - 1])) === false) return; // refused (importFHIR reports invalid input as false): nothing was restored
     _cursor--; // only after a successful import
+    _version?.set(_versions[_cursor]);
     _keys[_cursor] = _keyOf(_buildFn()); // a re-import may word the same form differently: that is no new edit
     document.dispatchEvent(new CustomEvent(AppEvents.QUESTIONNAIRE_LOADED));
   } finally {
@@ -130,6 +137,7 @@ export function redo() {
   try {
     if (_importFn(JSON.parse(_stack[_cursor + 1])) === false) return;
     _cursor++;
+    _version?.set(_versions[_cursor]);
     _keys[_cursor] = _keyOf(_buildFn());
     document.dispatchEvent(new CustomEvent(AppEvents.QUESTIONNAIRE_LOADED));
   } finally {

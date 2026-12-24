@@ -80,6 +80,11 @@ describe('structureMapExtract — happy path', () => {
     expect(r.name.family).toBe('Doe');
   });
 
+  it('entry fullUrl is a real UUID URN', () => {
+    const { bundle } = structureMapExtract(makeQ(), qr, { engine: realEngine });
+    expect(bundle.entry[0].fullUrl).toMatch(/^urn:uuid:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  });
+
   it('entry request.url uses the produced resourceType', () => {
     const { bundle } = structureMapExtract(makeQ(), qr, { engine: realEngine });
     expect(bundle.entry[0].request).toEqual({ method: 'POST', url: 'Patient' });

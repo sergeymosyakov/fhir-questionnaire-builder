@@ -7,10 +7,15 @@ import { loadTemplateGroup, loadTemplateLibrary } from '../fhir/templates.js';
 import { parseTemplateLink, withoutTemplateParam } from '../fhir/template-link.js';
 import { copyrightNoticeFor, withCopyrightNotice } from '../fhir/template-notice.js';
 import { remapSubtree, collectNodeIds } from '../fhir/linkid-remap.js';
-import { showError } from './toast.js';
+import { showError, showWarn } from './toast.js';
 
 export class TemplateInsert {
+  _form = 0; // counts the forms opened, so a late fetch knows whether its form is still there
+
   constructor() {
+    for (const name of [AppEvents.QUESTIONNAIRE_LOADED, AppEvents.QUESTIONNAIRE_CLEARED]) {
+      document.addEventListener(name, e => { if (name === AppEvents.QUESTIONNAIRE_CLEARED || e.detail) this._form++; });
+    }
     document.addEventListener(AppEvents.NODE_INSERT_TEMPLATE_REQUESTED,
       e => this.insert(e.detail?.id ?? null));
     this._applyDeepLink();
@@ -43,9 +48,12 @@ export class TemplateInsert {
     const parent = parentId === null ? null : findNode(questDoc.tree, parentId)?.node;
     if (parentId !== null && !parent) return;
 
+    const form = this._form;
     let group;
     try { group = await loadTemplateGroup(entry); }
     catch (err) { showError(`Could not load template "${entry.name}": ${err.message}`); return; }
+
+    if (form !== this._form) { showWarn(`Template "${entry.name}" was not inserted: another questionnaire was opened meanwhile.`); return; }
 
     const { remapped } = remapSubtree(group, collectNodeIds(questDoc.tree), 'suffix');
     const node = fhirItemToNode(remapped, new Map(), questDoc.contained || []);

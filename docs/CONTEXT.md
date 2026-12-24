@@ -1,4 +1,4 @@
-﻿# QuestionaryPrototype — Build Context
+﻿# FHIR Questionnaire Builder — Build Context
 
 > Internal architecture and codebase notes. See [README.md](../README.md) for quick-start and sample data; [FHIR-MAPPING.md](FHIR-MAPPING.md) for FHIR field coverage; [GitHub issues labeled `roadmap`](https://github.com/sergeymosyakov/fhir-questionnaire-builder/issues?q=is%3Aissue+is%3Aopen+label%3Aroadmap) for the feature backlog.
 

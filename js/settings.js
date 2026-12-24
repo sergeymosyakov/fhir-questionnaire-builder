@@ -280,6 +280,9 @@ function _updateCloudBadge(user) {
   badge.style.display = user ? '' : 'none';
 }
 
+// The user's own value, kept in this browser or in the account.
+const _isSet = key => _lsProvider.get(key) != null || supabaseProvider.get(key) != null;
+
 // Refresh all input fields from current serverConfig values (after cloud load)
 function _refreshAllFields() {
   for (const [key, inputId] of FIELDS) {
@@ -290,6 +293,7 @@ function _refreshAllFields() {
   _translateProvider = _shownProvider = serverConfig.get(CONFIG_KEYS.TRANSLATE_PROVIDER) || 'gtx';
   _provSelect?.setValue(_translateProvider);
   _applyProviderUI(_translateProvider);
+  document.querySelectorAll('[data-reset]').forEach(btn => { btn.disabled = !_isSet(btn.dataset.reset); });
 }
 
 _el('saveBtn').addEventListener('click', () => {
@@ -298,7 +302,7 @@ _el('saveBtn').addEventListener('click', () => {
   // Re-sync all reset button states and input custom styles
   document.querySelectorAll('[data-reset]').forEach(btn => {
     const key = btn.dataset.reset;
-    btn.disabled = _lsProvider.get(key) == null;
+    btn.disabled = !_isSet(key);
     const map = FIELD_INPUT;
     const inp = _el(map[key]);
     if (inp) inp.classList.toggle('is-custom', _lsProvider.get(key) != null);
@@ -322,9 +326,14 @@ async function init() {
   // Wire reset buttons by data-reset attribute
   document.querySelectorAll('[data-reset]').forEach(btn => {
     const key = btn.dataset.reset;
-    btn.disabled = _lsProvider.get(key) == null;
+    btn.disabled = !_isSet(key);
     btn.addEventListener('click', () => {
+      const inCloud = _currentUser && supabaseProvider.get(key) != null;
       _lsProvider.set(key, null);
+      if (inCloud) {
+        supabaseProvider.set(key, null);
+        saveSettings(_currentUser.id).catch(() => _showStatus('Reset here, but the cloud sync failed.', true));
+      }
       // Refresh corresponding input
       const map = FIELD_INPUT;
       const inp = _el(map[key]);

@@ -9,7 +9,8 @@
 //   clearDraft()         — remove current questionnaire's slot
 
 import * as storage from '../storage/storage.js';
-import { buildFHIRObject } from '../fhir/export.js';
+import { buildFHIRObject, buildFHIRObjectVersioned } from '../fhir/export.js';
+import { showWarn } from './toast.js';
 import { AppEvents } from '../events.js';
 import { contentKey, EDITOR_SYSTEM } from '../fhir/content-key.js';
 
@@ -19,6 +20,7 @@ const LS_ENABLED_KEY = 'autosave-enabled';
 const INTERVAL_MS    = 15_000;
 
 let _questMeta = null;
+let _warned    = false; // one notice per run of failed writes
 let _timer     = null;
 let _enabled   = true; // initialised from storage in init()
 
@@ -48,9 +50,10 @@ function _getKey(q) {
 let _baseline = null; // the form as last loaded or written: an unchanged one must not replace a newer draft
 
 const _content = q => contentKey(q, { dateIsGenerated: !_questMeta?.date });
+const _build = () => buildFHIRObjectVersioned(_questMeta?.fhirTarget || 'R4');
 
 function _markUnchanged() {
-  try { _baseline = _content(buildFHIRObject()); } catch { _baseline = null; }
+  try { _baseline = _content(_build()); } catch { _baseline = null; }
 }
 
 if (typeof document !== 'undefined') {
@@ -69,12 +72,14 @@ function _save() {
 
 async function _write() {
   if (!_enabled || !_questMeta) return;
+  let storing = false;
   try {
-    const q = buildFHIRObject();
+    const q = _build();
     if (!q.item || q.item.length === 0) return;
     const content = _content(q);
     if (content === _baseline) return;
     const key = _getKey(q);
+    storing = true;
     await storage.setItem(KEY_PREFIX  + key, JSON.stringify(q));
     await storage.setItem(META_PREFIX + key, JSON.stringify({
       savedAt: new Date().toISOString(),
@@ -82,8 +87,12 @@ async function _write() {
       key,
     }));
     _baseline = content;
+    _warned = false;
     document.dispatchEvent(new CustomEvent(AppEvents.AUTOSAVE_SAVED, { detail: { date: new Date() } }));
-  } catch (_) { /* storage full — no AUTOSAVE_SAVED, so the UI never claims a save that failed */ }
+  } catch (_) { // no AUTOSAVE_SAVED, so the UI never claims a save that failed
+    if (!_warned) showWarn(`Autosave failed${storing ? ': the browser storage may be full' : ''}. Save a copy of the questionnaire to a file.`);
+    _warned = true;
+  }
 }
 
 /** Write pending changes now, before the page is left. */

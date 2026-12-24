@@ -172,6 +172,20 @@ export async function init() {
     if (t) _hide();
   });
 
+  // Keyboard: the tooltip of the control reached with Tab; a click or a script focusing a field shows none.
+  let tabbed = false;
+  document.addEventListener('keydown', e => { tabbed = e.key === 'Tab'; }, true);
+  document.addEventListener('mousedown', () => { tabbed = false; }, true);
+  // out of the way of what is being typed; a sheet opened by a tap stays (a tapped checkbox label fires input too)
+  document.addEventListener('input', () => { if (!_shownByClick) _hide(); }, true);
+  document.addEventListener('focusin', e => {
+    if (_isMobile() || !tabbed) return;
+    const t = e.target.closest('[data-tip-title],[data-tip-body]');
+    if (t) _show(t);
+  });
+  document.addEventListener('focusout', () => { if (!_shownByClick) _hide(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') _hide(); });
+
   // Mobile: tap on tipped element shows bottom-sheet.
   // capture:true fires before any element-level stopPropagation calls.
   document.addEventListener('click', e => {

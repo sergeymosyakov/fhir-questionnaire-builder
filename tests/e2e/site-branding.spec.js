@@ -5,7 +5,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 import { test, expect } from '@playwright/test';
 
-const PAGES = ['/help.html', '/docs.html', '/gallery.html', '/templates.html', '/widget-demo.html', '/questionnaire-check.html', '/guide/validation.html', '/templates/phq-9.html', '/settings.html'];
+const PAGES = ['/help.html', '/docs.html', '/gallery.html', '/templates.html', '/widget-demo.html', '/questionnaire-check.html', '/guide/validation.html', '/guide/fhirpath.html', '/templates/phq-9.html', '/settings.html'];
 
 for (const [label, size] of [['phone', { width: 375, height: 700 }], ['desktop', { width: 1280, height: 800 }]]) {
   test.describe(`branding on a ${label}`, () => {

@@ -294,10 +294,9 @@ export function buildVisPanel(node, tree, p, visLink, setActive) {
             : ew.answerInteger !== undefined ? ew.answerInteger : '';
           inp.oninput = () => {
             const n = parseFloat(inp.value);
-            if (!isNaN(n)) {
-              if (Number.isInteger(n)) { ew.answerInteger = n; delete ew.answerDecimal; }
-              else { ew.answerDecimal = n; delete ew.answerInteger; }
-            }
+            if (isNaN(n)) { if (inp.value === '') { delete ew.answerInteger; delete ew.answerDecimal; } }
+            else if (Number.isInteger(n)) { ew.answerInteger = n; delete ew.answerDecimal; }
+            else { ew.answerDecimal = n; delete ew.answerInteger; }
           };
           valWrap.appendChild(inp);
         }

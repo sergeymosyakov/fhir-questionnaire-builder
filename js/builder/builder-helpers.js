@@ -2,6 +2,7 @@
 // Extracted from base-node.js to keep it under the 500-line threshold.
 // Each function takes the node instance as its first argument.
 // Called via thin delegators on BaseNode: node._buildInlineTitleEditor(), etc.
+import { renameLinkId } from './linkid-rename.js';
 import * as dnd from './dnd.js';
 import { AppEvents, EventState } from '../events.js';
 import { NODE_REGISTRY } from '../nodes/registry.js';
@@ -98,7 +99,24 @@ export function buildLinkIdInput(node) {
   inp.type = 'text';
   inp.value = node.id;
   inp.className = 'node-linkid-input';
-  inp.oninput = () => { node.id = inp.value.trim() || node.id; _notify(); };
+  inp.dataset.testid = 'node-linkid-input';
+  // The id changes once it is finished, together with what refers to it. No builder rebuild here: it would swallow the click that left the field.
+  inp.onchange = () => {
+    const value = inp.value.trim();
+    if (!value) { inp.value = node.id; return; }
+    // the id the references name: kept on the node, as a shared id leaves them behind until it is unique again
+    node._refsAt ??= node.id;
+    node.id = value;
+    const questDoc = EventState.get(AppEvents.APP_CONTEXT_READY)?.questDoc;
+    const renamed = questDoc && renameLinkId(node, node._refsAt, questDoc);
+    // still owed only while the new id is shared; otherwise what stayed behind belongs to the item holding the old id
+    if (!questDoc || collectNodeIds(questDoc.tree).filter(id => id === value).length < 2) delete node._refsAt;
+    if (renamed) {
+      // silent: the progress overlay would take the click that left the field
+      document.dispatchEvent(new CustomEvent(AppEvents.REINIT_FORM, { detail: { silent: true } }));
+    }
+    _notify();
+  };
   return inp;
 }
 

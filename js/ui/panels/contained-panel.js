@@ -3,6 +3,7 @@
 // Add/edit a resource via a raw-JSON modal; each chip opens the JSON viewer.
 import { AppEvents, EventState } from '../../events.js';
 import { Panel } from './panel-base.js';
+import { confirmModal } from '../modals/confirm-modal.js';
 import { containedResourceModal } from '../modals/contained-resource-modal.js';
 
 class ContainedPanel extends Panel {
@@ -32,6 +33,7 @@ class ContainedPanel extends Panel {
       this._card.style.display = '';
       this.refresh();
     });
+    document.addEventListener(AppEvents.QUESTIONNAIRE_META_CHANGED, () => this.refresh());
     document.addEventListener(AppEvents.QUESTIONNAIRE_CLEARED, () => {
       this._card.style.display = 'none';
     });
@@ -75,10 +77,14 @@ class ContainedPanel extends Panel {
     return null;
   }
 
-  _remove(index) {
+  async _remove(index) {
     const arr = this._questDoc?.contained;
-    if (!arr) return;
-    arr.splice(index, 1);
+    const resource = arr?.[index];
+    if (!resource) return;
+    const name = resource.id ? `${resource.resourceType}/${resource.id}` : resource.resourceType || 'Resource';
+    const answer = await confirmModal.open({ title: 'Remove contained resource', msg: `Remove ${name}? Items that refer to it will lose it.`, okLabel: 'Remove' });
+    if (answer !== 'ok' || !arr.includes(resource)) return;
+    arr.splice(arr.indexOf(resource), 1);
     this.refresh();
     document.dispatchEvent(new CustomEvent(AppEvents.QUESTIONNAIRE_META_CHANGED));
   }

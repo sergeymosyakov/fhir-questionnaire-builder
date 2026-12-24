@@ -21,6 +21,22 @@ export function collectNodeIds(nodes, out = []) {
   return out;
 }
 
+/** Every key translations can sit under in a node tree: each linkId and each help id. */
+export function collectTextKeys(nodes) {
+  const out = new Set();
+  const walk = list => { for (const n of list) { out.add(n.id).add(n.helpKey ?? n.id); walk(n.children ?? []); } };
+  walk(nodes);
+  return out;
+}
+
+/** The linkId a translation key belongs to: `id`, or the longest id it starts with in `id__code`. */
+export function keyOwner(key, ids) {
+  if (ids.has(key)) return key;
+  let owner = null;
+  for (const id of ids) if (key.startsWith(id + '__') && id.length > (owner?.length ?? -1)) owner = id;
+  return owner;
+}
+
 /** linkIds referenced by `linkId = '…'` tokens in a FHIRPath expression. */
 export function linkIdRefsIn(expr) {
   const refs = [...expr.matchAll(LINKID_REF_RE)].map(m => m[3]);
@@ -61,7 +77,7 @@ const STRATEGIES = { suffix: suffixMap, copy: copyMap };
 
 const swap = (idMap, id, quote) => (idMap.has(id) ? `${quote}${idMap.get(id)}${quote}` : `${quote}${id}${quote}`);
 
-function rewriteExpression(expr, idMap) {
+export function rewriteExpression(expr, idMap) {
   return expr
     .replace(LINKID_REF_RE, (m, head, quote, id) => head + swap(idMap, id, quote))
     .replace(LINKID_LIST_RE, (m, head, list, tail) =>

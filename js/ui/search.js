@@ -56,22 +56,22 @@ export class PreviewSearch {
 
   // Called by preview-form.js after every re-render so stale references update.
   refresh() {
-    if (this._el.input.value.trim()) this._onInput();
+    if (this._el.input.value.trim()) this._onInput({ keep: this._idx });
   }
 
   // ── Dispatch by mode ────────────────────────────────────────────────────────
-  _onInput() {
+  _onInput({ keep } = {}) {
     const q = this._el.input.value.trim().toLowerCase();
     this._clearHighlights();
 
     if (!q) { this._clear(); return; }
 
     if (this._previewMode === 'json') this._onInputJson(q);
-    else this._onInputRows(q);
+    else this._onInputRows(q, keep);
   }
 
   // ── Rows mode (preview / patient) ───────────────────────────────────────────
-  _onInputRows(q) {
+  _onInputRows(q, keep) {
     const rows = [...this._el.lform.querySelectorAll('[data-preview-id]')];
     this._matches = rows.filter(row => row.textContent.toLowerCase().includes(q));
 
@@ -86,8 +86,8 @@ export class PreviewSearch {
     this._el.input.classList.remove('search-input--empty');
     this._el.counter.classList.remove('search-counter--empty');
     this._matches.forEach(m => m.classList.add('search-match'));
-    this._idx = 0;
-    this._activate();
+    this._idx = keep >= 0 ? Math.min(keep, this._matches.length - 1) : 0;
+    this._activate({ scroll: keep === undefined });
   }
 
   // ── JSON mode ───────────────────────────────────────────────────────────────
@@ -123,10 +123,10 @@ export class PreviewSearch {
     else this._activate();
   }
 
-  _activate() {
+  _activate({ scroll = true } = {}) {
     const el = this._matches[this._idx];
     el.classList.add('search-match--active');
-    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (scroll) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
     this._el.counter.textContent = (this._idx + 1) + ' / ' + this._matches.length;
     this._el.counter.classList.remove('search-counter--empty');
   }

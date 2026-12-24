@@ -112,6 +112,9 @@
   cursor: pointer;
 }
 .preview-calc-value--explain { text-decoration: underline dotted; text-underline-offset: 2px; }
+.calc-badge--explain:focus-visible,
+.preview-condition-hint--explain:focus-visible,
+.preview-calc-value--explain:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
 .calc-badge--explain:hover,
 .preview-condition-hint--explain:hover,
 .preview-calc-value--explain:hover {

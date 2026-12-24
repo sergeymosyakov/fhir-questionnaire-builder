@@ -5,6 +5,23 @@ import { createDatePicker } from '../js/ui/date-picker.js';
 const key = (el, k) => el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
 const cal = () => document.querySelector('[data-testid="dp-cal"]');
 
+describe('date-time picker value', () => {
+  afterEach(() => { document.body.innerHTML = ''; });
+
+  it.each([
+    ['2024-05-05T10:30:00+05:00', '2024-05-05T10:30:00+05:00'],
+    ['2024-05-05T10:30:15.250Z', '2024-05-05T10:30:15.250Z'],
+    ['2024-05-05T10:30:00', '2024-05-05T10:30:00'],
+    ['2024-05-05T10:30', '2024-05-05T10:30:00'],
+  ])('Set with no change keeps the zone and seconds of %s', (value, expected) => {
+    const dp = createDatePicker({ value, withTime: true });
+    document.body.append(dp.el);
+    dp.el.click();
+    cal().querySelector('.dp-footer-btn--set').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+    expect(dp.getValue()).toBe(expected);
+  });
+});
+
 describe('date picker keyboard operation', () => {
   afterEach(() => { document.body.innerHTML = ''; });
 

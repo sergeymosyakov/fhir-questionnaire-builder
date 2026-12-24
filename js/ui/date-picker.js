@@ -31,6 +31,13 @@ function _toISO(y, m, d) {
   return `${y}-${String(m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
 }
 
+// The time of day picked, with the seconds (when the time did not change) and the time zone the value already had.
+function _withTime(previous, h, min) {
+  const [, oldTime, seconds, zone = ''] = previous?.match(/T(\d\d:\d\d)(:\d\d(?:\.\d+)?)?(Z|[+-]\d\d:\d\d)?$/) ?? [];
+  const time = `${String(h).padStart(2,'0')}:${String(min).padStart(2,'0')}`;
+  return `T${time}${(time === oldTime && seconds) || ':00'}${zone ?? ''}`;
+}
+
 function _formatDisplay(iso, withTime) {
   const p = _parseISO(iso);
   if (!p) return '';
@@ -401,7 +408,7 @@ export function createDatePicker({ value = '', onChange, className = '', testid,
       setBtn.disabled = _pendY === null;
       _act(setBtn, () => {
         if (_pendY === null) return;
-        _value = `${_toISO(_pendY, _pendM, _pendD)}T${String(_pendH).padStart(2,'0')}:${String(_pendMin).padStart(2,'0')}:00`;
+        _value = _toISO(_pendY, _pendM, _pendD) + _withTime(_value, _pendH, _pendMin);
         _updateLabel();
         if (_handler) _handler(_value);
         _close();

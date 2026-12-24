@@ -59,6 +59,10 @@ export class UndoRedo {
       buildFn:  buildFHIRObject,
       importFn: _restore,
       onChange: () => this._sync(),
+      version: {
+        get: () => EventState.get(AppEvents.APP_CONTEXT_READY)?.questDoc?.meta?.fhirTarget ?? 'R4',
+        set: versionId => document.dispatchEvent(new CustomEvent(AppEvents.FHIR_VERSION_CHANGED, { detail: { versionId } })),
+      },
     });
 
     this._bind();

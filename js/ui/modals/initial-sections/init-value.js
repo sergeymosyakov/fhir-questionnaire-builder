@@ -53,8 +53,13 @@ class InitValueSection extends InitialSection {
     }
 
     let ctrl;
-    // beside answerOption FHIR allows no other default: offer only the options
-    if (pending.node._nonChoiceOptions && itype !== 'quantity') {
+    if (pending.node._nonChoiceOptions && itype === 'quantity') {
+      ctrl = document.createElement('div');
+      ctrl.className = 'panel-hint';
+      ctrl.dataset.testid = 'initial-quantity-options-hint';
+      ctrl.textContent = 'This item has an answer options list, and FHIR allows no other default beside it.';
+
+    } else if (pending.node._nonChoiceOptions) {
       const optSel = createCustomSelect({
         items: [
           { value: '', label: '\u2014 none \u2014' },

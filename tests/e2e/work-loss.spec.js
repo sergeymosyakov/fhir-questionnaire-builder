@@ -169,6 +169,31 @@ test('a cloud save that ends after another form was opened leaves that form on i
   expect(writes[1]).toEqual({ method: 'POST', title: 'Form B' });
 });
 
+test('a setting that comes from the cloud can be reset there', async ({ page }) => {
+  const exp = Math.floor(Date.now() / 1000) + 86_400;
+  const user = { id: 'user-1', aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: { user_name: 'e2e' } };
+  const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const session = { access_token: `${b64({ alg: 'HS256' })}.${b64({ sub: user.id, exp })}.sig`, refresh_token: 'r', token_type: 'bearer', expires_in: 86_400, expires_at: exp, user };
+  await page.addInitScript(s => localStorage.setItem('sb-rdwmpbqadytdbshavvrl-auth-token', s), JSON.stringify(session));
+  await page.addInitScript(() => localStorage.removeItem('fhirqb.server.corsProxyUrl'));
+  const writes = [];
+  await page.route('**/*.supabase.co/**', route => {
+    const req = route.request();
+    if (req.url().includes('/auth/v1/user')) return route.fulfill({ json: user });
+    if (!req.url().includes('/rest/v1/user_settings')) return route.fulfill({ status: 404, json: {} });
+    if (req.method() !== 'GET') { writes.push(req.postDataJSON().server_config); return route.fulfill({ status: 201, body: '' }); }
+    return route.fulfill({ json: [{ server_config: { fhirBaseUrl: 'https://cloud.example/fhir', corsProxyUrl: 'https://my-proxy.example' } }] });
+  });
+
+  await page.goto('/settings.html');
+  const reset = page.locator('[data-reset="corsProxyUrl"]');
+  await expect(reset).toBeEnabled();
+  await reset.click();
+  await expect(reset).toBeDisabled();
+  await expect.poll(() => writes.length).toBe(1);
+  expect(writes[0]).toEqual({ fhirBaseUrl: 'https://cloud.example/fhir' });
+});
+
 test('saving settings twice after a failed cloud read keeps what the cloud holds', async ({ page }) => {
   const exp = Math.floor(Date.now() / 1000) + 86_400;
   const user = { id: 'user-1', aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: { user_name: 'e2e' } };

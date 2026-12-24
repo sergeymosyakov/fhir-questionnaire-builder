@@ -78,6 +78,7 @@ export function createCustomSelect({ items = [], value = '', onChange, className
 
   const _onKey = e => {
     if (e.key === 'Escape') { e.stopPropagation(); _close(); trigger.focus(); return; }
+    if (e.key === 'Tab') { _close(); trigger.focus(); return; } // the default action then leaves the trigger
     const opts = _visibleOpts();
     if (!opts.length) return;
     if (e.key === 'ArrowDown')      { e.preventDefault(); _setActive(_activeIdx + 1); }

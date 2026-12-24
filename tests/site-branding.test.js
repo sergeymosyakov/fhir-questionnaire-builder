@@ -27,7 +27,7 @@ describe('branding markup', () => {
   it('keeps the copyright text the app shows', () => {
     expect(COPYRIGHT_HTML).toContain('Sergey Mosyakov');
     expect(COPYRIGHT_HTML).toContain('Huthaifa Khan');
-    expect(COPYRIGHT_HTML).toContain('Free to use with attribution');
+    expect(COPYRIGHT_HTML).toContain('Free for non-commercial use with attribution');
   });
 });
 

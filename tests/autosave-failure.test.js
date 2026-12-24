@@ -7,7 +7,12 @@ const removeItem = vi.fn();
 vi.mock('../js/storage/storage.js', () => ({
   setItem, getItem: vi.fn(async () => null), removeItem, keys: vi.fn(async () => []),
 }));
-vi.mock('../js/fhir/export.js', () => ({ buildFHIRObject: () => ({ url: 'http://x/q', title: 'T', item: [{ linkId: '1' }] }) }));
+let title = 'T';
+const q = () => ({ url: 'http://x/q', title, item: [{ linkId: '1' }] });
+const versioned = () => ({ ...q(), extension: [{ url: 'target', valueCode: '5.0' }] });
+vi.mock('../js/fhir/export.js', () => ({ buildFHIRObject: q, buildFHIRObjectVersioned: versioned }));
+const showWarn = vi.fn();
+vi.mock('../js/ui/toast.js', () => ({ showWarn }));
 
 const { AppEvents } = await import('../js/events.js');
 const { init, clearDraft } = await import('../js/ui/autosave.js');
@@ -22,6 +27,8 @@ describe('autosave', () => {
     await vi.advanceTimersByTimeAsync(15_000);
     expect(setItem).toHaveBeenCalled();
     expect(saved).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(showWarn).toHaveBeenCalledTimes(1); // said once, not every 15 s
     vi.useRealTimers();
   });
 
@@ -40,6 +47,17 @@ describe('autosave', () => {
     release();
     await cleared;
     expect(removeItem).toHaveBeenCalledWith('autosave:http://x/q');
+    vi.useRealTimers();
+  });
+
+  it('keeps the draft in the chosen FHIR version', async () => {
+    vi.useFakeTimers();
+    setItem.mockClear();
+    title = 'Edited';
+    setItem.mockImplementation(async () => {});
+    await init();
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(JSON.parse(setItem.mock.calls.find(c => c[0] === 'autosave:http://x/q')[1]).extension[0].valueCode).toBe('5.0');
     vi.useRealTimers();
   });
 });

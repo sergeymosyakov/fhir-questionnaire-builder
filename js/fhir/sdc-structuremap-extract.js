@@ -79,8 +79,8 @@ export function structureMapExtract(questJson, qr, { engine = createStructureMap
   const bundle = {
     resourceType: 'Bundle',
     type: 'transaction',
-    entry: resources.map((r, i) => ({
-      fullUrl: `urn:uuid:extracted-${i + 1}`,
+    entry: resources.map((r) => ({
+      fullUrl: `urn:uuid:${crypto.randomUUID()}`,
       resource: r,
       request: { method: 'POST', url: r.resourceType || 'Basic' },
     })),

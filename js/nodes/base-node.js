@@ -265,10 +265,7 @@ export class BaseNode {
         hint.classList.add('preview-condition-hint--explain');
         const expr = this.enableWhenExpression;
         const path = rc.instancePath;
-        hint.addEventListener('click', e => {
-          e.stopPropagation();
-          this._explain(expr, rc, path);
-        });
+        BaseNode.asButton(hint, () => this._explain(expr, rc, path));
       }
     } else {
       const audit = buildEnableWhenAudit(this.enableWhen, this.enableBehavior, rc.getAll);
@@ -485,6 +482,14 @@ export class BaseNode {
     return tag;
   }
 
+  // A badge or hint that opens an explanation works as a button, from the keyboard too.
+  static asButton(el, run) {
+    el.setAttribute('role', 'button');
+    el.setAttribute('tabindex', '0');
+    el.addEventListener('click', e => { e.stopPropagation(); run(); });
+    el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); run(); } });
+  }
+
   // Explain `expr` as evaluated at repeat entry `path` (the response and %resource of that entry).
   _explain(expr, rc, path) {
     const { fp } = rc.lastCtx;
@@ -626,7 +631,7 @@ export class BaseNode {
           hint.classList.add('preview-condition-hint--explain');
           const expr = this.enableWhenExpression;
           const path = rc.instancePath;
-          hint.addEventListener('click', () => this._explain(expr, rc, path));
+          BaseNode.asButton(hint, () => this._explain(expr, rc, path));
         }
       } else {
         hint.dataset.tipTitle = 'Visibility condition';

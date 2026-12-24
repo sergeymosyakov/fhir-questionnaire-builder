@@ -98,6 +98,13 @@ export class DropdownMenu {
     });
 
     document.addEventListener(AppEvents.CLOSE_DROPDOWNS, () => this.close());
+
+    this._wrap.addEventListener('keydown', e => {
+      if (e.key !== 'Escape' || this._menu.style.display === 'none') return;
+      e.stopPropagation();
+      this.close();
+      this._btn.focus();
+    });
   }
 
   /** Root element to append to the DOM. */
