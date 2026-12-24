@@ -1,4 +1,5 @@
 // ── Right panel: reactive preview form ─────────────────────────────────────────
+import { holidayGreetingHtml } from './ui/holiday-greeting.js';
 import { entryCount, entriesKey, isSubEntries, hasEntries } from './fhir/entries.js';
 import { _rc as _defaultRc, withLatestCtx, usablePending } from './preview/render-ctx.js';
 import { BaseNode } from './nodes/index.js';
@@ -78,6 +79,7 @@ export class PreviewForm {
     // No-op defaults keep a headless widget free of app-shell modules (overlay, toast, search, status badge, language menu).
     this._progress = opts.progress || { show() {}, hide() {} };
     this._notify = opts.notify || { error() {}, info() {} };
+    this._holidayGreeting = !!opts.holidayGreeting; // the app only: never inside a host's form through the widget
     this._chrome = { search: { refresh() {} }, statusBadge: { update() {} }, languageMenu: { rebuild() {} }, ...(opts.chrome || {}) };
     // Primary render mount — injectable; defaults to the app's preview-lform.
     this._mountEl = opts.mountEl || null;
@@ -562,6 +564,7 @@ export class PreviewForm {
         placeholder.className = 'preview-placeholder';
         placeholder.dataset.testid = 'preview-placeholder';
         placeholder.innerHTML =
+          (this._holidayGreeting ? holidayGreetingHtml() : '') +
           '<div class="preview-placeholder-icon">\uD83D\uDCCB</div>' +
           '<div class="preview-placeholder-title">No questionnaire loaded</div>' +
           '<div class="preview-placeholder-hint">' +
