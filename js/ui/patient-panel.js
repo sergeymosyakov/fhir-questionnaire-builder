@@ -42,7 +42,7 @@ function toExpr(type, val) {
 function fromExpr(type, expr) {
   if (!expr)               return type === 'number' ? 0 : type === 'checkbox' ? false : '';
   if (type === 'number')   return Number.isNaN(Number(expr)) ? '' : Number(expr); // an authored formula is not a number to edit
-  if (type === 'checkbox') return expr.trim() === 'true';
+  if (type === 'checkbox') return { true: true, false: false }[expr.trim()] ?? null; // null: a formula
   const m = expr.match(/^'(.*)'$/s);
   return m ? m[1].replace(/\\'/g, "'").replace(/\\\\/g, '\\') : expr;
 }
@@ -92,7 +92,8 @@ class PatientEditModal extends Modal {
         inp = document.createElement('input');
         inp.type = 'checkbox';
         inp.className = 'patient-ctx-cb';
-        inp.checked = !!current;
+        inp.checked = current === true;
+        inp.indeterminate = current === null;
       } else if (def.type === 'select') {
         const csel = createCustomSelect({
           items:     def.options.map(([val, label]) => ({ value: val, label })),
@@ -120,7 +121,7 @@ class PatientEditModal extends Modal {
   }
 
   _read({ inp, def }) {
-    return def.type === 'checkbox' ? inp.checked : inp._csel ? inp._csel.getValue() : inp.value;
+    return def.type === 'checkbox' ? (inp.indeterminate ? null : inp.checked) : inp._csel ? inp._csel.getValue() : inp.value;
   }
 
   // Nothing changed writes nothing; a change also adds the variables still missing, but never rewrites an untouched one.

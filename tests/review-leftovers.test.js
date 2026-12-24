@@ -78,6 +78,25 @@ describe('the linkId field', () => {
     expect(other.enableWhen[0].question).toBe('c');
   });
 
+  it('still knows the old id after the card was rebuilt', async () => {
+    const { buildLinkIdInput } = await import('../js/builder/builder-helpers.js');
+    const { source, other, type } = await setup();
+    type('b');
+    const rebuilt = buildLinkIdInput(source);
+    other.id = 'z';
+    other.enableWhen[0].question = 'a';
+    rebuilt.value = 'c';
+    rebuilt.dispatchEvent(new Event('change'));
+    expect(other.enableWhen[0].question).toBe('c');
+  });
+
+  it('leaves the help translation of another item alone', () => {
+    const helped = createItemNode('text', { id: 'q__x', title: '' });
+    const doc = { tree: [createItemNode('text', { id: 'q2', title: '' }), helped], translations: { fr: { items: { 'q__x-help': 'Aide' } } } };
+    renameLinkId(doc.tree[0], 'q', doc);
+    expect(doc.translations.fr.items).toEqual({ 'q__x-help': 'Aide' });
+  });
+
   it('leaves the translations of a linkId that only starts alike', async () => {
     const doc = { tree: [createItemNode('text', { id: 'q2', title: '' }), createItemNode('text', { id: 'q__1', title: '' })],
       translations: { fr: { items: { q: 'x', q__1: 'y' }, opts: { q__a: 'A', q__1__a: 'B' } } } };
@@ -174,5 +193,27 @@ describe('CORS proxy rate limit', () => {
 
   it.each([['within the limit', { RATE_LIMITER: { limit: async () => ({ success: true }) } }], ['without the binding', {}]])('goes on %s', async (_name, env) => {
     expect((await worker.fetch(request(), env)).status).toBe(403); // the https check comes next
+  });
+});
+
+describe('a patient flag that holds a formula', () => {
+  it('can be set to No, and stays as written while untouched', async () => {
+    const { PatientProfile } = await import('../js/ui/patient-panel.js');
+    document.body.innerHTML = '<div data-mount="patient-preset"></div>';
+    const applied = vi.fn();
+    document.addEventListener(AppEvents.VARIABLES_APPLY, applied);
+    const panel = new PatientProfile();
+    const vars = [{ name: 'smoker', expression: '%age > 1' }];
+    panel._modal.open(vars);
+    panel._modal._apply();
+    expect(applied).not.toHaveBeenCalled();
+    panel._modal.open(vars);
+    const box = document.querySelector('[data-testid="patient-ctx-smoker"]');
+    expect(box.indeterminate).toBe(true);
+    box.click();
+    box.click();
+    panel._modal._apply();
+    expect(applied.mock.calls[0][0].detail.variables).toContainEqual({ name: 'smoker', expression: 'false' });
+    document.removeEventListener(AppEvents.VARIABLES_APPLY, applied);
   });
 });

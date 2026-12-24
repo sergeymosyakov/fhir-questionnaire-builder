@@ -101,14 +101,16 @@ export function buildLinkIdInput(node) {
   inp.className = 'node-linkid-input';
   inp.dataset.testid = 'node-linkid-input';
   // The id changes once it is finished, together with what refers to it. No builder rebuild here: it would swallow the click that left the field.
-  let refsAt = node.id; // the id the references name: an id shared with another item leaves them behind until it is unique again
   inp.onchange = () => {
     const value = inp.value.trim();
     if (!value) { inp.value = node.id; return; }
+    // the id the references name: kept on the node, as a shared id leaves them behind until it is unique again
+    node._refsAt ??= node.id;
     node.id = value;
     const questDoc = EventState.get(AppEvents.APP_CONTEXT_READY)?.questDoc;
-    if (questDoc && renameLinkId(node, refsAt, questDoc)) {
-      refsAt = value;
+    if (node._refsAt === value) delete node._refsAt;
+    else if (questDoc && renameLinkId(node, node._refsAt, questDoc)) {
+      delete node._refsAt;
       // silent: the progress overlay would take the click that left the field
       document.dispatchEvent(new CustomEvent(AppEvents.REINIT_FORM, { detail: { silent: true } }));
     }

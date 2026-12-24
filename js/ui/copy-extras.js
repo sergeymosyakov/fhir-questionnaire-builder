@@ -1,6 +1,6 @@
 // What a copied node needs beside its own JSON: the translations kept by linkId and the contained resources it points to.
 
-import { keyOwner, collectNodeIds } from '../fhir/linkid-remap.js';
+import { keyOwner, collectTextKeys } from '../fhir/linkid-remap.js';
 
 const nodeKeys = (node, out = []) => {
   out.push([node.id, node.helpKey]);
@@ -25,7 +25,7 @@ const rewriteRefs = (value, ids) => {
 export function carriedBy(node, fhirItem, questDoc) {
   const keys = nodeKeys(node);
   const ids = new Set(keys.flat());
-  const known = new Set([...collectNodeIds(questDoc.tree ?? []), ...ids]);
+  const known = new Set([...collectTextKeys(questDoc.tree ?? []), ...ids]);
   const translations = [];
   for (const [lang, tables] of Object.entries(questDoc.translations ?? {})) {
     for (const [table, entries] of Object.entries(tables)) {

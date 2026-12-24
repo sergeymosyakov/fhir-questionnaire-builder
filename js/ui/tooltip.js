@@ -172,10 +172,13 @@ export async function init() {
     if (t) _hide();
   });
 
-  // Keyboard: the tooltip of the focused control.
+  // Keyboard: the tooltip of the control reached with Tab; a click or a script focusing a field shows none.
+  let tabbed = false;
+  document.addEventListener('keydown', e => { tabbed = e.key === 'Tab'; }, true);
+  document.addEventListener('mousedown', () => { tabbed = false; }, true);
+  document.addEventListener('input', () => _hide(), true); // out of the way of what is being typed
   document.addEventListener('focusin', e => {
-    // a text field counts as focus-visible on a click too: its tooltip would sit over what is being typed
-    if (_isMobile() || !e.target.matches?.(':focus-visible') || e.target.matches('input, textarea, [contenteditable]')) return;
+    if (_isMobile() || !tabbed) return;
     const t = e.target.closest('[data-tip-title],[data-tip-body]');
     if (t) _show(t);
   });

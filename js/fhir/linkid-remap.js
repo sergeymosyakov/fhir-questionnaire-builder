@@ -21,6 +21,14 @@ export function collectNodeIds(nodes, out = []) {
   return out;
 }
 
+/** Every key translations can sit under in a node tree: each linkId and each help id. */
+export function collectTextKeys(nodes) {
+  const out = new Set();
+  const walk = list => { for (const n of list) { out.add(n.id).add(n.helpKey ?? n.id); walk(n.children ?? []); } };
+  walk(nodes);
+  return out;
+}
+
 /** The linkId a translation key belongs to: `id`, or the longest id it starts with in `id__code`. */
 export function keyOwner(key, ids) {
   if (ids.has(key)) return key;
