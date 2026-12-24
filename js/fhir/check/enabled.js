@@ -1,5 +1,6 @@
 // "Check my form": which questions Show When leaves enabled for a set of answers — the same evaluation the preview uses.
 import { evaluateNode } from '../../eval.js';
+import { isSubEntries } from '../entries.js';
 
 export const hasCondition = (n) => !!(n.enableWhen?.length || n.enableWhenExpression);
 
@@ -19,6 +20,11 @@ export function enabledState(tree, { values, results, fp, qr, envVars }) {
   const entries = [];
   const ctx = { answerStore: storeOf(values, results), fp, qr, envVars };
   for (const n of tree) evaluateNode(n, ctx, entries);
+  // the answers tried are those of the first entry, so the sub-items of a repeating question are read there
+  for (let i = 0; i < entries.length; i++) {
+    const e = entries[i];
+    if (e.repeating && isSubEntries(e.node)) for (const ch of e.node.children) evaluateNode(ch, ctx, entries);
+  }
   const off = new Set(entries.filter((e) => !e.visible || e.disabled).map((e) => e.node.id));
   const on = new Set(entries.filter((e) => e.visible && !e.disabled).map((e) => e.node.id));
   return { off, on };

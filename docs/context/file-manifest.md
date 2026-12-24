@@ -43,6 +43,7 @@ Split out of `docs/CONTEXT.md` (see that file for the rest of the architecture d
 | `js/fhir/check/rules/*.js` | One self-registering `DifferenceRule` per reason (default not written, older field name, R4 item rules, …); `index.js` imports them all |
 | `js/fhir/check/round-trip.js` | `roundTrip(input)` — reads a Questionnaire and writes it back in its own FHIR version: `{source, exported, diff}`; `tests/check-round-trip.test.js` runs it over every sample and template |
 | `js/fhir/enabled-response.js` | `buildResponse()` — the QuestionnaireResponse of the current answers without the questions conditions have switched off |
+| `js/fhir/entries.js` | Entries of repeating items — which nodes answer their children once per entry, and the answer-tree key those entries live under |
 | `js/ui/el.js` | `el(tag, class, text, testid)` — DOM helper of the standalone check page |
 | `js/ui/compare-upload.js` | `CompareUpload` — reference file + current Questionnaire (file / drop / paste) → `COMPARE_SOURCES_PROVIDED`; progress and errors from the compare events |
 | `js/ui/comparison-report.js` | `renderComparison(report)` — the comparison report sections, in Behaviour / Structure tabs |
