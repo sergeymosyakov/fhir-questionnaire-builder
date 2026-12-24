@@ -1,6 +1,7 @@
 // ── Undo / Redo control ───────────────────────────────────────────────────────
 // Wires undo/redo buttons and Ctrl+Z / Ctrl+Y keyboard shortcuts.
 // Initialises the history module with the required build/import/render functions.
+import { subOwner } from '../fhir/entries.js';
 import * as history from './history.js';
 import { buildFHIRObject } from '../fhir/export.js';
 import { importFHIR } from '../fhir/import.js';
@@ -23,12 +24,14 @@ export function answerShapes(items = [], out = new Map()) {
 }
 
 // Drop the answers of questions the restore changed, inside repeating-group rows too.
-function _unchanged(values, before, after) {
+export function _unchanged(values, before, after) {
   const kept = {};
-  for (const [id, rows] of Object.entries(values)) {
+  for (const [key, rows] of Object.entries(values)) {
+    const owner = subOwner(key); // the sub-answers of a repeating question share its fate
+    const id = owner ?? key;
     if (before.has(id) && before.get(id) !== after.get(id)) continue; // not in `before`: a deleted question coming back
-    const isGroup = after.get(id)?.startsWith('["group"');
-    kept[id] = isGroup ? [rows].flat().map(row => _unchanged(row || {}, before, after)) : rows;
+    const isGroup = owner !== null || after.get(id)?.startsWith('["group"');
+    kept[key] = isGroup ? (Array.isArray(rows) ? rows : [rows]).map(row => _unchanged(row || {}, before, after)) : rows;
   }
   return kept;
 }

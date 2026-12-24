@@ -1,6 +1,7 @@
 // Parse and load answers from a FHIR R4 QuestionnaireResponse into the plain values object
 import { joinCodes } from './checklist-codec.js';
 import { collectResponseCodings } from './coding-resolver.js';
+import { hasEntries, isSubEntries, entriesKey, subKey, subOwner } from './entries.js';
 
 // Collect all builder node linkIds recursively from tree
 function _collectLinkIds(nodes, set = new Set()) {
@@ -14,11 +15,11 @@ function _collectLinkIds(nodes, set = new Set()) {
 // Flatten QR item[] recursively → { [linkId]: [row0, row1, …] } (repeat rows as array).
 // A repeating group instead maps to one answer map per QR item occurrence, as the store expects.
 // Containers are null-prototype so linkIds like 'constructor' or '__proto__' are plain keys.
-function _flattenQR(items, out = Object.create(null), repeatGroups = new Set(), openChoiceIds = new Set(), skipped = []) {
+function _flattenQR(items, out = Object.create(null), repeatGroups = new Set(), openChoiceIds = new Set(), skipped = [], parents = new Set()) {
   for (const item of items || []) {
     if (item.linkId === '__proto__') continue;
     if (repeatGroups.has(item.linkId)) {
-      (out[item.linkId] ||= []).push(_flattenQR(item.item, Object.create(null), repeatGroups, openChoiceIds, skipped));
+      (out[item.linkId] ||= []).push(_flattenQR(item.item, Object.create(null), repeatGroups, openChoiceIds, skipped, parents));
       continue;
     }
     if (item.answer && item.answer.length) {
@@ -58,16 +59,26 @@ function _flattenQR(items, out = Object.create(null), repeatGroups = new Set(), 
         if (ans.valueString    !== undefined) return ans.valueString;
         return undefined;
       };
+      if (parents.has(item.linkId)) {
+        // one value and one map of sub-answers per answer, kept in step (an answer may hold sub-items only)
+        const values = (out[item.linkId] ||= []);
+        const maps = (out[subKey(item.linkId)] ||= []);
+        for (const ans of item.answer) {
+          values.push(extractVal(ans));
+          maps.push(_flattenQR(ans.item, Object.create(null), repeatGroups, openChoiceIds, skipped, parents));
+        }
+        continue;
+      }
       // the same linkId twice in one scope adds to the earlier answers instead of replacing them
       const vals = item.answer.map(extractVal).filter(v => v !== undefined);
       if (vals.length) out[item.linkId] = [...(out[item.linkId] || []), ...vals];
       // Nested items inside answers (non-group questions with sub-items)
       for (const ans of item.answer) {
-        if (ans.item) _flattenQR(ans.item, out, repeatGroups, openChoiceIds, skipped);
+        if (ans.item) _flattenQR(ans.item, out, repeatGroups, openChoiceIds, skipped, parents);
       }
     }
     // Group children
-    if (item.item) _flattenQR(item.item, out, repeatGroups, openChoiceIds, skipped);
+    if (item.item) _flattenQR(item.item, out, repeatGroups, openChoiceIds, skipped, parents);
   }
   return out;
 }
@@ -77,6 +88,15 @@ function _collectOpenChoiceIds(nodes, set = new Set()) {
   for (const n of nodes) {
     if (n.itemType === 'open-choice' && n.id) set.add(n.id);
     if (n.children) _collectOpenChoiceIds(n.children, set);
+  }
+  return set;
+}
+
+// Collect the linkIds of repeating questions with sub-items
+function _collectParentIds(nodes, set = new Set()) {
+  for (const n of nodes) {
+    if (isSubEntries(n) && n.id) set.add(n.id);
+    if (n.children) _collectParentIds(n.children, set);
   }
   return set;
 }
@@ -106,12 +126,14 @@ export function importQRAnswers(qrJson, values, tree) {
 
   const knownIds  = _collectLinkIds(tree);
   const skipped   = [];
-  const extracted = _flattenQR(qrJson.item || [], undefined, _collectRepeatGroupIds(tree), _collectOpenChoiceIds(tree), skipped);
+  const extracted = _flattenQR(qrJson.item || [], undefined, _collectRepeatGroupIds(tree), _collectOpenChoiceIds(tree), skipped, _collectParentIds(tree));
   const unmatched = [];
   let loaded = 0;
 
   for (const [linkId, arr] of Object.entries(extracted)) {
-    if (knownIds.has(linkId) && linkId !== '__proto__') {
+    if (subOwner(linkId) !== null && knownIds.has(subOwner(linkId))) {
+      values[linkId] = arr; // counted with its question
+    } else if (knownIds.has(linkId) && linkId !== '__proto__') {
       values[linkId] = arr;
       loaded++;
     } else {
@@ -129,8 +151,8 @@ export function importQRAnswers(qrJson, values, tree) {
         }
       }
       if (!n.children?.length) continue;
-      if (n.type === 'group' && n.repeats) {
-        const rows = Object.hasOwn(scope, n.id) ? scope[n.id] : undefined;
+      if (hasEntries(n)) {
+        const rows = Object.hasOwn(scope, entriesKey(n)) ? scope[entriesKey(n)] : undefined;
         if (Array.isArray(rows)) for (const row of rows) if (row && typeof row === 'object') mergeChecklists(n.children, row);
       } else mergeChecklists(n.children, scope);
     }

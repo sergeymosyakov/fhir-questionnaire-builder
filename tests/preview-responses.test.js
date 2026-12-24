@@ -262,3 +262,258 @@ describe('switched-off questions behind repeats, calculations and variables', ()
     expect(errors).toHaveLength(1);
   });
 });
+
+describe('a repeating question with sub-items', () => {
+  const med = (extra = []) => ({ linkId: 'med', type: 'string', repeats: true, item: [{ linkId: 'dose', type: 'string' }, ...extra] });
+  const two = QR([{ linkId: 'med', answer: [{ valueString: 'aspirin', item: [str('dose', '1')] }, { valueString: 'ibuprofen', item: [str('dose', '2')] }] }]);
+  const rows = (widget) => widget.getResponse().item.find((i) => i.linkId === 'med')?.answer?.map((a) => [a.valueString, answers(a.item).dose?.[0]]);
+  const all = (el, id) => [...el.querySelectorAll(`[data-preview-id="${id}"] textarea, [data-preview-id="${id}"] input`)];
+  const meds = (el) => [...el.querySelectorAll('[data-preview-id="med"] .repeat-row textarea, [data-preview-id="med"] .repeat-row input')];
+  const type = async (field, value) => {
+    field.value = value;
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    field.dispatchEvent(new Event('change', { bubbles: true }));
+    await sleep();
+  };
+
+  it('keeps the sub-answers of each answer', async () => {
+    const { widget, el } = await mount(Q([med()]));
+    widget.setResponse(two);
+    await sleep();
+    expect(rows(widget)).toEqual([['aspirin', '1'], ['ibuprofen', '2']]);
+    expect(all(el, 'dose').map((f) => f.value)).toEqual(['1', '2']);
+  });
+
+  it('shows one set of sub-items per answer while answers are added, typed and removed', async () => {
+    const { widget, el } = await mount(Q([med()]));
+    await type(meds(el)[0], 'aspirin');
+    await type(all(el, 'dose')[0], '1');
+    await click(el.querySelector('[data-testid="repeat-add-btn"]'));
+    await type(meds(el)[1], 'ibuprofen');
+    await type(all(el, 'dose')[1], '2');
+    expect(all(el, 'dose')).toHaveLength(2);
+    expect(rows(widget)).toEqual([['aspirin', '1'], ['ibuprofen', '2']]);
+    await click(el.querySelector('[data-testid="repeat-remove-btn"]'));
+    expect(rows(widget)).toEqual([['ibuprofen', '2']]);
+    expect(all(el, 'dose').map((f) => f.value)).toEqual(['2']);
+  });
+
+  it('reads a condition on the answer it belongs to, and a calculation per answer', async () => {
+    const q = Q([med([{ linkId: 'why', type: 'string', enableWhen: [{ question: 'med', operator: '=', answerString: 'other' }] },
+      { linkId: 'len', type: 'integer', readOnly: true, extension: [expr('calculatedExpression', "%resource.repeat(item | answer.item).where(linkId='dose').answer.value.length()")] }])]);
+    const { widget, el } = await mount(q);
+    widget.setResponse(QR([{ linkId: 'med', answer: [{ valueString: 'aspirin', item: [str('dose', '1'), str('why', 'kept?')] }, { valueString: 'other', item: [str('dose', '222'), str('why', 'yes')] }] }]));
+    await sleep();
+    const answered = widget.getResponse().item[0].answer.map((a) => answers(a.item));
+    expect(answered).toEqual([{ dose: ['1'], len: [1] }, { dose: ['222'], why: ['yes'], len: [3] }]);
+    expect(el.querySelectorAll('[data-preview-id="why"] textarea, [data-preview-id="why"] input:not([disabled])')).toHaveLength(1);
+  });
+
+  it('keeps an answer that holds sub-answers only', async () => {
+    const { widget } = await mount(Q([med()]));
+    widget.setResponse(QR([{ linkId: 'med', answer: [{ item: [str('dose', '5')] }, { valueString: 'b' }] }]));
+    await sleep();
+    expect(rows(widget)).toEqual([[undefined, '5'], ['b', undefined]]);
+  });
+
+  it('drops the sub-answers with the rows that are trimmed or removed', async () => {
+    const { widget } = await mount(Q([med()]));
+    widget.setResponse(two);
+    const store = widget._session.answerStore;
+    store.set('med$$n', 0);
+    store.set('med$$n', 1);
+    expect(rows(widget)).toEqual([['aspirin', '1']]);
+    store.remove('med');
+    store.set('med', 'new');
+    expect(rows(widget)).toEqual([['new', undefined]]);
+  });
+
+  it('works inside a repeating group', async () => {
+    const q = Q([{ linkId: 'g', type: 'group', repeats: true, item: [med()] }]);
+    const { widget } = await mount(q);
+    const entry = (name, dose) => ({ linkId: 'g', item: [{ linkId: 'med', answer: [{ valueString: name, item: [str('dose', dose)] }, { valueString: name + '2', item: [str('dose', dose + '0')] }] }] });
+    widget.setResponse(QR([entry('a', '1'), entry('b', '2')]));
+    await sleep();
+    expect(widget.getResponse().item).toEqual([entry('a', '1'), entry('b', '2')]);
+  });
+
+  const why = (question, value) => ({ linkId: 'why', type: 'string', enableWhen: [{ question, operator: '=', answerString: value }] });
+  const medWith = (...item) => ({ ...med(), item });
+  const add = (el) => click(el.querySelector('[data-testid="repeat-add-btn"]'));
+  const enabled = (el, id) => all(el, id).filter((f) => !f.disabled);
+  const response = (widget) => widget.getResponse().item;
+
+  it('keeps every answer when no sub-item was touched', async () => {
+    const { widget, el } = await mount(Q([med()]));
+    await type(meds(el)[0], 'a');
+    await add(el);
+    await type(meds(el)[1], 'b');
+    expect(rows(widget)).toEqual([['a', undefined], ['b', undefined]]);
+    expect(JSON.stringify(response(widget))).not.toContain('"item":[]');
+  });
+
+  it('judges a condition on its own answer when the first row is empty', async () => {
+    const { widget, el } = await mount(Q([medWith(why('med', 'other'))]));
+    await add(el);
+    await type(meds(el)[1], 'other');
+    await type(enabled(el, 'why')[0], 'because');
+    expect(response(widget)[0].answer).toEqual([{ valueString: 'other', item: [str('why', 'because')] }]);
+  });
+
+  it('reads a question of the enclosing repeating group', async () => {
+    const q = Q([{ linkId: 'g', type: 'group', repeats: true, item: [{ linkId: 'flag', type: 'string' }, medWith(why('flag', 'y'))] }]);
+    const { widget, el } = await mount(q);
+    const entry = [{ linkId: 'g', item: [str('flag', 'y'), { linkId: 'med', answer: [{ valueString: 'a', item: [str('why', 'w')] }] }] }];
+    widget.setResponse(QR(entry));
+    await sleep();
+    expect(response(widget)).toEqual(entry);
+    expect(enabled(el, 'why')).toHaveLength(1);
+  });
+
+  it('fires a condition outside the question that asks about a sub-item', async () => {
+    const follow = { linkId: 'follow', type: 'string', enableWhen: [{ question: 'dose', operator: 'exists', answerBoolean: true }] };
+    const { widget, el } = await mount(Q([med(), follow]));
+    widget.setResponse(QR([{ linkId: 'med', answer: [{ valueString: 'a', item: [str('dose', '1')] }] }, str('follow', 'keep')]));
+    await sleep();
+    expect(enabled(el, 'follow')).toHaveLength(1);
+    expect(response(widget)[1]).toEqual(str('follow', 'keep'));
+  });
+
+  it('writes each calculation to its own answer when the first row is empty', async () => {
+    const dbl = { linkId: 'dbl', type: 'integer', readOnly: true, extension: [expr('calculatedExpression', "%resource.repeat(item | answer.item).where(linkId='n').answer.value * 2")] };
+    const { widget, el } = await mount(Q([medWith({ linkId: 'n', type: 'integer' }, dbl)]));
+    await add(el);
+    await type(meds(el)[1], 'b');
+    await type(all(el, 'n')[1], '5');
+    expect(answers(response(widget)).dbl).toEqual([10]);
+  });
+
+  it('fails the icon of a group over a missing required sub-answer', async () => {
+    const q = Q([{ linkId: 'grp', type: 'group', item: [{ linkId: 'x', type: 'string', required: true }, medWith({ linkId: 'dose', type: 'string', required: true })] }]);
+    const { widget, el } = await mount(q, { validation: true });
+    widget.setResponse(QR([{ linkId: 'grp', item: [str('x', '1'), { linkId: 'med', answer: [{ valueString: 'a' }] }] }]));
+    await sleep();
+    const icon = () => el.querySelector('[data-preview-id="grp"] .icon-ok, [data-preview-id="grp"] .icon-fail').className;
+    expect(icon()).toBe('icon-fail');
+    await type(all(el, 'dose')[0], '1');
+    expect(icon()).toBe('icon-ok');
+  });
+
+  const sum = { linkId: 'c', type: 'integer', readOnly: true, extension: [expr('calculatedExpression', "%resource.item.where(linkId='a').answer.value * 2")] };
+
+  it('shows a calculated sub-item before the question has an answer', async () => {
+    const { widget, el } = await mount(Q([{ linkId: 'a', type: 'integer' }, medWith(sum)]));
+    await type(all(el, 'a')[0], '4');
+    expect(answers(response(widget)).c).toEqual([8]);
+    expect(el.querySelector('[data-preview-id="c"]').textContent).toContain('8');
+  });
+
+  it('updates the options and the constraint mark of a sub-item when an outside answer changes', async () => {
+    const toggle = { url: SDC + 'answerOptionsToggleExpression', extension: [{ url: 'option', valueString: 'B' },
+      { url: 'expression', valueExpression: { language: 'text/fhirpath', expression: "%resource.item.where(linkId='a').answer.value = 'y'" } }] };
+    const rule = { url: 'http://hl7.org/fhir/StructureDefinition/questionnaire-constraint', extension: [{ url: 'key', valueId: 'k' }, { url: 'severity', valueCode: 'error' },
+      { url: 'human', valueString: 'a first' }, { url: 'expression', valueString: "%resource.item.where(linkId='a').answer.exists()" }] };
+    const pick = { linkId: 'pick', type: 'choice', answerOption: [{ valueString: 'A' }, { valueString: 'B' }], extension: [toggle, rule,
+      { url: 'http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl', valueCodeableConcept: { coding: [{ code: 'radio-button' }] } }] };
+    const { el } = await mount(Q([{ linkId: 'a', type: 'string' }, medWith(pick)]), { validation: true });
+    const offered = () => [...el.querySelectorAll('[data-preview-id="pick"] input[type="radio"]:not([disabled])')].length;
+    const mark = () => el.querySelector('[data-preview-id="pick"] .icon-ok, [data-preview-id="pick"] .icon-fail').className;
+    expect([offered(), mark()]).toEqual([1, 'icon-fail']);
+    await type(all(el, 'a')[0], 'y');
+    expect([offered(), mark()]).toEqual([2, 'icon-ok']);
+  });
+
+  it('updates the constraint mark alone when an outside answer changes', async () => {
+    const rule = { url: 'http://hl7.org/fhir/StructureDefinition/questionnaire-constraint', extension: [{ url: 'key', valueId: 'k' }, { url: 'severity', valueCode: 'error' },
+      { url: 'human', valueString: 'a first' }, { url: 'expression', valueString: "%resource.item.where(linkId='a').answer.exists()" }] };
+    const { el } = await mount(Q([{ linkId: 'a', type: 'string' }, medWith({ linkId: 'd', type: 'string', extension: [rule] })]), { validation: true });
+    const mark = () => el.querySelector('[data-preview-id="d"] .icon-ok, [data-preview-id="d"] .icon-fail').className;
+    expect(mark()).toBe('icon-fail');
+    await type(all(el, 'a')[0], 'y');
+    expect(mark()).toBe('icon-ok');
+  });
+
+  it.each(['constraint', 'answerExpression'])('updates a field of a repeating group when an outside answer changes its %s', async (kind) => {
+    const rule = { url: 'http://hl7.org/fhir/StructureDefinition/questionnaire-constraint', extension: [{ url: 'key', valueId: 'k' }, { url: 'severity', valueCode: 'error' },
+      { url: 'human', valueString: 'a first' }, { url: 'expression', valueString: "%resource.item.where(linkId='a').answer.exists()" }] };
+    const radio = { url: 'http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl', valueCodeableConcept: { coding: [{ code: 'radio-button' }] } };
+    const d = kind === 'constraint' ? { linkId: 'd', type: 'string', extension: [rule] }
+      : { linkId: 'd', type: 'choice', extension: [expr('answerExpression', "'A' | %resource.item.where(linkId='a').answer.value"), radio] };
+    const { el } = await mount(Q([{ linkId: 'a', type: 'string' }, { linkId: 'g', type: 'group', repeats: true, item: [d] }]), { validation: true });
+    const shown = () => (kind === 'constraint' ? el.querySelector('[data-preview-id="d"] .icon-ok, [data-preview-id="d"] .icon-fail').className
+      : el.querySelectorAll('[data-preview-id="d"] input[type="radio"]').length);
+    const before = shown();
+    await type(all(el, 'a')[0], 'y');
+    expect([before, shown()]).toEqual(kind === 'constraint' ? ['icon-fail', 'icon-ok'] : [1, 2]);
+  });
+
+  it('updates the computed options of a sub-item when an outside answer changes', async () => {
+    const pick = { linkId: 'pick', type: 'choice', extension: [expr('answerExpression', "'A' | %resource.item.where(linkId='a').answer.value"),
+      { url: 'http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl', valueCodeableConcept: { coding: [{ code: 'radio-button' }] } }] };
+    pick.extension[0].url = 'http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-answerExpression';
+    const { el } = await mount(Q([{ linkId: 'a', type: 'string' }, medWith(pick)]));
+    const offered = () => el.querySelectorAll('[data-preview-id="pick"] input[type="radio"]').length;
+    expect(offered()).toBe(1);
+    await type(all(el, 'a')[0], 'y');
+    expect(offered()).toBe(2);
+  });
+
+  it('explains a hidden question with the answer of a sub-item', async () => {
+    const f = { linkId: 'f', type: 'string', enableBehavior: 'all', enableWhen: [{ question: 'dose', operator: '=', answerString: '1' }, { question: 'med', operator: '=', answerString: 'zz' }] };
+    const { widget, el } = await mount(Q([med(), f]));
+    widget.setResponse(QR([{ linkId: 'med', answer: [{ valueString: 'a', item: [str('dose', '1')] }] }]));
+    await sleep();
+    const tip = el.querySelector('.preview-condition-hint').dataset.tipBody;
+    expect(tip).not.toContain('(no answer)');
+  });
+
+  it('leaves the row in place when an unrelated answer changes', async () => {
+    const q = Q([{ linkId: 'x', type: 'string' }, { linkId: 'shown', type: 'string', enableWhen: [{ question: 'x', operator: '=', answerString: 'show' }] },
+      { ...med(), initial: [{ valueString: 'a' }] }, { linkId: 'g', type: 'group', repeats: true, item: [{ ...med(), linkId: 'inner' }] }]);
+    const { el } = await mount(q);
+    await type(all(el, 'x')[0], 'show'); // the whole form is built again
+    const button = () => [...el.querySelectorAll('[data-testid="repeat-add-btn"]')];
+    const before = button();
+    await type(all(el, 'shown')[0], 'one');
+    await type(all(el, 'shown')[0], 'two');
+    expect(button()).toHaveLength(before.length);
+    button().forEach((b, i) => expect(b).toBe(before[i]));
+    await type(meds(el)[0], 'b'); // only this question's row is built again
+    expect(button().at(-1)).toBe(before.at(-1));
+  });
+
+  it('does not add rows again under a switched-off group', async () => {
+    const q = Q([{ linkId: 'x', type: 'string' }, { linkId: 'g', type: 'group', enableWhen: [{ question: 'x', operator: '=', answerString: 'on' }], item: [med()] }]);
+    const { widget, el } = await mount(q);
+    const rowsShown = () => el.querySelectorAll('.lform-item').length;
+    const before = rowsShown();
+    widget._session.answerStore.set('med', 'kept'); // an answer of a switched-off question changes under it
+    for (const v of ['a', 'b', 'c']) await type(all(el, 'x')[0], v);
+    expect(rowsShown()).toBe(before);
+  });
+
+  it('keeps the cell layout of a table when the row is built again', async () => {
+    const toggle = { url: SDC + 'answerOptionsToggleExpression', extension: [{ url: 'option', valueString: 'B' },
+      { url: 'expression', valueExpression: { language: 'text/fhirpath', expression: "%resource.item.where(linkId='a').answer.value = 'y'" } }] };
+    const gtable = { url: 'http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl', valueCodeableConcept: { coding: [{ code: 'gtable' }] } };
+    const pick = { linkId: 'pick', type: 'choice', answerOption: [{ valueString: 'A' }, { valueString: 'B' }], extension: [toggle] };
+    const q = Q([{ linkId: 'a', type: 'string' }, { linkId: 't', type: 'group', extension: [gtable], item: [medWith(pick)] }]);
+    const { el } = await mount(q);
+    const cell = () => el.querySelector('.gtable-td [data-preview-id="med"]');
+    const first = cell();
+    const labels = () => cell().querySelectorAll('.preview-optional-badge').length;
+    expect(labels()).toBe(0);
+    await type(all(el, 'a')[0], 'y');
+    expect(cell()).not.toBe(first);
+    expect(labels()).toBe(0);
+  });
+
+  it.each([
+    ['initial', { initial: [{ valueString: '10' }] }],
+    ['initialExpression', { extension: [expr('initialExpression', "'10'")] }],
+  ])('pre-fills a sub-item from %s', async (_name, extra) => {
+    const { widget, el } = await mount(Q([medWith({ linkId: 'dose', type: 'string', ...extra })]));
+    expect(all(el, 'dose').map((f) => f.value)).toEqual(['10']);
+    expect(answers(response(widget)).dose).toEqual(['10']);
+  });
+});

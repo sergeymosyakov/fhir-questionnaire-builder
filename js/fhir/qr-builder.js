@@ -1,5 +1,6 @@
 import { FHIR } from './urls/fhir.js';
 import { splitCodes } from './checklist-codec.js';
+import { subKey, answerRow } from './entries.js';
 // ── QuestionnaireResponse builder ─────────────────────────────────────────────
 // Builds a minimal QR from the original FHIR Questionnaire JSON + current values.
 // Used as context for FHIRPath calculatedExpression evaluation.
@@ -126,6 +127,16 @@ function buildQRItem(fhirItem, values, resolve, opts) {
     if (children.length > 0) {
       qrItem.item = children.flatMap(child => buildQRItems(child, values, resolve, opts));
     }
+  } else if (children.length > 0 && fhirItem.repeats && t !== 'boolean' && t !== 'display' && !isChecklistItem(fhirItem)) {
+    // each answer of a repeating question has its own sub-items; a flat answer map (no entries) holds those of the first
+    const maps = values[subKey(fhirItem.linkId)] || [values];
+    const answers = Array.from({ length: Math.max(rows?.length || 0, maps.length) }, (_, i) => {
+      const answer = (rows?.[i] !== undefined && makeAnswer(rows[i])) || {};
+      answer.item = children.flatMap(child => buildQRItems(child, maps[i] || {}, resolve, opts));
+      answerRow.set(answer, i);
+      return answer;
+    }).filter(a => Object.keys(a).some(k => k.startsWith('value')) || a.item.some(carriesAnswer));
+    if (answers.length) qrItem.answer = answers;
   } else if (children.length > 0) {
     const codes = isChecklistItem(fhirItem) && typeof val === 'string' ? splitCodes(val) : null;
     const [first, ...others] = codes ? codes.map(makeAnswer).filter(Boolean) : [val !== undefined && makeAnswer(val)];

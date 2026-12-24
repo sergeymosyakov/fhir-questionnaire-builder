@@ -17,7 +17,7 @@ export function createRunner({ tree, base, fp, variables = [] }) {
   const byId = new Map();
   walk(tree, (n) => byId.set(n.id, n));
   const calcs = [...byId.values()].filter((n) => n._calculatedExpr);
-  const cache = buildCalcCache(tree, variables);
+  const cache = buildCalcCache(tree, variables, { subEntries: false });
   const passes = topoOrder(buildDepGraph(tree, variables)).cycles.length || variables.length ? 2 : 1; // calculations run in dependency order; a cycle or any variable (which may read another calculation) needs a second pass
   const conditional = [...byId.values()].some(hasCondition);
 

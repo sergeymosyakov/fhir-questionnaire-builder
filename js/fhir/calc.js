@@ -1,6 +1,7 @@
 // ── FHIRPath calculatedExpression evaluation ──────────────────────────────────
 // Evaluates all readOnly calc nodes in the tree and writes results to values[].
 
+import { hasEntries, entriesKey, subOwner, answerRow, isGroupEntries } from './entries.js';
 import { buildDepGraph, topoOrder } from './dep-graph.js';
 import { buildAnswer, buildQR } from './qr-builder.js';
 import { fhirModel } from './fhir-model.js';
@@ -59,10 +60,10 @@ function indexQrItems(items, map = new Map()) {
 }
 
 // Repeating groups above each node, outermost first: id → [groupId, …] (only nodes that sit inside one).
-function repeatAncestors(nodes, above = [], map = new Map()) {
+function repeatAncestors(nodes, split, above = [], map = new Map()) {
   for (const n of nodes) {
     if (above.length) map.set(n.id, above);
-    if (n.children?.length) repeatAncestors(n.children, n.type === 'group' && n.repeats ? [...above, n.id] : above, map);
+    if (n.children?.length) repeatAncestors(n.children, split, split(n) ? [...above, entriesKey(n)] : above, map);
   }
   return map;
 }
@@ -72,7 +73,13 @@ function entriesOf(values, groupIds) {
   let found = [{ path: [], scope: values }];
   for (const g of groupIds) {
     found = found.flatMap(({ path, scope }) => {
-      const arr = Object.hasOwn(scope, g) ? scope[g] : undefined;
+      let arr = Object.hasOwn(scope, g) ? scope[g] : undefined;
+      const owner = subOwner(g);
+      // every value of a question has an entry, also one nobody touched: there is always a first row on screen
+      if (owner) {
+        const rows = [scope[owner]].flat().length;
+        arr = scope[g] = Array.from({ length: Math.max(1, rows) }, (_, i) => arr?.[i] || {});
+      }
       if (!Array.isArray(arr)) return [];
       return arr.flatMap((inst, idx) => (inst && typeof inst === 'object' && !Array.isArray(inst) ? [{ path: [...path, { id: g, idx }], scope: inst }] : []));
     });
@@ -87,6 +94,8 @@ function scopeValues(values, path) {
   for (const { id, idx } of path) {
     const entry = { ...cur[id]?.[idx] };
     cur[id] = [entry];
+    const owner = subOwner(id);
+    if (owner && cur[owner]) cur[owner] = [cur[owner][idx]];
     cur = entry;
   }
   return root;
@@ -124,7 +133,10 @@ function findQrItems(items, id) {
 function qrItemAt(qr, path, id) {
   let items = qr.item;
   for (const { id: g, idx } of path) {
-    const entry = findQrItems(items, g)[idx];
+    const owner = subOwner(g);
+    const entry = owner
+      ? findQrItems(items, owner)[0]?.answer?.find((a, i) => (answerRow.get(a) ?? i) === idx)
+      : findQrItems(items, g)[idx];
     if (!entry) return null;
     items = entry.item;
   }
@@ -190,11 +202,12 @@ function coerceResult(node, result) {
 // Pass a `cachedCtx` object (built by `buildCalcCache`) to avoid rebuilding the
 // dependency graph and node index on every call — those are stable as long as
 // the questionnaire structure doesn't change.
-export function buildCalcCache(nodes, variables = []) {
+// `subEntries: false` = the values passed to evalCalcNodes hold no answers (Check my form), so sub-items of a repeating question are computed at the root.
+export function buildCalcCache(nodes, variables = [], { subEntries = true } = {}) {
   return {
     nodeMap: indexNodes(nodes),
     order:   topoOrder(buildDepGraph(nodes, variables)).order,
-    repeatAnc: repeatAncestors(nodes),
+    repeatAnc: repeatAncestors(nodes, subEntries ? hasEntries : isGroupEntries),
   };
 }
 
@@ -202,7 +215,7 @@ export function evalCalcNodes(nodes, qr, fp, values, envVars = {}, base = null, 
   const env = { resource: qr, ...envVars };
   const nodeMap = cachedCtx?.nodeMap || indexNodes(nodes);
   const order   = cachedCtx?.order   || topoOrder(buildDepGraph(nodes, [])).order;
-  const repeatAnc = cachedCtx?.repeatAnc || repeatAncestors(nodes);
+  const repeatAnc = cachedCtx?.repeatAnc || repeatAncestors(nodes, hasEntries);
 
   // Maps used to write computed values back into the live QR (only when base known).
   const fhirMap = base ? indexFhirItems(base.item) : null;
@@ -264,20 +277,22 @@ export function evalCalcNodes(nodes, qr, fp, values, envVars = {}, base = null, 
 // Called once on form load and on manual re-init (↺ button in Variables panel).
 // `cqlValues` (nodeId -> value) carries pre-resolved text/cql-identifier results —
 // see js/fhir/sdc-cql-eval.js; CQL execution is async and runs before this (sync) pass.
+const hasInitialExpr = (nodes) => nodes.some(n => n._initialExpr || n._initialExprLanguage === 'text/cql-identifier' || hasInitialExpr(n.children || []));
 const rowsKey = (v) => JSON.stringify((Array.isArray(v) ? v : [v]).filter(x => x !== undefined && x !== null && x !== ''));
 
 // `written` (linkId → what this pass put there last) keeps it from overwriting an answer the form got from elsewhere:
 // typed, loaded or populated. Without it every result is written.
-export function evalInitialExprNodes(nodes, qr, fp, values, envVars = {}, cqlValues = {}, errors = null, written = null) {
+export function evalInitialExprNodes(nodes, qr, fp, values, envVars = {}, cqlValues = {}, errors = null, written = null, entry = '') {
   const put = (node, value) => {
     if (written) {
+      const at = entry + node.id;
       const now = rowsKey(values[node.id]);
-      const ownRows = written.has(node.id) ? now === written.get(node.id)
+      const ownRows = written.has(at) ? now === written.get(at)
         : now === '[]' || now === rowsKey(node._initialValues ?? node._initialValue);
       if (!ownRows) return;
-      written.set(node.id, rowsKey(value));
+      written.set(at, rowsKey(value));
     }
-    values[node.id] = value;
+    values[node.id] = entry && !Array.isArray(value) ? [value] : value; // an entry map holds rows
   };
   const env = { resource: qr, ...envVars };
   for (const node of nodes) {
@@ -291,7 +306,15 @@ export function evalInitialExprNodes(nodes, qr, fp, values, envVars = {}, cqlVal
         errors?.set(node.id, e.message);
       }
     }
-    if (node.children?.length) evalInitialExprNodes(node.children, qr, fp, values, envVars, cqlValues, errors, written);
+    if (!node.children?.length) continue;
+    if (!hasEntries(node)) {
+      evalInitialExprNodes(node.children, qr, fp, values, envVars, cqlValues, errors, written, entry);
+    } else if (hasInitialExpr(node.children)) {
+      const key = entriesKey(node);
+      const count = Math.max(1, (node.type === 'group' ? values[key] : [values[node.id]].flat())?.length || 0);
+      values[key] = Array.from({ length: count }, (_, i) => ({ ...values[key]?.[i] }));
+      values[key].forEach((map, i) => evalInitialExprNodes(node.children, qr, fp, map, envVars, cqlValues, errors, written, `${entry}${key}#${i}/`));
+    }
   }
 }
 

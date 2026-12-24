@@ -6,6 +6,7 @@ import { scopedQR } from './fhir/form-checks.js';
 import { splitCodes } from './fhir/checklist-codec.js';
 import { isCoded } from './fhir/open-choice-value.js';
 import { carriesAnswer } from './fhir/qr-builder.js';
+import { hasEntries, isSubEntries, entriesKey, entryCount, countEntries, subKey, answerRow } from './fhir/entries.js';
 
 // Marks every node in a subtree as visible-but-disabled.
 export function markAllDisabled(nodes, results) {
@@ -117,11 +118,30 @@ function compareText(current, coerced, operator) {
 // For repeating items: condition is met if ANY answer satisfies it (FHIR R4 spec).
 // `path` scopes the read to the current repeating-group instance; falls back to
 // the root scope when the referenced field is not present in the instance.
-function checkOneEnableWhen(ew, path, ctx) {
-  if (isOff(ew.question, path, ctx)) return compareValue(undefined, ew); // a switched-off question has no answer
+// The entries of `ref` a condition at `path` reads: its own entry of each repeat it shares with `ref`, every entry of the others.
+function scopesOf(ref, path, ctx) {
+  let scopes = [[]];
+  for (const key of (ctx.repeats ||= repeatsAbove(ctx.tree)).get(ref) || []) {
+    const seg = (path || []).find(s => s.id === key);
+    scopes = scopes.flatMap(p => (seg ? [[...p, seg]] : Array.from({ length: countEntries(key, ctx.answerStore, p) }, (_, idx) => [...p, { id: key, idx }])));
+  }
+  return scopes;
+}
+
+export function answersRead(ref, path, ctx) {
   const store = ctx.answerStore; // always the caller's store: a widget never reads the app's
-  let all = store.getAll(ew.question, path);
-  if (all.length === 0 && path && path.length) all = store.getAll(ew.question);
+  if (!ctx.tree) {
+    const all = store.getAll(ref, path);
+    return all.length === 0 && path?.length ? store.getAll(ref) : all;
+  }
+  const own = (path || []).find(s => s.id === subKey(ref)); // inside its own entry a question means that answer
+  return scopesOf(ref, path, ctx)
+    .filter(p => !isOff(ref, p, ctx)) // a switched-off question has no answer
+    .flatMap(p => store.getAll(ref, own ? [...p, own] : p));
+}
+
+function checkOneEnableWhen(ew, path, ctx) {
+  const all = answersRead(ew.question, path, ctx);
   if (all.length === 0) return compareValue(undefined, ew);
   return all.some(v => compareValue(v, ew));
 }
@@ -153,13 +173,12 @@ function isNodeVisible(node, ctx, path) {
 // One key per question and repeat entry, so a condition is read once however long the chain behind it is.
 const instanceKey = (id, path) => `${path.map(s => `${s.id}#${s.idx}`).join('/')}:${id}`;
 const sortedKeys = (set) => [...set].sort().join();
-const isRepeating = (node) => node.type === 'group' && node.repeats;
 
-// linkId → the repeating groups above it
+// linkId → the entry keys above it
 function repeatsAbove(nodes, above = [], out = new Map()) {
   for (const n of nodes) {
     if (!out.has(n.id)) out.set(n.id, above);
-    if (n.children?.length) repeatsAbove(n.children, isRepeating(n) ? [...above, n.id] : above, out);
+    if (n.children?.length) repeatsAbove(n.children, hasEntries(n) ? [...above, entriesKey(n)] : above, out);
   }
   return out;
 }
@@ -190,9 +209,9 @@ export function settleEnablement(tree, answerStore, { fp, response, variables })
       if (on) off.delete(instanceKey(node.id, path));
       else off.add(instanceKey(node.id, path));
       if (!node.children?.length) continue;
-      if (!isRepeating(node)) { mark(node.children, path, !on); continue; }
-      const count = answerStore.instanceCount(node.id, path);
-      for (let idx = 0; idx < count; idx++) mark(node.children, [...path, { id: node.id, idx }], !on);
+      if (!hasEntries(node)) { mark(node.children, path, !on); continue; }
+      const count = entryCount(node, answerStore, path);
+      for (let idx = 0; idx < count; idx++) mark(node.children, [...path, { id: entriesKey(node), idx }], !on);
     }
   };
   // a chain settles one link per pass at worst; conditions that contradict each other never do
@@ -242,28 +261,34 @@ export function pruneDisabled(qr, ctx, entry = []) {
         continue;
       }
       if (!node.children?.length) continue;
-      found.forEach((item, i) => {
-        const on = entry.find(s => s.id === node.id);
-        const inside = isRepeating(node) ? [...path, { id: node.id, idx: on ? on.idx : i }] : path;
-        const kids = node.type === 'group' ? item.item : item.answer?.[0]?.item;
-        if (!kids) return;
-        walk(kids, node.children, inside);
-        if (node.type !== 'group') dropEmptyAnswer(item);
-        else if (!item.item.length) delete item.item; // FHIR JSON has no empty arrays
-      });
+      const under = (i) => {
+        if (!hasEntries(node)) return path;
+        const on = entry.find(s => s.id === entriesKey(node));
+        return [...path, { id: entriesKey(node), idx: on ? on.idx : i }];
+      };
+      if (node.type === 'group') {
+        found.forEach((item, i) => {
+          if (!item.item) return;
+          walk(item.item, node.children, under(i));
+          if (!item.item.length) delete item.item; // FHIR JSON has no empty arrays
+        });
+        continue;
+      }
+      for (const item of found) {
+        const answers = item.answer || [];
+        answers.forEach((answer, i) => {
+          if (!answer.item) return;
+          walk(answer.item, node.children, under(answerRow.get(answer) ?? i));
+          if (!answer.item.length) delete answer.item;
+        });
+        // a question whose only content was a switched-off sub-item is unanswered, not answered with nothing
+        item.answer = answers.filter(a => Object.keys(a).some(k => k.startsWith('value')) || a.item?.some(carriesAnswer));
+        if (!item.answer.length) delete item.answer;
+      }
     }
   };
   walk(qr.item, ctx.tree, []);
   return qr;
-}
-
-// a question whose only content was a switched-off sub-item is unanswered, not answered with nothing
-function dropEmptyAnswer(item) {
-  const [first] = item.answer;
-  const valued = Object.keys(first).some(k => k.startsWith('value'));
-  if (!first.item.length || (!valued && !first.item.some(carriesAnswer))) delete first.item;
-  if (!Object.keys(first).length) item.answer.shift();
-  if (!item.answer.length) delete item.answer;
 }
 
 export const offSignature = (ctx) => (ctx?.off ? sortedKeys(ctx.off) : '');
@@ -329,7 +354,8 @@ export function evaluateNode(node, ctx, results, _insideHidden = false, path = [
 
   if (node.type === 'item') {
     results.push({ node, visible: true, ok: true, readOnly: isReadOnlyNow(node, ctx, path) });
-    if (node.children?.length) {
+    if (isSubEntries(node)) results.at(-1).repeating = true; // its sub-items are evaluated per answer, like a repeating group's
+    else if (node.children?.length) {
       for (const ch of node.children) evaluateNode(ch, ctx, results, false, path);
     }
     return { ok: true, visible: true };

@@ -1,11 +1,12 @@
 // ── Right panel: reactive preview form ─────────────────────────────────────────
+import { entryCount, entriesKey, isSubEntries, hasEntries } from './fhir/entries.js';
 import { _rc as _defaultRc, withLatestCtx, usablePending } from './preview/render-ctx.js';
 import { BaseNode } from './nodes/index.js';
 import { GroupNode } from './nodes/group-node.js';
 import { _evalAnswerOpts, keepOffered } from './nodes/choice-helpers.js';
 import { AppEvents, EventState } from './events.js';
 import { highlightJson } from './utils.js';
-import { evaluateNode, occursOf, pruneDisabled, settleEnablement, hasConditions, offSignature } from './eval.js';
+import { evaluateNode, occursOf, pruneDisabled, settleEnablement, hasConditions, offSignature, answersRead } from './eval.js';
 import { buildQR } from './fhir/qr-builder.js';
 import { evalCalcNodes, buildVarEnv, evalInitialExprNodes, buildCalcCache, entryQR, answersSnapshot, withWhole } from './fhir/calc.js';
 import { buildFHIRObject } from './fhir/export.js';
@@ -128,10 +129,12 @@ export class PreviewForm {
       // icons follow the answers as they stand now, not those of the last render
       _rc.updateGroupIcons = () => GroupNode.updateAll(withLatestCtx(_rc, this._pending()));
       _rc.getValue        = id => answerStore.get(id, _rc.instancePath);
-      _rc.getAll          = id => answerStore.getAll(id, _rc.instancePath);
+      // what a condition here reads, for the explanation of a hidden question
+      _rc.getAll          = id => (_rc.ctx ? answersRead(id, _rc.instancePath, _rc.ctx) : answerStore.getAll(id, _rc.instancePath));
       _rc.set             = (id, v) => answerStore.set(id, v, _rc.instancePath);
       _rc.remove          = id => answerStore.remove(id, _rc.instancePath);
       _rc.instanceCount   = (id, p) => answerStore.instanceCount(id, p);
+      _rc.entryCount      = (node, p) => entryCount(node, answerStore, p);
       _rc.addInstance     = (id, p) => { this._entryChanges++; return answerStore.addInstance(id, p); };
       _rc.removeInstance  = (id, i, p) => { this._entryChanges++; answerStore.removeInstance(id, i, p); };
       _rc.occursOf        = (node, p) => occursOf(node, _rc.ctx, p);
@@ -349,9 +352,9 @@ export class PreviewForm {
     const walk = (results, parentPath) => {
       for (const r of results) {
         if (!r.repeating) continue;
-        const count = this._answerStore.instanceCount(r.node.id, parentPath);
+        const count = entryCount(r.node, this._answerStore, parentPath);
         for (let idx = 0; idx < count; idx++) {
-          const path = [...parentPath, { id: r.node.id, idx }];
+          const path = [...parentPath, { id: entriesKey(r.node), idx }];
           const inside = this._rc.evalChildren(r.node.children, path);
           out.push(...inside);
           walk(inside, path);
@@ -364,6 +367,15 @@ export class PreviewForm {
 
   // The stashed context, unless entries were added or removed after it was built
   _pending() { return usablePending(this._pendingCtx, this._entryChanges); }
+
+  // What a field in an entry shows that neither its answers nor its switched-off state tell: offered options and constraint outcome.
+  _shownSig(e, ctx, cEnv) {
+    const n = e.node;
+    const qr = this._rc.qrAt(e.path);
+    const options = n._optionToggles?.length || n._answerExpression || n._candidateExpression ? JSON.stringify(_evalAnswerOpts(n, this._lastCtx, qr)) : '';
+    const pass = n.constraint?.length ? this._rc.evalConstraints(n, ctx.fp, qr, cEnv) : '';
+    return `${options}|${pass}`;
+  }
 
   // The pass/fail icon and the constraint badge of every rendered item, from the answers as they stand (no rebuild).
   _refreshItemMarks(results) {
@@ -594,10 +606,14 @@ export class PreviewForm {
     // (e.g. inside a gtable row) force a partial rebuild rather than a fast path.
     // a field inside a repeat may be locked by an answer outside it, and a repeat may have a calculated number of entries: such a group also follows every answer
     const hasRoExpr = n => !!n._readOnlyExpr || !!n._minOccursExpr || !!n._maxOccursExpr || (n.children || []).some(hasRoExpr);
+    // fields inside entries are built with their row, so the row also follows what an outside answer changes in them
+    const holdsEntries = n => hasEntries(n) || (n.children || []).some(holdsEntries);
+    _rc.ctx = ctx; _rc.cEnv = _cEnv;
+    const shownInside = r => (holdsEntries(r.node) ? this._entryResultsOf([r]).map(e => this._shownSig(e, ctx, _cEnv)).join('|') : '');
     // a same-length edit must still change it, and so must a question inside switching on or off
-    const offInside = id => [...(ctx.off || [])].filter(k => k.includes(`${id}#`)).sort().join();
-    const dataSzOf  = (id, node) => { const d = this._answerStore.data[id]; const off = offInside(id); return d || off || hasRoExpr(node) ? hashOf(JSON.stringify(d ?? 0) + off + (hasRoExpr(node) ? JSON.stringify(this._answerStore.data) : '')) : 0; };
-    const curDataSz = new Map(repNodes.map(r => [r.node.id, dataSzOf(r.node.id, r.node)]));
+    const offInside = node => [...(ctx.off || [])].filter(k => k.includes(`${entriesKey(node)}#`)).sort().join();
+    const dataSzOf  = (id, node) => { const own = this._answerStore.data[id]; const d = isSubEntries(node) ? [own, this._answerStore.data[entriesKey(node)]] : own; const off = offInside(node); return d || off || hasRoExpr(node) ? hashOf(JSON.stringify(d ?? 0) + off + (hasRoExpr(node) ? JSON.stringify(this._answerStore.data) : '')) : 0; };
+    const curDataSz = new Map(repNodes.map(r => [r.node.id, `${dataSzOf(r.node.id, r.node)}.${hashOf(shownInside(r))}`]));
     const repSig    = repNodes.map(r => `${curCounts.get(r.node.id)}:${curDataSz.get(r.node.id)}`).join(',');
     const visibleSig = nodesSig + '\t' + repSig;
 
@@ -633,8 +649,9 @@ export class PreviewForm {
         const curLen  = curCounts.get(r.node.id);
         const prevLen = this._lastRepCounts?.get(r.node.id) ?? 1;
         const curSz   = curDataSz.get(r.node.id);
-        const prevSz  = this._lastRepDataSz?.get(r.node.id) ?? 0;
+        const prevSz  = this._lastRepDataSz?.get(r.node.id) ?? `0.${hashOf('')}`;
         if (curLen === prevLen && curSz === prevSz) continue;      // unchanged
+        if (r.disabled) continue;                                  // its child rows stand beside it and would be added again
 
         const oldRow = r.node._previewEl;
         if (!oldRow || !document.contains(oldRow)) continue;      // safety guard
@@ -646,7 +663,9 @@ export class PreviewForm {
         const oldSibling = oldRow.nextElementSibling;
 
         const newFrag = document.createDocumentFragment();
+        _rc.cellMode = r.node.type === 'item' && !!oldRow.parentElement?.classList.contains('gtable-td');
         BaseNode.dispatch(r, newFrag, _rc);
+        _rc.cellMode = false;
         oldRow.replaceWith(newFrag);                               // surgical swap
 
         // Remove orphaned old instances / gtable sibling left behind by replaceWith.
@@ -675,6 +694,7 @@ export class PreviewForm {
     // ── Full rebuild: visible set changed ─────────────────────────────────────
     this._lastVisibleSig = visibleSig;
     this._lastRepCounts  = curCounts;
+    this._lastRepDataSz  = curDataSz;
 
     const scrollPanel = lform.closest('.right-panel-body');
     const savedScroll = scrollPanel ? scrollPanel.scrollTop : 0;

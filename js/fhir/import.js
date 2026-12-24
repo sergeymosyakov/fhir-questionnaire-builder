@@ -1,4 +1,5 @@
 // ── FHIR R4 Questionnaire import ──────────────────────────────────────────────
+import { hasEntries, entriesKey } from './entries.js';
 import { notifyError } from '../core/ui-requests.js';
 import { AppEvents, EventState } from '../events.js';
 import { defaultBus } from '../core/events/bus.js';
@@ -35,22 +36,24 @@ export {
 };
 
 // Walk the tree and pre-populate answers from node._initialValue / _initialValues
-function applyInitialValues(nodes, bus) {
+function applyInitialValues(nodes, bus, path) {
+  const set = (id, value) => bus.dispatch(AppEvents.ANSWER_SET, { id, value, path });
   for (const node of nodes) {
     if (node.itemType === 'checklist') {
       // A checklist keeps all selections in one encoded row
       const vals = node._initialValues?.length ? node._initialValues : node._initialValue !== undefined ? [node._initialValue] : [];
-      if (vals.length) bus.dispatch(AppEvents.ANSWER_SET, { id: node.id, value: joinCodes(vals) });
+      if (vals.length) set(node.id, joinCodes(vals));
     } else if (node.repeats && node._initialValues && node._initialValues.length > 1) {
-      bus.dispatch(AppEvents.ANSWER_SET, { id: node.id, value: initialAnswerValue(node, node._initialValues[0]) });
+      set(node.id, initialAnswerValue(node, node._initialValues[0]));
       for (let i = 1; i < node._initialValues.length; i++) {
-        bus.dispatch(AppEvents.ANSWER_SET, { id: node.id + '$$' + i, value: initialAnswerValue(node, node._initialValues[i]) });
+        set(node.id + '$$' + i, initialAnswerValue(node, node._initialValues[i]));
       }
-      bus.dispatch(AppEvents.ANSWER_SET, { id: node.id + '$$n', value: node._initialValues.length - 1 });
+      set(node.id + '$$n', node._initialValues.length - 1);
     } else if (node._initialValue !== undefined) {
-      bus.dispatch(AppEvents.ANSWER_SET, { id: node.id, value: initialAnswerValue(node, node._initialValue) });
+      set(node.id, initialAnswerValue(node, node._initialValue));
     }
-    if (node.type === 'group') applyInitialValues(node.children, bus);
+    // sub-items of a repeat start in its first entry
+    if (node.children?.length) applyInitialValues(node.children, bus, hasEntries(node) ? [...(path || []), { id: entriesKey(node), idx: 0 }] : path);
   }
 }
 

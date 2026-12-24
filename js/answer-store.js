@@ -20,6 +20,7 @@
 import { AppEvents } from './events.js';
 import { defaultBus } from './core/events/bus.js';
 import { makeCodingResolver } from './fhir/coding-resolver.js';
+import { subKey } from './fhir/entries.js';
 
 // linkIds are untrusted object keys: read own props only, never assign '__proto__'.
 const own = (obj, k) => (Object.hasOwn(obj, k) ? obj[k] : undefined);
@@ -66,8 +67,16 @@ export class AnswerStore {
     return cur;
   }
 
+  // Inside an entry of its own sub-items a question means that entry's value: the row, in the scope around the entries.
+  _own(key, path) {
+    const at = (path || []).findIndex(s => s.id === subKey(key));
+    return at < 0 ? null : { idx: path[at].idx, above: path.slice(0, at) };
+  }
+
   /** Return the answer for a row-address ('id' → row 0, 'id$$i' → row i, 'id$$n' → count). */
   get(key, path) {
+    const entry = this._own(key, path);
+    if (entry) return this.get(entry.idx ? `${key}$$${entry.idx}` : key, entry.above);
     const scope = this._scope(path);
     if (!scope) return undefined;
     const p = AnswerStore._parse(key);
@@ -78,6 +87,7 @@ export class AnswerStore {
 
   /** Return all defined answer rows for a linkId. */
   getAll(id, path) {
+    if (this._own(id, path)) return [this.get(id, path)].filter(v => v !== undefined);
     const scope = this._scope(path);
     const arr = scope && own(scope, id);
     return Array.isArray(arr) ? arr.filter(v => v !== undefined) : [];
@@ -93,6 +103,7 @@ export class AnswerStore {
       const len = v + 1;
       if (arr.length > len) arr.length = len;                 // truncate extra rows
       else while (arr.length < len) arr.push(undefined);      // grow with empty rows
+      this._trimEntries(scope, p.base, len);
       return;
     }
     arr[p.index] = v;
@@ -106,11 +117,18 @@ export class AnswerStore {
     if (p.kind === 'count') {
       const arr = own(scope, p.base);
       if (arr) arr.length = 1;                                // keep only row 0
+      this._trimEntries(scope, p.base, 1);
       return;
     }
-    if (key === p.base) { delete scope[p.base]; return; }     // plain id → drop all rows
+    if (key === p.base) { delete scope[p.base]; delete scope[subKey(p.base)]; return; } // plain id → drop all rows
     const arr = own(scope, p.base);
     if (arr) delete arr[p.index];                            // single row → leave hole
+  }
+
+  // the sub-answers of rows that are gone go with them
+  _trimEntries(scope, id, rows) {
+    const entries = own(scope, subKey(id));
+    if (entries && entries.length > rows) entries.length = rows;
   }
 
   // ── Repeating-group instances ──────────────────────────────────────────────

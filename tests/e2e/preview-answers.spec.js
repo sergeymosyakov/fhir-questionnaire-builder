@@ -64,3 +64,28 @@ test('a condition and radio buttons work in each repeat entry', async ({ page })
   await commitInput(page);
   await expect.poll(async () => (await response(page)).filter((i) => i.linkId === 'g')[1].item.find((i) => i.linkId === 'inside')?.answer?.[0].valueString).toBe('typed');
 });
+
+test('each answer of a repeating question keeps its own sub-answers', async ({ page }) => {
+  await page.addInitScript(() => localStorage.clear());
+  await page.goto('/');
+  await page.waitForSelector('[data-testid="add-menu-btn"]', { timeout: 10_000 });
+  const item = [{ linkId: 'med', type: 'string', repeats: true, text: 'Medication', item: [{ linkId: 'dose', type: 'string', text: 'Dose' }] }];
+  const buffer = Buffer.from(JSON.stringify({ resourceType: 'Questionnaire', status: 'draft', title: 'T', item }));
+  await loadFixtureFile(page, { name: 'q.json', mimeType: 'application/json', buffer });
+  const rows = page.locator('#lform [data-preview-id="med"] .repeat-row textarea, #lform [data-preview-id="med"] .repeat-row input');
+  const doses = page.locator('#lform [data-preview-id="dose"] textarea, #lform [data-preview-id="dose"] input');
+  await rows.first().fill('aspirin');
+  await commitInput(page);
+  await doses.first().fill('1');
+  await commitInput(page);
+  await page.getByTestId('repeat-add-btn').click();
+  await rows.nth(1).fill('ibuprofen');
+  await commitInput(page);
+  await doses.nth(1).fill('2');
+  await commitInput(page);
+  await expect(doses).toHaveCount(2);
+  await expect.poll(async () => (await response(page))[0].answer.map((a) => [a.valueString, a.item[0].answer?.[0].valueString])).toEqual([['aspirin', '1'], ['ibuprofen', '2']]);
+  await page.getByTestId('repeat-remove-btn').first().click();
+  await expect(doses).toHaveCount(1);
+  await expect(doses.first()).toHaveValue('2');
+});

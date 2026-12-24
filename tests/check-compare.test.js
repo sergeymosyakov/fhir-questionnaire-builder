@@ -249,3 +249,36 @@ describe('reading a reference file', () => {
     expect(() => readReference(bundle(form))).toThrow(/no QuestionnaireResponse/);
   });
 });
+
+describe('compare a form with sub-items under a repeating question', () => {
+  const form = (factor) => JSON.stringify({ resourceType: 'Questionnaire', status: 'draft', url: 'urn:q', item: [
+    { linkId: 'med', type: 'string', repeats: true, item: [{ linkId: 'dose', type: 'integer' }] },
+    { linkId: 't', type: 'integer', readOnly: true, extension: [{ url: 'http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression',
+      valueExpression: { language: 'text/fhirpath', expression: `%resource.repeat(item | answer.item).where(linkId='dose').answer.value.sum() * ${factor}` } }] },
+  ] });
+  it('does not report a conditional sub-item as never shown', async () => {
+    const q = { resourceType: 'Questionnaire', status: 'draft', url: 'urn:q', item: [{ linkId: 'p', text: 'P', type: 'choice', repeats: true,
+      answerOption: [{ valueString: 'a' }, { valueString: 'b' }],
+      item: [{ linkId: 'why', text: 'Why', type: 'string', enableWhen: [{ question: 'p', operator: '=', answerString: 'a' }] }] }] };
+    const report = await runCheck(JSON.stringify(q), { fp });
+    expect(report.unshown).toEqual([]);
+  });
+
+  it('gives a result for a calculation in a sub-item', async () => {
+    const calcExpr = (expression) => [{ url: 'http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression', valueExpression: { language: 'text/fhirpath', expression } }];
+    const q = { resourceType: 'Questionnaire', status: 'draft', url: 'urn:q', item: [
+      { linkId: 'p', text: 'P', type: 'integer', repeats: true, item: [{ linkId: 'n', text: 'N', type: 'integer' },
+        { linkId: 'dbl', text: 'Dbl', type: 'integer', readOnly: true, extension: calcExpr("%resource.repeat(item | answer.item).where(linkId='n').answer.value * 2") }] }] };
+    const report = await runCheck(JSON.stringify(q), { fp });
+    expect(report.calcs.find((c) => c.id === 'dbl').status).toBe('ok');
+  });
+
+  it('runs the saved answers of the sub-items', async () => {
+    const saved = { resourceType: 'QuestionnaireResponse', status: 'completed', item: [
+      { linkId: 'med', answer: [{ valueString: 'a', item: [{ linkId: 'dose', answer: [{ valueInteger: 4 }] }] }] },
+      { linkId: 't', answer: [{ valueInteger: 8 }] }] };
+    const file = { resourceType: 'Bundle', type: 'collection', entry: [{ resource: JSON.parse(form(2)) }, { resource: saved }] };
+    const r = await compareToReference({ reference: file, current: form(3), fp });
+    expect(calc(r, 't').examples[0]).toMatchObject({ expected: '8', actual: '12' });
+  });
+});

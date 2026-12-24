@@ -1,4 +1,5 @@
 // Compares an edited form with a reference file: the same answer sets through the saved and the current Questionnaire, calculation by calculation.
+import { subOwner } from '../entries.js';
 import { importQRAnswers } from '../qr-import.js';
 import { planScenarios } from './reachability.js';
 import { answerLines } from './report.js';
@@ -41,7 +42,9 @@ function savedScenarios(reference, calcs, tree) {
     importQRAnswers(qr, values, tree); // readReference kept only QuestionnaireResponses
     const answers = {};
     const recorded = reference.complete ? Object.fromEntries([...calcIds].map((id) => [id, null])) : {}; // saved by the check: a calculation the response lacks gave no result; a hand-made file says nothing about it
-    for (const [id, list] of Object.entries(values)) {
+    // a scenario has one answer per question: of a repeating question's sub-items, those of its first answer
+    const flat = (map) => Object.entries(map).flatMap(([id, list]) => (subOwner(id) === null ? [[id, list]] : flat(list[0] || {})));
+    for (const [id, list] of flat(values)) {
       const v = plain(Array.isArray(list) ? list[0] : list);
       if (calcIds.has(id)) recorded[id] = v === undefined || v === null || v === '' ? null : asText(v);
       else if (v !== undefined && v !== null && v !== '') answers[id] = v;

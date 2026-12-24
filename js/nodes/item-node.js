@@ -10,6 +10,8 @@ import { BaseNode, applyRenderStyle } from './base-node.js';
 import { parseOptions } from '../utils.js';
 import { createMedia } from './media-element.js';
 import { answerText } from '../fhir/open-choice-value.js';
+import { isSubEntries, entriesKey } from '../fhir/entries.js';
+import { pruneEntryIcons } from './group-icons.js';
 
 export class ItemNode extends BaseNode {
   constructor(data = {}) {
@@ -56,11 +58,34 @@ export class ItemNode extends BaseNode {
   _renderChildren(res, target, rc) {
     if (this._previewCollapsed) return;
     if (!this.children.length) return;
+    if (isSubEntries(this)) {
+      // a repeating question shows its sub-items under each answer; a locked one has no answer rows to put them under
+      if (this._lockedNow(res)) for (let i = 0; i <= (rc.getValue(this.id + '$$n') || 0); i++) this._appendEntry(target, rc, rc.instancePath || [], i);
+      return;
+    }
     const nested = document.createElement('div');
     nested.className = 'preview-nested';
     this._appendChildRows(nested, rc);
     if (nested.childElementCount > 0) target.appendChild(nested);
   }
+  // The sub-items of one answer, evaluated and rendered in that answer's scope.
+  _appendEntry(target, rc, parentPath, idx) {
+    const nested = document.createElement('div');
+    nested.className = 'preview-nested rg-inst';
+    const path = [...parentPath, { id: entriesKey(this), idx }];
+    const saved = { map: rc.resultMap, visible: rc.visible, path: rc.instancePath };
+    try {
+      rc.instancePath = path;
+      const results = rc.evalChildren(this.children, path);
+      rc.resultMap = new Map(results.map(r => [r.node.id, r]));
+      rc.visible   = results;
+      this._appendChildRows(nested, rc);
+    } finally {
+      rc.resultMap = saved.map; rc.visible = saved.visible; rc.instancePath = saved.path;
+    }
+    if (nested.childElementCount > 0) target.appendChild(nested);
+  }
+
   _renderDimmedChildren(res, c, rc)   { this._renderNestedChildren(res, c,         rc); }
   _renderDisabledChildren(res, c, rc) { this._renderNestedChildren(res, c,         rc); }
 
@@ -280,6 +305,8 @@ export class ItemNode extends BaseNode {
 
     const wrap = document.createElement('div');
     wrap.className = 'repeat-wrap';
+    const entries = isSubEntries(this) && !this._previewCollapsed;
+    if (isSubEntries(this)) pruneEntryIcons(rc, entriesKey(this), path);
 
     for (let i = 0; i <= n; i++) {
       const rk       = rowKey(i);
@@ -301,6 +328,7 @@ export class ItemNode extends BaseNode {
         const _i = i;
         rm.onclick = () => {
           scoped(() => {
+            if (isSubEntries(this)) rc.removeInstance(entriesKey(this), _i, path); // its sub-answers go with it
             for (let j = _i; j < n; j++) rc.set(rowKey(j), rc.getValue(rowKey(j + 1)));
             rc.remove(rowKey(n));
             rc.set(id + '$$n', n - 1);
@@ -311,6 +339,7 @@ export class ItemNode extends BaseNode {
       }
 
       wrap.appendChild(rowEl);
+      if (entries) this._appendEntry(wrap, rc, path, i);
     }
 
     const maxOccurs = rc.occursOf(this, rc.instancePath || []).max;

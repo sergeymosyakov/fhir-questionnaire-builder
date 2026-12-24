@@ -1,4 +1,5 @@
 import { NODE_REGISTRY } from './registry.js';
+import { isSubEntries, entriesKey } from '../fhir/entries.js';
 import { GTableRenderer } from './gtable-renderer.js';
 // ── GroupNode ─────────────────────────────────────────────────────────────────
 // Represents a FHIR Questionnaire group item (type: 'group').
@@ -40,9 +41,7 @@ export class GroupNode extends BaseNode {
       }
       return { hasCondition: false, displayOk: true };
     }
-    const descendantItems = rc.visible.filter(r =>
-      r.node.type === 'item' && !r.disabled && !r.hidden && isDescendant(r.node.id, this)
-    );
+    const descendantItems = this._descendantItems(rc, this._ownItems(rc.visible), rc.instancePath);
     const relevantItems = descendantItems.filter(r => isRelevantItem(r.node, rc, r.path));
     if (relevantItems.length === 0) return { hasCondition: false, displayOk: true };
     const { ctx, cEnv } = rc;
@@ -52,6 +51,21 @@ export class GroupNode extends BaseNode {
       ? relevantItems.some(itemOk)
       : relevantItems.every(itemOk);
     return { hasCondition: true, displayOk };
+  }
+
+  // The answerable questions under this group among evaluation results.
+  _ownItems(results) {
+    return results.filter(r => r.node.type === 'item' && !r.disabled && !r.hidden && isDescendant(r.node.id, this));
+  }
+
+  // Adds the sub-items of a repeating question, evaluated once per answer.
+  _descendantItems(rc, items, path) {
+    return items.flatMap(r => {
+      if (!r.repeating || !isSubEntries(r.node)) return [r];
+      const at = path || [];
+      const entries = Array.from({ length: rc.entryCount(r.node, at) }, (_, idx) => [...at, { id: entriesKey(r.node), idx }]);
+      return [r, ...entries.flatMap(p => this._descendantItems(rc, this._ownItems(rc.evalChildren(r.node.children, p)), p))];
+    });
   }
 
   // ── Re-evaluate pass/fail icon for this group after a value change ────────
@@ -71,7 +85,7 @@ export class GroupNode extends BaseNode {
       }
       return;
     }
-    const relevant = descendants.filter(r => isRelevantItem(r.node, rc, r.path));
+    const relevant = this._descendantItems(rc, descendants, path).filter(r => isRelevantItem(r.node, rc, r.path));
     if (relevant.length === 0) {
       icon.className   = 'icon-ok';
       icon.textContent = '\u2713';
@@ -186,9 +200,7 @@ export class GroupNode extends BaseNode {
     const iconEl = res._iconEl;
 
     // Register this group in groupIconMap for icon refresh on value change.
-    const descendants = rc.visible.filter(r =>
-      r.node.type === 'item' && !r.disabled && !r.hidden && isDescendant(r.node.id, this)
-    );
+    const descendants = this._ownItems(rc.visible);
     if (iconEl) rc.groupIconMap.set(iconKey(this.id, rc.instancePath), { icon: iconEl, descendants, node: this, path: rc.instancePath }); // one per entry of a repeat
 
     if (this._previewCollapsed) return;
