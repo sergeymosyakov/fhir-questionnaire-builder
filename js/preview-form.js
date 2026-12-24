@@ -122,7 +122,7 @@ export class PreviewForm {
       this._answerStore   = answerStore;
       this._rawFhir       = questDoc;
       this._questVariables = questDoc.variables;
-      this._calcFormOk    = (node, path) => calcFormOk(node, answerStore, path);
+      this._calcFormOk    = (node, path) => calcFormOk(node, answerStore, path, _rc.ctx ? occursOf(node, _rc.ctx, path).min : node._minOccurs);
       _rc.instancePath    = [];
       _rc.translations    = questDoc.translations;
       _rc.calcFormOk      = (node, path = _rc.instancePath) => this._calcFormOk(node, path);
@@ -306,6 +306,7 @@ export class PreviewForm {
     this._initialised = true;
     if (!silent) progress.show('Refreshing preview\u2026');
     await _yield();
+    this._invalidateRenderCaches(); // a render started meanwhile holds controls without these values
     this._asyncRender(++this._renderVersion);
   }
 
@@ -507,6 +508,7 @@ export class PreviewForm {
       activeLanguage: _rc.activeLanguage,
       translations: _rc.translations,
       questMeta: this._session.questDoc.meta, // for the questionnaire-level terminology server
+      terminology: this._session.terminology,
     };
     const el = node.buildControl(ctx);
     this._applyA11yLabels(el, node);
@@ -589,6 +591,7 @@ export class PreviewForm {
 
     const lform = this._els.lform;
     if (!lform) { progress.hide(); return; }
+    _rc.root = lform; // marks are looked up inside this form only
 
     // ── Signature: nodesSig (which nodes visible + rendering-relevant properties) ────
     // Include display-affecting properties so any builder-side change forces a full

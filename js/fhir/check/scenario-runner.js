@@ -8,6 +8,9 @@ export function walk(nodes, fn) {
   for (const n of nodes || []) { fn(n); walk(n.children, fn); }
 }
 
+/** A calculated value as text: a quantity answers by its value, a coding by its code. */
+export const asText = (v) => (v && typeof v === 'object' ? String(v.value ?? v.code ?? v.reference ?? '') : String(v));
+
 /**
  * @param {{ tree: object[], base: object, fp: object, variables?: object[] }} form
  * @returns {{ byId: Map, calcs: object[], conditional: boolean, run: (scenario: object) => ({ answers: object, gave: object, qr: object, on: Set|null }|null) }}
@@ -48,8 +51,8 @@ export function createRunner({ tree, base, fp, variables = [] }) {
     } catch (_e) { return null; } // one scenario the engine cannot build must not end the whole check
     const gave = {};
     for (const c of calcs) {
-      const v = [results[c.id]].flat()[0];
-      gave[c.id] = v === undefined || v === null || v === '' ? null : String(v);
+      const v = [results[c.id]].flat().filter((x) => x !== undefined && x !== null).map(asText).join(', '); // every row of a repeating calculation
+      gave[c.id] = v === '' ? null : v;
     }
     return { answers, gave, qr: dropItemText(qr), on }; // the question text was only for evaluating; the response kept (and saved in a reference file) is the usual one
   }

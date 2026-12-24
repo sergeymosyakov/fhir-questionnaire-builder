@@ -35,6 +35,12 @@ function compareNumbers(a, b, op) {
 
 // Compare a single value against one enableWhen condition.
 // Exported so that base-node.js can reuse it for the condition audit tooltip.
+// One ticked box, already decoded: compareValue must not split it again (a code may hold a comma).
+class TickedCode {
+  constructor(code) { this.code = code; }
+  toJSON() { return this.code; }
+}
+
 export function compareValue(val, ew) {
   if (ew.operator === 'exists') {
     const hasVal = val !== undefined && val !== null && val !== '' && !val.incomplete; // a quantity entered in part is no answer
@@ -60,6 +66,9 @@ export function compareValue(val, ew) {
     }
     return false;
   }
+  // A picked option compares by its code; a ticked one is already a single code, not an encoded list
+  const ticked = val instanceof TickedCode;
+  if (isCoded(val)) val = val.code;
   const temporalKey = ['answerDate', 'answerDateTime', 'answerTime'].find(k => ew[k] !== undefined);
   if (temporalKey) {
     const toNum = temporalKey === 'answerTime' ? timeToSeconds : Date.parse;
@@ -90,11 +99,9 @@ export function compareValue(val, ew) {
   }
   // Coerce for consistent comparison (user values may be booleans or strings)
   const coerced = String(answer);
-  // A picked open-choice option compares by its code
-  if (isCoded(val)) val = val.code;
   let current = val !== undefined && val !== null ? String(val) : '';
   // A checklist keeps its selections in one encoded string: compare decoded codes, any selection may satisfy
-  if (ew.answerCoding && typeof val === 'string') {
+  if (ew.answerCoding && !ticked && typeof val === 'string') {
     const codes = splitCodes(val);
     if (codes.length === 1) current = codes[0];
     else if (codes.length > 1 && current !== coerced) return codes.some(c => compareText(c, coerced, ew.operator));
@@ -128,16 +135,24 @@ function scopesOf(ref, path, ctx) {
   return scopes;
 }
 
+export const checklistIds = (nodes, out = new Set()) => {
+  for (const n of nodes || []) { if (n.itemType === 'checklist') out.add(n.id); checklistIds(n.children, out); }
+  return out;
+};
+
 export function answersRead(ref, path, ctx) {
   const store = ctx.answerStore; // always the caller's store: a widget never reads the app's
+  const lists = (ctx.lists ||= checklistIds(ctx.tree));
+  // a check-box keeps its selections in one string: each is an answer of its own
+  const each = (all) => (lists.has(ref) ? all.flatMap(v => (typeof v === 'string' && v ? splitCodes(v).map(c => new TickedCode(c)) : [v])) : all);
   if (!ctx.tree) {
     const all = store.getAll(ref, path);
-    return all.length === 0 && path?.length ? store.getAll(ref) : all;
+    return each(all.length === 0 && path?.length ? store.getAll(ref) : all);
   }
   const own = (path || []).find(s => s.id === subKey(ref)); // inside its own entry a question means that answer
-  return scopesOf(ref, path, ctx)
+  return each(scopesOf(ref, path, ctx)
     .filter(p => !isOff(ref, p, ctx)) // a switched-off question has no answer
-    .flatMap(p => store.getAll(ref, own ? [...p, own] : p));
+    .flatMap(p => store.getAll(ref, own ? [...p, own] : p)));
 }
 
 function checkOneEnableWhen(ew, path, ctx) {

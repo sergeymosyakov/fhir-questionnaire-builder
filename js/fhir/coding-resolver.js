@@ -26,11 +26,13 @@ export function makeCodingResolver(tree, remembered) {
   return (linkId, code) => {
     const node = nodeOf(linkId);
     const found = node ? fromNode(node, code) : null;
-    const kept  = own(own(remembered, linkId), code);
+    // last: a default the form itself writes as a coding, though it is none of the options
+    const kept  = own(own(remembered, linkId), code) ?? node?._initialCodings?.find(c => c.code === code);
     // the question's own value set wins; a loaded response fills in whatever it does not know
     const system  = found?.system  || kept?.system;
     const display = found?.display || kept?.display;
-    return system || display ? { ...(system ? { system } : {}), ...(display ? { display } : {}) } : null;
+    // an empty result still says the code was answered as a coding
+    return system || display || kept ? { ...(system ? { system } : {}), ...(display ? { display } : {}) } : null;
   };
 }
 
@@ -40,7 +42,7 @@ export function collectResponseCodings(items, out = Object.create(null)) {
     if (!item.linkId || item.linkId === '__proto__') continue;
     for (const ans of item.answer || []) {
       const c = ans.valueCoding;
-      if (c?.code && (c.system || c.display)) {
+      if (c?.code) {
         (out[item.linkId] ||= Object.create(null))[c.code] = { ...(c.system ? { system: c.system } : {}), ...(c.display ? { display: c.display } : {}) };
       }
       collectResponseCodings(ans.item, out);

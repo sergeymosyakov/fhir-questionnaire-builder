@@ -43,10 +43,13 @@ function _flattenQR(items, out = Object.create(null), repeatGroups = new Set(), 
           value: ans.valueQuantity.value, unit: ans.valueQuantity.code || ans.valueQuantity.unit || '',
           ...(ans.valueQuantity.system ? { system: ans.valueQuantity.system } : {}),
           ...(ans.valueQuantity.code   ? { code:   ans.valueQuantity.code }   : {}),
+          ...(ans.valueQuantity.comparator ? { comparator: ans.valueQuantity.comparator } : {}),
         };
         if (ans.valueUri       !== undefined) return ans.valueUri;
         if (ans.valueReference !== undefined) return {
           reference: ans.valueReference.reference || '',
+          ...(ans.valueReference.type ? { type: ans.valueReference.type } : {}),
+          ...(ans.valueReference.identifier ? { identifier: JSON.parse(JSON.stringify(ans.valueReference.identifier)) } : {}),
           ...(ans.valueReference.display ? { display: ans.valueReference.display } : {}),
         };
         // The store keeps the file-chip fields plus the original Attachment so export can restore it verbatim

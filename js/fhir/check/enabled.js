@@ -1,5 +1,5 @@
 // "Check my form": which questions Show When leaves enabled for a set of answers — the same evaluation the preview uses.
-import { evaluateNode } from '../../eval.js';
+import { evaluateNode, checklistIds } from '../../eval.js';
 import { isSubEntries } from '../entries.js';
 
 export const hasCondition = (n) => !!(n.enableWhen?.length || n.enableWhenExpression);
@@ -10,7 +10,7 @@ function storeOf(values, results) {
     getAll: (id) => {
       if (Object.hasOwn(values, id)) return values[id].filter((v) => v !== undefined);
       const calc = results[id];
-      return calc === undefined || calc === null || calc === '' ? [] : [calc];
+      return calc === undefined || calc === null || calc === '' ? [] : [calc].flat(); // one per row of a repeating calculation
     },
   };
 }
@@ -18,7 +18,7 @@ function storeOf(values, results) {
 /** @returns {{ off: Set<string>, on: Set<string> }} ids of the questions that are disabled / enabled. */
 export function enabledState(tree, { values, results, fp, qr, envVars }) {
   const entries = [];
-  const ctx = { answerStore: storeOf(values, results), fp, qr, envVars };
+  const ctx = { answerStore: storeOf(values, results), fp, qr, envVars, lists: checklistIds(tree) };
   for (const n of tree) evaluateNode(n, ctx, entries);
   // the answers tried are those of the first entry, so the sub-items of a repeating question are read there
   for (let i = 0; i < entries.length; i++) {

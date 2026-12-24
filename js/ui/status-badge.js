@@ -3,9 +3,10 @@
 // its DOM elements, the session bus (for navigate clicks) and a getStore fn.
 // The module also self-inits one app-shell instance bound to the shared
 // [data-mount] nodes and re-exports update() so existing callers keep working.
+import { occursOf } from '../eval.js';
 import { AppEvents, EventState } from '../events.js';
 import { defaultBus } from '../core/events/bus.js';
-import { isMandatory, calcFormOk, evalConstraints, scopedQR, CHECKABLE_TYPES, hasValueRule } from '../fhir/form-checks.js';
+import { isMandatory, calcFormOk, evalConstraints, scopedQR, CHECKABLE_TYPES, hasValueRule, countsAnswers } from '../fhir/form-checks.js';
 
 export class StatusBadge {
   /**
@@ -52,7 +53,7 @@ export class StatusBadge {
     const entryItems  = entryResults.filter(r => r.visible && !r.disabled && !r.hidden && r.node.type === 'item');
     const activeItems = [...visible.filter(r => !r.disabled && !r.hidden && r.node.type === 'item'), ...entryItems];
     const storeOf     = r => (r.path?.length ? { get: id => store.get(id, r.path) } : store);
-    const formOk      = r => calcFormOk(r.node, store, r.path);
+    const formOk      = r => calcFormOk(r.node, store, r.path, ctx ? occursOf(r.node, ctx, r.path).min : r.node._minOccurs);
 
     const mandatoryItems = activeItems.filter(r =>
       isMandatory(r.node) && CHECKABLE_TYPES.has(r.node.itemType)
@@ -71,7 +72,7 @@ export class StatusBadge {
     const constraintsAllOk  = constraintItems.every(constraintOk);
 
     const rangeItems = activeItems.filter(r =>
-      !isMandatory(r.node) && (hasValueRule(r.node) || storeOf(r).get(r.node.id)?.incomplete ||
+      !isMandatory(r.node) && (hasValueRule(r.node) || countsAnswers(r.node) || storeOf(r).get(r.node.id)?.incomplete ||
         // an unanswered optional url/reference/attachment cannot fail, so it adds no criterion
         (storeOf(r).get(r.node.id) && (r.node.itemType === 'url' || r.node.referenceResource || r.node._maxFileSizeMB !== undefined)))
     );

@@ -8,6 +8,17 @@
 // consumers. The registry is populated by the node modules' self-registration.
 import { NODE_REGISTRY } from './registry.js';
 import { AppEvents } from '../events.js';
+import { hasEntries, entriesKey } from '../fhir/entries.js';
+
+// Entry keys of the repeats above a node, outermost first; null when it is not in the tree.
+function entryKeysAbove(nodes, id, above = []) {
+  for (const n of nodes || []) {
+    if (n.id === id) return above;
+    const found = entryKeysAbove(n.children, id, hasEntries(n) ? [...above, entriesKey(n)] : above);
+    if (found) return found;
+  }
+  return null;
+}
 
 // Replace a node in the tree array by id (recursive, in-place splice).
 function replaceInTree(treeArr, nodeId, newNode) {
@@ -40,6 +51,8 @@ export function changeNodeType(node, newType, tree, _answerStore) {
     if (typeof document !== 'undefined') {
       // Drop the stored answer and all its repeat rows in one shot.
       document.dispatchEvent(new CustomEvent(AppEvents.ANSWER_DELETE, { detail: { id } }));
+      const within = entryKeysAbove(tree, id);
+      if (within?.length) document.dispatchEvent(new CustomEvent(AppEvents.ANSWER_DELETE, { detail: { id, within } }));
     }
   }
 

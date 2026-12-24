@@ -1,7 +1,7 @@
 // ── FHIRPath calculatedExpression evaluation ──────────────────────────────────
 // Evaluates all readOnly calc nodes in the tree and writes results to values[].
 
-import { hasEntries, entriesKey, subOwner, answerRow, isGroupEntries } from './entries.js';
+import { hasEntries, entriesKey, subOwner, answerRow, isGroupEntries, subKey, isSubEntries } from './entries.js';
 import { buildDepGraph, topoOrder } from './dep-graph.js';
 import { buildAnswer, buildQR } from './qr-builder.js';
 import { fhirModel } from './fhir-model.js';
@@ -143,15 +143,39 @@ function qrItemAt(qr, path, id) {
   return findQrItem(items, id);
 }
 
-// Writes a computed value into a QR item, keeping the nested child answers of a parent item.
+// Writes a computed value (one, or one per row) into a QR item, keeping the nested child answers of a parent item.
 function writeAnswer(qrItem, fhirItem, value) {
-  const answer = buildAnswer(fhirItem, value);
-  const prevItem = qrItem.answer?.[0]?.item;
-  if (!answer) delete qrItem.answer;
-  else {
-    if (prevItem) answer.item = prevItem;
-    qrItem.answer = [answer];
-  }
+  const answers = [value].flat().map(v => buildAnswer(fhirItem, v)).filter(Boolean);
+  answers.forEach((a, i) => { const prevItem = qrItem.answer?.[i]?.item; if (prevItem) a.item = prevItem; });
+  if (answers.length) qrItem.answer = answers;
+  else delete qrItem.answer;
+}
+
+// Rows that are gone take their sub-answers with them.
+function trimSubEntries(node, map, value) {
+  const key = subKey(node.id);
+  if (isSubEntries(node) && map[key]) map[key] = map[key].slice(0, [value].flat().length);
+}
+
+// Pre-filling other rows: sub-answers stay with the value they were given for, not with its position.
+function realignSubEntries(node, map, value) {
+  const key = subKey(node.id);
+  if (!isSubEntries(node) || !map[key]) return;
+  const before = [map[node.id]].flat();
+  const blank = (v) => v === undefined || v === null || v === '';
+  const taken = new Set();
+  map[key] = [value].flat().map((v, i) => {
+    let at = before.findIndex((old, j) => !taken.has(j) && JSON.stringify(old) === JSON.stringify(v));
+    if (at < 0 && blank(before[i])) at = i;
+    taken.add(at);
+    return map[key][at] || {};
+  });
+}
+
+// A repeating question gets one row per result; anything else takes what coerceResult makes of them.
+function rowsResult(node, result) {
+  const many = node.repeats && node.itemType !== 'checklist' && node.itemType !== 'checkbox' && result.length > 1;
+  return many ? result.map(v => resultScalar(node, v)) : coerceResult(node, result);
 }
 
 const CHOICE_TYPES = new Set(['select', 'radio', 'open-choice', 'checklist']);
@@ -160,7 +184,11 @@ const CHOICE_TYPES = new Set(['select', 'radio', 'open-choice', 'checklist']);
 // Quantity → { value, unit }, Reference → { reference }); String(object) would give "[object Object]".
 function resultScalar(node, v) {
   if (v === null || v === undefined) return '';
-  if (typeof v !== 'object') return String(v);
+  if (typeof v !== 'object') {
+    // a number answering a quantity takes the question's unit
+    if (node.itemType === 'quantity' && typeof v === 'number') return { value: String(v), unit: node.quantityUnit || '' };
+    return String(v);
+  }
   // open-choice: a Coding result is a picked option; a plain string stays free text
   if (node.itemType === 'open-choice' && v.code !== undefined) {
     return { code: String(v.code), ...(v.display ? { display: String(v.display) } : {}), ...(v.system ? { system: String(v.system) } : {}) };
@@ -187,8 +215,8 @@ function coerceResult(node, result) {
     return result.length ? resultScalar(node, result[0]) : '';
   }
   const scalars = result.map(v => resultScalar(node, v));
-  // a checklist keeps all selections in one encoded row
-  return node.itemType === 'checklist' ? joinCodes(scalars) : scalars.join('');
+  // a checklist keeps all selections in one encoded row; a single answer takes the first result
+  return node.itemType === 'checklist' ? joinCodes(scalars) : (scalars[0] ?? '');
 }
 
 // Evaluate all readOnly calculatedExpression nodes and write results to values[].
@@ -233,8 +261,9 @@ export function evalCalcNodes(nodes, qr, fp, values, envVars = {}, base = null, 
       for (const { path, scope } of entries) {
         try {
           const own = entryQR(base, values, resolve, path, prune); // rebuilt each time so it holds every value written so far
-          const value = coerceResult(node, fp.evaluate(own, node._calculatedExpr, { ...env, resource: own }, fhirModel()));
-          scope[id] = [value];
+          const value = rowsResult(node, fp.evaluate(own, node._calculatedExpr, { ...env, resource: own }, fhirModel()));
+          scope[id] = [value].flat();
+          trimSubEntries(node, scope, value);
           if (fhirItem) {
             const mainItem = qrItemAt(qr, path, id);
             if (mainItem) writeAnswer(mainItem, fhirItem, value);
@@ -247,25 +276,14 @@ export function evalCalcNodes(nodes, qr, fp, values, envVars = {}, base = null, 
     }
     try {
       const result = fp.evaluate(qr, node._calculatedExpr, env, fhirModel());
-      const value = coerceResult(node, result);
+      const value = rowsResult(node, result);
       values[node.id] = value;
+      trimSubEntries(node, values, value);
       // Propagate into the live QR so downstream calc nodes see the new value.
       if (qrMap && fhirMap) {
         const qrItem = qrMap.get(node.id);
         const fhirItem = fhirMap.get(node.id);
-        if (qrItem && fhirItem) {
-          const answer = buildAnswer(fhirItem, value);
-          // Preserve nested child answers (answer[0].item) for parent items that
-          // have children — buildAnswer() only carries the value, so without this
-          // the write-back would drop the child answers, corrupting the QR (and
-          // any expression / downstream calc that traverses answer.item).
-          const prevItem = qrItem.answer?.[0]?.item;
-          if (!answer) delete qrItem.answer;
-          else {
-            if (prevItem) answer.item = prevItem;
-            qrItem.answer = [answer];
-          }
-        }
+        if (qrItem && fhirItem) writeAnswer(qrItem, fhirItem, value);
       }
     } catch (e) {
       errors?.set(id, e.message);
@@ -292,6 +310,9 @@ export function evalInitialExprNodes(nodes, qr, fp, values, envVars = {}, cqlVal
       if (!ownRows) return;
       written.set(at, rowsKey(value));
     }
+    // nothing to give and nothing there: rows added by hand, and what was typed under them, stay
+    if (isSubEntries(node) && rowsKey(value) === '[]' && rowsKey(values[node.id]) === '[]') return;
+    realignSubEntries(node, values, value);
     values[node.id] = entry && !Array.isArray(value) ? [value] : value; // an entry map holds rows
   };
   const env = { resource: qr, ...envVars };
@@ -301,7 +322,7 @@ export function evalInitialExprNodes(nodes, qr, fp, values, envVars = {}, cqlVal
     } else if (node._initialExpr) {
       try {
         const result = fp.evaluate(qr, node._initialExpr, env, fhirModel());
-        put(node, coerceResult(node, result));
+        put(node, rowsResult(node, result));
       } catch (e) {
         errors?.set(node.id, e.message);
       }

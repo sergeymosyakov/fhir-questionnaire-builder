@@ -2,7 +2,7 @@
 // Serialises a node subtree to FHIR JSON (via export.js), re-maps linkIds and
 // their references (linkid-remap.js), then deserialises back (via import-item.js)
 // and inserts the result next to the source node in the tree.
-import { nodeToFHIRItem } from '../fhir/export.js';
+import { nodeToFHIRItem, applyOptionTranslations } from '../fhir/export.js';
 import { fhirItemToNode } from '../fhir/import-item.js';
 import { remapSubtree, linkIdRefsIn, collectNodeIds } from '../fhir/linkid-remap.js';
 import { MODAL_REGISTRY } from './modals/modal-registry.js';
@@ -40,6 +40,9 @@ export class CopyPaste {
     const node = this._findNode(nodeId, this._questDoc.tree);
     if (!node) return;
     const fhirItem = nodeToFHIRItem(node);
+    // an option translation edited or blanked here goes with the copy
+    const apply = (fi) => { applyOptionTranslations(fi, this._questDoc.translations); fi.item?.forEach(apply); };
+    apply(fhirItem);
     this._clip = JSON.stringify(fhirItem);
     navigator.clipboard?.writeText(this._clip).catch(() => {});
     document.dispatchEvent(new CustomEvent(AppEvents.CLIPBOARD_CHANGED, { detail: { hasClip: true } }));

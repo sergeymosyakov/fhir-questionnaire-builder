@@ -264,6 +264,23 @@ describe('compare a form with sub-items under a repeating question', () => {
     expect(report.unshown).toEqual([]);
   });
 
+  it('reads every row of a repeating calculation', async () => {
+    const q = { resourceType: 'Questionnaire', status: 'draft', url: 'urn:q', item: [
+      { linkId: 'n', text: 'N', type: 'string', repeats: true, readOnly: true, extension: [{ url: 'http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression', valueExpression: { language: 'text/fhirpath', expression: "'a' | 'b'" } }] },
+      { linkId: 'd', text: 'D', type: 'string', enableWhen: [{ question: 'n', operator: '=', answerString: 'b' }] }] };
+    const report = await runCheck(JSON.stringify(q), { fp });
+    expect(report.unshown).toEqual([]);
+    expect(report.calcs[0].status).toBe('ok');
+  });
+
+  it('gives a calculated quantity by its number', async () => {
+    const q = { resourceType: 'Questionnaire', status: 'draft', url: 'urn:q', item: [{ linkId: 'q', text: 'Q', type: 'quantity', readOnly: true,
+      extension: [{ url: 'http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression', valueExpression: { language: 'text/fhirpath', expression: '2*3' } }] }] };
+    const saved = { resourceType: 'QuestionnaireResponse', status: 'completed', item: [{ linkId: 'q', answer: [{ valueQuantity: { value: 6 } }] }] };
+    const r = await compareToReference({ reference: { resourceType: 'Bundle', type: 'collection', entry: [{ resource: q }, { resource: saved }] }, current: JSON.stringify(q), fp });
+    expect(calc(r, 'q')).toMatchObject({ status: 'same', drift: 0 });
+  });
+
   it('gives a result for a calculation in a sub-item', async () => {
     const calcExpr = (expression) => [{ url: 'http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression', valueExpression: { language: 'text/fhirpath', expression } }];
     const q = { resourceType: 'Questionnaire', status: 'draft', url: 'urn:q', item: [

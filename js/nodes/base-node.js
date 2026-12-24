@@ -210,7 +210,7 @@ export class BaseNode {
     const msg = rc?.lastCtx?.exprErrors?.get(this.id);
     if (!msg && !this._exprMarked) return;
     const rows = allRows
-      ? document.querySelectorAll(`[data-preview-id="${this.id.replace(/["\\]/g, '\\$&')}"]`)
+      ? (rc.root || document).querySelectorAll(`[data-preview-id="${this.id.replace(/["\\]/g, '\\$&')}"]`)
       : [this._previewEl].filter(Boolean);
     for (const row of rows) {
       let mark = row.querySelector(':scope > .expr-error');

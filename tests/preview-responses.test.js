@@ -390,7 +390,7 @@ describe('a repeating question with sub-items', () => {
 
   it('fails the icon of a group over a missing required sub-answer', async () => {
     const q = Q([{ linkId: 'grp', type: 'group', item: [{ linkId: 'x', type: 'string', required: true }, medWith({ linkId: 'dose', type: 'string', required: true })] }]);
-    const { widget, el } = await mount(q, { validation: true });
+    const { widget, el } = await mount(q, { config: { validation: true } });
     widget.setResponse(QR([{ linkId: 'grp', item: [str('x', '1'), { linkId: 'med', answer: [{ valueString: 'a' }] }] }]));
     await sleep();
     const icon = () => el.querySelector('[data-preview-id="grp"] .icon-ok, [data-preview-id="grp"] .icon-fail').className;
@@ -415,7 +415,7 @@ describe('a repeating question with sub-items', () => {
       { url: 'human', valueString: 'a first' }, { url: 'expression', valueString: "%resource.item.where(linkId='a').answer.exists()" }] };
     const pick = { linkId: 'pick', type: 'choice', answerOption: [{ valueString: 'A' }, { valueString: 'B' }], extension: [toggle, rule,
       { url: 'http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl', valueCodeableConcept: { coding: [{ code: 'radio-button' }] } }] };
-    const { el } = await mount(Q([{ linkId: 'a', type: 'string' }, medWith(pick)]), { validation: true });
+    const { el } = await mount(Q([{ linkId: 'a', type: 'string' }, medWith(pick)]), { config: { validation: true } });
     const offered = () => [...el.querySelectorAll('[data-preview-id="pick"] input[type="radio"]:not([disabled])')].length;
     const mark = () => el.querySelector('[data-preview-id="pick"] .icon-ok, [data-preview-id="pick"] .icon-fail').className;
     expect([offered(), mark()]).toEqual([1, 'icon-fail']);
@@ -426,7 +426,7 @@ describe('a repeating question with sub-items', () => {
   it('updates the constraint mark alone when an outside answer changes', async () => {
     const rule = { url: 'http://hl7.org/fhir/StructureDefinition/questionnaire-constraint', extension: [{ url: 'key', valueId: 'k' }, { url: 'severity', valueCode: 'error' },
       { url: 'human', valueString: 'a first' }, { url: 'expression', valueString: "%resource.item.where(linkId='a').answer.exists()" }] };
-    const { el } = await mount(Q([{ linkId: 'a', type: 'string' }, medWith({ linkId: 'd', type: 'string', extension: [rule] })]), { validation: true });
+    const { el } = await mount(Q([{ linkId: 'a', type: 'string' }, medWith({ linkId: 'd', type: 'string', extension: [rule] })]), { config: { validation: true } });
     const mark = () => el.querySelector('[data-preview-id="d"] .icon-ok, [data-preview-id="d"] .icon-fail').className;
     expect(mark()).toBe('icon-fail');
     await type(all(el, 'a')[0], 'y');
@@ -439,7 +439,7 @@ describe('a repeating question with sub-items', () => {
     const radio = { url: 'http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl', valueCodeableConcept: { coding: [{ code: 'radio-button' }] } };
     const d = kind === 'constraint' ? { linkId: 'd', type: 'string', extension: [rule] }
       : { linkId: 'd', type: 'choice', extension: [expr('answerExpression', "'A' | %resource.item.where(linkId='a').answer.value"), radio] };
-    const { el } = await mount(Q([{ linkId: 'a', type: 'string' }, { linkId: 'g', type: 'group', repeats: true, item: [d] }]), { validation: true });
+    const { el } = await mount(Q([{ linkId: 'a', type: 'string' }, { linkId: 'g', type: 'group', repeats: true, item: [d] }]), { config: { validation: true } });
     const shown = () => (kind === 'constraint' ? el.querySelector('[data-preview-id="d"] .icon-ok, [data-preview-id="d"] .icon-fail').className
       : el.querySelectorAll('[data-preview-id="d"] input[type="radio"]').length);
     const before = shown();

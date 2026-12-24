@@ -83,6 +83,7 @@ export class QuestionnaireRenderer {
     rc.showNavBtn  = !!config.navButton;
     rc.showExplain = !!config.explain;
 
+    this._session.terminology = this._terminology; // controls that search use this widget's server
     this._renderer = new PreviewForm({
       session:     this._session,
       rc,

@@ -6,7 +6,7 @@ import { NODE_REGISTRY } from './registry.js';
 import { BaseNode, createWrap } from './base-node.js';
 import { createCustomSelect } from '../ui/custom-select.js';
 import { createRefSearchAutocomplete } from '../ui/ref-search.js';
-import { refTypeMismatch, parseRelativeRef } from '../fhir/form-checks.js';
+import { refTypeMismatch, parseRelativeRef, resourceName } from '../fhir/form-checks.js';
 import { referenceTypesOf } from '../fhir/reference-types.js';
 
 const FHIR_R4_RESOURCES = [
@@ -54,7 +54,7 @@ export class ReferenceNode extends ItemNode {
     const current  = getValue(node.id);
     const existing = current ? (current.reference || '') : '';
     const rel      = parseRelativeRef(existing);
-    const initType = rel ? rel.type : (node.referenceResource || '');
+    const initType = rel ? rel.type : (resourceName(current?.type) || node.referenceResource || '');
     const initId   = rel ? rel.id : existing; // an absolute, urn: or #contained reference is shown whole
 
     const allowed = referenceTypesOf(node);
@@ -75,7 +75,9 @@ export class ReferenceNode extends ItemNode {
 
     const idInput = document.createElement('input');
     idInput.type        = 'text';
-    idInput.placeholder = ctx.fhirBase ? 'search or enter id' : 'id';
+    // an answer given by identifier has no id to show: say what it holds
+    const identifier = existing ? '' : current?.identifier?.value;
+    idInput.placeholder = identifier ? `identifier ${identifier}` : ctx.fhirBase ? 'search or enter id' : 'id';
     idInput.value       = initId;
     idInput.className   = 'ref-id-input';
 
