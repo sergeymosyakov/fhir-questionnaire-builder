@@ -165,7 +165,7 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           # Human-written notes (docs/releases/widget/<semver>.md), then the fixed assets / quick start text.
-          { cat "docs/releases/widget/$SEMVER.md"; echo; cat .github/release-notes-widget.md; } > /tmp/notes.md
+          { cat "docs/releases/widget/$SEMVER.md"; echo; sed "s/__TAG__/$TAG/g" .github/release-notes-widget.md; } > /tmp/notes.md
           gh release create "$TAG" \
             dist/questionnaire-widget.js \
             dist/questionnaire-widget.global.js \

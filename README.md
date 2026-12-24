@@ -45,7 +45,7 @@ shell, no iframe, no framework.
 ```
 
 - **Full guide & API reference:** [WIDGET.md](WIDGET.md)
-- **Use via CDN (no install):** `https://cdn.jsdelivr.net/npm/@sergeymosyakov/questionnaire-widget@1.0.18/questionnaire-widget.js` (+ `.css`)
+- **Use via CDN (no install):** `https://cdn.jsdelivr.net/npm/@sergeymosyakov/questionnaire-widget@1.0.19/questionnaire-widget.js` (+ `.css`), with [the libraries your page loads](WIDGET.md#libraries-your-page-loads)
 - **Download the bundle:** [GitHub Releases](https://github.com/sergeymosyakov/fhir-questionnaire-builder/releases)
 - **Live demo:** [fhirbuilder.com/widget-demo.html](https://fhirbuilder.com/widget-demo.html) — three isolated widgets + a custom “Export FHIR R4” button
 

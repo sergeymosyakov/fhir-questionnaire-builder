@@ -31,16 +31,30 @@ page and get a live, fillable form that runs the SDC logic (enableWhen,
 
 ## Install
 
+### Libraries your page loads
+
+The widget uses three libraries from your page. Without fhirpath, calculations and
+FHIRPath rules (conditions, initial values, constraints) do not run, and a broken
+constraint passes; without DOMPurify (and marked), rich text is shown as
+plain text. These are the copies the widget is tested with:
+
+```html
+<script src="https://cdn.jsdelivr.net/gh/sergeymosyakov/fhir-questionnaire-builder@widget-v1.0.19/lib/fhirpath.min.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/sergeymosyakov/fhir-questionnaire-builder@widget-v1.0.19/lib/fhirpath.r4.min.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/sergeymosyakov/fhir-questionnaire-builder@widget-v1.0.19/lib/dompurify.min.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/sergeymosyakov/fhir-questionnaire-builder@widget-v1.0.19/lib/marked.min.js"></script>
+```
+
 ### Fastest: CDN (no install, no auth)
 
-Load the widget straight from [jsDelivr](https://www.jsdelivr.com/), which serves
+Load it straight from [jsDelivr](https://www.jsdelivr.com/), which serves
 the published npm package, pinned to a version — nothing to download, no install,
 no token:
 
 ```html
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@sergeymosyakov/questionnaire-widget@1.0.18/questionnaire-widget.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@sergeymosyakov/questionnaire-widget@1.0.19/questionnaire-widget.css">
 <script type="module">
-  import { QuestionnaireRenderer } from 'https://cdn.jsdelivr.net/npm/@sergeymosyakov/questionnaire-widget@1.0.18/questionnaire-widget.js';
+  import { QuestionnaireRenderer } from 'https://cdn.jsdelivr.net/npm/@sergeymosyakov/questionnaire-widget@1.0.19/questionnaire-widget.js';
   // …
 </script>
 ```
@@ -48,10 +62,10 @@ no token:
 Or the classic global build (`window.FhirQuestionnaireWidget`):
 
 ```html
-<script src="https://cdn.jsdelivr.net/npm/@sergeymosyakov/questionnaire-widget@1.0.18/questionnaire-widget.global.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@sergeymosyakov/questionnaire-widget@1.0.19/questionnaire-widget.global.js"></script>
 ```
 
-> Pin to a specific version (the latest is `1.0.18`; see the [Releases](https://github.com/sergeymosyakov/fhir-questionnaire-builder/releases) page) for stability; jsDelivr caches immutably. These are the same files as in the GitHub Release (the repository does not keep built bundles, so do not load them through `cdn.jsdelivr.net/gh/…`; existing tags carry an old copy).
+> Pin to a specific version (the latest is `1.0.19`; see the [Releases](https://github.com/sergeymosyakov/fhir-questionnaire-builder/releases) page) for stability; jsDelivr caches immutably. These are the same files as in the GitHub Release (the repository does not keep built bundles, so do not load them through `cdn.jsdelivr.net/gh/…`; existing tags carry an old copy).
 
 > **Size:** the bundle is about 4 MB, because the CQL engine used for `text/cql-identifier` initial values is inlined (the build does not split code). It is a single file you load once, and browsers cache it.
 
@@ -70,6 +84,7 @@ page and self-host them. Each release contains:
 Verify the download with the `SHA256SUMS.txt` published alongside the assets.
 
 ```html
+<!-- and the library scripts: see "Libraries your page loads" -->
 <link rel="stylesheet" href="questionnaire-widget.css">
 <script type="module">
   import { QuestionnaireRenderer } from './questionnaire-widget.js';
@@ -85,6 +100,7 @@ Published to npm with each widget release (the GitHub Release is the primary cha
 npm install @sergeymosyakov/questionnaire-widget
 ```
 ```js
+// your page also provides the libraries: see "Libraries your page loads"
 import { QuestionnaireRenderer } from '@sergeymosyakov/questionnaire-widget';
 import '@sergeymosyakov/questionnaire-widget/css';
 ```
@@ -113,6 +129,7 @@ Reference it from a Razor/HTML page — the assets are served under
 `_content/FhirQuestionnaireWidget/`:
 
 ```html
+<!-- and the library scripts: see "Libraries your page loads" -->
 <link rel="stylesheet" href="_content/FhirQuestionnaireWidget/questionnaire-widget.css">
 <script type="module">
   import { QuestionnaireRenderer } from '/_content/FhirQuestionnaireWidget/questionnaire-widget.js';
@@ -129,6 +146,7 @@ Reference it from a Razor/HTML page — the assets are served under
 ## Quick start
 
 ```html
+<!-- and the library scripts: see "Libraries your page loads" -->
 <link rel="stylesheet" href="questionnaire-widget.css">
 <div id="form"></div>
 
@@ -222,7 +240,7 @@ Subscribe with `widget.on(name, cb)`:
 | `language-changed` | `string` (lang) | The active language changes. |
 | `render` | — | The form re-renders. |
 | `info` | `string` | `populate()`/`structureMapPopulate()` succeeded. |
-| `error` | `string` | `populate()`/`structureMapPopulate()` failed (e.g. `fhirBaseUrl` not set), the preview could not be built or rendered, or the `questionnaire` passed to the constructor could not be loaded (the event fires after the constructor returns, so register the listener right after `new QuestionnaireRenderer(…)`). Nothing is shown for a populate failure unless you listen; a load failure also shows the loader's own error dialog on the page, as before. |
+| `error` | `string` | `populate()`/`structureMapPopulate()` failed (e.g. `fhirBaseUrl` not set), the preview could not be built or rendered, or the `questionnaire` passed to the constructor could not be loaded, as when `setResponse()` or the `response` option gets a response that cannot be read (for the constructor the event fires after the constructor returns, so register the listener right after `new QuestionnaireRenderer(…)`). Nothing is shown for a populate failure unless you listen; a load failure also shows the loader's own error dialog on the page, as before. |
 
 ---
 
@@ -300,7 +318,8 @@ wrapping element to re-theme (e.g. `--c-primary`, `--c-border`, `--c-surface`).
 ## Browser support & dependencies
 
 - Modern evergreen browsers (ES2020 modules).
-- The ESM/global bundles include their runtime dependencies (FHIRPath, DOMPurify,
-  marked) — no extra `<script>` tags needed.
+- The bundles do **not** contain FHIRPath, DOMPurify or marked: your page loads them
+  as `<script>` tags before the widget (see [Libraries your page loads](#libraries-your-page-loads)).
+  The CQL engine is included.
 - No network calls unless you set `fhirBaseUrl` (reference search / `$populate`)
   or use terminology expansion.
