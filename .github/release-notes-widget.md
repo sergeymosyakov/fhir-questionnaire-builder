@@ -10,8 +10,14 @@ Embeddable **FHIR R4 QuestionnaireRenderer** — the builder's right-side runtim
 
 ## Quick start
 ```html
+<!-- the widget uses these from your page -->
+<script src="https://cdn.jsdelivr.net/gh/sergeymosyakov/fhir-questionnaire-builder@__TAG__/lib/fhirpath.min.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/sergeymosyakov/fhir-questionnaire-builder@__TAG__/lib/fhirpath.r4.min.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/sergeymosyakov/fhir-questionnaire-builder@__TAG__/lib/dompurify.min.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/sergeymosyakov/fhir-questionnaire-builder@__TAG__/lib/marked.min.js"></script>
 <link rel="stylesheet" href="questionnaire-widget.css">
 <div id="form"></div>
+<button id="save">Save</button>
 <script type="module">
   import { QuestionnaireRenderer } from './questionnaire-widget.js';
   const questionnaire = await (await fetch('my-questionnaire.json')).json();
