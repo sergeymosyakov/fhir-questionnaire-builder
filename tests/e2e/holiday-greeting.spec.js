@@ -2,6 +2,7 @@
 // data-testid registry:
 //   preview-placeholder            the "no questionnaire loaded" card
 //   preview-placeholder-greeting   the tree and greeting inside it
+//   empty-widget                   the host this spec creates for an empty widget
 // ─────────────────────────────────────────────────────────────────────────────
 import { test, expect } from '@playwright/test';
 import { freshStart } from './helpers/builder.js';
@@ -11,11 +12,12 @@ test('the embedded widget never shows it', async ({ page }) => {
   await page.goto('/widget-demo.html');
   await page.evaluate(async () => {
     const { QuestionnaireRenderer } = await import('/js/renderer/index.js');
-    const host = Object.assign(document.createElement('div'), { id: 'empty-widget' });
+    const host = document.createElement('div');
+    host.dataset.testid = 'empty-widget';
     document.body.appendChild(host);
     new QuestionnaireRenderer(host, { questionnaire: { resourceType: 'Questionnaire', status: 'draft', item: [] } });
   });
-  const widget = page.locator('#empty-widget'); // the sanctioned preview exception: the widget has no testids of its own
+  const widget = page.getByTestId('empty-widget');
   await expect(widget.getByTestId('preview-placeholder')).toBeVisible();
   await expect(widget.getByTestId('preview-placeholder-greeting')).toHaveCount(0);
 });
