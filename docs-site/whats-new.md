@@ -1,0 +1,75 @@
+# What's new
+
+Notable new features and fixes, newest first. Small changes are not listed.
+
+## 25 December 2026
+
+- **Exported XLSForm files open in ODK and KoboToolbox** even when a question name has a space or a dot, or a question has no text. Text with an apostrophe in a condition no longer breaks the file.
+- **XLSForm and ODM keep the form details**, such as description, publisher and status, and read them back.
+- **Visibility expressions are exported to XLSForm** when ODK would show the question in the same cases; otherwise the export report names the question.
+- The save menu item is now **Questionnaire as…**, followed by the choice of format.
+
+## 24 December 2026
+
+- Fixes after a full review: the **preview** keeps each answer where it belongs, and **REDCap, XLSForm and ODM** keep more of your conditions, formulas, names and cells.
+- Security fixes: loaded rich text and formula-like cells in a REDCap export are made harmless.
+- Two changes you may notice: a new question ID applies when you leave the field, and arithmetic on a text answer is now reported as an error.
+
+## 23 December 2026
+
+- Fixes after a full review: loading and saving **FHIR** keeps your content, and undo, autosave and cloud save no longer lose work.
+- Security fixes: a crafted link can no longer sign you into someone else's account, and tokens and keys stay with their own server. Sign-in lets you pick the GitHub account.
+- XLSForm and ODM export can **keep the original questionnaire inside the file**, so that loading an unedited file gives it back whole.
+- **REDCap** field notes and the action tags `@HIDDEN`, `@READONLY`, `@DEFAULT`, `@TODAY` and `@CHARLIMIT`, and **ODM** help texts and question codes, are read and written.
+- The **number of entries** of a repeating group can be calculated.
+
+## 22 December 2026
+
+- **XLSForm** import and export understand much more: pictures, sound and video, filtered choices, translations, date arithmetic, conditional required and read-only.
+- **Read-only when**: a question can be locked by a condition.
+- Messages of validation rules can be **translated**.
+- **Repeating groups**: a condition or a rule reads the answers of its own entry.
+
+## 21 December 2026
+
+- **Import and export XLSForm** (ODK and KoboToolbox) workbooks.
+
+## 18 December 2026
+
+- A calculated or initial value that **fails** is now shown on the form.
+
+## 9 December 2026
+
+- A new **elements where…** block in the expression builder.
+
+## 7 December 2026
+
+- **Form Check** got a Structure tab, a round-trip check and item rules for each FHIR version.
+
+## 26 November 2026
+
+- A new **[Form Check](https://fhirbuilder.com/questionnaire-check.html)** page checks any Questionnaire: it looks for results no answers can produce, and compares an edited form with a saved reference.
+
+## 25 November 2026
+
+- **Check my form** in the builder tries generated answers on every calculation and lists results that no answers can produce, with a report to print or save as CSV.
+
+## 24 November 2026
+
+- **Repeat over answers** in the expression builder: count, list or join the answers of a repeating question.
+
+## 16 November 2026
+
+- The **visual expression builder** opens many more formulas as blocks, including every calculation shipped with the builder.
+
+## 13 November 2026
+
+- New screening **[templates](https://fhirbuilder.com/templates.html)** (PC-PTSD-5, GDS-15, ASQ), and a link from a template page that opens it in the builder.
+
+## 6 November 2026
+
+- More **scale templates** (Glasgow, Apgar, qSOFA, CHA2DS2-VASc, Charlson), template categories and a page for each template.
+
+## 5 November 2026
+
+- **Templates** for clinical scales and calculators, and a public **[calculation gallery](https://fhirbuilder.com/gallery.html)** with sources.

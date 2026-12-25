@@ -10,7 +10,7 @@ const json = (o) => JSON.stringify(o, null, 2).replace(/</g, '\\u003c');
 // Internal links shared by every generated page: gives each public page crawlable inbound links.
 const SITE_LINKS = [
   ['index.html', 'Builder'], ['templates.html', 'Templates'], ['gallery.html', 'Calculation gallery'],
-  ['docs.html', 'Documentation'], ['questionnaire-check.html', 'Form Check'], ['help.html', 'FHIR field reference'], ['widget-demo.html', 'Embeddable widget'],
+  ['docs.html', 'Documentation'], ['questionnaire-check.html', 'Form Check'], ['help.html', 'FHIR field reference'], ['widget-demo.html', 'Embeddable widget'], ['whats-new.html', 'What\'s new'],
 ];
 // Site links at the foot of the hub pages (nested pages rely on their breadcrumb). The powered-by / authors lines (branding.js) are not shown yet.
 export function siteFooter(root = '') {

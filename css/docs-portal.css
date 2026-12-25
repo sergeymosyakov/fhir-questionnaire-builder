@@ -73,6 +73,7 @@ html, body {
 
 .doc-main { min-width: 0; padding: 20px; }
 .doc-content { max-width: 780px; }
+.doc-main--news .doc-content { margin: 0 auto; }
 .doc-content:focus { outline: none; }
 
 .doc-toc {

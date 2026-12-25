@@ -6,6 +6,7 @@ import { COPYRIGHT_HTML, AUTHORS } from '../js/core/copyright.js';
 
 const read = (name) => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const PUBLIC = [
+  'whats-new.html',
   'help.html', 'docs.html', 'gallery.html', 'templates.html', 'widget-demo.html', 'questionnaire-check.html', 'settings.html', 'questionnaire-docs.html',
   ...readdirSync(new URL('../guide/', import.meta.url)).map((f) => `guide/${f}`),
   ...readdirSync(new URL('../templates/', import.meta.url)).filter((f) => f.endsWith('.html')).map((f) => `templates/${f}`),

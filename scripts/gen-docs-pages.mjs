@@ -1,6 +1,6 @@
 // Regenerates guide/<id>.html (crawlable twins of the docs-viewer pages), the static sidebar links in docs.html and the static rows of help.html, the shared brand mark and site footer of the hand-authored pages; adds missing sitemap entries.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { renderDocMarkdown, renderGuidePage, renderNavHtml } from '../js/fhir/docs-pages.js';
+import { renderDocMarkdown, renderGuidePage, renderNavHtml, renderNewsPage } from '../js/fhir/docs-pages.js';
 import { siteFooter } from '../js/fhir/static-page.js';
 import { brandLinkHtml } from '../js/core/branding.js';
 import { withStaticRows } from '../js/fhir/help-rows.js';
@@ -17,6 +17,8 @@ mkdirSync(path('guide/'), { recursive: true });
 for (const page of pages) {
   writeFileSync(path(`guide/${page.id}.html`), renderGuidePage(manifest, page, renderDocMarkdown(readFileSync(path(`docs-site/pages/${page.file}`), 'utf8'), fileToId)));
 }
+
+writeFileSync(path('whats-new.html'), renderNewsPage(renderDocMarkdown(readFileSync(path('docs-site/whats-new.md'), 'utf8'), fileToId)));
 
 // docs.html: crawlable sidebar links that the viewer replaces once its script runs.
 const docs = readFileSync(path('docs.html'), 'utf8');
@@ -37,5 +39,6 @@ for (const file of ['widget-demo.html', 'questionnaire-check.html', 'docs.html',
 writeFileSync(path('help.html'), decorate(withStaticRows(readFileSync(path('help.html'), 'utf8'))));
 
 ensureSitemapUrls(path('sitemap.xml'), pages.map((p) => `https://fhirbuilder.com/guide/${p.id}.html`), { priority: '0.7' });
+ensureSitemapUrls(path('sitemap.xml'), ['https://fhirbuilder.com/whats-new.html'], { priority: '0.6', changefreq: 'weekly' });
 ensureSitemapUrls(path('sitemap.xml'), ['https://fhirbuilder.com/widget-demo.html'], { priority: '0.7' });
 ensureSitemapUrls(path('sitemap.xml'), ['https://fhirbuilder.com/questionnaire-check.html'], { priority: '0.8' });
