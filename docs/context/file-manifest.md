@@ -326,6 +326,7 @@ Split out of `docs/CONTEXT.md` (see that file for the rest of the architecture d
 | `js/fhir/converters/xlsform/parse.js` | `parseXlsform(bytes) → { survey, choices, settings, properties }` |
 | `js/fhir/converters/xlsform/metadata.js` | `propertiesOf(q)` / `applyProperties(q, properties, issues)` — form metadata ↔ custom document properties `fhir.<field>` |
 | `js/fhir/converters/xlsform/types.js` | XLSForm row type ↔ FHIR item type classification |
+| `js/fhir/converters/xlsform/relevant.js` | `relevantFromFhirPath` — FHIRPath condition → XLSForm `relevant`, only where both show the question in the same cases |
 | `js/fhir/converters/xlsform/expr.js` | XLSForm (XPath subset) expression parser → `toEnableWhen` / `toFhirPath` |
 | `js/fhir/converters/xlsform/lang.js` | `langCode(suffix)` / `langColumn(col)` — the BCP 47 code of a translation column (`label::French (fr)` → `fr`) |
 | `js/fhir/converters/xlsform/media.js` | `mediaOf(row)` / `contentTypeOf(kind, file)` / `columnFor(contentType)` — the media columns of a row and the MIME type of a file name |
@@ -512,6 +513,7 @@ Split out of `docs/CONTEXT.md` (see that file for the rest of the architecture d
 | `tests/xlsform-expr.test.js` | Unit tests — XLSForm expression → enableWhen / FHIRPath |
 | `tests/xlsform-to-fhir.test.js` | Unit tests — XLSForm → FHIR mapping, validation |
 | `tests/xlsform-roundtrip.test.js` | Unit tests — XLSForm ↔ FHIR round trip through the builder, export fallbacks, compatibility validator |
+| `tests/xlsform-relevant-from-fhirpath.test.js` | Unit tests — translated `relevant` evaluated against the FHIRPath on every answered/unanswered combination |
 | `tests/xlsform-expressions.test.js` | Unit tests — XLSForm expressions: generated FHIRPath evaluated with fhirpath.js, `relevant` → `enableWhenExpression`, `repeat_count`, expression defaults, export of stored data |
 | `tests/redcap-branching.test.js` | Unit tests — REDCap branching logic ↔ FHIR `enableWhen` |
 | `tests/redcap-compat.test.js` | Unit tests — REDCap compatibility validator |

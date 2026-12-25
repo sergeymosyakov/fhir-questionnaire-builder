@@ -71,6 +71,13 @@ FHIR:
   over all entries of another repeat is). A condition that
   uses a function with no equivalent (for example `decimal-date-time`) is kept as text
   and reported: the question is always shown.
+- **Conditions on export** — "show when" rules are written as `relevant`. A condition
+  written as an expression (an "enable when" expression) is written as `relevant` too when
+  XLSForm would show the question in exactly the same cases: comparisons of an answer with
+  a value, "is answered", "includes this option", joined by `and`, `or` and `not`. It may
+  look longer than what you typed, for example `${age} != '' and ${age} != 5`, because
+  XLSForm treats a missing answer differently. Anything else (`%variables`, arithmetic,
+  comparing two answers) is not exported, and the report names the question.
 - **Calculations (`calculation`)** — arithmetic over other numeric answers, `round`,
   `if`, `min`/`max`, `today()` (also `today() + 7` or `${visit} - 30`, a date plus or
   minus a whole number of days, and the days between two dates), text functions (`concat`, `substr`, `string-length`,
