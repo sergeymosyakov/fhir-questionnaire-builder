@@ -31,8 +31,8 @@ the same configuration.
 ## Sharing your work
 
 There is no public share-link feature — cloud storage is personal. To share a
-questionnaire with someone else, export it as **📄 Questionnaire · FHIR JSON** from
-the **Save** menu and send them the file; they can open it with
+questionnaire with someone else, export it with **Save ▾ → 📄 Questionnaire as…**
+(a FHIR JSON format) and send them the file; they can open it with
 **Questionnaires ▾ → 📂 From file…** (see [Import & round-trip](import-roundtrip.md)).
 
 ## Without an account

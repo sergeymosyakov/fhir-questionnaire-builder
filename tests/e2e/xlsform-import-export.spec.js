@@ -1,5 +1,5 @@
 // ── E2E: XLSForm import & export ──────────────────────────────────────────────
-// Import: Questionnaires ▾ → From file… → XLSForm (.xlsx). Export: Save ▾ → Questionnaire · FHIR JSON → XLSForm.
+// Import: Questionnaires ▾ → From file… → XLSForm (.xlsx). Export: Save ▾ → Questionnaire as… → XLSForm.
 //
 // Run: npx playwright test tests/e2e/xlsform-import-export.spec.js
 //
@@ -7,7 +7,7 @@
 //   load-fhir-btn / load-from-file-item   Questionnaires ▾ menu and its "From file…" item
 //   loadFormatModal / loadFormatModalApply / load-format-select   format picker, "Choose file…", its select
 //   fhir-file-input        hidden file input for FHIR JSON
-//   export-btn / export-quest-item        Save ▾ menu and its "Questionnaire…" item
+//   export-btn / export-quest-item        Save ▾ menu and its "Questionnaire as…" item
 //   saveFormatModal / saveFormatModalApply / save-format-select   export picker, Export, its select
 //   validateModal / validateModalTitle / validateModalBody / validateModalClose / validate-export-btn   report dialog
 //   prompt-save            "Save" in the filename prompt
@@ -221,6 +221,14 @@ test.describe('XLSForm import', () => {
 });
 
 test.describe('XLSForm export', () => {
+  test('the Save menu item says a format is chosen next', async ({ page }) => {
+    await start(page);
+    await loadFixtureFile(page, SAMPLE_FHIR);
+    await openDropdownItem(page, 'export-btn', 'export-quest-item');
+    const item = page.getByTestId('export-quest-item');
+    await expect(item).toContainText('Questionnaire as…');
+  });
+
   test('the sample exports to a workbook that carries the form', async ({ page }) => {
     await start(page);
     await loadFixtureFile(page, SAMPLE_FHIR);

@@ -1,10 +1,10 @@
 // ── E2E: CDISC ODM import & export ────────────────────────────────────────────
-// Import: Questionnaires ▾ → From file… → CDISC ODM (.xml). Export: Save ▾ → Questionnaire → CDISC ODM.
+// Import: Questionnaires ▾ → From file… → CDISC ODM (.xml). Export: Save ▾ → Questionnaire as… → CDISC ODM.
 //
 // data-testid registry:
 //   load-fhir-btn / load-from-file-item   Questionnaires ▾ menu and its "From file…" item
 //   loadFormatModal / loadFormatModalApply / load-format-select   format picker, "Choose file…", its select
-//   export-btn / export-quest-item        Save ▾ menu and its "Questionnaire…" item
+//   export-btn / export-quest-item        Save ▾ menu and its "Questionnaire as…" item
 //   saveFormatModal / saveFormatModalApply / save-format-select   export picker, Export, its select
 //   validateModal / validateModalTitle / validateModalBody / validate-export-btn   report dialog
 //   prompt-save            "Save" in the filename prompt

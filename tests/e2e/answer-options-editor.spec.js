@@ -19,7 +19,7 @@
 //   opt-prefix-{i}      Prefix input for row i
 //   opt-rm-{i}          Remove button for row i
 //   export-btn          toolbar Export dropdown
-// export-quest-item    "Questionnaire…" item in export dropdown (opens saveFormatModal)
+// export-quest-item    "Questionnaire as…" item in export dropdown (opens saveFormatModal)
 //   opt-editor-empty     empty-state message of the answer options editor
 // ─────────────────────────────────────────────────────────────────────────────
 

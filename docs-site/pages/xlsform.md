@@ -124,7 +124,7 @@ with the form, so they survive a trip through the builder and back out to XLSFor
 
 ## Exporting to an XLSForm
 
-Open **Save ▾ → Questionnaire · FHIR JSON**, choose the format **XLSForm — ODK /
+Open **Save ▾ → Questionnaire as…**, choose the format **XLSForm — ODK /
 KoboToolbox (.xlsx)**, and download. Before the file is produced, a **compatibility report** runs
 and lists what XLSForm cannot hold exactly, so you can decide whether to adjust the
 form or accept the loss. For example:

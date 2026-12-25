@@ -46,7 +46,8 @@ export it again.
 
 Use the **Save ▾** menu to download FHIR JSON:
 
-- **📄 Questionnaire · FHIR JSON** — the questionnaire itself.
+- **📄 Questionnaire as…** — the questionnaire itself; pick a FHIR JSON
+  format in the dialog.
 - **📋 QuestionnaireResponse · FHIR JSON** — the current answers as a response.
 - **🧪 Observations · FHIR JSON Bundle**, **🧩 Definition Extract · FHIR JSON
   Bundle**, and **🗺️ StructureMap Extract · FHIR JSON Bundle** — extracted

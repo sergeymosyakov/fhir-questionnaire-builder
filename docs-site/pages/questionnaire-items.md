@@ -67,7 +67,7 @@ Beyond type, each item can carry:
 The left-panel tree *is* the `Questionnaire.item` array. Reordering, nesting and
 renumbering items in the builder rewrites that structure directly, and the
 right-hand preview re-renders the live form from it on every edit. Export at any
-time via **Save ▾ → Questionnaire · FHIR JSON**.
+time via **Save ▾ → Questionnaire as…**.
 
 ---
 

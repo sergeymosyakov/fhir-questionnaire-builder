@@ -71,8 +71,8 @@ and check the generated FHIR in **{} FHIR JSON** mode. See
 
 ## 7. Export
 
-When you're happy, open **Save ▾** and choose **📄 Questionnaire · FHIR JSON** to
-download the `Questionnaire`. The same menu can also export a filled-in
+When you're happy, open **Save ▾** and choose **📄 Questionnaire as…** to
+download the `Questionnaire` (pick a FHIR JSON format in the dialog). The same menu can also export a filled-in
 `QuestionnaireResponse` and extracted resource bundles.
 
 ---

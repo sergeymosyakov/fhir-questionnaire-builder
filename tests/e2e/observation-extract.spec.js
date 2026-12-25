@@ -21,7 +21,7 @@
 // ── data-testid registry ─────────────────────────────────────────────────────
 //   export-btn              Save ▾ dropdown trigger
 //   export-obs-item         "Observations · transaction Bundle" menu item
-//   export-quest-item       "Questionnaire…" menu item (for round-trip test)
+//   export-quest-item       "Questionnaire as…" menu item (for round-trip test)
 //   saveFormatModalApply    Apply button in save-format modal
 //   prompt-save             Confirm button in filename prompt dialog
 //   action-states           States action link on item nodes

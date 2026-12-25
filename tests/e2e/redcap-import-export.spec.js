@@ -14,7 +14,7 @@
 //   fhir-file-input        hidden <input type=file> for JSON files
 //   redcap-csv-input       hidden <input type=file> for CSV files
 //   export-btn             "⬇ Save ▾" dropdown trigger
-//   export-quest-item      "Questionnaire…" menu item (opens save format modal)
+//   export-quest-item      "Questionnaire as…" menu item (opens save format modal)
 //   saveFormatModal        save format picker modal backdrop
 //   saveFormatModalApply   "Export" button
 //   saveFormatModalCancel  Cancel button
@@ -135,7 +135,7 @@ test.describe('REDCap CSV import', () => {
 // ── Tests: REDCap Export ──────────────────────────────────────────────────────
 
 test.describe('REDCap CSV export', () => {
-  test('save format modal opens on "Questionnaire…" click', async ({ page }) => {
+  test('save format modal opens on "Questionnaire as…" click', async ({ page }) => {
     await freshStart(page);    // export-btn is hidden until a questionnaire is loaded/started
     await clickAddRootGroup(page);    await openDropdownItem(page, 'export-btn', 'export-quest-item');
     await expect(page.getByTestId('saveFormatModal')).toBeVisible();
@@ -149,7 +149,7 @@ test.describe('REDCap CSV export', () => {
     await loadFHIRJSON(page, SAMPLE_FHIR);
     await expect(page.locator('[data-node-id]').first()).toBeVisible({ timeout: 10_000 });
 
-    // Open Save → Questionnaire… → select REDCap format → Export
+    // Open Save → Questionnaire as… → select REDCap format → Export
     const [download] = await Promise.all([
       page.waitForEvent('download', { timeout: 12_000 }),
       (async () => {
