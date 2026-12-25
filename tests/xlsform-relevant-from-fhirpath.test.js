@@ -14,6 +14,11 @@ const TYPES = {
 };
 for (const q of Object.values(TYPES)) Object.assign(q, { codes: q.codes ?? [''], parents: [], chain: [] });
 TYPES.in = { type: 'integer', codes: [''], parents: ['g'], chain: [] };
+TYPES.sub = { type: 'integer', codes: [''], parents: ['s'], chain: [] };
+TYPES.u = { type: 'url', codes: [''], parents: [], chain: [] };
+TYPES.ack = { type: 'boolean', ack: true, codes: [''], parents: [], chain: [] };
+TYPES.vs = { type: 'choice', codes: [], parents: [], chain: [] };
+TYPES.x = { type: 'choice', codes: ['1', 'na'], parents: [], chain: [] };
 TYPES.rep = { type: 'integer', codes: [''], parents: ['r'], chain: ['r'], inRepeat: true };
 const ctx = { typeOf: (id) => TYPES[id], repeatChain: [] };
 const made = (e) => relevantFromFhirPath(e, fp, ctx);
@@ -118,6 +123,8 @@ describe('relevantFromFhirPath', () => {
     expect(made(`(${num('n')} > 5 or ${num('n')} < 1) and ${A('b')}.value`)).toBe("(${n} > 5 or ${n} < 1) and ${b} = 'yes'");
     expect(made(`%resource.item.where(linkId='g').item.where(linkId='in').answer.value = 1`)).toBe('${in} = 1');
     expect(made(`${A('s')}.value = 'it\\'s'`)).toBe('${s} = "it\'s"');
+    expect(made(`${A('u')}.value = 'http://a'`)).toBe("${u} = 'http://a'");
+    expect(made(`%resource.item.where(linkId='s').answer.item.where(linkId='sub').answer.value = 1`)).toBe('${sub} = 1');
   });
 
   it.each([
@@ -127,6 +134,13 @@ describe('relevantFromFhirPath', () => {
     `${A('c')}.value = 'a'`, `${A('o')}.first().valueCoding.code = 'a'`, `${A('t')}.value > @2020-01-01`,
     `${A('s')}.value = 'a\\nb'`, `${A('s')}.value = 'a\\'b"c'`, `item.where(linkId='n').answer.exists()`,
     `%resource.item.where(linkId='in').answer.value = 1`, `${A('rep')}.value = 1`, `${num('n')} ~ 5`, '((',
+    `(${A('n')}.value.combine('').first() > 5).not()`, `${A('s')}.value.trim() = 'x'`, `${A('s')}.value.toDecimal() = 5`,
+    `${A('s')}.value.code = 'x'`, `${A('b')}.value.toDecimal() = true`, `${A('vs')}.value = 'a'`, `${A('vs')}.first().valueString = 'a'`,
+    `${A('u')}.first().valueString = 'x'`, `${A('u')}.first().valueString.exists()`, `'b' in ${A('m')}.first().valueCoding.code`,
+    `'b' in ${A('m')}.valueCoding.code.combine('').first()`, `${A('x')}.valueCoding.code.toDecimal() != 1`, `${A('sub')}.value = 5`,
+    `%resource.item.where(linkId='g').answer.item.where(linkId='in').answer.value = 5`, `%resource.item.where(linkId='s').item.where(linkId='sub').answer.value = 1`,
+    `%resource.repeat(item).where(linkId.substring(1) = 'n').answer.value = 5`, `%resource.repeat(item.where(false)).where(linkId = 'n').answer.value = 5`,
+    `${A('ack')}.exists()`,
   ])('leaves %s alone', (expression) => {
     expect(made(expression)).toBeNull();
   });
@@ -148,8 +162,10 @@ describe('export of a hand-written enableWhenExpression', () => {
     expect(row.relevant).toBe('${n} > 5');
     expect(issues).toEqual([]);
   });
-  it('joins it with the enableWhen rules', () => {
-    expect(run({ enableWhen: [rule], extension: [ewe(`${num('n')} > 5`)] }).row.relevant).toBe('(${n} < 9) and (${n} > 5)');
+  it('writes only the enableWhen rules when both are there: the builder reads those', () => {
+    const { row, issues } = run({ enableWhen: [rule], extension: [ewe(`${num('n')} > 5`)] });
+    expect(row.relevant).toBe('${n} < 9');
+    expect(issues.map((i) => i.message).join()).toMatch(/beside enableWhen rules/);
   });
   it('warns when it has no XLSForm form', () => {
     const { row, issues } = run({ extension: [ewe('%age > 5')] });

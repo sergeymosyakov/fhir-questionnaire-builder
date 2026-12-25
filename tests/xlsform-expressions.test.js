@@ -587,7 +587,7 @@ describe('export against stored data', () => {
     const out = [];
     const r = rowsToObjects(toSheets(q, { issues: out }).survey).rows.find((x) => x.name === 'b');
     expect(r.relevant).toBe('${a} = 7');
-    expect(out.some((i) => i.nodeId === 'b' && /cannot express the same way/.test(i.message))).toBe(true);
+    expect(out.some((i) => i.nodeId === 'b' && /beside enableWhen rules/.test(i.message))).toBe(true);
   });
   it('a required column set to no on a repeat with a fixed count gets the implied required, exported as nothing', () => {
     const { q } = conv([['begin repeat', 'g', 'G', 'no', '', '', '', '2'], ['text', 'x', 'X'], ['end repeat']]);

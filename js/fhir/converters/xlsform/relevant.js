@@ -1,6 +1,7 @@
 // ── FHIRPath condition → XLSForm `relevant`, only where it gives the same answer ──
 // relevantFromFhirPath(expression, fp, ctx) → text | null.
 // ctx: { typeOf(linkId) → { type, repeats, ack, codes, chain, parents }, repeatChain }
+// Anything not surely the same is refused.
 import { refusesRepeat } from './expr.js';
 
 // A condition is kept as a pair: when FHIRPath says true, and when it says false. An unanswered question makes it
@@ -23,6 +24,12 @@ const kids = (n) => n?.children || [];
 // the node without the wrappers that change nothing: the entire expression, a term, brackets
 const bare = (n) => (n && ['EntireExpression', 'TermExpression', 'ParenthesizedTerm'].includes(n.type) && kids(n).length === 1 ? bare(kids(n)[0]) : n);
 const nameOf = (n) => (n?.type === 'Identifier' ? n.text : kids(n).map(nameOf).find(Boolean));
+/** A name standing alone (`item`, `linkId`), not the start of a path or a call. */
+function word(node) {
+  const n = bare(node);
+  const m = n?.type === 'InvocationTerm' ? kids(n)[0] : null;
+  return m?.type === 'MemberInvocation' ? nameOf(m) : null;
+}
 
 /** `base.member` or `base.fn(args)` → { base, name, args | null }, else null. */
 function step(node) {
@@ -59,7 +66,7 @@ const quoted = (s) => (!s.includes("'") ? `'${s}'` : !s.includes('"') ? `"${s}"`
 /** `where(linkId='x')` → 'x' */
 function linkIdOf(s) {
   const eq = s?.name === 'where' && s.args?.length === 1 ? bare(s.args[0]) : null;
-  if (eq?.type !== 'EqualityExpression' || eq.text !== '=' || nameOf(bare(kids(eq)[0])) !== 'linkId') return null;
+  if (eq?.type !== 'EqualityExpression' || eq.text !== '=' || word(kids(eq)[0]) !== 'linkId') return null;
   const l = literalOf(kids(eq)[1]);
   return l?.type === 'string' ? l.v : null;
 }
@@ -71,34 +78,37 @@ function question(node, ctx) {
   const where = step(last.base);
   const id = linkIdOf(where);
   if (id === null) return null;
-  const path = [id];
+  const parents = ctx.typeOf(id)?.parents;
+  if (!parents) return null;
   let source = step(where.base);
   if (source?.name === 'repeat') {
-    if (source.args?.length !== 1 || nameOf(bare(source.args[0])) !== 'item') return null;
-    return isResource(source.base) ? id : null;
+    // repeat(item) goes down through groups, not into the items below an answer
+    if (source.args?.length !== 1 || word(source.args[0]) !== 'item' || !isResource(source.base)) return null;
+    return parents.every((p) => ctx.typeOf(p)?.type === 'group') ? id : null;
   }
-  // `%resource.item.where(a).item.where(b)`, or `.answer.item` below a question: the chain has to be the real one
+  // `%resource.item.where(a).item.where(b)`, with `.answer.item` below a question: the chain has to be the real one
+  const path = [id];
   for (;;) {
     if (source?.name !== 'item' || source.args) return null;
     let base = source.base;
-    const viaAnswer = step(base);
-    if (viaAnswer?.name === 'answer' && !viaAnswer.args) base = viaAnswer.base;
-    if (isResource(base)) break;
+    const answer = step(base);
+    const viaAnswer = answer?.name === 'answer' && !answer.args;
+    if (viaAnswer) base = answer.base;
+    if (isResource(base)) { if (viaAnswer) return null; break; }
     const up = step(base);
     const upId = linkIdOf(up);
-    if (upId === null) return null;
+    if (upId === null || (ctx.typeOf(upId)?.type === 'group') === viaAnswer) return null;
     path.unshift(upId);
     source = step(up.base);
   }
-  const parents = ctx.typeOf(id)?.parents;
-  return parents && [...parents, id].join('\u0000') === path.join('\u0000') ? id : null;
+  return [...parents, id].join('\u0000') === path.join('\u0000') ? id : null;
 }
 
 const isResource = (node) => { const n = bare(node); return n?.type === 'ExternalConstantTerm' && nameOf(n) === 'resource'; };
 
-const VALUE_FIELDS = new Set(['value', 'valueString', 'valueInteger', 'valueDecimal', 'valueDate', 'valueDateTime', 'valueTime', 'valueBoolean', 'valueCoding']);
+const VALUE_FIELDS = new Set(['value', 'valueString', 'valueUri', 'valueInteger', 'valueDecimal', 'valueDate', 'valueDateTime', 'valueTime', 'valueBoolean', 'valueCoding']);
 
-/** An answer of one question, with the wrappers the importers write around it → { id, field, code, asNumber, asText } */
+/** An answer of one question, with the wrappers the importers write around it → { id, field, code, first, trimmed, asNumber, asText } */
 function operand(node, ctx) {
   const n = bare(node);
   const id = question(n, ctx);
@@ -109,9 +119,10 @@ function operand(node, ctx) {
     const joined = step(s.base); // x.combine('').first(): a missing text reads as ''
     if (joined?.name === 'combine' && joined.args?.length === 1 && literalOf(joined.args[0])?.v === '') {
       const x = operand(joined.base, ctx);
-      return x && { ...x, asText: true };
+      return x && !x.asNumber && !x.trimmed ? { ...x, first: true, asText: true } : null;
     }
-    return operand(s.base, ctx);
+    const x = operand(s.base, ctx);
+    return x && { ...x, first: true };
   }
   const x = operand(s.base, ctx);
   if (!x) return null;
@@ -120,8 +131,8 @@ function operand(node, ctx) {
   if (s.name === 'select' && s.args.length === 1 && !x.field && bare(s.args[0])?.type === 'UnionExpression'
     && kids(bare(s.args[0])).map((c) => nameOf(bare(c))).sort().join() === 'valueDecimal,valueInteger') return { ...x, field: 'number' };
   if (s.args.length) return null;
-  if (s.name === 'trim') return x;
-  if (s.name === 'toDecimal') return { ...x, asNumber: true };
+  if (s.name === 'trim') return { ...x, trimmed: true };
+  if (s.name === 'toDecimal') return { ...x, asNumber: true, asText: false }; // no text is no number: unanswered again
   if (s.name === 'toDate') return ctx.typeOf(x.id)?.type === 'date' ? x : null;
   return null;
 }
@@ -129,28 +140,33 @@ function operand(node, ctx) {
 const NUMBER_FIELDS = { integer: ['valueInteger'], decimal: ['valueDecimal'] };
 const TEXT_TYPES = new Set(['string', 'text', 'url']);
 const isCoded = (q) => q.type === 'choice' && !!q.codes?.length && q.codes.every(Boolean);
+const isNumberText = (s) => /^\s*-?\d+(\.\d+)?\s*$/.test(s);
 const readable = (id, q, ctx) => !!q && !/[{}]/.test(id) && !['group', 'display'].includes(q.type) && !refusesRepeat(q, ctx);
+
+const ordering = (op) => !['=', '!='].includes(op);
 
 /** `answer op literal` → pair, or null when XLSForm would read it differently. */
 function comparison(x, op, lit, ctx) {
   const q = ctx.typeOf(x.id);
   if (!readable(x.id, q, ctx) || q.repeats) return null;
+  // a number is read from a choice code only, and only when every code is one; white space is dropped only on the way there
+  if (x.asNumber ? !(isCoded(q) && q.codes.every(isNumberText)) : x.trimmed) return null;
+  if ((x.code && q.type !== 'choice') || (x.asText && (ordering(op) || !(TEXT_TYPES.has(q.type) || q.type === 'choice')))) return null;
   const ref = '${' + x.id + '}';
-  const ordering = !['=', '!='].includes(op);
   const field = (...allowed) => !x.field || x.field === 'value' || allowed.includes(x.field);
   let r = null;
   if (q.type === 'integer' || q.type === 'decimal') {
     if (lit.type === 'number' && x.field && field('number', ...NUMBER_FIELDS[q.type]) && !x.code) r = lit.v;
   } else if (q.type === 'date') {
-    if (x.field && field('valueDate') && !x.asNumber) r = lit.type === 'date' ? `date('${lit.v}')` : lit.type === 'today' ? 'today()' : null;
+    if (x.field && field('valueDate')) r = lit.type === 'date' ? `date('${lit.v}')` : lit.type === 'today' ? 'today()' : null;
   } else if (TEXT_TYPES.has(q.type)) {
-    if (x.field && field('valueString') && !ordering && lit.type === 'string' && (lit.v !== '' || x.asText)) r = quoted(lit.v);
+    if (x.field && field(q.type === 'url' ? 'valueUri' : 'valueString') && !ordering(op) && lit.type === 'string' && (lit.v !== '' || x.asText)) r = quoted(lit.v);
   } else if (q.type === 'choice') {
-    const value = isCoded(q) ? x.code : x.field === 'valueString' || (x.field === 'value' && !x.code);
+    const value = isCoded(q) && x.code; // other kinds of options are stored in ways a code does not tell
     if (value && x.asNumber && lit.type === 'number') r = lit.v;
-    else if (value && !x.asNumber && !ordering && lit.type === 'string' && (lit.v !== '' || x.asText)) r = quoted(lit.v);
+    else if (value && !x.asNumber && !ordering(op) && lit.type === 'string' && (lit.v !== '' || x.asText)) r = quoted(lit.v);
   } else if (q.type === 'boolean') {
-    if (x.field && field('valueBoolean') && !ordering && lit.type === 'boolean') {
+    if (x.field && field('valueBoolean') && !ordering(op) && lit.type === 'boolean') {
       const want = op === '=' ? lit.v : !lit.v;
       if (q.ack) return want ? pair(cmp(ref, '=', "'OK'"), null) : null; // an acknowledge is never "no"
       return pair(cmp(ref, '=', want ? "'yes'" : "'no'"), cmp(ref, '=', want ? "'no'" : "'yes'"));
@@ -172,7 +188,7 @@ function membership(node, ctx) {
   const lit = literalOf(left);
   const x = operand(right, ctx);
   const q = x && ctx.typeOf(x.id);
-  if (lit?.type !== 'string' || !lit.v || !x?.code || x.asNumber || !readable(x.id, q, ctx) || !isCoded(q)) return null;
+  if (lit?.type !== 'string' || !lit.v || !x?.code || x.asNumber || x.trimmed || (x.first && q.repeats) || !readable(x.id, q, ctx) || !isCoded(q)) return null;
   const v = quoted(lit.v);
   if (!v) return null;
   const is = q.repeats ? text(`selected(\${${x.id}}, ${v})`) : cmp('${' + x.id + '}', '=', v);
@@ -182,12 +198,11 @@ function membership(node, ctx) {
 function presence(target, negate, ctx) {
   const x = operand(target, ctx);
   const q = x && ctx.typeOf(x.id);
-  // only the answer itself, or the value its type holds, exists when the question is answered
-  if (!x || !readable(x.id, q, ctx) || x.asNumber || x.asText) return null;
-  const own = q.type === 'choice' ? ['valueCoding', 'valueString'] : [`value${q.type === 'text' || q.type === 'url' ? 'String' : q.type[0].toUpperCase() + q.type.slice(1)}`];
-  if (q.type === 'url') own.push('valueUri');
-  if (x.field === 'number' ? !NUMBER_FIELDS[q.type] : x.field && x.field !== 'value' && !own.includes(x.field)) return null;
-  if (q.type === 'choice' && (x.field === 'valueCoding' || x.code) !== isCoded(q) && x.field && x.field !== 'value') return null;
+  // only the answer itself, or the value its type holds, exists when the question is answered; an unticked acknowledge is an answer here and none in XLSForm
+  if (!x || !readable(x.id, q, ctx) || q.ack || x.asNumber || x.asText || x.trimmed) return null;
+  const own = q.type === 'url' ? 'valueUri' : `value${q.type === 'text' ? 'String' : q.type[0].toUpperCase() + q.type.slice(1)}`;
+  if (x.code || x.field === 'valueCoding') { if (!isCoded(q)) return null; }
+  else if (x.field === 'number' ? !NUMBER_FIELDS[q.type] : x.field && x.field !== 'value' && x.field !== own) return null;
   const some = cmp('${' + x.id + '}', '!=', "''");
   return negate ? pair(not(some), some) : pair(some, not(some));
 }
