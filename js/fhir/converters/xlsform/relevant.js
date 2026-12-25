@@ -125,11 +125,12 @@ function operand(node, ctx) {
     return x && { ...x, first: true };
   }
   const x = operand(s.base, ctx);
-  if (!x) return null;
-  if (s.name === 'code' && !s.args) return x.field === 'valueCoding' || x.field === 'value' ? { ...x, code: true } : null;
+  if (!x || x.asNumber) return null; // a number is the end of the path
+  if ((x.asText || x.trimmed) && s.name !== 'toDecimal' && !(x.asText && s.name === 'trim')) return null; // the '' of a missing text has no members
+  if (s.name === 'code' && !s.args) return x.code ? null : x.field === 'valueCoding' || x.field === 'value' ? { ...x, code: true } : null;
   if (!s.args) return !x.field && VALUE_FIELDS.has(s.name) ? { ...x, field: s.name } : null;
   if (s.name === 'select' && s.args.length === 1 && !x.field && bare(s.args[0])?.type === 'UnionExpression'
-    && kids(bare(s.args[0])).map((c) => nameOf(bare(c))).sort().join() === 'valueDecimal,valueInteger') return { ...x, field: 'number' };
+    && kids(bare(s.args[0])).map(word).sort().join() === 'valueDecimal,valueInteger') return { ...x, field: 'number' };
   if (s.args.length) return null;
   if (s.name === 'trim') return { ...x, trimmed: true };
   if (s.name === 'toDecimal') return { ...x, asNumber: true, asText: false }; // no text is no number: unanswered again

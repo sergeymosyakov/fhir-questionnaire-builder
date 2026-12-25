@@ -140,7 +140,8 @@ describe('relevantFromFhirPath', () => {
     `'b' in ${A('m')}.valueCoding.code.combine('').first()`, `${A('x')}.valueCoding.code.toDecimal() != 1`, `${A('sub')}.value = 5`,
     `%resource.item.where(linkId='g').answer.item.where(linkId='in').answer.value = 5`, `%resource.item.where(linkId='s').item.where(linkId='sub').answer.value = 1`,
     `%resource.repeat(item).where(linkId.substring(1) = 'n').answer.value = 5`, `%resource.repeat(item.where(false)).where(linkId = 'n').answer.value = 5`,
-    `${A('ack')}.exists()`,
+    `${A('ack')}.exists()`, `${A('s')}.combine('').first().value != 'x'`, `${A('c')}.valueCoding.combine('').first().code != 'a'`,
+    `${A('c')}.valueCoding.code.code = 'a'`, `${A('k')}.valueCoding.code.toDecimal().trim() = 2`, `${A('d')}.select(valueDecimal.where(false) | valueInteger) = 1.5`,
   ])('leaves %s alone', (expression) => {
     expect(made(expression)).toBeNull();
   });

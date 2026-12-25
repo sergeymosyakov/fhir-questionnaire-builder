@@ -259,7 +259,7 @@ export function toSheets(q, opts = {}) {
       } else if (origRel && unconv.has('relevant') && !ewe) row.relevant = origRel;
       if (ewe) {
         // the condition text from the import, while it still gives this FHIRPath; FHIR needs both the rules and the expression to hold
-        if (sameFhirPath(origRel, ewe, { typeOf, repeatChain: typeOf(item.linkId)?.chain })) row.relevant = row.relevant && row.relevant !== origRel ? `(${row.relevant}) and (${origRel})` : origRel;
+        if (!item.enableWhen?.length && sameFhirPath(origRel, ewe, { typeOf, repeatChain: typeOf(item.linkId)?.chain })) row.relevant = origRel;
         else {
           // beside enableWhen rules the builder does not evaluate the expression, so it says nothing about when the question is shown
           const made = item.enableWhen?.length ? null : relevantFromFhirPath(ewe, opts.fhirpath ?? getFhirpath(), { typeOf, repeatChain: typeOf(item.linkId)?.chain });

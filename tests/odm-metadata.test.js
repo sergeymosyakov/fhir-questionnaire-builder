@@ -46,6 +46,18 @@ describe('ODM form details', () => {
     const q = back(fromFHIR(long));
     expect([q.purpose, q._description, q.description]).toEqual([long.purpose, long._description, long.description]);
   });
+  it('keep the extensions of the other texts, and translations across Windows line ends', () => {
+    const extension = [{ url: 'http://example.org/e', valueString: 'v' }];
+    const form = { ...FORM, description: 'one\r\ntwo', _description: FORM._title, _name: { extension }, _version: { extension }, _date: { extension }, _experimental: { extension } };
+    const q = back(fromFHIR(form));
+    for (const key of ['_description', '_name', '_version', '_date', '_experimental']) expect(q[key], key).toEqual(form[key]);
+  });
+  it('report a property nested too deeply instead of failing', () => {
+    const issues = [];
+    const xml = fromFHIR(FORM).replace(/Context="fhir.identifier" Name="[^"]*"/, `Context="fhir.identifier" Name="${'['.repeat(30000)}${']'.repeat(30000)}"`);
+    expect(back(xml, issues).identifier).toBeUndefined();
+    expect(issues.map((i) => i.message).join()).toMatch(/fhir.identifier" cannot be read/);
+  });
   it('report a narrative written by hand', () => {
     const issues = [];
     fromFHIR({ ...FORM, text: { status: 'additional', div: '<div>x</div>' } }, { issues });

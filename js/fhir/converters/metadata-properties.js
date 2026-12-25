@@ -7,7 +7,7 @@ const CHUNK = 255; // the longest text Excel keeps in one custom property
 
 const TEXT = ['id', 'url', 'name', 'status', 'date', 'publisher', 'description', 'purpose', 'copyright', 'copyrightLabel', 'approvalDate', 'lastReviewDate', 'language', 'implicitRules', 'versionAlgorithmString'];
 const LISTS = ['identifier', 'contact', 'useContext', 'jurisdiction', 'subjectType', 'code', 'derivedFrom'];
-const OBJECTS = ['meta', 'effectivePeriod', 'versionAlgorithmCoding', '_title', '_description', '_publisher', '_purpose', '_copyright'];
+const OBJECTS = ['meta', 'effectivePeriod', 'versionAlgorithmCoding', '_title', '_version', '_experimental', ...TEXT.map((f) => `_${f}`)]; // `_x`: the extensions of a text
 const TEXT_LISTS = ['subjectType', 'derivedFrom'];
 const STATUS = ['draft', 'active', 'retired', 'unknown'];
 // R4 has no field for these: the builder writes them as extensions
@@ -76,15 +76,19 @@ function joined(properties, issues, what) {
   }));
 }
 
+// the JSON of a property, or undefined (also when it is nested too deeply to check)
+function parsed(text) {
+  try { const value = JSON.parse(text); return isSound(value) ? value : undefined; } catch { return undefined; }
+}
+
 // undefined: the text is not a value this field can hold
 function valueOf(field, text, extra) {
   if (field === 'status') return STATUS.includes(text.trim().toLowerCase()) ? text.trim().toLowerCase() : undefined;
   if (field === 'experimental') return { true: true, false: false }[text.trim().toLowerCase()];
   if (extra.includes(field)) return text;
   if (TEXT.includes(field)) return !PATTERNS[field] || PATTERNS[field].test(text) ? text : undefined;
-  let value;
-  try { value = JSON.parse(text); } catch { return undefined; }
-  if (!isSound(value) || !Object.keys(Object(value)).length) return undefined; // FHIR has no empty lists or objects
+  const value = parsed(text);
+  if (value === undefined || !Object.keys(Object(value)).length) return undefined; // FHIR has no empty lists or objects
   if (TEXT_LISTS.includes(field)) return Array.isArray(value) && value.every((v) => typeof v === 'string') ? value : undefined;
   if (LISTS.includes(field) && isObjects(value)) return value;
   return OBJECTS.includes(field) && isObject(value) ? value : undefined;
@@ -99,12 +103,11 @@ export function applyProperties(q, properties = [], issues = [], { what = 'docum
   for (const [field, text] of found) {
     if (text === '' || field === 'title' || native.includes(field)) continue;
     const of = field.slice(1);
-    if ((field === '_title' || (field.startsWith('_') && native.includes(of))) && found.get(of)?.trim() !== q[of]?.trim()) continue; // the text was changed in the file
+    if ((field === '_title' || (field.startsWith('_') && native.includes(of))) && found.get(of)?.trim() !== cleaned(String(q[of] ?? '')).trim()) continue; // the text was changed in the file
     const bad = () => issues.push({ severity: 'warning', nodeId: '', message: `The ${what} "${PREFIX}${field}" cannot be read and is left out.` });
     if (field === 'extension') {
-      let list;
-      try { list = JSON.parse(text); } catch { list = null; }
-      if (isObjects(list) && isSound(list)) q.extension = [...(q.extension || []), ...list.filter((e) => isMetadataExtension(e.url))];
+      const list = parsed(text);
+      if (isObjects(list)) q.extension = [...(q.extension || []), ...list.filter((e) => isMetadataExtension(e.url))];
       else bad();
       continue;
     }
