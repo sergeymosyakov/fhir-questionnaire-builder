@@ -282,7 +282,7 @@ The builder stores standard FHIR `enableWhen[]` objects directly on the node. Th
 
 - `node.enableBehavior === 'all'` (default): **all** conditions must be met (AND)
 - `node.enableBehavior === 'any'`: **any** condition is sufficient (OR)
-- `enableWhenExpression`: evaluated via FHIRPath if present (takes precedence over `enableWhen[]`)
+- `enableWhenExpression`: evaluated via FHIRPath only when the item has no `enableWhen[]` (with both present the builder reads `enableWhen[]` and ignores the expression)
 - Answer type coercion: all comparisons use `String()` normalization for consistent boolean/string matching
 - Quantity answers (`answerQuantity`): the referenced answer is a `{ value, unit }` object — compared numerically on `value` for all operators; `=`/`≠` additionally require the unit (UCUM code) to match when the condition specifies one
 
