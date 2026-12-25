@@ -76,7 +76,8 @@ expression that returns a boolean, for example:
 The expression is evaluated against the live `QuestionnaireResponse` with the
 same variable environment used elsewhere in the runtime. If an
 `enableWhen` list is present it takes precedence; the expression is used when no
-simple conditions are defined.
+simple conditions are defined. SDC does not allow both on
+one item, so keep only one; to need both at once, write them as one expression with `and`.
 
 ### Build it visually
 

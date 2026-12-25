@@ -507,7 +507,7 @@ R4 `Questionnaire` invariants are handled by the local validator and/or suppress
 | `candidateExpression` set + `answerOption[]` also present | warning | Mutually exclusive in SDC — `answerOption[]` is ignored at runtime |
 | `isSubject: true` on more than one item | error | A QuestionnaireResponse can have only one subject — lists all marked linkIds |
 | `candidateExpression` with invalid FHIRPath syntax | error | Reported as `Candidate expression error: …` |
-| `enableWhen[]` set + `enableWhenExpression` also set | warning | Both visibility controls are active — `enableWhenExpression` takes precedence in SDC |
+| `enableWhen[]` set + `enableWhenExpression` also set | warning | Both visibility controls are active — SDC does not allow both; the builder uses `enableWhen[]` and ignores the expression |
 | `repeats: false` + `_initialValues` count > 1 | warning | Only the first initial value is used when repeats is not enabled |
 | `sliderStep` is a decimal | warning | every version allows `valueInteger` only; step rounded on export |
 | `sliderStep` on a non-integer item | warning | R4/R4B allow it only on `integer` items; omitted on export (R5 keeps it) |

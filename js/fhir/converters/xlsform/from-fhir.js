@@ -282,7 +282,7 @@ export function toSheets(q, opts = {}) {
         if (unconv.has('relevant') && origRel) note('warning', item.linkId, 'The condition text kept from the XLSForm import is replaced by the conditions set in the builder.');
       } else if (origRel && unconv.has('relevant') && !ewe) row.relevant = origRel;
       if (ewe) {
-        // the condition text from the import, while it still gives this FHIRPath; FHIR needs both the rules and the expression to hold
+        // the condition text from the import, while it still gives this FHIRPath; beside rules it is not used (SDC does not allow both)
         if (!item.enableWhen?.length && sameFhirPath(origRel, ewe, { typeOf, repeatChain: typeOf(item.linkId)?.chain })) row.relevant = origRel;
         else {
           // beside enableWhen rules the builder does not evaluate the expression, so it says nothing about when the question is shown
