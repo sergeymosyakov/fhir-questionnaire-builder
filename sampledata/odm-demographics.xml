@@ -10,6 +10,8 @@
     <MetaDataVersion OID="MDV.1" Name="Version 1">
       <Protocol>
         <StudyEventRef StudyEventOID="SE.SCREEN" OrderNumber="1" Mandatory="Yes"/>
+        <Alias Context="fhir.status" Name="active"/>
+        <Alias Context="fhir.publisher" Name="FHIR Questionnaire Builder"/>
       </Protocol>
       <StudyEventDef OID="SE.SCREEN" Name="Screening" Repeating="No" Type="Scheduled">
         <FormRef FormOID="F.DM" OrderNumber="1" Mandatory="Yes"/>

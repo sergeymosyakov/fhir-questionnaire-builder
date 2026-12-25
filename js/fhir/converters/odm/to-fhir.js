@@ -8,6 +8,7 @@ import { FHIR } from '../../urls/fhir.js';
 import { APP_URL } from '../../urls/app.js';
 import { helpItem } from '../help-item.js';
 import { isCodeAlias } from './codes.js';
+import { applyProperties } from '../metadata-properties.js';
 
 const NS = APP_URL.odmNs;
 const odmExt = (name, value) => ({ url: NS + name, valueString: JSON.stringify(value) });
@@ -200,6 +201,8 @@ export function toFHIR(odm, opts = {}) {
     const unused = [...defs.keys()].filter((oid) => !used.has(`${kind}:${oid}`));
     if (unused.length) note('info', '', `The ${kind === 'method' ? 'MethodDef' : 'ConditionDef'} ${unused.map((o) => `"${o}"`).join(', ')} is not used by any item and is not converted.`);
   }
+  // the title and description are read from the study, which other programs edit
+  applyProperties(q, odm.properties, issues, { what: 'metadata entry', native: ['title', 'description'], extra: ['version'] });
   if (!q.extension.length) delete q.extension;
   return q;
 }

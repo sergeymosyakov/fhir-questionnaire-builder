@@ -1,6 +1,6 @@
-// ── Questionnaire metadata ↔ custom document properties of the workbook (`fhir.<field>`) ──
-import { FHIR } from '../../urls/fhir.js';
-import { storable } from '../stored-original.js';
+// ── Questionnaire metadata ↔ named texts (`fhir.<field>`) a converted file keeps: XLSForm document properties, an ODM element ──
+import { FHIR } from '../urls/fhir.js';
+import { storable } from './stored-original.js';
 
 const PREFIX = 'fhir.';
 const CHUNK = 255; // the longest text Excel keeps in one custom property
@@ -33,10 +33,10 @@ const isSound = (v) => {
 // line ends of one kind and nothing the file cannot hold, so that a part keeps the length it was cut to
 const cleaned = (text) => text.replace(/\r\n?/g, '\n').replace(/[\p{Cc}\p{Cs}\uFFFE\uFFFF]/gu, (c) => (c === '\t' || c === '\n' ? c : ''));
 
-function chunksOf(text) {
+function chunksOf(text, size) {
   const out = [];
   for (let at = 0; at < text.length;) {
-    let end = Math.min(at + CHUNK, text.length);
+    let end = Math.min(at + size, text.length);
     if (end < text.length && /[\uD800-\uDBFF]/.test(text[end - 1])) end--; // a surrogate pair stays in one property
     out.push(text.slice(at, end));
     at = end;
@@ -44,22 +44,22 @@ function chunksOf(text) {
   return out;
 }
 
-/** The questionnaire's metadata as [name, text] pairs. */
-export function propertiesOf(q) {
-  const values = FIELDS.map((field) => [field, q[field]]);
+/** The questionnaire's metadata as [name, text] pairs; `chunk` is the longest text the file keeps in one, `extra` are text fields it has no other place for. */
+export function propertiesOf(q, { chunk = CHUNK, extra = [] } = {}) {
+  const values = [...FIELDS, ...extra].map((field) => [field, q[field]]);
   values.push(['extension', (q.extension || []).filter((e) => isMetadataExtension(e?.url))]);
   if (q._title) values.push(['title', q.title]); // which title the translations are of
   return values.flatMap(([field, value]) => {
     if (value === undefined || value === null || value === '' || (Array.isArray(value) && !value.length)) return [];
     if (field === 'id' && value === PLACEHOLDER_ID) return [];
     const text = typeof value === 'string' ? cleaned(value) : storable(value);
-    return chunksOf(text).map((part, i) => [PREFIX + field + (i ? `~${i + 1}` : ''), part]);
+    return chunksOf(text, chunk).map((part, i) => [PREFIX + field + (i ? `~${i + 1}` : ''), part]);
   });
 }
 
 // the text of each field: its parts joined in their order. A part that is missing or shorter than a cut one ends
 // the value: what follows was left over from before an edit
-function joined(properties, issues) {
+function joined(properties, issues, what) {
   const parts = new Map();
   for (const [name, text] of properties) {
     if (!name.startsWith(PREFIX)) continue;
@@ -71,15 +71,16 @@ function joined(properties, issues) {
     list.sort((a, b) => a[0] - b[0]);
     let used = 0;
     while (used < list.length && list[used][0] === used + 1 && (used === 0 || list[used - 1][1].length >= CHUNK - 1)) used++;
-    if (used < list.length) issues.push({ severity: 'warning', nodeId: '', message: `The document property "${PREFIX}${field}" was shortened: its leftover parts (~) are ignored.` });
+    if (used < list.length) issues.push({ severity: 'warning', nodeId: '', message: `The ${what} "${PREFIX}${field}" was shortened: its leftover parts (~) are ignored.` });
     return [field, list.slice(0, used).map((p) => p[1]).join('').replace(/\r\n?/g, '\n')];
   }));
 }
 
 // undefined: the text is not a value this field can hold
-function valueOf(field, text) {
+function valueOf(field, text, extra) {
   if (field === 'status') return STATUS.includes(text.trim().toLowerCase()) ? text.trim().toLowerCase() : undefined;
   if (field === 'experimental') return { true: true, false: false }[text.trim().toLowerCase()];
+  if (extra.includes(field)) return text;
   if (TEXT.includes(field)) return !PATTERNS[field] || PATTERNS[field].test(text) ? text : undefined;
   let value;
   try { value = JSON.parse(text); } catch { return undefined; }
@@ -89,13 +90,17 @@ function valueOf(field, text) {
   return OBJECTS.includes(field) && isObject(value) ? value : undefined;
 }
 
-/** Puts the metadata found in the workbook's properties onto `q`; what cannot be read is reported in `issues`. */
-export function applyProperties(q, properties = [], issues = []) {
-  const found = joined(properties, issues);
+/**
+ * Puts the metadata found in a file onto `q`; what cannot be read is reported in `issues`, as `what`.
+ * `native` are fields the file has a place of its own for: that place wins, and their translations hold only while it is unchanged.
+ */
+export function applyProperties(q, properties = [], issues = [], { what = 'document property', native = [], extra = [] } = {}) {
+  const found = joined(properties, issues, what);
   for (const [field, text] of found) {
-    if (text === '' || field === 'title') continue;
-    if (field === '_title' && found.get('title')?.trim() !== q.title) continue; // the title was changed on the sheet
-    const bad = () => issues.push({ severity: 'warning', nodeId: '', message: `The document property "${PREFIX}${field}" cannot be read and is left out.` });
+    if (text === '' || field === 'title' || native.includes(field)) continue;
+    const of = field.slice(1);
+    if ((field === '_title' || (field.startsWith('_') && native.includes(of))) && found.get(of)?.trim() !== q[of]?.trim()) continue; // the text was changed in the file
+    const bad = () => issues.push({ severity: 'warning', nodeId: '', message: `The ${what} "${PREFIX}${field}" cannot be read and is left out.` });
     if (field === 'extension') {
       let list;
       try { list = JSON.parse(text); } catch { list = null; }
@@ -103,7 +108,7 @@ export function applyProperties(q, properties = [], issues = []) {
       else bad();
       continue;
     }
-    const value = FIELDS.includes(field) ? valueOf(field, text) : undefined;
+    const value = FIELDS.includes(field) || extra.includes(field) ? valueOf(field, text, extra) : undefined;
     if (value === undefined) bad(); else q[field] = value;
   }
 }

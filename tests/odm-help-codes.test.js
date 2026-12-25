@@ -71,7 +71,7 @@ describe('ODM aliases and question codes', () => {
   });
   it('writes the aliases back once, in order', () => {
     const { xml, issues } = save(load(ALIASES));
-    expect([...xml.matchAll(/<Alias Context="([^"]*)" Name="([^"]*)"/g)].map((m) => m[2])).toEqual(['DM.AGE', '30525-0']);
+    expect([...xml.matchAll(/<Alias Context="([^"]*)" Name="([^"]*)"/g)].filter((m) => !m[1].startsWith('fhir.')).map((m) => m[2])).toEqual(['DM.AGE', '30525-0']);
     expect(issues).toBe('');
   });
   it('drops the alias of a removed code and keeps the other aliases', () => {

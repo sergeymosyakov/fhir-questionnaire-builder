@@ -324,8 +324,8 @@ Split out of `docs/CONTEXT.md` (see that file for the rest of the architecture d
 | `js/core/archive.js` | The only module that knows the ZIP library (fflate): `readZip(bytes) → Map`, `writeZip(files) → bytes`, `bytesToText`, `textToBytes`; caps unpacked size; a test fails when anything else imports the library |
 | `js/fhir/converters/xlsform/xlsx.js` | Minimal `.xlsx` reader/writer — `readWorkbook(bytes)`, `readProperties(bytes)`, `writeWorkbook(sheets, properties)`, `rowsToObjects(rows)`; text cells and custom document properties |
 | `js/fhir/converters/xlsform/parse.js` | `parseXlsform(bytes) → { survey, choices, settings, properties }` |
-| `js/fhir/converters/xlsform/metadata.js` | `propertiesOf(q)` / `applyProperties(q, properties, issues)` — form metadata ↔ custom document properties `fhir.<field>` |
 | `js/fhir/converters/xlsform/types.js` | XLSForm row type ↔ FHIR item type classification |
+| `js/fhir/converters/metadata-properties.js` | `propertiesOf(q)` / `applyProperties(q, properties, issues)` — form metadata ↔ named texts `fhir.<field>`: XLSForm custom document properties, ODM protocol aliases |
 | `js/fhir/converters/xlsform/relevant.js` | `relevantFromFhirPath` — FHIRPath condition → XLSForm `relevant`, only where both show the question in the same cases |
 | `js/fhir/converters/xlsform/expr.js` | XLSForm (XPath subset) expression parser → `toEnableWhen` / `toFhirPath` |
 | `js/fhir/converters/xlsform/lang.js` | `langCode(suffix)` / `langColumn(col)` — the BCP 47 code of a translation column (`label::French (fr)` → `fr`) |
@@ -750,6 +750,7 @@ Split out of `docs/CONTEXT.md` (see that file for the rest of the architecture d
 | `tests/odm-xml.test.js` | Unit tests — the XML reader (attributes, entities, CDATA, namespaces, refused input, DOCTYPE) |
 | `tests/odm-help-codes.test.js` | Unit tests — ODM Description ↔ help text, Alias ↔ question code |
 | `tests/translate-help.test.js` | Unit tests — an attached help text in the translation review table and the documentation |
+| `tests/odm-metadata.test.js` | Unit tests — form details through ODM protocol aliases |
 | `tests/odm-original.test.js` | Unit tests — the original stored in an ODM file: restored whole from an untouched file, not used after an edit |
 | `tests/xlsform-original.test.js` | Unit tests — the original stored in a workbook: restored whole from an untouched one, not used after an edit |
 | `tests/odm-schema.test.js` | Unit tests — element order the ODM schema asks for, the vendor element and its namespace |

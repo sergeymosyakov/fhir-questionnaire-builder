@@ -3,7 +3,7 @@
 import { Validator } from './base.js';
 import { FHIR } from '../urls/fhir.js';
 import { APP_URL } from '../urls/app.js';
-import { isMetadataExtension, isValidId } from '../converters/xlsform/metadata.js';
+import { isMetadataExtension, isValidId } from '../converters/metadata-properties.js';
 import { BUILDER_VERSION_EXTENSION_URL } from '../format-registry.js';
 import { toSheets, calculatedCountHolds } from '../converters/xlsform/from-fhir.js';
 import { fixedRepeatCount } from '../converters/xlsform/types.js';

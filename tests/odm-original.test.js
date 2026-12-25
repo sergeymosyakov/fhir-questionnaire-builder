@@ -65,7 +65,7 @@ describe('ODM with the original questionnaire', () => {
     const xml = save();
     expect(xml).toMatch(from);
     const { q, issues, notes } = load(xml.replace(from, to));
-    expect(q.url).toBeUndefined();
+    expect(q.extension.some((e) => e.url.includes('/odm/'))).toBe(true); // converted, not the stored one
     expect(issues.some((i) => i.severity === 'warning' && /was edited/.test(i.message))).toBe(true);
     expect(notes).not.toMatch(/is used\./);
   });

@@ -236,6 +236,12 @@ added yourself has no ODM form and is reported.</li>
 description, and each code of a question as an <code>Alias</code> (the code system as <code>Context</code>,
 the code as <code>Name</code>). The display name of a code is not written, and a code without a
 code system cannot be; both are reported.</li>
+<li><strong>Form details</strong> — the description goes to the study and the title to its name. The
+status, publisher, URL, version, identifiers and the other details ODM has no element
+for are written as aliases of the protocol (<code>Alias Context=&quot;fhir.status&quot; Name=&quot;active&quot;</code>)
+and read back on import. That is standard ODM, though another program may not keep
+them. A narrative written by hand and contained resources are not exported and are
+reported.</li>
 <li><strong>Show conditions</strong> — a condition on when a question or group is shown is written as a
 collection condition: ODM text that says when the question is <em>not</em> collected
 (<code>not(...)</code>, with the questions named by their identifiers). A condition that came

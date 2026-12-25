@@ -49,7 +49,8 @@ describe('export', () => {
     expect(said(issues, 'c', /without a code/)).toBe(true);
     expect(said(issues, 'n', /minimum value/)).toBe(true);
     const meta = []; fromFHIR({ resourceType: 'Questionnaire', status: 'draft', title: 'T', url: 'http://x', name: 'n', contained: [{ resourceType: 'ValueSet' }], item: q({}) }, { issues: meta });
-    expect(meta.map((i) => i.message).join(' ')).toMatch(/name, url, contained/);
+    expect(meta.map((i) => i.message).join(' ')).toMatch(/contained/);
+    expect(meta.map((i) => i.message).join(' ')).not.toMatch(/url/); // carried in the builder's own element
   });
   it('names the required flag of a form', () => {
     const form = { linkId: 'f', type: 'group', text: 'F', required: true, item: q({}), extension: [{ url: `${APP_URL.odmNs}formdef`, valueString: JSON.stringify({ oid: 'F1', name: 'F' }) }] };

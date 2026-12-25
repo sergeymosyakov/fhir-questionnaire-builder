@@ -132,6 +132,7 @@ export function parseOdm(text, opts = {}) {
     mdv: { oid: attr(mdvEl, 'OID') || '', name: attr(mdvEl, 'Name') || '', description: attr(mdvEl, 'Description') || '' },
     events, forms, itemGroups, items, codeLists, namespaces: namespacesOf(root), duplicates, ignored: ignoredContent(root, mdvEl),
     original: originalIn(root, kid(mdvEl, ORIGINAL_ELEMENT)),
+    properties: kids(kid(mdvEl, 'Protocol'), 'Alias').map((a) => [attr(a, 'Context') || '', attr(a, 'Name') || '']).filter(([context]) => context.startsWith('fhir.')),
     units: kids(kid(study, 'BasicDefinitions'), 'MeasurementUnit').map((u) => ({ oid: attr(u, 'OID') || '', name: attr(u, 'Name') || '', symbol: textsOf(kid(u, 'Symbol')) })).filter((u) => u.oid),
     methods: defsOf('MethodDef'), conditions: defsOf('ConditionDef'),
     formCount: kids(mdvEl, 'FormDef').length, studyCount: kids(root, 'Study').length, mdvCount: mdvEls.length, mdvs: mdvEls.map((m) => ({ oid: attr(m, 'OID') || '', name: attr(m, 'Name') || '', description: attr(m, 'Description') || '' })),

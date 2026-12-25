@@ -87,6 +87,12 @@ lists what ODM cannot hold; you can export anyway.
   description, and each code of a question as an `Alias` (the code system as `Context`,
   the code as `Name`). The display name of a code is not written, and a code without a
   code system cannot be; both are reported.
+- **Form details** — the description goes to the study and the title to its name. The
+  status, publisher, URL, version, identifiers and the other details ODM has no element
+  for are written as aliases of the protocol (`Alias Context="fhir.status" Name="active"`)
+  and read back on import. That is standard ODM, though another program may not keep
+  them. A narrative written by hand and contained resources are not exported and are
+  reported.
 - **Show conditions** — a condition on when a question or group is shown is written as a
   collection condition: ODM text that says when the question is *not* collected
   (`not(...)`, with the questions named by their identifiers). A condition that came

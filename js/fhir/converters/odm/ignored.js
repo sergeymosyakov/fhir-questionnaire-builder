@@ -38,7 +38,7 @@ export function ignoredContent(root, mdv) {
   count(checks.filter((r) => kids(r, 'FormalExpression').length).length, 'the formula of a range check');
   count(checks.filter((r) => kids(r, 'MeasurementUnitRef').length).length, 'the unit of a range check');
   count(kids(mdv, 'StudyEventDef').filter((d) => kids(d, 'Description').length).length, 'the Description of study events');
-  count(kids(mdv, 'Protocol').filter((d) => kids(d, 'Description').length || kids(d, 'Alias').length).length, 'the Description or Alias of the protocol');
+  count(kids(mdv, 'Protocol').filter((d) => kids(d, 'Description').length || kids(d, 'Alias').some((a) => !a.getAttribute('Context')?.startsWith('fhir.'))).length, 'the Description or Alias of the protocol');
   count(['MethodDef', 'ConditionDef'].reduce((n, tag) => n + kids(mdv, tag).filter((d) => kids(d, 'Alias').length).length, 0), 'the Alias of calculations and conditions');
   return out;
 }
