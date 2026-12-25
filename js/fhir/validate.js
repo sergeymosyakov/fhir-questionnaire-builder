@@ -8,6 +8,7 @@ import { emitsAnswerOptions } from './import-helpers.js';
 import { splitCodes } from './checklist-codec.js';
 import { itemExtensions } from './item-extensions/index.js';
 import { itemInvariants } from './invariants/index.js';
+import { visibilityExpression } from '../eval.js';
 
 const ENABLE_WHEN_OPERATORS = new Set(['exists', '=', '!=', '>', '<', '>=', '<=']);
 export const ENABLE_WHEN_ANSWER_KEYS = ['answerBoolean', 'answerDecimal', 'answerInteger', 'answerDate', 'answerDateTime', 'answerTime', 'answerString', 'answerCoding', 'answerQuantity', 'answerReference'];
@@ -184,10 +185,11 @@ export function validateTree(tree, _values = {}, questMeta = null, { fp = getFhi
       }
     }
 
-    // enableWhen + enableWhenExpression conflict — only one should control visibility
+    // SDC does not allow enableWhen together with enableWhenExpression
     const hasEnableWhen = Array.isArray(node.enableWhen) && node.enableWhen.length > 0;
     if (hasEnableWhen && node.enableWhenExpression && node.enableWhenExpression.trim()) {
-      issues.push({ severity: 'warning', nodeId: id, message: 'Item has both enableWhen[] conditions and an enableWhenExpression — SDC does not allow both. The builder uses enableWhen[] and ignores the expression.' });
+      const effect = visibilityExpression(node) ? 'the builder shows it only when both hold (an expression that fails to run is set aside)' : 'the expression is not FHIRPath, so the builder uses the enableWhen[] rules alone';
+      issues.push({ severity: 'warning', nodeId: id, message: `Item has both enableWhen[] conditions and an enableWhenExpression — ${effect}. SDC does not allow both, so other software may differ: for a portable file write the whole condition as one expression.` });
     }
 
     // repeats: false + initial[] count > 1 — extra initial values will be ignored

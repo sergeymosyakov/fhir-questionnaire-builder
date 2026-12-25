@@ -6,6 +6,7 @@ Notable new features and fixes, newest first. Small changes are not listed.
 
 - **Exported XLSForm files open in ODK and KoboToolbox** even when a question name has a space or a dot, or a question has no text. Text with an apostrophe in a condition no longer breaks the file.
 - **XLSForm and ODM keep the form details**, such as description, publisher and status, and read them back.
+- A question with both **Show When rules and an expression** is now shown only when both hold (before, the expression was ignored).
 - **Visibility expressions are exported to XLSForm** when ODK would show the question in the same cases; otherwise the export report names the question.
 - The save menu item is now **Questionnaire as…**, followed by the choice of format.
 

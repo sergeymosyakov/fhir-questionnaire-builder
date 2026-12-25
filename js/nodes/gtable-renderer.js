@@ -14,6 +14,7 @@
 //               own renderer (stacked, gtable, header/footer, etc.) recursively.
 
 import { BaseNode } from './base-node.js';
+import { visibilityExpression } from '../eval.js';
 import { pruneEntryIcons } from './group-icons.js';
 
 export class GTableRenderer {
@@ -198,13 +199,13 @@ export class GTableRenderer {
   // constraint, support links.
   _buildColIndicators(th, ch, rc) {
     // enableWhen / enableWhenExpression → 👁️
-    if (ch.enableWhen?.length || ch.enableWhenExpression) {
+    const expression = visibilityExpression(ch);
+    if (ch.enableWhen?.length || expression) {
       const ind = document.createElement('span');
       ind.className    = 'gtable-col-ind';
       ind.textContent  = '👁';
       ind.dataset.tipTitle = 'Conditional column';
-      ind.dataset.tipBody  = ch._enableWhenText
-        || ch.enableWhenExpression
+      ind.dataset.tipBody  = (ch.enableWhen?.length && expression ? BaseNode.bothText(ch._enableWhenText, expression) : ch._enableWhenText || expression)
         || 'This column has a Show When (enableWhen) condition.';
       ind.dataset.tipFhir  = 'Questionnaire.item.enableWhen[]';
       ind.dataset.tipSpec  = 'R4';

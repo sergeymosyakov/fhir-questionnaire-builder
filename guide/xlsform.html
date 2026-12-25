@@ -227,7 +227,9 @@ XLSForm would show the question in exactly the same cases: comparisons of an ans
 a value, &quot;is answered&quot;, &quot;includes this option&quot;, joined by <code>and</code>, <code>or</code> and <code>not</code>. It may
 look longer than what you typed, for example <code>${age} != &#39;&#39; and ${age} != 5</code>, because
 XLSForm treats a missing answer differently. Anything else (<code>%variables</code>, arithmetic,
-comparing two answers) is not exported, and the report names the question.</li>
+comparing two answers) is not exported, and the report names the question. A question with
+both &quot;show when&quot; rules and an expression gets both, joined by <code>and</code>; if one of them has no
+XLSForm form, only the other is written and the report says so.</li>
 <li><strong>Calculations (<code>calculation</code>)</strong> — arithmetic over other numeric answers, <code>round</code>,
 <code>if</code>, <code>min</code>/<code>max</code>, <code>today()</code> (also <code>today() + 7</code> or <code>${visit} - 30</code>, a date plus or
 minus a whole number of days, and the days between two dates), text functions (<code>concat</code>, <code>substr</code>, <code>string-length</code>,

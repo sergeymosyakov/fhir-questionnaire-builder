@@ -91,8 +91,12 @@ class ShowWhenModal extends ExprAwareModal {
   }
 
   _buildPayload() {
-    const { draft } = this._pending;
+    const { node, draft } = this._pending;
+    const meta = node.enableWhenExpressionMeta;
+    const expression = draft.enableWhenExpression;
     return {
+      // without its language a non-FHIRPath expression would run as FHIRPath on the targets
+      _expressionLanguage: { of: expression, language: meta?.of === expression ? meta.language : undefined },
       enableWhen:           JSON.parse(JSON.stringify(draft.enableWhen)),
       enableBehavior:       draft.enableBehavior,
       enableWhenExpression: draft.enableWhenExpression || null,

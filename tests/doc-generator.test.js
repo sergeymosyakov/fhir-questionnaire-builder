@@ -495,6 +495,13 @@ describe('generateQuestionnaireDoc — visibility', () => {
     expect(doc.items[0].visibility.code).toBe("%resource.item.where(linkId='q1').answer.exists()");
   });
 
+  it('describes the enableWhen rules and an expression beside them as both needed', () => {
+    const tree = [makeItem({ id: 'q1', title: 'Q1' }), makeItem({ id: 'q2', enableWhen: [{ question: 'q1', operator: 'exists', answerBoolean: true }], enableWhenExpression: 'false' })];
+    const { visibility } = generateQuestionnaireDoc(baseDeps(tree)).items.find((i) => i.id === 'q2');
+    expect(visibility.tree).toEqual({ type: 'AND', children: [leaf('a value is selected for \u00ABQ1\u00BB'), leaf(null, 'false')] });
+    expect(visibility.code).toBe('false');
+  });
+
   it('without fp, the tree is a single unrecognized leaf holding the full text as code', () => {
     const item = makeItem({ enableWhenExpression: "%resource.item.where(linkId='q1').answer.exists()" });
     const doc = generateQuestionnaireDoc(baseDeps([item]));

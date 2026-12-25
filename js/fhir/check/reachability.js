@@ -3,6 +3,7 @@ import { rawOptsToPairs } from '../../utils.js';
 import { collectInputs, buildScenarios } from './generators.js';
 import { describeWhen } from './enabled.js';
 import { createRunner, walk } from './scenario-runner.js';
+import { visibilityExpression } from '../../eval.js';
 
 const LITERAL = /'((?:[^'\\]|\\.)*)'/g;
 const yieldToUi = () => new Promise((r) => setTimeout(r, 0));
@@ -144,7 +145,7 @@ export async function checkForm({ tree, base, fp, variables = [], onProgress }) 
     || (byId.get(id)?._calculatedExpr && !dependencies(byId.get(id), byId).some((d) => sampledIds.has(d.id)));
   const inRepeat = new Set();
   walk(tree, (n) => { if (n.type === 'group' && n.repeats) walk(n.children, (c) => inRepeat.add(c.id)); }); // the preview does not evaluate Show When inside a repeating group
-  const unshown = !conditional ? [] : [...byId.values()].filter((n) => n.type === 'item' && n.enableWhen?.length && !n.enableWhenExpression
+  const unshown = !conditional ? [] : [...byId.values()].filter((n) => n.type === 'item' && n.enableWhen?.length && !visibilityExpression(n)
     && !inRepeat.has(n.id) && !enabledEver.has(n.id) && n.enableWhen.every((ew) => settable(ew.question))).map((n) => ({ id: n.id, title: n.title || n.id, when: describeWhen(n, (id) => byId.get(id)?.title || id) }));
   return { scenarios: scenarios.length, truncated: scenarios.truncated, calcs: report, trials, unshown };
 }

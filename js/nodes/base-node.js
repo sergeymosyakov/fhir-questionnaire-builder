@@ -8,7 +8,7 @@ import { AppEvents, EventState } from '../events.js';
 import { defaultBus } from '../core/events/bus.js';
 import { sanitizeHtml } from '../core/html-sanitizer.js';
 import { renderMarkdownInline } from '../core/markdown.js';
-import { compareValue } from '../eval.js';
+import { compareValue, visibilityExpression } from '../eval.js';
 import { isDescendant, isUnsafeKey } from '../utils.js';
 import { parseRenderStyle } from '../fhir/render-style.js';
 import { describeExpression } from '../fhir/expr-builder/describe-expression.js';
@@ -115,6 +115,14 @@ export class BaseNode {
   /** Abort all document listeners owned by this node. */
   destroy() { this._ac?.abort(); this._navAbort?.abort(); this._cardAc?.abort(); this._staleAcs?.forEach(ac => ac.abort()); }
 
+  // Only the language of a copied expression travels: the target keeps its own name, description and reference.
+  _setExpressionLanguage({ of, language }) {
+    const meta = this.enableWhenExpressionMeta;
+    const same = !!of && meta?.of === of;
+    if (language) this.enableWhenExpressionMeta = { ...(same ? meta : { name: meta?.name }), of, language };
+    else if (same && meta.language) this.enableWhenExpressionMeta = { ...meta, language: undefined };
+  }
+
   /**
    * Apply a patch object to this node.
    * null value = delete the key from node; any other value = assign to node.
@@ -123,7 +131,8 @@ export class BaseNode {
     if (patch._helpText === null && this._helpText) this._dropHelpTranslations();
     for (const [key, val] of Object.entries(patch)) {
       if (isUnsafeKey(key)) continue;
-      if (val === null) delete this[key];
+      if (key === '_expressionLanguage') this._setExpressionLanguage(val);
+      else if (val === null) delete this[key];
       else this[key] = val;
     }
   }
@@ -256,7 +265,10 @@ export class BaseNode {
     hint.dataset.testid = 'preview-condition-hint';
     const dimText = this._ruleText(rc) || 'condition not met';
     hint.textContent = '\uD83D\uDD12 ' + dimText;
-    if (this.enableWhenExpression) {
+    const expression = visibilityExpression(this);
+    if (this.enableWhen.length && expression) {
+      this._bothHint(hint, rc, 'Not met. ');
+    } else if (expression) {
       hint.dataset.tipTitle = 'Visibility condition';
       hint.dataset.tipBody  = 'Not met. FHIRPath: ' + this.enableWhenExpression + (rc.showExplain ? '\n\nClick to explain.' : '');
       hint.dataset.tipFhir  = 'Questionnaire.item.extension[sdc-questionnaire-enableWhenExpression].valueExpression';
@@ -606,11 +618,34 @@ export class BaseNode {
     }
   }
 
-  // The Show When rule in words: the text made from enableWhen, else the expression put in plain words, else the expression as written.
+  // The Show When rule in words: the text made from enableWhen and the expression put in plain words (else as written).
   _ruleText(rc) {
-    if (this._enableWhenText) return this._enableWhenText;
-    if (!this.enableWhenExpression) return '';
-    return describeExpression(this.enableWhenExpression, rc.lastCtx?.fp, rc.lastCtx?.titles) ?? this.enableWhenExpression;
+    const expr = visibilityExpression(this);
+    if (!expr) return this._enableWhenText || '';
+    const words = describeExpression(expr, rc.lastCtx?.fp, rc.lastCtx?.titles) ?? expr;
+    return this.enableWhen.length ? BaseNode.bothText(this._enableWhenText, words) : words;
+  }
+
+  // Rules and expression as one sentence; the brackets keep an "or" on either side from reading wrong.
+  static bothText(rules, expression) { return `(${rules || 'its enableWhen rules'}) and (${expression})`; }
+
+  // Hint of an item with rules and an expression: the click explains the rules while they fail, else the expression.
+  _bothHint(hint, rc, lead) {
+    hint.dataset.tipTitle = 'Visibility condition';
+    hint.dataset.tipBody  = `${lead}Shown only when both hold; an expression that fails to run is ignored.\nenableWhen: ${this._enableWhenText || 'its enableWhen rules'}\nFHIRPath: ${this.enableWhenExpression}${rc.showExplain ? '\n\nClick to explain.' : ''}`;
+    hint.dataset.tipFhir  = 'Questionnaire.item.enableWhen[] + extension[sdc-questionnaire-enableWhenExpression]';
+    hint.dataset.tipSpec  = 'R4 · SDC';
+    if (!rc.showExplain) return;
+    hint.classList.add('preview-condition-hint--explain');
+    const path = rc.instancePath ? [...rc.instancePath] : [];
+    BaseNode.asButton(hint, () => {
+      const saved = rc.instancePath;
+      rc.instancePath = path;
+      let data;
+      try { data = buildEnableWhenRows(this.enableWhen, this.enableBehavior, rc.getAll); } finally { rc.instancePath = saved; }
+      if (data && !(data.logic === 'ANY' ? data.rows.some(r => r.ok) : data.rows.every(r => r.ok))) explainModal.showAudit('Visibility condition', data);
+      else this._explain(this.enableWhenExpression, rc, path);
+    });
   }
 
   // Shared visibility-condition hint. Used by both GroupNode and ItemNode.
@@ -622,7 +657,10 @@ export class BaseNode {
       hint.className = 'preview-condition-hint';
       hint.dataset.testid = 'preview-condition-hint';
       hint.textContent = '\uD83D\uDC41\uFE0F ' + visText;
-      if (this.enableWhenExpression) {
+      const expression = visibilityExpression(this);
+      if (this.enableWhen.length && expression) {
+        this._bothHint(hint, rc, '');
+      } else if (expression) {
         hint.dataset.tipTitle = 'Visibility condition';
         hint.dataset.tipBody  = 'FHIRPath: ' + this.enableWhenExpression + (rc.showExplain ? '\n\nClick to explain.' : '');
         hint.dataset.tipFhir  = 'Questionnaire.item.extension[sdc-questionnaire-enableWhenExpression].valueExpression';

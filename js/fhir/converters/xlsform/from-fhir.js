@@ -253,7 +253,8 @@ export function toSheets(q, opts = {}) {
     // a conditional required travels as a rule with a known key; it is the XLSForm `required` again while it still says what the condition says
     const origReq = xlExt(item, 'required');
     const reqRule = origReq && !item.required ? (item.extension || []).find((e) => e.url === FHIR.constraint && e.extension?.find((x) => x.url === 'key')?.valueId === requiredKey(item.linkId)) : null;
-    const condRequired = !!reqRule && reqRule.extension.find((x) => x.url === 'expression')?.valueString === requiredWhenPath(item.linkId, parseExpr(origReq), { typeOf, repeatChain: typeOf(item.linkId)?.chain });
+    const repeatChain = typeOf(item.linkId)?.chain;
+    const condRequired = !!reqRule && reqRule.extension.find((x) => x.url === 'expression')?.valueString === requiredWhenPath(item.linkId, parseExpr(origReq), { typeOf, repeatChain });
     // the translations of the message of a rule: { language code: text }
     const messageTrs = (key) => translationsIn((item.extension || []).find((e) => e.url === FHIR.constraint && e.extension?.some((x) => x.url === 'key' && x.valueId === key))?.extension.find((x) => x.url === 'human')?._valueString?.extension);
     const messages = { constraint_message: messageTrs(constraintKey(item.linkId)), required_message: condRequired ? messageTrs(requiredKey(item.linkId)) : {} };
@@ -264,7 +265,9 @@ export function toSheets(q, opts = {}) {
       else if (condRequired || unconv.has('required')) { row.required = xlExt(item, 'required') || ''; row.required_message = xlExt(item, 'required_message') || ''; }
       if (unconv.has('read_only') && !item.readOnly) row.read_only = xlExt(item, 'read_only') || '';
       const origRel = xlExt(item, 'relevant');
-      const ewe = fhirExt(item, FHIR.enableWhenExpression)?.valueExpression?.expression;
+      const condition = fhirExt(item, FHIR.enableWhenExpression)?.valueExpression;
+      const ewe = condition?.expression?.trim() ? condition.expression : undefined;
+      const hasRules = !!item.enableWhen?.length;
       const lockText = xlExt(item, 'read_only');
       const lockExpr = xlExt(item, 'read_only_toggle');
       const roExpr = (item._readOnly?.extension || []).find((e) => e.url === FHIR.cqfExpression)?.valueExpression?.expression;
@@ -281,15 +284,19 @@ export function toSheets(q, opts = {}) {
         else note('warning', item.linkId, 'An enableWhen condition could not be written as relevant.');
         if (unconv.has('relevant') && origRel) note('warning', item.linkId, 'The condition text kept from the XLSForm import is replaced by the conditions set in the builder.');
       } else if (origRel && unconv.has('relevant') && !ewe) row.relevant = origRel;
-      if (ewe) {
-        // the condition text from the import, while it still gives this FHIRPath; beside rules it is not used (SDC does not allow both)
-        if (!item.enableWhen?.length && sameFhirPath(origRel, ewe, { typeOf, repeatChain: typeOf(item.linkId)?.chain })) row.relevant = origRel;
-        else {
-          // beside enableWhen rules the builder does not evaluate the expression, so it says nothing about when the question is shown
-          const made = item.enableWhen?.length ? null : relevantFromFhirPath(ewe, opts.fhirpath ?? getFhirpath(), { typeOf, repeatChain: typeOf(item.linkId)?.chain });
-          if (made) row.relevant = made;
-          else note('warning', item.linkId, item.enableWhen?.length ? 'An enableWhenExpression beside enableWhen rules is not exported: the rules are.' : 'An enableWhenExpression that XLSForm cannot express the same way is not exported.');
-        }
+      if (ewe && hasRules && condition.language && condition.language !== 'text/fhirpath') {
+        note('warning', item.linkId, `The enableWhenExpression of this question is not FHIRPath: ${row.relevant ? 'only its enableWhen rules are exported' : 'it is exported without a condition'}.`);
+      } else if (ewe) {
+        // the condition text from the import while it still gives this FHIRPath, else a translation
+        const made = sameFhirPath(origRel, ewe, { typeOf, repeatChain }) ? origRel : relevantFromFhirPath(ewe, opts.fhirpath ?? getFhirpath(), { typeOf, repeatChain });
+        // beside enableWhen rules both have to hold, here as in the builder
+        if (made && row.relevant) row.relevant = `(${made}) and (${row.relevant})`;
+        else if (made) {
+          row.relevant = made;
+          if (hasRules) note('warning', item.linkId, 'Only the enableWhenExpression of this question is exported: ODK may show it when the builder does not.');
+        } else if (!hasRules) note('warning', item.linkId, 'An enableWhenExpression that XLSForm cannot express the same way is not exported.');
+        else if (row.relevant) note('warning', item.linkId, 'The enableWhenExpression of this question cannot be written in XLSForm, so only its enableWhen rules are exported: ODK may show it when the builder does not.');
+        else note('warning', item.linkId, 'The enableWhenExpression of this question cannot be written in XLSForm either: it is exported without a condition.');
       }
       const stale = xlExt(item, 'was_display') && item.type !== 'display'; // a note that became a question: its hint/required/read_only extras are not the question's
       // the media of the question comes back in the column it came from (a new one in the column of its kind)

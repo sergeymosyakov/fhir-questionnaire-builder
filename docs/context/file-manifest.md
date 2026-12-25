@@ -476,6 +476,8 @@ Split out of `docs/CONTEXT.md` (see that file for the rest of the architecture d
 | `tests/definition-resolver.test.js` | Unit tests — definition resolver |
 | `tests/e2e/clear-export-first.spec.js` | E2E tests — Clear → "Export first" flow |
 | `tests/e2e/cloud-delete-confirm.spec.js` | E2E tests — cloud questionnaire delete uses the in-app confirm modal |
+| `tests/e2e/enable-when-beside-expression.spec.js` | E2E tests — a question with `enableWhen` rules and an expression needs both |
+| `tests/enable-when-beside-expression.test.js` | Unit tests — rules with an expression: visibility, hints, XLSForm export, validator message |
 | `tests/e2e/enable-when-date.spec.js` | E2E tests — `enableWhen` on date / dateTime / time answers |
 | `tests/e2e/escape-layers.spec.js` | E2E tests — Escape closes one layer at a time |
 | `tests/e2e/library-modal.spec.js` | E2E tests — sample library modal |
