@@ -12,10 +12,17 @@ on:
 permissions:
   contents: read
 
+# A run still waiting for approval is replaced by a newer one, so older code cannot be approved after newer.
+concurrency:
+  group: cors-proxy
+  cancel-in-progress: true
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # Asks for approval, master only. The Cloudflare secrets belong in this environment, not in the repository.
+    environment: cors-proxy
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
