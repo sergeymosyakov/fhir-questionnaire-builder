@@ -5,7 +5,8 @@
 import { parseExpr, toEnableWhen, toFhirPath, requiredWhenPath, requiredKey, constraintKey, togglesOf } from './expr.js';
 import { cqfExpressionOf } from '../../cqf-expression.js';
 import { classifyType, xlsTypeFor, COLUMNS, TODAY, MAX_NAME, fixedRepeatCount } from './types.js';
-import { writeWorkbook, readWorkbook } from './xlsx.js';
+import { writeWorkbook, readWorkbook, readProperties } from './xlsx.js';
+import { propertiesOf } from './metadata.js';
 import { originalSheet } from './original.js';
 import { langColumn } from './lang.js';
 import { columnFor } from './media.js';
@@ -545,7 +546,8 @@ export function toSheets(q, opts = {}) {
 export function fromFHIR(q, opts = {}) {
   const { survey, choices, settings } = toSheets(q, opts);
   const sheets = [{ name: 'survey', rows: survey }, { name: 'choices', rows: choices }, { name: 'settings', rows: settings }];
-  const bytes = writeWorkbook(sheets);
+  const properties = propertiesOf(q);
+  const bytes = writeWorkbook(sheets, properties);
   if (!opts.embedOriginal) return bytes;
-  return writeWorkbook([...sheets, originalSheet(q, readWorkbook(bytes))]); // the fingerprint is of the sheets as they are read
+  return writeWorkbook([...sheets, originalSheet(q, readWorkbook(bytes), readProperties(bytes))], properties); // the fingerprints are of the file as it is read
 }

@@ -781,7 +781,7 @@ describe('seventh review round', () => {
     const msgs = (await v._run(q, [], {})).map((i) => i.message).join('\n');
     expect(msgs).toMatch(/entryFormat/);
     expect(msgs).toMatch(/item\.prefix/);
-    expect(msgs).toMatch(/description, publisher/);
+    expect(msgs).not.toMatch(/description|publisher/); // they travel as document properties
     expect(msgs).toMatch(/Library/);
     expect(msgs).toMatch(/Questionnaire extension "ext"/);
     expect(msgs).not.toMatch(/minLength/);

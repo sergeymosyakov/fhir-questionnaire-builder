@@ -229,6 +229,22 @@ test.describe('XLSForm export', () => {
     await expect(item).toContainText('Questionnaire as…');
   });
 
+  test('the form details of the sample arrive from its document properties', async ({ page }) => {
+    await start(page);
+    await loadXlsform(page, SAMPLE_XLSX);
+    await expect(page.locator('[data-preview-id="full_name"]')).toBeVisible({ timeout: 10_000 });
+    await openDropdownItem(page, 'export-btn', 'export-quest-item');
+    await expect(page.getByTestId('saveFormatModal')).toBeVisible();
+    await pickCustomSelect(page, 'save-format-select', 'R4');
+    const download = page.waitForEvent('download', { timeout: 15_000 });
+    await page.getByTestId('saveFormatModalApply').click();
+    await expect(page.getByTestId('prompt-save')).toBeVisible({ timeout: 10_000 });
+    await page.getByTestId('prompt-save').click();
+    const saved = JSON.parse(readFileSync(await (await download).path(), 'utf8'));
+    expect(saved.publisher).toBe('FHIR Questionnaire Builder');
+    expect(saved.status).toBe('active');
+  });
+
   test('the sample exports to a workbook that carries the form', async ({ page }) => {
     await start(page);
     await loadFixtureFile(page, SAMPLE_FHIR);
