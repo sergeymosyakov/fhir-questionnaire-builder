@@ -37,6 +37,8 @@
 10. **Independent review before every PR.** After lint and tests (rule 2) and before `gh pr create`, a separate read-only agent that has not seen your reasoning reviews the diff against the repo rules (give it the diff and the areas to check, not your conclusion). Announce it in the plan; passing it grants no commit/push/PR permission (rule 1). Verify findings, fix the real ones, and re-review after any logic change. Applies to every PR, including docs. If no agent tool is available, ask the user.
 11. **The CORS proxy is asked about.** A change that touches it (`scripts/cors-proxy.worker.js`, `scripts/cors-proxy-rules.js`, `wrangler.toml`, `deploy-cors-proxy.yml`) is put to the user before it is merged, and auto-merge is not enabled on it until the user says yes: merging a change to the worker, its rules or `wrangler.toml` starts a deploy, and the workflow file decides how deploys run. An agent never approves a deploy, and does not start one by hand (not even to check the secrets) unless the user asks.
 
+12. **"What's new" is kept current.** A PR with a feature or fix that users notice adds it to `docs-site/whats-new.md` in plain words, under its date, newest on top, and runs `npm run docs:guide`. Internal changes are left out.
+
 ---
 
 ## 🗂️ Customization layout

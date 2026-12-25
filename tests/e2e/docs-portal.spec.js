@@ -4,7 +4,7 @@
 //
 // data-testid registry: preview-placeholder-docs-link (Quick tour link in the
 //                        empty-preview placeholder)
-//   preview-placeholder-link-<docs|help|templates|gallery|widget>   the other site links beside it
+//   preview-placeholder-link-<docs|help|templates|gallery|widget|whats-new>   the other site links beside it
 // Opens docs via ⋯ More → Docs (docs-page-btn).
 //   doc-sidebar / doc-content / doc-search   sidebar nav, article, search input
 //   doc-nav-section      docs sidebar section heading
@@ -53,9 +53,9 @@ test.describe('documentation portal', () => {
     await expect(link).toHaveAttribute('href', 'docs.html#/quick-tour');
   });
 
-  test('the empty-preview placeholder also links to the docs, field reference, templates, gallery and widget demo', async ({ page }) => {
+  test('the empty-preview placeholder also links to the docs, field reference, templates, gallery, widget demo and news', async ({ page }) => {
     await page.goto('/');
-    const links = { docs: 'docs.html', help: 'help.html', templates: 'templates.html', gallery: 'gallery.html', widget: 'widget-demo.html' };
+    const links = { docs: 'docs.html', help: 'help.html', templates: 'templates.html', gallery: 'gallery.html', widget: 'widget-demo.html', 'whats-new': 'whats-new.html' };
     for (const [id, href] of Object.entries(links)) {
       const link = page.getByTestId(`preview-placeholder-link-${id}`);
       await expect(link).toBeVisible();

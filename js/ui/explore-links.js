@@ -5,6 +5,7 @@ export const EXPLORE_LINKS = [
   { id: 'templates', label: 'Templates', href: 'templates.html' },
   { id: 'gallery', label: 'Calculation gallery', href: 'gallery.html' },
   { id: 'widget', label: 'Widget demo', href: 'widget-demo.html' },
+  { id: 'whats-new', label: "What's new", href: 'whats-new.html' },
 ];
 
 // Static constants only, so the result is safe to assign to innerHTML.
