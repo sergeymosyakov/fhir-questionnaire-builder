@@ -232,7 +232,8 @@ expression that returns a boolean, for example:</p>
 <p>The expression is evaluated against the live <code>QuestionnaireResponse</code> with the
 same variable environment used elsewhere in the runtime. If an
 <code>enableWhen</code> list is present it takes precedence; the expression is used when no
-simple conditions are defined.</p>
+simple conditions are defined. SDC does not allow both on
+one item, so keep only one; to need both at once, write them as one expression with <code>and</code>.</p>
 <h3 id="build-it-visually">Build it visually</h3>
 <p>You don&#39;t have to write the FHIRPath by hand. Next to the field is a <strong>🧩 Build…</strong>
 button that opens a condition builder. It shows the condition as a <strong>tree</strong>: nested

@@ -187,7 +187,7 @@ export function validateTree(tree, _values = {}, questMeta = null, { fp = getFhi
     // enableWhen + enableWhenExpression conflict — only one should control visibility
     const hasEnableWhen = Array.isArray(node.enableWhen) && node.enableWhen.length > 0;
     if (hasEnableWhen && node.enableWhenExpression && node.enableWhenExpression.trim()) {
-      issues.push({ severity: 'warning', nodeId: id, message: 'Item has both enableWhen[] conditions and an enableWhenExpression — only one should control visibility. enableWhenExpression takes precedence in SDC.' });
+      issues.push({ severity: 'warning', nodeId: id, message: 'Item has both enableWhen[] conditions and an enableWhenExpression — SDC does not allow both. The builder uses enableWhen[] and ignores the expression.' });
     }
 
     // repeats: false + initial[] count > 1 — extra initial values will be ignored
