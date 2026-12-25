@@ -144,7 +144,7 @@ _shortText         // string — sdc-questionnaire-shortText ext; abbreviated la
 - `node.enableWhen[]` checked against `values[ew.question]` using `checkOneEnableWhen(ew)`
 - `node.enableBehavior === 'all'` (default) → all conditions must pass (AND)
 - `node.enableBehavior === 'any'` → any one condition passes (OR)
-- If `enableWhenExpression` is set, evaluated via `fhirpath.evaluate()` as override/fallback
+- `enableWhenExpression` is evaluated via `fhirpath.evaluate()` only when the node has no `enableWhen[]`
 - Node hidden if conditions not met; `showDimmed` set if any enableWhen is defined
 
 ### constraint[]
