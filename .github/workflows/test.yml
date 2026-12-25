@@ -113,6 +113,29 @@ jobs:
         if: needs.e2e-shard.result != 'success'
         run: exit 1
 
+  # Exported XLSForm files must open in ODK's own tools and show the same questions as the builder.
+  odk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - run: npm ci
+      - run: pip install --require-hashes -r scripts/odk/requirements.txt
+      - run: scripts/odk/run.sh
+
   # Performance regression suite (@perf) — runs separately so noisy-runner
   # variance never blocks the deploy. Ceilings are generous; catches gross
   # regressions only.
@@ -140,7 +163,7 @@ jobs:
 
   # Separate from deploy: re-running deploy alone must not upload a second "github-pages" artifact.
   build-site:
-    needs: [lint, test, e2e]
+    needs: [lint, test, e2e, odk]
     if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     timeout-minutes: 10

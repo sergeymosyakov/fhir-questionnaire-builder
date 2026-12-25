@@ -2,7 +2,7 @@
 // toSheets(questJson, { issues? }) → { survey, choices, settings } as rows; fromFHIR(questJson) → .xlsx bytes.
 // A stored original (see to-fhir.js) is written back only while it still means what the questionnaire says,
 // or when it never had a FHIR form; a field the user removed in the builder stays removed.
-import { parseExpr, toEnableWhen, toFhirPath, requiredWhenPath, requiredKey, constraintKey, togglesOf } from './expr.js';
+import { parseExpr, toEnableWhen, toFhirPath, requiredWhenPath, requiredKey, constraintKey, togglesOf, isExpression } from './expr.js';
 import { cqfExpressionOf } from '../../cqf-expression.js';
 import { classifyType, xlsTypeFor, COLUMNS, TODAY, MAX_NAME, fixedRepeatCount } from './types.js';
 import { relevantFromFhirPath } from './relevant.js';
@@ -17,6 +17,7 @@ import { APP_URL } from '../../urls/app.js';
 
 const XL = APP_URL.xlsformNs;
 const MAX_CELL = 32767;
+const SHOWN = /^(label|hint|image|big-image|audio|video|media)(::|$)/i; // columns that put something on screen
 const CHOICE_TYPES = new Set(['choice', 'open-choice']);
 
 const safeJson = (text, fallback) => { try { const v = JSON.parse(text); return v && typeof v === 'object' && Array.isArray(v) === Array.isArray(fallback) ? v : fallback; } catch { return fallback; } }; // the stored shape must be the expected one
@@ -27,7 +28,12 @@ const stable = (v) => JSON.stringify(v, (_, x) => (x && typeof x === 'object' &&
 const safeCol = (c) => (typeof c === 'string' && c && !['type', 'name'].includes(c.toLowerCase()) ? c : '');
 // a number as XPath 1.0 reads it: no exponent
 const num = (n) => (/e/i.test(String(n)) ? n.toLocaleString('en-US', { useGrouping: false, maximumFractionDigits: 20 }) : String(n));
-const lit = (s) => `'${String(s).replace(/'/g, "''")}'`;
+// XPath has no escape inside a string: the other quote is used, and concat() when the text holds both
+const lit = (s) => {
+  const t = String(s);
+  if (!t.includes("'")) return `'${t}'`;
+  return t.includes('"') ? `concat(${t.split("'").map((p) => `'${p}'`).join(`, "'", `)})` : `"${t}"`;
+};
 const isHidden = (item) => !!(fhirExt(item, FHIR.hidden) || fhirExt(item, FHIR.hiddenSdc));
 const hasControl = (item, code) => !!fhirExt(item, FHIR.itemControl)?.valueCodeableConcept?.coding?.some((k) => k.code === code);
 const isHelp = (c) => c.type === 'display' && c.extension?.some((e) => e.url === FHIR.itemControl && e.valueCodeableConcept?.coding?.some((k) => k.code === 'help'));
@@ -85,7 +91,8 @@ function relevantFrom(item, types) {
     else if (w.answerBoolean !== undefined) { if (types.get(w.question)?.ack && !w.answerBoolean) return null; v = types.get(w.question)?.ack ? 'OK' : w.answerBoolean ? 'yes' : 'no'; }
     else v = w.answerInteger ?? w.answerDecimal ?? w.answerString ?? w.answerDate ?? w.answerDateTime ?? w.answerTime;
     if (v === undefined) return null;
-    if (q.repeats && w.answerCoding && (w.operator === '=' || w.operator === '!=')) return w.operator === '=' ? `selected(${ref}, ${lit(v)})` : `not(selected(${ref}, ${lit(v)}))`;
+    // of several answers `!=` holds when any of them differs, as well as when there is none
+    if (q.repeats && (w.answerCoding || CHOICE_TYPES.has(q.type)) && (w.operator === '=' || w.operator === '!=')) return w.operator === '=' ? `selected(${ref}, ${lit(v)})` : `(not(selected(${ref}, ${lit(v)})) or count-selected(${ref}) > 1)`;
     return `${ref} ${w.operator} ${typeof v === 'number' ? num(v) : /^date/.test(q.type || '') && /^\d{4}-\d{2}-\d{2}$/.test(v) ? `date(${lit(v)})` : lit(v)}`;
   });
   if (parts.some((p) => p === null)) return null;
@@ -138,6 +145,22 @@ function parametersFor(item, type) {
   return [...out].map(([k, v]) => (v === undefined ? k : `${k}=${v}`)).join(' ');
 }
 
+// a new name for every linkId that is not an XLSForm name, clear of the ones in use
+function xlsNames(ids) {
+  const taken = new Set([...ids].map((id) => String(id).toLowerCase())); // XLSForm names differ by more than case
+  const out = new Map();
+  for (const id of ids) {
+    if (!id || MAX_NAME.test(id)) continue;
+    const safe = id.replace(/[^A-Za-z0-9_.-]/g, '_');
+    const base = /^[A-Za-z_]/.test(safe) ? safe : `q_${safe}`;
+    let name = base;
+    for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${base}_${n}`;
+    taken.add(name.toLowerCase());
+    out.set(id, name);
+  }
+  return out;
+}
+
 export function toSheets(q, opts = {}) {
   const issues = opts.issues || [];
   const note = (severity, nodeId, message) => issues.push({ severity, nodeId: nodeId || '', message });
@@ -187,7 +210,8 @@ export function toSheets(q, opts = {}) {
     lists.set(name, { options, orig: base }); listByKey.set(key, name);
     return name;
   };
-  const listFor = (item, options) => takeList((xlExt(item, 'list') || `${item.linkId}_list`).replace(/\s+/g, '_'), options);
+  // (a list name made of a linkId carries no quotes, which JavaRosa reads it inside, and no ${reference})
+  const listFor = (item, options) => takeList(xlExt(item, 'list')?.replace(/\s+/g, '_') || `${item.linkId}_list`.replace(/[\s'"${}]+/g, '_'), options);
 
   const rows = [];
   const extraCols = new Set();
@@ -426,6 +450,24 @@ export function toSheets(q, opts = {}) {
     if ((item.initial || []).length > 1 && !CHOICE_TYPES.has(item.type)) note('warning', item.linkId, 'Only the first initial value is exported as the default.');
     const written = row.default && (initExpr === TODAY ? row.default === TODAY : sameFhirPath(row.default, initExpr, { typeOf, self: item.linkId, noRepeatRefs: true }));
     if (initExpr && !written) note('warning', item.linkId, 'This initial expression has no XLSForm form and is not exported.');
+    // nor one with a calculate row that calculates nothing: its default is written as the formula (which keeps
+    // the type on the way back), else an empty text
+    if (row.type === 'calculate' && !row.calculation && row.default) {
+      // a kept XLSForm formula goes as it is; a value of the questionnaire is written as a literal
+      const d = row.default;
+      const formula = !CHOICE_TYPES.has(item.type) && !item.initial?.length && (d.includes('${') || isExpression(parseExpr(d)));
+      row.calculation = formula ? d : /^(integer|decimal)$/.test(item.type) && Number.isFinite(Number(d)) ? num(Number(d)) : item.type === 'date' && /^\d{4}-\d{2}-\d{2}$/.test(d) ? `date(${lit(d)})` : lit(d);
+      row.default = '';
+    } else if (row.type === 'calculate' && !row.calculation) {
+      row.calculation = "''";
+      note('warning', item.linkId, `"${item.linkId}" is a computed value with no formula XLSForm can hold; it is exported as an empty one.`);
+    }
+    // ODK does not open a form with a question that has nothing to show
+    // (a group, and a row that calculates its value, open without one)
+    if (!/^(calculate|hidden|begin )/.test(row.type) && !row.calculation && !Object.keys(row).some((c) => SHOWN.test(c) && row[c])) {
+      row.label = item.linkId;
+      note('warning', item.linkId, `"${item.linkId}" has no text; XLSForm needs one, so its name is written as the label.`);
+    }
     rows.push(row);
     // a question nested under a question has no XLSForm form: it follows its parent as a sibling
     for (const c of kids) if (!isHelp(c)) { note('warning', c.linkId, `"${c.linkId}" is nested under the question "${item.linkId}"; XLSForm cannot nest it, so it is exported right after.`); emit(c); }
@@ -536,17 +578,21 @@ export function toSheets(q, opts = {}) {
       if (isHelp(i)) continue;
       if (seenIds.has(i.linkId)) note('warning', i.linkId, `The name "${i.linkId}" is used by more than one item; XLSForm needs unique names.`);
       seenIds.add(i.linkId);
-      if (!MAX_NAME.test(i.linkId || '')) note('warning', i.linkId, `"${i.linkId}" is not a valid XLSForm question name (letters, digits, "_", "-", "."; not starting with a digit).`);
       checkNames(i.item);
     }
   };
   checkNames(q.item);
+  const renamed = xlsNames(seenIds);
+  for (const [from, to] of renamed) note('warning', from, `"${from}" is not a name XLSForm accepts, so it is exported as "${to}".`);
   // Excel holds 32,767 characters in a cell; longer text would make the file need repair
   const clip = (table, what) => table.map((r) => r.map((v) => {
     if (typeof v === 'string' && v.length > MAX_CELL) { note('warning', '', `A ${what} cell of ${v.length} characters is cut to ${MAX_CELL}, the most a spreadsheet cell holds.`); return v.slice(0, MAX_CELL); }
     return v;
   }));
-  return { survey: clip(survey, 'survey'), choices: clip(choices, 'choices'), settings: clip([keys, keys.map((k) => String(settings[k]))], 'settings') };
+  // a renamed question takes its `${references}` with it
+  const rename = (v) => [...renamed].reduce((s, [from, to]) => s.split(`\${${from}}`).join(`\${${to}}`), v);
+  const named = (table) => { const at = table[0].indexOf('name'); return table.map((r, i) => r.map((v, c) => (typeof v !== 'string' ? v : i && c === at && renamed.has(v) ? renamed.get(v) : rename(v)))); };
+  return { survey: clip(named(survey), 'survey'), choices: clip(choices.map((r) => r.map((v) => (typeof v === 'string' ? rename(v) : v))), 'choices'), settings: clip([keys, keys.map((k) => rename(String(settings[k])))], 'settings') };
 }
 
 /** Questionnaire → .xlsx bytes. */

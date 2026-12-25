@@ -149,7 +149,7 @@ describe('relevantFromFhirPath', () => {
 
 describe('export of a hand-written enableWhenExpression', () => {
   const ewe = (expression) => ({ url: FHIR.enableWhenExpression, valueExpression: { language: 'text/fhirpath', expression } });
-  const form = (extra) => ({ resourceType: 'Questionnaire', status: 'draft', item: [{ linkId: 'n', type: 'integer' }, { linkId: 'z', type: 'string', ...extra }] });
+  const form = (extra) => ({ resourceType: 'Questionnaire', status: 'draft', item: [{ linkId: 'n', type: 'integer', text: 'N' }, { linkId: 'z', type: 'string', text: 'Z', ...extra }] });
   const run = (extra) => {
     const issues = [];
     const [head, ...rows] = toSheets(form(extra), { issues, fhirpath: fp }).survey;
