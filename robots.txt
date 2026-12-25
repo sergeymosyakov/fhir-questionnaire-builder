@@ -1,6 +1,9 @@
 User-agent: *
 Allow: /
-Disallow: /coverage/
-Disallow: /playwright-report/
+
+# Test report pages stay crawlable on purpose: a crawler must read their noindex to drop them.
+# Only the report files that cannot carry noindex are blocked.
+Disallow: /coverage/*.json
+Disallow: /playwright-report/data/
 
 Sitemap: https://fhirbuilder.com/sitemap.xml

@@ -552,6 +552,7 @@ Split out of `docs/CONTEXT.md` (see that file for the rest of the architecture d
 | `tests/site-branding.test.js` | Unit tests — branding markup, and every public page carries the brand mark |
 | `tests/check-page-seo.test.js` | Unit tests — Form Check page metadata, sitemap entry and inbound links |
 | `tests/release-notes.test.js` | Unit tests — the widget release workflow requires the hand-written notes (no generated commit list) and every `docs/releases/widget/*.md` reads as release notes; its e2e shards match CI, cover the whole suite and gate publishing |
+| `tests/search-visibility.test.js` | Unit tests — report pages stay crawlable and noindex; title and description of the field reference |
 | `tests/ui-dropdown-menu.test.js` | Unit tests (jsdom) — `DropdownMenu` |
 | `tests/ui-escape-handling.test.js` | Unit tests (jsdom) — custom-select and date-picker Escape handling |
 | `tests/ui-questionnaires-menu.test.js` | Unit tests (jsdom) — Questionnaires menu |
