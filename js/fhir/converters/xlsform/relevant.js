@@ -134,7 +134,7 @@ function operand(node, ctx) {
   if (s.args.length) return null;
   if (s.name === 'trim') return { ...x, trimmed: true };
   if (s.name === 'toDecimal') return { ...x, asNumber: true, asText: false }; // no text is no number: unanswered again
-  if (s.name === 'toDate') return ctx.typeOf(x.id)?.type === 'date' ? x : null;
+  if (s.name === 'toDate') return x.field && ctx.typeOf(x.id)?.type === 'date' ? x : null; // of the value: the answer itself converts to nothing
   return null;
 }
 
