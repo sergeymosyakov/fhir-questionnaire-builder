@@ -1,4 +1,4 @@
-// ── Minimal .xlsx reader/writer — sheets of text cells, nothing else ──
+// ── Minimal .xlsx reader/writer — sheets of text cells and custom document properties ──
 import { readZip, writeZip, bytesToText } from '../../../core/archive.js';
 
 const REL_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
@@ -23,7 +23,8 @@ function colIndex(ref) {
 }
 
 // Excel writes a character XML cannot hold, a carriage return among them, as _x000D_
-const unescapeCell = (s) => s.replace(/_x([0-9A-Fa-f]{4})_/g, (m, hex) => String.fromCharCode(parseInt(hex, 16))).replace(/\r\n?/g, '\n');
+const decodeEscapes = (s) => s.replace(/_x([0-9A-Fa-f]{4})_/g, (m, hex) => String.fromCharCode(parseInt(hex, 16)));
+const unescapeCell = (s) => decodeEscapes(s).replace(/\r\n?/g, '\n');
 
 // text of <t> children, skipping phonetic runs
 function richText(node) {
@@ -106,8 +107,29 @@ function colName(i) {
   return s;
 }
 
-/** [{ name, rows: string[][], hidden? }] → .xlsx bytes (every cell is inline text). */
-export function writeWorkbook(sheets) {
+const CUSTOM = 'docProps/custom.xml';
+const PROPS_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/custom-properties';
+const VT_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes';
+const MAX_PROPERTIES = 10000;
+
+/** .xlsx bytes → [[name, text]] of the custom document properties; a damaged part says nothing. */
+export function readProperties(bytes) {
+  const file = readZip(bytes).get(CUSTOM);
+  if (!file) return [];
+  let doc;
+  try { doc = parseXml(bytesToText(file), 'Document properties'); } catch { return []; }
+  return els(doc, 'property').slice(0, MAX_PROPERTIES).map((p) => {
+    const value = p.firstElementChild;
+    const text = value?.textContent ?? '';
+    return [p.getAttribute('name') || '', decodeEscapes(value?.localName === 'bool' ? String(text === 'true' || text === '1') : text)];
+  });
+}
+
+const propertiesXml = (properties) => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Properties xmlns="${PROPS_NS}" xmlns:vt="${VT_NS}">` +
+  properties.map(([name, text], i) => `<property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="${i + 2}" name="${esc(name)}"><vt:lpwstr>${esc(text)}</vt:lpwstr></property>`).join('') + '</Properties>';
+
+/** [{ name, rows: string[][], hidden? }], [[name, text]] → .xlsx bytes (every cell is inline text). */
+export function writeWorkbook(sheets, properties = []) {
   const sheetXml = (rows) => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="${SS_NS}"><sheetData>` +
     rows.map((cells, r) => `<row r="${r + 1}">` + cells.map((v, c) => (v === '' || v == null) ? '' :
       `<c r="${colName(c)}${r + 1}" t="inlineStr"><is><t xml:space="preserve">${esc(v)}</t></is></c>`).join('') + '</row>').join('') +
@@ -125,6 +147,11 @@ export function writeWorkbook(sheets) {
       sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="${REL_NS}/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('') + '</Relationships>',
   };
   sheets.forEach((s, i) => { files[`xl/worksheets/sheet${i + 1}.xml`] = sheetXml(s.rows); });
+  if (properties.length) {
+    files[CUSTOM] = propertiesXml(properties);
+    files['[Content_Types].xml'] = files['[Content_Types].xml'].replace('</Types>', `<Override PartName="/${CUSTOM}" ContentType="application/vnd.openxmlformats-officedocument.custom-properties+xml"/></Types>`);
+    files['_rels/.rels'] = files['_rels/.rels'].replace('</Relationships>', `<Relationship Id="rId2" Type="${REL_NS}/custom-properties" Target="${CUSTOM}"/></Relationships>`);
+  }
   return writeZip(files);
 }
 

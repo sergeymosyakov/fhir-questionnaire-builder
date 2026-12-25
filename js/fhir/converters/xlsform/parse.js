@@ -1,5 +1,5 @@
-// ── .xlsx bytes → { survey, choices, settings } ──
-import { readWorkbook, rowsToObjects } from './xlsx.js';
+// ── .xlsx bytes → { survey, choices, settings, properties } ──
+import { readWorkbook, readProperties, rowsToObjects } from './xlsx.js';
 import { storedIn, ORIGINAL_SHEET } from './original.js';
 
 const find = (sheets, ...names) => sheets.find((s) => names.includes(String(s.name).trim().toLowerCase()));
@@ -18,8 +18,10 @@ export function parseXlsform(bytes) {
     surveyRows.names.read_only = 'read_only';
     for (const r of surveyRows.rows) { r.read_only = r.readonly; delete r.readonly; }
   }
+  const properties = readProperties(bytes);
   return {
-    original: storedIn(find(sheets, ORIGINAL_SHEET), () => readWorkbook(bytes)),
+    original: storedIn(find(sheets, ORIGINAL_SHEET), () => readWorkbook(bytes), properties),
+    properties,
     settingsDuplicates: settings.header.filter((h, i) => settings.header.indexOf(h) !== i),
     skippedSheets: sheets.skipped || [],
     settingsRowCount: settings.rows.length,

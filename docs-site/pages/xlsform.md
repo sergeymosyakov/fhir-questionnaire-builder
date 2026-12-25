@@ -82,6 +82,16 @@ FHIR:
   checks; the `constraint_message` becomes the message shown to the person. An empty
   answer always passes, as in XLSForm.
 - **Settings** — the form title and version.
+- **Form details** — XLSForm has no place for the description, publisher, status,
+  URL, identifiers and the rest, so they travel as **custom document properties** of
+  the workbook, one for each, named `fhir.description`, `fhir.publisher` and so on. In
+  Excel: **File → Info → Properties → Advanced Properties → Custom**. You can edit them
+  there; importing reads them back. A long value is split into parts
+  (`fhir.description`, `fhir.description~2`, …): when you shorten such a value, delete
+  the `~` parts that are no longer needed. To remove a detail, delete its property; if
+  the workbook also keeps the original questionnaire and **all** `fhir.*` properties are
+  gone, it is taken as lost by a program and the original is used. ODK and KoboToolbox ignore these
+  properties, and a program that does not keep them when saving loses them.
 
 Row types that have no counterpart (locations and maps, ranking, questions that read
 choices from an external file) and form metadata such as `start`, `end` and `audit`

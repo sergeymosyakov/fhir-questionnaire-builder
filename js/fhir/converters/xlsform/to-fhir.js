@@ -9,6 +9,7 @@ import { classifyType, isTrue, parseBool, calculatesText, KNOWN_COLUMNS, TODAY, 
 import { parseExpr, toEnableWhen, toFhirPath, isExpression, isBoolean, resultType, requiredWhenPath, requiredKey, constraintKey, choiceToggles } from './expr.js';
 import { langColumn } from './lang.js';
 import { mediaOf, contentTypeOf } from './media.js';
+import { applyProperties } from './metadata.js';
 import { FHIR } from '../../urls/fhir.js';
 import { cqfExpressionExt } from '../../cqf-expression.js';
 import { APP_URL } from '../../urls/app.js';
@@ -372,6 +373,7 @@ export function toFHIR(parsed, opts = {}) {
   const q = { resourceType: 'Questionnaire', title: settings.form_title || opts.title || 'XLSForm import', status: 'draft' };
   if (settings.version) q.version = settings.version;
   q.extension = [];
+  applyProperties(q, parsed.properties, issues);
   if (Object.keys(meta).length) q.extension.push(xl('settings', JSON.stringify(meta)));
 
   // where a label / hint lives when the sheet has no plain column: edited and new text goes there

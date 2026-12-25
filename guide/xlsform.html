@@ -232,6 +232,16 @@ cannot be converted is kept as text and reported.</li>
 checks; the <code>constraint_message</code> becomes the message shown to the person. An empty
 answer always passes, as in XLSForm.</li>
 <li><strong>Settings</strong> — the form title and version.</li>
+<li><strong>Form details</strong> — XLSForm has no place for the description, publisher, status,
+URL, identifiers and the rest, so they travel as <strong>custom document properties</strong> of
+the workbook, one for each, named <code>fhir.description</code>, <code>fhir.publisher</code> and so on. In
+Excel: <strong>File → Info → Properties → Advanced Properties → Custom</strong>. You can edit them
+there; importing reads them back. A long value is split into parts
+(<code>fhir.description</code>, <code>fhir.description~2</code>, …): when you shorten such a value, delete
+the <code>~</code> parts that are no longer needed. To remove a detail, delete its property; if
+the workbook also keeps the original questionnaire and <strong>all</strong> <code>fhir.*</code> properties are
+gone, it is taken as lost by a program and the original is used. ODK and KoboToolbox ignore these
+properties, and a program that does not keep them when saving loses them.</li>
 </ul>
 <p>Row types that have no counterpart (locations and maps, ranking, questions that read
 choices from an external file) and form metadata such as <code>start</code>, <code>end</code> and <code>audit</code>

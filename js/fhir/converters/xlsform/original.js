@@ -19,6 +19,9 @@ function contentOf(rows) {
 }
 
 const fingerprintOf = (sheets) => fingerprintOfValue(sheets.filter((s) => !isOriginal(s)).map((s) => [s.name, contentOf(s.rows)]));
+// only ours, in any order: a program may add its own properties or reorder them
+const ours = (properties) => properties.filter(([name]) => name.startsWith('fhir.')).map(([name, text]) => [name, text.replace(/\r\n?/g, '\n')]).sort((a, b) => (a[0] < b[0] ? -1 : 1));
+const propertiesFingerprint = (properties) => fingerprintOfValue(ours(properties));
 
 function chunksOf(text) {
   const out = [];
@@ -31,17 +34,19 @@ function chunksOf(text) {
   return out;
 }
 
-/** The sheet to add to `written` (the other sheets, as a reader gets them). */
-export const originalSheet = (q, written) => ({
+/** The sheet to add to `written` (the other sheets, as a reader gets them) and its document `properties`. */
+export const originalSheet = (q, written, properties = []) => ({
   name: ORIGINAL_SHEET, hidden: true,
-  rows: [[NOTICE], [fingerprintOf(written)], ...chunksOf(storable(q)).map((c) => [c])],
+  rows: [[NOTICE], [fingerprintOf(written), propertiesFingerprint(properties)], ...chunksOf(storable(q)).map((c) => [c])],
 });
 
 /** { json, untouched } of a workbook that carries an original; `readAll` gives all its sheets. */
-export function storedIn(sheet, readAll) {
+export function storedIn(sheet, readAll, properties = []) {
   if (!sheet) return undefined;
-  const [, [fingerprint] = [], ...chunks] = sheet.rows;
+  const [, [fingerprint, ofProperties] = [], ...chunks] = sheet.rows;
   let untouched = false;
   try { untouched = fingerprint === fingerprintOf(readAll()); } catch { /* a sheet that cannot be read counts as an edit */ }
+  // properties that are all gone were lost by a program, not edited: the original still says what the sheets say
+  if (untouched && ours(properties).length) untouched = ofProperties === propertiesFingerprint(properties);
   return { json: chunks.map((r) => r[0] ?? '').join(''), untouched };
 }

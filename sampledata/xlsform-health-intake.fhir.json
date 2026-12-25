@@ -1,7 +1,7 @@
 {
   "resourceType": "Questionnaire",
   "title": "Health intake (XLSForm)",
-  "status": "draft",
+  "status": "active",
   "version": "1",
   "extension": [
     {
@@ -17,6 +17,8 @@
       "valueString": "{\"extras\":{\"sex\":[{\"name\":\"female\",\"more\":{\"label::French (fr)\":\"Femme\"},\"tr\":[\"label::French (fr)\"]},{\"name\":\"male\",\"more\":{\"label::French (fr)\":\"Homme\"},\"tr\":[\"label::French (fr)\"]},{\"name\":\"other\",\"more\":{\"label::French (fr)\":\"Autre\"},\"tr\":[\"label::French (fr)\"]}],\"yes_no\":[{\"name\":\"yes\",\"more\":{\"label::French (fr)\":\"Oui\"},\"tr\":[\"label::French (fr)\"]},{\"name\":\"no\",\"more\":{\"label::French (fr)\":\"Non\"},\"tr\":[\"label::French (fr)\"]}],\"region\":[{\"name\":\"north\",\"more\":{}},{\"name\":\"south\",\"more\":{}}],\"city\":[{\"name\":\"alpha\",\"more\":{\"region\":\"north\"}},{\"name\":\"beta\",\"more\":{\"region\":\"north\"}},{\"name\":\"gamma\",\"more\":{\"region\":\"south\"}}],\"symptoms\":[{\"name\":\"cough\",\"more\":{\"label::French (fr)\":\"Toux\"},\"tr\":[\"label::French (fr)\"]},{\"name\":\"fever\",\"more\":{\"label::French (fr)\":\"Fièvre\"},\"tr\":[\"label::French (fr)\"]},{\"name\":\"fatigue\",\"more\":{\"label::French (fr)\":\"Fatigue\"},\"tr\":[\"label::French (fr)\"]},{\"name\":\"headache\",\"more\":{\"label::French (fr)\":\"Mal de tête\"},\"tr\":[\"label::French (fr)\"]}]},\"unused\":[]}"
     }
   ],
+  "publisher": "FHIR Questionnaire Builder",
+  "description": "A short health intake form that shows what an XLSForm carries into FHIR.",
   "item": [
     {
       "linkId": "intro",

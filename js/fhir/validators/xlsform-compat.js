@@ -3,6 +3,7 @@
 import { Validator } from './base.js';
 import { FHIR } from '../urls/fhir.js';
 import { APP_URL } from '../urls/app.js';
+import { isMetadataExtension, isValidId } from '../converters/xlsform/metadata.js';
 import { BUILDER_VERSION_EXTENSION_URL } from '../format-registry.js';
 import { toSheets, calculatedCountHolds } from '../converters/xlsform/from-fhir.js';
 import { fixedRepeatCount } from '../converters/xlsform/types.js';
@@ -66,10 +67,11 @@ export class XLSFormCompatValidator extends Validator {
     });
 
     for (const e of questJson.extension || []) {
-      if (e?.url && !isOurs(e.url)) warn('', `Questionnaire extension "${e.url.split('/').pop()}" has no XLSForm equivalent and is dropped.`);
+      if (e?.url && !isOurs(e.url) && !isMetadataExtension(e.url)) warn('', `Questionnaire extension "${e.url.split('/').pop()}" has no XLSForm equivalent and is dropped.`);
     }
-    const metadata = ['description', 'publisher', 'useContext', 'purpose', 'copyright', 'contact'].filter((f) => questJson[f]);
-    if (metadata.length) warn('', `Questionnaire ${metadata.join(', ')} have no XLSForm equivalent and are dropped (the title and version are kept).`);
+    if (questJson.id && !isValidId(questJson.id)) warn('', `Questionnaire id "${questJson.id}" is not a valid FHIR id and will not be read back.`);
+    if (questJson.text && questJson.text.status !== 'generated') warn('', 'The narrative text of the questionnaire has no XLSForm equivalent and is dropped.');
+    if (questJson.modifierExtension?.length) warn('', 'Questionnaire modifierExtension has no XLSForm equivalent and is dropped.');
     const otherContained = (questJson.contained || []).filter((r) => r.resourceType !== 'ValueSet');
     if (otherContained.length) warn('', `Contained ${[...new Set(otherContained.map((r) => r.resourceType))].join(', ')} resources have no XLSForm equivalent and are dropped.`);
     toSheets(questJson, { issues });

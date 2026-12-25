@@ -96,8 +96,8 @@ The export compatibility report lists these; you can still export.
   XLSForm `default`, all but the first initial value, all but the first help text, the
   initial value of a group, the item code, prefix and definition, item controls other
   than slider, drop-down and help, any other extension, an edited answer filter, media
-  stored inside the questionnaire, and the questionnaire's own details (publisher,
-  description, purpose, copyright, contacts, context).
+  stored inside the questionnaire. (The questionnaire's own details — publisher,
+  description and the others — are kept, in the workbook's custom document properties.)
 - A group cannot be hidden or read-only in XLSForm: that is **dropped**, and a hidden
   question that is not a calculation is exported as a visible one.
 - A name XLSForm does not allow (for example `1.1`) is only reported, and text longer

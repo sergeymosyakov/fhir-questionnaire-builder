@@ -1,6 +1,7 @@
 // Writes sampledata/xlsform-health-intake.xlsx and its FHIR conversion. Run: node scripts/gen-xlsform-sample.mjs
 import { writeFileSync } from 'node:fs';
 import { writeWorkbook, rowsToObjects } from '../js/fhir/converters/xlsform/xlsx.js';
+import { propertiesOf } from '../js/fhir/converters/xlsform/metadata.js';
 import { toFHIR } from '../js/fhir/converters/xlsform/to-fhir.js';
 
 const survey = [
@@ -80,8 +81,10 @@ choices[0].push('label::French (fr)', 'region');
 const REGION_OF = { alpha: 'north', beta: 'north', gamma: 'south' }; // the region column the filter reads
 for (const row of choices.slice(1)) row.push(FR_CHOICE[row[1]] ?? '', REGION_OF[row[1]] ?? '');
 
-writeFileSync('sampledata/xlsform-health-intake.xlsx', writeWorkbook([{ name: 'survey', rows: survey }, { name: 'choices', rows: choices }, { name: 'settings', rows: settings }]));
-const parsed = { survey: rowsToObjects(survey), choices: rowsToObjects(choices), settings: rowsToObjects(settings).rows[0] };
+// form metadata travels as custom document properties of the workbook
+const properties = propertiesOf({ status: 'active', publisher: 'FHIR Questionnaire Builder', description: 'A short health intake form that shows what an XLSForm carries into FHIR.' });
+writeFileSync('sampledata/xlsform-health-intake.xlsx', writeWorkbook([{ name: 'survey', rows: survey }, { name: 'choices', rows: choices }, { name: 'settings', rows: settings }], properties));
+const parsed = { survey: rowsToObjects(survey), choices: rowsToObjects(choices), settings: rowsToObjects(settings).rows[0], properties };
 const issues = [];
 const q = toFHIR(parsed, { issues });
 writeFileSync('sampledata/xlsform-health-intake.fhir.json', JSON.stringify(q, null, 2) + '\n');
