@@ -100,7 +100,7 @@ The export compatibility report lists these; you can still export.
   description and the others — are kept, in the workbook's custom document properties.)
 - A group cannot be hidden or read-only in XLSForm: that is **dropped**, and a hidden
   question that is not a calculation is exported as a visible one.
-- A name XLSForm does not allow (for example `1.1`) is only reported, and text longer
+- A name XLSForm does not allow (for example `1.1`) is **changed** (`q_1.1`), and text longer
   than a spreadsheet cell allows is cut.
 
 ## ODM — importing a file

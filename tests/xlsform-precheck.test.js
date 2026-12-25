@@ -173,7 +173,7 @@ describe('what the exporter cannot write is said or kept sensible', () => {
     const v = new XLSFormCompatValidator();
     v.enabled = true;
     const issues = await v._run(base({ linkId: '1.1', type: 'string', text: 'X' }), [], {});
-    expect(issues.some((i) => i.nodeId === '1.1' && /valid XLSForm question name/.test(i.message))).toBe(true);
+    expect(issues.some((i) => i.nodeId === '1.1' && /not a name XLSForm accepts/.test(i.message))).toBe(true);
   });
 });
 
@@ -625,7 +625,7 @@ describe('fifth review round', () => {
     expect(two.survey).toEqual(one.survey);
   });
   it('a row without a label stays without one; a label equal to the name stays', () => {
-    const { q } = toQ([['type', 'name', 'label', 'calculation'], ['text', 'a', ''], ['calculate', 'bmi', 'bmi', '1 + 1'], ['begin group', 'g', ''], ['end group']]);
+    const { q } = toQ([['type', 'name', 'label', 'calculation'], ['integer', 'a', '', '1 + 1'], ['calculate', 'bmi', 'bmi', '1 + 1'], ['begin group', 'g', ''], ['end group']]);
     const rows = survey(q);
     expect(rows.find((r) => r.name === 'a').label).toBe('');
     expect(rows.find((r) => r.name === 'bmi').label).toBe('bmi');

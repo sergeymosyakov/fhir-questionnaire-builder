@@ -64,7 +64,9 @@ function initialFor(type, text) {
 export function toFHIR(parsed, opts = {}) {
   const issues = opts.issues || [];
   const note = (severity, row, nodeId, message) => issues.push({ severity, nodeId: nodeId || '', message: `${row ? `Row ${row}: ` : ''}${message}` });
-  const { survey, choices, settings } = parsed;
+  const { choices, settings } = parsed;
+  // `''` is what the export writes for a computed value without a formula: read back as none
+  const survey = { ...parsed.survey, rows: parsed.survey.rows.map((r) => (r.calculation === "''" && classifyType(r.type).scalar === 'calculate' ? { ...r, calculation: '' } : r)) };
   const lang = (settings.default_language || '').toLowerCase(); // headers are read lower-cased, so the language is too
 
   const langs = new Set([...survey.header, ...choices.header].filter((c) => c.startsWith('label::')).map(langOf));

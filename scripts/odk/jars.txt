@@ -1,0 +1,11 @@
+com/fasterxml/jackson/core/jackson-annotations/2.23/jackson-annotations-2.23.jar
+com/fasterxml/jackson/core/jackson-core/2.23.0/jackson-core-2.23.0.jar
+com/fasterxml/jackson/core/jackson-databind/2.23.0/jackson-databind-2.23.0.jar
+commons-io/commons-io/2.14.0/commons-io-2.14.0.jar
+joda-time/joda-time/2.10.13/joda-time-2.10.13.jar
+net/sf/kxml/kxml2/2.3.0/kxml2-2.3.0.jar
+org/apache/commons/commons-csv/1.4/commons-csv-1.4.jar
+org/bouncycastle/bcprov-jdk18on/1.87/bcprov-jdk18on-1.87.jar
+org/getodk/javarosa/7.0.1/javarosa-7.0.1.jar
+org/jetbrains/kotlin/kotlin-stdlib/2.4.20/kotlin-stdlib-2.4.20.jar
+org/slf4j/slf4j-api/1.7.33/slf4j-api-1.7.33.jar

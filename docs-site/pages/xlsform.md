@@ -154,7 +154,12 @@ form or accept the loss. For example:
   XLSForm only nests inside groups;
 - calculations that you wrote in the builder (rather than imported from XLSForm)
   and custom FHIRPath rules are not exported;
-- a name that XLSForm does not allow (for example `1.1`) is reported.
+- a name that XLSForm does not allow (for example `1.1`) is changed to one it does (`q_1.1`),
+  together with every `${…}` that names it, and the report lists the new name;
+- a question with no text gets its name as the label, because ODK does not open a form
+  with a question that shows nothing;
+- a hidden computed value whose formula is not exported keeps its default, or is written
+  as an empty one.
 
 A minimum or maximum, a maximum length and a pattern are written as a `constraint`.
 
