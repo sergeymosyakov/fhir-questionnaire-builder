@@ -290,6 +290,25 @@ test.describe('XLSForm export', () => {
     await page.getByTestId('prompt-save').click();
     expect((await download).suggestedFilename()).toMatch(/\.xlsx$/i);
   });
+  test('a hand-written enableWhenExpression is exported as relevant', async ({ page }) => {
+    await start(page);
+    const expression = "%resource.repeat(item).where(linkId='n').answer.first().valueInteger > 5";
+    await loadFixtureFile(page, { name: 'e.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({
+      resourceType: 'Questionnaire', status: 'draft',
+      item: [{ linkId: 'n', type: 'integer', text: 'N' }, { linkId: 'z', type: 'string', text: 'Z',
+        extension: [{ url: 'http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-enableWhenExpression', valueExpression: { language: 'text/fhirpath', expression } }] }],
+    })) });
+    await expect(page.locator('[data-preview-id="n"]')).toBeVisible({ timeout: 10_000 });
+    await openDropdownItem(page, 'export-btn', 'export-quest-item');
+    await pickCustomSelect(page, 'save-format-select', 'xlsform');
+    await page.getByTestId('saveFormatModalApply').click();
+    const download = page.waitForEvent('download', { timeout: 15_000 });
+    await page.getByTestId('prompt-save').click();
+    const bytes = readFileSync(await (await download).path());
+    const files = readZip(new Uint8Array(bytes));
+    expect([...files.values()].map((b) => bytesToText(b)).join()).toContain('${n} &gt; 5');
+  });
+
   test('a workbook that keeps the original gives the questionnaire back whole', async ({ page }) => {
     await start(page);
     const original = { resourceType: 'Questionnaire', status: 'draft', title: 'Kept', item: [{ linkId: 'q', type: 'string', text: 'Q', prefix: '7.' }] };

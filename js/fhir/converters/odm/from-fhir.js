@@ -7,6 +7,7 @@ import { APP_URL } from '../../urls/app.js';
 import { xpathOf } from './expression.js';
 import { parseXml } from './xml.js';
 import { fingerprintOf, ORIGINAL_ELEMENT } from './fingerprint.js';
+import { propertiesOf, isMetadataExtension } from '../metadata-properties.js';
 import { storable } from '../stored-original.js';
 import { isHelp } from '../help-item.js';
 import { aliasesOf, isWritableCode } from './codes.js';
@@ -18,6 +19,11 @@ const ODM_NS = 'http://www.cdisc.org/ns/odm/v1.3';
 const ILLEGAL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g;
 const wellFormed = (s) => s.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDFFF]/g, (m) => (m.length === 2 ? m : '')); // keeps a surrogate pair, drops a lone half
 const esc = (s) => wellFormed(String(s ?? '')).replace(ILLEGAL, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/\r/g, '&#13;');
+// what ODM has no element for, as aliases of the protocol; a title or description is there only to tell an edit of it from its translations
+// (parts keep a start tag within what xml.js reads)
+const detailsOf = (q) => propertiesOf(q, { chunk: 8000, extra: ['version'] })
+  .filter(([name]) => !name.startsWith('fhir.description') || q._description)
+  .map(([name, text]) => `        <Alias Context="${esc(name)}" Name="${esc(text).replace(/\n/g, '&#10;').replace(/\t/g, '&#9;')}"/>`);
 const oneLine = (s) => String(s ?? '').replace(/\s+/g, ' ').trim(); // a name is one line
 const id = (s) => { const t = String(s).replace(/[^A-Za-z0-9_.-]/g, '_'); return /^[A-Za-z_]/.test(t) ? t : `_${t}`; };
 const stable = (v) => JSON.stringify(v);
@@ -371,6 +377,7 @@ export function toOdm(q, opts = {}) {
     `    <MetaDataVersion OID="${esc(mdvOid)}" Name="${esc(mdvName)}"${meta.mdv?.description ? ` Description="${esc(meta.mdv.description)}"` : ''}>`,
     '      <Protocol>',
     ...eventsOut.map((e, i) => `        <StudyEventRef StudyEventOID="${esc(e.oid)}" OrderNumber="${i + 1}" Mandatory="Yes"/>`),
+    ...detailsOf(q),
     '      </Protocol>',
     ...eventsOut.flatMap((e) => [
       `      <StudyEventDef OID="${esc(e.oid)}" Name="${esc(e.name)}" Repeating="${esc(e.repeating)}" Type="${esc(e.type)}">`,
@@ -391,12 +398,10 @@ export function toOdm(q, opts = {}) {
   ];
   deferredChecks.forEach((check) => check());
   for (const [from, name] of unresolved) warn(from, `A FHIRPath formula of "${from}" reads the question "${name}", which is not exported (a note, or not in the questionnaire): that reference is written as it is and finds no answer.`);
-  const extras = [...new Set((q.extension || []).map((e) => e?.url).filter((u) => u && !u.startsWith(NS) && !u.endsWith('builder-target-version')))];
+  const extras = [...new Set((q.extension || []).map((e) => e?.url).filter((u) => u && !u.startsWith(NS) && !u.endsWith('builder-target-version') && !isMetadataExtension(u)))];
   if (extras.length) warn('', `Questionnaire extension(s) ${extras.map((u) => `"${u.split('/').pop()}"`).join(', ')} have no ODM form and are not exported.`);
-  const metadata = ['name', 'url', 'version', 'identifier', 'jurisdiction', 'code', 'subjectType', 'derivedFrom', 'contained', 'modifierExtension', 'publisher', 'useContext', 'purpose', 'copyright', 'contact'].filter((f) => q[f]?.length);
-  if (q.effectivePeriod) metadata.push('effectivePeriod');
-  if (q.experimental) metadata.push('experimental');
-  if (q._title?.extension?.length) metadata.push('title translations');
+  const metadata = ['contained', 'modifierExtension'].filter((f) => q[f]?.length);
+  if (q.text?.div && q.text.status !== 'generated') metadata.push('narrative');
   if (all(q.item).some((i) => i.extension?.some((e) => e.url === FHIR.constraint && e.extension?.some((x) => x._valueString?.extension?.length)))) metadata.push('translations of constraint messages');
   if (metadata.length) warn('', `Questionnaire ${metadata.join(', ')} ${metadata.length > 1 ? 'have' : 'has'} no ODM form and ${metadata.length > 1 ? 'are' : 'is'} not exported.`);
   const xml = lines.join('\n');

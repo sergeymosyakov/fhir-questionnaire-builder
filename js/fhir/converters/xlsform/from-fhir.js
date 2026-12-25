@@ -5,8 +5,10 @@
 import { parseExpr, toEnableWhen, toFhirPath, requiredWhenPath, requiredKey, constraintKey, togglesOf } from './expr.js';
 import { cqfExpressionOf } from '../../cqf-expression.js';
 import { classifyType, xlsTypeFor, COLUMNS, TODAY, MAX_NAME, fixedRepeatCount } from './types.js';
+import { relevantFromFhirPath } from './relevant.js';
+import { getFhirpath } from '../../../core/fhirpath.js';
 import { writeWorkbook, readWorkbook, readProperties } from './xlsx.js';
-import { propertiesOf } from './metadata.js';
+import { propertiesOf } from '../metadata-properties.js';
 import { originalSheet } from './original.js';
 import { langColumn } from './lang.js';
 import { columnFor } from './media.js';
@@ -141,8 +143,8 @@ export function toSheets(q, opts = {}) {
   const note = (severity, nodeId, message) => issues.push({ severity, nodeId: nodeId || '', message });
 
   const types = new Map();
-  const mark = (items, chain) => { for (const i of items || []) { types.set(i.linkId, { type: i.type, repeats: !!i.repeats, ack: classifyType(xlExt(i, 'type') || '').scalar === 'acknowledge', inRepeat: chain.length > 0, chain, codes: (i.answerOption || []).map((o) => String(o.valueCoding?.code ?? '')) }); mark(i.item, i.type === 'group' && i.repeats ? [...chain, i.linkId] : chain); } };
-  mark(q.item, []);
+  const mark = (items, chain, parents) => { for (const i of items || []) { types.set(i.linkId, { type: i.type, repeats: !!i.repeats, ack: classifyType(xlExt(i, 'type') || '').scalar === 'acknowledge', inRepeat: chain.length > 0, chain, parents, codes: (i.answerOption || []).map((o) => String(o.valueCoding?.code ?? '')) }); mark(i.item, i.type === 'group' && i.repeats ? [...chain, i.linkId] : chain, [...parents, i.linkId]); } };
+  mark(q.item, [], []);
   const typeOf = (n) => types.get(n);
 
   // XLSForm needs one name per choice, and no space in the name of a select_multiple choice
@@ -257,8 +259,13 @@ export function toSheets(q, opts = {}) {
       } else if (origRel && unconv.has('relevant') && !ewe) row.relevant = origRel;
       if (ewe) {
         // the condition text from the import, while it still gives this FHIRPath; FHIR needs both the rules and the expression to hold
-        if (sameFhirPath(origRel, ewe, { typeOf, repeatChain: typeOf(item.linkId)?.chain })) row.relevant = row.relevant && row.relevant !== origRel ? `(${row.relevant}) and (${origRel})` : origRel;
-        else note('warning', item.linkId, 'An enableWhenExpression that did not come from an XLSForm condition has no XLSForm form and is not exported.');
+        if (!item.enableWhen?.length && sameFhirPath(origRel, ewe, { typeOf, repeatChain: typeOf(item.linkId)?.chain })) row.relevant = origRel;
+        else {
+          // beside enableWhen rules the builder does not evaluate the expression, so it says nothing about when the question is shown
+          const made = item.enableWhen?.length ? null : relevantFromFhirPath(ewe, opts.fhirpath ?? getFhirpath(), { typeOf, repeatChain: typeOf(item.linkId)?.chain });
+          if (made) row.relevant = made;
+          else note('warning', item.linkId, item.enableWhen?.length ? 'An enableWhenExpression beside enableWhen rules is not exported: the rules are.' : 'An enableWhenExpression that XLSForm cannot express the same way is not exported.');
+        }
       }
       const stale = xlExt(item, 'was_display') && item.type !== 'display'; // a note that became a question: its hint/required/read_only extras are not the question's
       // the media of the question comes back in the column it came from (a new one in the column of its kind)

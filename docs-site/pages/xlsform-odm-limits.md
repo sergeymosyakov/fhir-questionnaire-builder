@@ -145,16 +145,17 @@ from a file that was not edited.
 - **Dropped:** notes (ODM has no static text), the free answer of an open choice (a choice that also accepts the person's own answer) (only
   the listed options are written), the possibility of several answers, the repetition
   of a repeating question, a calculated number of entries, the read-only condition, and
-  the questionnaire's own details. These are reported.
+  a narrative written by hand. These are reported.
 - **Dropped:** hidden flags, item controls, initial values, the minimum length and
   pattern rules, the prefix and definition of a question, the code of a group, the
   display name of a question's code and a code without a code system, a read-only
   setting, the extra settings and the code system of answer options, items nested under a
   question other than its first help text, the help text of a group, a condition on a
   help text, constraints on a group, text formatting, the limits on
-  the number of entries, the questionnaire's address, name, version and contained
-  resources, translations of the title and of constraint messages, and any other
-  extension.
+  the number of entries, the questionnaire's contained
+  resources, translations of constraint messages, and any other
+  extension. (The title, description, status, URL, version and the other details of the
+  form are kept: the latter as aliases of the protocol.)
 - Attachment, reference and quantity answers are written as text.
 - A group inside a group is written as a group of its own, and the conditions of the
   outer group do not apply to it.

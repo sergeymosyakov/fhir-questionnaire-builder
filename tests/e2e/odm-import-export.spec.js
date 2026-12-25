@@ -201,6 +201,28 @@ test.describe('ODM export', () => {
     await page.getByTestId('prompt-save').click();
     expect((await download).suggestedFilename()).toMatch(/\.xml$/i);
   });
+  test('the form details come back from an ODM file', async ({ page }) => {
+    await start(page);
+    const form = { resourceType: 'Questionnaire', status: 'active', publisher: 'Clinic', title: 'Kept', item: [{ linkId: 'q', type: 'string', text: 'Q' }] };
+    await loadFixtureFile(page, { name: 'n.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(form)) });
+    await expect(page.locator('[data-preview-id="q"]')).toBeVisible({ timeout: 10_000 });
+    const save = async (format) => {
+      await openDropdownItem(page, 'export-btn', 'export-quest-item');
+      await pickCustomSelect(page, 'save-format-select', format);
+      await page.getByTestId('saveFormatModalApply').click();
+      const download = page.waitForEvent('download', { timeout: 15_000 });
+      await page.getByTestId('prompt-save').click();
+      return readFileSync(await (await download).path(), 'utf8');
+    };
+    const xml = await save('odm');
+
+    await start(page);
+    await loadOdm(page, { name: 'back.xml', mimeType: 'application/xml', buffer: Buffer.from(xml) });
+    await expect(page.locator('[data-preview-id="I.q"]')).toBeVisible({ timeout: 15_000 }); // ODM names it by its OID
+    const saved = JSON.parse(await save('R4'));
+    expect([saved.status, saved.publisher]).toEqual(['active', 'Clinic']);
+  });
+
   test('an ODM file that keeps the original gives the questionnaire back whole', async ({ page }) => {
     await start(page);
     const original = { resourceType: 'Questionnaire', status: 'draft', title: 'Kept', item: [{ linkId: 'n', type: 'display', text: 'A note ODM cannot hold' }, { linkId: 'q', type: 'string', text: 'Q' }] };

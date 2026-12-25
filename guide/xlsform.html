@@ -221,6 +221,13 @@ not converted when it reads a single answer of a repeat it is not in (a count or
 over all entries of another repeat is). A condition that
 uses a function with no equivalent (for example <code>decimal-date-time</code>) is kept as text
 and reported: the question is always shown.</li>
+<li><strong>Conditions on export</strong> — &quot;show when&quot; rules are written as <code>relevant</code>. A condition
+written as an expression (an &quot;enable when&quot; expression) is written as <code>relevant</code> too when
+XLSForm would show the question in exactly the same cases: comparisons of an answer with
+a value, &quot;is answered&quot;, &quot;includes this option&quot;, joined by <code>and</code>, <code>or</code> and <code>not</code>. It may
+look longer than what you typed, for example <code>${age} != &#39;&#39; and ${age} != 5</code>, because
+XLSForm treats a missing answer differently. Anything else (<code>%variables</code>, arithmetic,
+comparing two answers) is not exported, and the report names the question.</li>
 <li><strong>Calculations (<code>calculation</code>)</strong> — arithmetic over other numeric answers, <code>round</code>,
 <code>if</code>, <code>min</code>/<code>max</code>, <code>today()</code> (also <code>today() + 7</code> or <code>${visit} - 30</code>, a date plus or
 minus a whole number of days, and the days between two dates), text functions (<code>concat</code>, <code>substr</code>, <code>string-length</code>,

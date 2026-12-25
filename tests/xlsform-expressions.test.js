@@ -575,10 +575,12 @@ describe('export against stored data', () => {
     expect(rowsToObjects(toSheets(q, { issues: out }).survey).rows.find((r) => r.name === 't').default).toBe('today()');
     expect(out.filter((i) => i.nodeId === 't')).toEqual([]);
   });
-  it('an item with both enableWhen and an expression exports both: FHIR needs both to hold', () => {
+  it('an item with both enableWhen and an expression exports the rules: the builder reads only those', () => {
     const { q } = conv([['integer', 'a', 'A'], ['text', 'b', 'B', '', '${a} = 1 or ${a} = 2 and ${a} > 0']]);
     find(q.item, 'b').enableWhen = [{ question: 'a', operator: '=', answerInteger: 7 }];
-    expect(row(q, 'b').relevant).toBe("(${a} = 7) and (${a} = 1 or ${a} = 2 and ${a} > 0)");
+    const out = [];
+    expect(rowsToObjects(toSheets(q, { issues: out }).survey).rows.find((x) => x.name === 'b').relevant).toBe('${a} = 7');
+    expect(out.some((i) => i.nodeId === 'b' && /beside enableWhen rules/.test(i.message))).toBe(true);
   });
   it('an expression that is not the imported condition is left out and said', () => {
     const { q } = conv([['integer', 'a', 'A'], ['text', 'b', 'B', '', '${a} = 1 or ${a} = 2 and ${a} > 0']]);
@@ -587,7 +589,7 @@ describe('export against stored data', () => {
     const out = [];
     const r = rowsToObjects(toSheets(q, { issues: out }).survey).rows.find((x) => x.name === 'b');
     expect(r.relevant).toBe('${a} = 7');
-    expect(out.some((i) => i.nodeId === 'b' && /did not come from an XLSForm condition/.test(i.message))).toBe(true);
+    expect(out.some((i) => i.nodeId === 'b' && /beside enableWhen rules/.test(i.message))).toBe(true);
   });
   it('a required column set to no on a repeat with a fixed count gets the implied required, exported as nothing', () => {
     const { q } = conv([['begin repeat', 'g', 'G', 'no', '', '', '', '2'], ['text', 'x', 'X'], ['end repeat']]);

@@ -9,7 +9,7 @@ import { classifyType, isTrue, parseBool, calculatesText, KNOWN_COLUMNS, TODAY, 
 import { parseExpr, toEnableWhen, toFhirPath, isExpression, isBoolean, resultType, requiredWhenPath, requiredKey, constraintKey, choiceToggles } from './expr.js';
 import { langColumn } from './lang.js';
 import { mediaOf, contentTypeOf } from './media.js';
-import { applyProperties } from './metadata.js';
+import { applyProperties } from '../metadata-properties.js';
 import { FHIR } from '../../urls/fhir.js';
 import { cqfExpressionExt } from '../../cqf-expression.js';
 import { APP_URL } from '../../urls/app.js';
