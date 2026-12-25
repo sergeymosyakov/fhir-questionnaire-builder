@@ -66,7 +66,7 @@ greyed out in the builder preview, and Patient View leaves it out.
 ## FHIRPath expression (advanced)
 
 Below the condition list is an **enableWhenExpression (SDC)** field. Instead of
-(or in addition to) the simple condition rows, you can supply a FHIRPath
+the simple condition rows, you can supply a FHIRPath
 expression that returns a boolean, for example:
 
 ```
