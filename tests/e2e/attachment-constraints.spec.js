@@ -20,7 +20,7 @@
 //   mime-types-input     Allowed MIME types text input in Answer Type modal
 //   mime-hint            Span showing accepted MIME types below file button
 //   export-btn           Export dropdown trigger (toolbar)
-// export-quest-item    "Questionnaire…" item in export dropdown (opens saveFormatModal)
+// export-quest-item    "Questionnaire as…" item in export dropdown (opens saveFormatModal)
 //   saveFormatModalApply
 //   prompt-save
 //   add-root-group-btn

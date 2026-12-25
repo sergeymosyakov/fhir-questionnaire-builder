@@ -4,7 +4,7 @@
 // data-testid registry:
 //   fhir-file-input       hidden FHIR file input
 //   export-btn            Export ▾ trigger
-//   export-quest-item     "Questionnaire…" item
+//   export-quest-item     "Questionnaire as…" item
 //   saveFormatModal       save-format dialog
 //   saveFormatModalApply  its Save button
 //   prompt-save           filename prompt confirm

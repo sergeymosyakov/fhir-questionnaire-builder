@@ -22,7 +22,7 @@
 //   codesModalCancel    Cancel button (index.html, id)
 //   codesModalClose     × button (index.html, id)
 //   export-btn          main Export dropdown button
-// export-quest-item    "Questionnaire…" item in export dropdown (opens saveFormatModal)
+// export-quest-item    "Questionnaire as…" item in export dropdown (opens saveFormatModal)
 // ─────────────────────────────────────────────────────────────────────────────
 
 import path from 'node:path';

@@ -1,6 +1,6 @@
 import { Modal } from './modal-base.js';
 // ── Save / Export format picker modal ────────────────────────────────────────
-// Opened from Save menu → "Questionnaire…". User picks the export format
+// Opened from Save menu → "Questionnaire as…". User picks the export format
 // (FHIR R4/R4B/R5 JSON, REDCap CSV, …) and clicks Export.
 // Format list is driven entirely by formatRegistry — no hardcoded list.
 //

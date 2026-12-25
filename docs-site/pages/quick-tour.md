@@ -39,7 +39,7 @@ In **Advanced** view each item exposes action links — for example **Answer Typ
 
 Use the **Save ▾** menu:
 
-- **📄 Questionnaire · FHIR JSON** — the questionnaire you built.
+- **📄 Questionnaire as…** — the questionnaire you built (pick a FHIR JSON format).
 - **📋 QuestionnaireResponse · FHIR JSON** — the answers you entered.
 - **🧪 Observations · FHIR JSON Bundle** — for `observationExtract` items.
 - **Definition Extract** and **StructureMap Extract** — turn the answers into other FHIR resources (see [Extraction](extraction.md)).

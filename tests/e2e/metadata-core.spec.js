@@ -29,7 +29,7 @@
 //   meta-effective-start   effectivePeriod.start input (Advanced)
 //   meta-effective-end     effectivePeriod.end input (Advanced)
 //   export-btn             toolbar export button
-//   export-quest-item    "Questionnaire…" item in export dropdown (opens saveFormatModal)
+//   export-quest-item    "Questionnaire as…" item in export dropdown (opens saveFormatModal)
 //   clear-form-btn         clear/reset button
 //   clear-confirm-clear-btn confirm clear button
 //   clearConfirmModal    Clear-questionnaire confirm modal backdrop

@@ -70,7 +70,7 @@ pick your file. The converter maps ODM concepts to FHIR:
 
 ## Exporting to ODM
 
-Choose **Save ▾ → Questionnaire…**, pick **CDISC ODM 1.3 (.xml)**. A compatibility report
+Choose **Save ▾ → Questionnaire as…**, pick **CDISC ODM 1.3 (.xml)**. A compatibility report
 lists what ODM cannot hold; you can export anyway.
 
 - **Structure** — the questionnaire becomes one form. Each top-level group is an item

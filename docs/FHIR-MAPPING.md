@@ -785,7 +785,7 @@ See **[SDC Operations](#sdc-operations)** section above.
 
 ## CDISC ODM ⇄ FHIR Questionnaire
 
-Converter: `js/fhir/converters/odm/` (import: Questionnaires ▾ → From file… → CDISC ODM; export: Save ▾ → Questionnaire → CDISC ODM).
+Converter: `js/fhir/converters/odm/` (import: Questionnaires ▾ → From file… → CDISC ODM; export: Save ▾ → Questionnaire as… → CDISC ODM).
 
 | ODM | FHIR | Notes |
 |---|---|---|

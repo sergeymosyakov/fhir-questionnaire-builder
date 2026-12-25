@@ -47,8 +47,8 @@ reported so you know what to review. A file that is not UTF-8 is read as Windows
 
 ## Exporting to a REDCap Data Dictionary
 
-Open **Save ▾**, choose the export format **REDCap CSV — Data Dictionary (.csv)**,
-and download. Before the file is produced, a **compatibility report** runs and
+Open **Save ▾ → Questionnaire as…**, choose the format **REDCap CSV — Data
+Dictionary (.csv)**, and download. Before the file is produced, a **compatibility report** runs and
 warns about anything in the FHIR questionnaire that REDCap cannot represent
 exactly — so you can decide whether to adjust the form or accept the loss.
 

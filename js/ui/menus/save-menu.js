@@ -20,7 +20,7 @@ export class SaveMenu extends DropdownMenu {
       btnClass: 'btn-fhir btn-fhir-export',
       testid:   'export-btn',
       tipTitle: 'Save / Export',
-      tipBody:  'Save to cloud or export the questionnaire as FHIR R4 JSON, or download current answers as a QuestionnaireResponse.',
+      tipBody:  'Save to cloud or export the questionnaire (FHIR, XLSForm, CDISC ODM, REDCap), or download current answers as a QuestionnaireResponse.',
     });
 
     this._menu.classList.add('load-menu--right');
@@ -68,7 +68,7 @@ export class SaveMenu extends DropdownMenu {
     this._cloudSaveSep.dataset.mount = 'auth-cloud-save-sep';
     this._cloudSaveSep.style.display = 'none';
 
-    this._exportQuestItem = this._item(null, '&#x1F4C4; Questionnaire &middot; FHIR JSON', 'export-quest-item');
+    this._exportQuestItem = this._item(null, '&#x1F4C4; Questionnaire as&hellip;', 'export-quest-item');
     this._exportQrItem    = this._item(null, '&#x1F4CB; QuestionnaireResponse &middot; FHIR JSON', 'export-qr-item');
     this._exportObsItem   = this._item(null, '&#x1F9EA; Observations &middot; FHIR JSON Bundle', 'export-obs-item');
     this._exportDefItem   = this._item(null, '&#x1F9E9; Definition Extract &middot; FHIR JSON Bundle', 'export-def-extract-item');
