@@ -145,7 +145,7 @@ export function buildVisPanel(node, tree, p, visLink, setActive) {
   const behaviorLbl = document.createElement('span');
   behaviorLbl.textContent = 'Show when ';
   behaviorLbl.dataset.tipTitle = 'Show When conditions (enableWhen)';
-  behaviorLbl.dataset.tipBody = 'Row-based conditions per FHIR R4. Multiple rows combine via ALL (AND) or ANY (OR). Alternative to the enableWhenExpression field below \u2014 if any row exists here, that FHIRPath expression is ignored.';
+  behaviorLbl.dataset.tipBody = 'Row-based conditions per FHIR R4. Multiple rows combine via ALL (AND) or ANY (OR). With the enableWhenExpression field below also filled, both have to hold; SDC does not allow both, so use one in a form other software will read.';
   behaviorLbl.dataset.tipFhir = 'Questionnaire.item.enableWhen[]';
   behaviorLbl.dataset.tipSpec = 'R4';
   behaviorRow.appendChild(behaviorLbl);
@@ -435,7 +435,7 @@ export function buildVisPanel(node, tree, p, visLink, setActive) {
   const exprLblTxt = document.createElement('span');
   exprLblTxt.textContent = 'enableWhenExpression (SDC):';
   exprLblTxt.dataset.tipTitle = 'enableWhenExpression (SDC)';
-  exprLblTxt.dataset.tipBody = 'A single FHIRPath expression, evaluated as the visibility condition. Alternative to the enableWhen rows above \u2014 ignored whenever any row exists there.';
+  exprLblTxt.dataset.tipBody = 'A single FHIRPath expression, evaluated as the visibility condition. With enableWhen rows above, both have to hold; SDC does not allow both.';
   exprLblTxt.dataset.tipFhir = 'Questionnaire.item.extension[sdc-questionnaire-enableWhenExpression].valueExpression';
   exprLblTxt.dataset.tipSpec = 'SDC';
   const exprIcon = document.createElement('span');

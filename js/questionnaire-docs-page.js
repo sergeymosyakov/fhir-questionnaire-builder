@@ -91,7 +91,7 @@ function renderExprBlock(label, field) {
   ]);
   if (field.code) {
     wrap.appendChild(el('div', { className: 'qdoc-cond-fhirpath' }, [
-      document.createTextNode('FHIRPath: '),
+      document.createTextNode(`${field.codeLabel || 'FHIRPath'}: `),
       el('code', { className: 'qdoc-code', text: field.code, testid: 'qdoc-code' }),
     ]));
   }

@@ -12,6 +12,7 @@ import { parseExprTree } from './explain.js';
 import { parseExpression, expandAggregateOverSet } from './expr-builder/parse.js';
 import { describeBlock, COMPARE_WORDS } from './expr-builder/describe.js';
 import { parseRenderStyle } from './render-style.js';
+import { visibilityExpression } from '../eval.js';
 
 // Icon vocabulary shared with gtable-renderer.js's column indicators, plus a
 // couple of doc-only entries (required, repeats) — documented once here.
@@ -52,7 +53,7 @@ function flags(node) {
   if (node.repeats) f.push('\u21BB');
   if (node._readOnly) f.push('\uD83D\uDD12');
   if (node._calculatedExpr) f.push('\u26A1');
-  if (node.enableWhen?.length || node.enableWhenExpression) f.push('\uD83D\uDC41');
+  if (node.enableWhen?.length || visibilityExpression(node)) f.push('\uD83D\uDC41');
   if (node.constraint?.length) f.push('\u26A0\uFE0F');
   if (node._supportLinks?.length) f.push('\uD83D\uDD17');
   if (node._hidden) f.push('\uD83D\uDE48');
@@ -147,16 +148,19 @@ function enableWhenTree(enableWhen, enableBehavior, linkIdMap) {
   return { type: enableBehavior === 'any' ? 'OR' : 'AND', children: enableWhen.map(ew => enableWhenLeaf(ew, linkIdMap)) };
 }
 
-// enableWhenExpression wins when present (mirrors eval.js's override/fallback rule).
+// With both, both have to hold (as in eval.js).
 // Standard enableWhen[] has no raw FHIRPath to show — `code` stays null in that case.
 function visibilityOf(node, linkIdMap, fp) {
-  if (node.enableWhenExpression) {
-    return { tree: describeExprTree(node.enableWhenExpression, fp, linkIdMap), code: node.enableWhenExpression };
-  }
-  if (node.enableWhen?.length) {
-    return { tree: enableWhenTree(node.enableWhen, node.enableBehavior, linkIdMap), code: null };
-  }
-  return null;
+  const code = visibilityExpression(node) || null;
+  const trees = [];
+  if (node.enableWhen?.length) trees.push(enableWhenTree(node.enableWhen, node.enableBehavior, linkIdMap));
+  if (code) trees.push(describeExprTree(code, fp, linkIdMap));
+  if (!trees.length) return null;
+  // an expression the builder does not run is still part of the form
+  const unused = code ? '' : node.enableWhenExpression?.trim();
+  if (unused) return { tree: trees[0], code: unused, codeLabel: `Expression in ${node.enableWhenExpressionMeta.language}, not run by the builder` };
+  if (trees.length === 1) return { tree: trees[0], code };
+  return { tree: { type: 'AND', children: trees }, code, codeLabel: 'FHIRPath of the expression' };
 }
 
 function exprOf(text, linkIdMap, fp) {

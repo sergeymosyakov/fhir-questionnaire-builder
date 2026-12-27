@@ -161,24 +161,31 @@ function checkOneEnableWhen(ew, path, ctx) {
   return all.some(v => compareValue(v, ew));
 }
 
-// Evaluate node visibility:
-// 1. enableWhen[] (standard R4) — check against values[]
-// 2. enableWhenExpression (SDC) — evaluate via FHIRPath
-// 3. Neither present → always visible
+// The expression that takes part in visibility: none when blank, or when it is not FHIRPath and rules decide.
+export function visibilityExpression(node) {
+  const expr = node.enableWhenExpression;
+  if (!expr?.trim()) return '';
+  const meta = node.enableWhenExpressionMeta;
+  return node.enableWhen?.length && meta?.language && meta.of === expr ? '' : expr;
+}
+
+// Evaluate node visibility: enableWhen[] (standard R4, against values[]) and enableWhenExpression (SDC, FHIRPath);
+// with both present both have to hold, with neither the node is visible. Beside rules, an expression that fails to run is set aside.
 function isNodeVisible(node, ctx, path) {
   if (node.enableWhen && node.enableWhen.length) {
     const checks = node.enableWhen.map(ew => checkOneEnableWhen(ew, path, ctx));
-    return node.enableBehavior === 'any' ? checks.some(Boolean) : checks.every(Boolean);
+    if (!(node.enableBehavior === 'any' ? checks.some(Boolean) : checks.every(Boolean))) return false;
   }
-  if (node.enableWhenExpression && ctx.fp && ctx.qr) {
+  const expression = visibilityExpression(node);
+  if (expression && ctx.fp && ctx.qr) {
     try {
       const qr = scopedQR(ctx, path);
       const env = { resource: qr, ...(ctx.envVars || {}) };
-      const result = ctx.fp.evaluate(qr, node.enableWhenExpression, env, fhirModel());
+      const result = ctx.fp.evaluate(qr, expression, env, fhirModel());
       return result[0] === true;
     } catch (e) {
       console.warn(`enableWhenExpression of "${node.id}" failed to evaluate:`, e.message);
-      return false;
+      return !!node.enableWhen?.length;
     }
   }
   return true;

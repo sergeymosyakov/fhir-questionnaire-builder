@@ -47,7 +47,7 @@ function renderCondNode(node, pad) {
 function renderExpr(label, field, indent) {
   if (!field) return '';
   let out = `${indent}    ${label}:\n` + renderCondNode(field.tree, indent + '      ') + '\n';
-  if (field.code) out += `${indent}      FHIRPath: ${field.code}\n`;
+  if (field.code) out += `${indent}      ${field.codeLabel || 'FHIRPath'}: ${field.code}\n`;
   return out;
 }
 

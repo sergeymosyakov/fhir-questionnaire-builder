@@ -282,7 +282,7 @@ The builder stores standard FHIR `enableWhen[]` objects directly on the node. Th
 
 - `node.enableBehavior === 'all'` (default): **all** conditions must be met (AND)
 - `node.enableBehavior === 'any'`: **any** condition is sufficient (OR)
-- `enableWhenExpression`: evaluated via FHIRPath only when the item has no `enableWhen[]` (with both present the builder reads `enableWhen[]` and ignores the expression)
+- `enableWhenExpression`: evaluated via FHIRPath; with `enableWhen[]` also present both have to hold, and an expression that is blank, not FHIRPath or fails to run is set aside (SDC does not allow both, so other software may differ)
 - Answer type coercion: all comparisons use `String()` normalization for consistent boolean/string matching
 - Quantity answers (`answerQuantity`): the referenced answer is a `{ value, unit }` object — compared numerically on `value` for all operators; `=`/`≠` additionally require the unit (UCUM code) to match when the condition specifies one
 
@@ -507,7 +507,7 @@ R4 `Questionnaire` invariants are handled by the local validator and/or suppress
 | `candidateExpression` set + `answerOption[]` also present | warning | Mutually exclusive in SDC — `answerOption[]` is ignored at runtime |
 | `isSubject: true` on more than one item | error | A QuestionnaireResponse can have only one subject — lists all marked linkIds |
 | `candidateExpression` with invalid FHIRPath syntax | error | Reported as `Candidate expression error: …` |
-| `enableWhen[]` set + `enableWhenExpression` also set | warning | Both visibility controls are active — SDC does not allow both; the builder uses `enableWhen[]` and ignores the expression |
+| `enableWhen[]` set + `enableWhenExpression` also set | warning | Both visibility controls are active — SDC does not allow both; the builder shows the item only when both hold (a non-FHIRPath expression is set aside) |
 | `repeats: false` + `_initialValues` count > 1 | warning | Only the first initial value is used when repeats is not enabled |
 | `sliderStep` is a decimal | warning | every version allows `valueInteger` only; step rounded on export |
 | `sliderStep` on a non-integer item | warning | R4/R4B allow it only on `integer` items; omitted on export (R5 keeps it) |

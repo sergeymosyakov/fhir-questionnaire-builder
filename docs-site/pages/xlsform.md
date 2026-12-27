@@ -77,7 +77,9 @@ FHIR:
   a value, "is answered", "includes this option", joined by `and`, `or` and `not`. It may
   look longer than what you typed, for example `${age} != '' and ${age} != 5`, because
   XLSForm treats a missing answer differently. Anything else (`%variables`, arithmetic,
-  comparing two answers) is not exported, and the report names the question.
+  comparing two answers) is not exported, and the report names the question. A question with
+  both "show when" rules and an expression gets both, joined by `and`; if one of them has no
+  XLSForm form, only the other is written and the report says so.
 - **Calculations (`calculation`)** — arithmetic over other numeric answers, `round`,
   `if`, `min`/`max`, `today()` (also `today() + 7` or `${visit} - 30`, a date plus or
   minus a whole number of days, and the days between two dates), text functions (`concat`, `substr`, `string-length`,

@@ -55,7 +55,10 @@ const cell = (v) => (v === null || v === undefined ? '' : v === true ? 'yes' : v
 // every combination of answers, outside any repeat
 function flat() {
   const ids = Object.keys(VALUES);
-  const q = { resourceType: 'Questionnaire', status: 'draft', title: 'flat', item: [...sources(), ...targets('', conditions(...ids), rules(...ids))] };
+  const [e, r] = [conditions(...ids), rules(...ids)];
+  // a rule and an expression on one question: both have to hold
+  const both = r.map((rule, i) => question(`b${i}`, 'string', { enableWhen: [rule], extension: [{ url: FHIR.enableWhenExpression, valueExpression: { language: 'text/fhirpath', expression: e[(i * 2 + 1) % e.length] } }] }));
+  const q = { resourceType: 'Questionnaire', status: 'draft', title: 'flat', item: [...sources(), ...targets('', e, r), ...both] };
   const cases = combos(VALUES).map((x) => ({ answers: Object.fromEntries(Object.entries(x).filter(([, v]) => v !== null).map(([k, v]) => [k, [v].flat()])), cells: ids.map((k) => cell(x[k])) }));
   return { q, columns: ids.map((k) => `${k}:${TYPES[k]}`), paths: q.item.slice(ids.length).map((t) => t.linkId), cases };
 }

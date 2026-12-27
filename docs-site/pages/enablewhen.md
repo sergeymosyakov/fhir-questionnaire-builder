@@ -74,10 +74,11 @@ expression that returns a boolean, for example:
 ```
 
 The expression is evaluated against the live `QuestionnaireResponse` with the
-same variable environment used elsewhere in the runtime. If an
-`enableWhen` list is present it takes precedence; the expression is used when no
-simple conditions are defined. SDC does not allow both on
-one item, so keep only one; to need both at once, write them as one expression with `and`.
+same variable environment used elsewhere in the runtime. If a question has both
+`enableWhen` conditions and an expression, it is shown only when **both** hold. SDC
+does not allow both on one item, so other software may treat such a form differently:
+for a portable file, write the whole condition as one expression. An expression that cannot
+run (not FHIRPath, or it fails) is set aside and the conditions decide.
 
 ### Build it visually
 

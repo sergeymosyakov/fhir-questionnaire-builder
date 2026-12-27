@@ -163,10 +163,15 @@ describe('export of a hand-written enableWhenExpression', () => {
     expect(row.relevant).toBe('${n} > 5');
     expect(issues).toEqual([]);
   });
-  it('writes only the enableWhen rules when both are there: the builder reads those', () => {
+  it('joins the enableWhen rules and the expression when both are there, as the builder does', () => {
     const { row, issues } = run({ enableWhen: [rule], extension: [ewe(`${num('n')} > 5`)] });
+    expect(row.relevant).toBe('(${n} > 5) and (${n} < 9)');
+    expect(issues).toEqual([]);
+  });
+  it('writes the rules alone and says so when the expression beside them has no XLSForm form', () => {
+    const { row, issues } = run({ enableWhen: [rule], extension: [ewe('%age > 5')] });
     expect(row.relevant).toBe('${n} < 9');
-    expect(issues.map((i) => i.message).join()).toMatch(/beside enableWhen rules/);
+    expect(issues.map((i) => i.message).join()).toMatch(/only its enableWhen rules are exported/);
   });
   it('warns when it has no XLSForm form', () => {
     const { row, issues } = run({ extension: [ewe('%age > 5')] });
