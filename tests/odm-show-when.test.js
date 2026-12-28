@@ -148,12 +148,46 @@ describe('a date rule next to other conditions', () => {
   it.each([
     ['in another language', 'Is Adult', 'text/cql'],
     ['reading a variable', '%limit = 1', 'text/fhirpath'],
+    ['walking the items in another way', '%resource.item.item.exists()', 'text/fhirpath'],
+    ['that does not parse', '%resource.repeat(item).where(', 'text/fhirpath'],
+    ['calling what does not exist', 'foo()', 'text/fhirpath'],
   ])('an expression %s does not take the rules down with it', (_name, expression, language) => {
     const issues = [];
-    const xml = fromFHIR(withExpression(expression, language), { issues });
+    const xml = fromFHIR(withExpression(expression, language), { issues, fhirpath: fp });
     expect(xml).toContain('Context="XPath">not((I.n &gt; 5))');
     expect(issues.map((i) => i.message).join(' ')).toMatch(/expression cannot be joined .*: only the rest is exported/);
     expect([run(xml, { n: nine }), run(xml, { n: { valueInteger: 1 } })]).toEqual([true, false]);
+  });
+  it.each([
+    "%resource.item.where(linkId='g').item.where(linkId='n').answer.valueInteger > 0",
+    "%resource.repeat(item).where(linkId='n').answer.valueInteger > 0 // positive",
+  ])('joins the expression %s, whatever the groups are called in the file', (expression) => {
+    const xml = fromFHIR(withExpression(expression), { fhirpath: fp });
+    expect(xml).toContain('Context="FHIRPath"');
+    expect([run(xml, { n: nine }), run(xml, { n: { valueInteger: 1 } })]).toEqual([true, false]);
+  });
+  it.each([
+    ['a quantity', { type: 'quantity' }, 'valueQuantity.value > 1'],
+    ['a choice from a contained value set', { type: 'choice', answerValueSet: '#vs' }, "valueCoding.code = 'x'"],
+  ])('does not join an expression reading %s, which is text in the file', (_name, extra, path) => {
+    const q = withOther({}, [other], { extension: [{ url: EWE, valueExpression: { language: 'text/fhirpath', expression: `%resource.repeat(item).where(linkId='w').answer.${path}` } }] });
+    q.item[0].item.push({ linkId: 'w', text: 'W', ...extra });
+    expect(fromFHIR(q, { fhirpath: fp })).toContain('Context="XPath">not((I.n &gt; 5))');
+  });
+  it('joins an expression over a text question without a length limit', () => {
+    const q = withOther({}, [other], { extension: [{ url: EWE, valueExpression: { language: 'text/fhirpath', expression: "%resource.repeat(item).where(linkId='w').answer.valueString = 'abc'" } }] });
+    q.item[0].item.push({ linkId: 'w', type: 'text', text: 'W' });
+    const xml = fromFHIR(q, { fhirpath: fp });
+    expect([run(xml, { n: nine, w: { valueString: 'abc' } }), run(xml, { n: nine, w: { valueString: 'zzz' } })]).toEqual([true, false]);
+  });
+  it('does not join an expression that names its questions as a list', () => {
+    const q = withExpression("%resource.repeat(item).where(linkId in ('n')).answer.valueInteger > 0");
+    expect(fromFHIR(q, { fhirpath: fp })).toContain('Context="XPath">not((I.n &gt; 5))');
+  });
+  it('still writes the file when the draft cannot be read back', () => {
+    const q = withOther({ type: 'choice', answerOption: [{ valueCoding: { code: 'x', display: 'y'.repeat(70000) } }] }, [date]);
+    q.item[0].item[1].text = 'z'.repeat(70000);
+    expect(fromFHIR(q)).toContain("not((I.d = date('2020-01-01')))");
   });
   it('a joined expression holds only when it is true, as in the builder', () => {
     const xml = fromFHIR(withOther({}, [date], { extension: [{ url: EWE, valueExpression: { language: 'text/fhirpath', expression: "'abc'" } }] }));

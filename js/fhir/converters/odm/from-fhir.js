@@ -4,6 +4,7 @@
 import { FHIR } from '../../urls/fhir.js';
 import { defaultRangeMessage, toFHIR, typesOf } from './to-fhir.js';
 import { parseOdm } from './parse.js';
+import { getFhirpath } from '../../../core/fhirpath.js';
 import { APP_URL } from '../../urls/app.js';
 import { xpathOf, conditionPath } from './expression.js';
 import { parseXml } from './xml.js';
@@ -20,6 +21,8 @@ const ODM_NS = 'http://www.cdisc.org/ns/odm/v1.3';
 const ILLEGAL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g;
 const wellFormed = (s) => s.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDFFF]/g, (m) => (m.length === 2 ? m : '')); // keeps a surrogate pair, drops a lone half
 const esc = (s) => wellFormed(String(s ?? '')).replace(ILLEGAL, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/\r/g, '&#13;');
+// a path through the groups breaks once the file has renamed and flattened them: the question itself is named instead
+const anywhere = (fp) => fp.replace(/%resource(?:\.item\.where\(linkId\s*=\s*'[^']*'\))*\.item\.where\((linkId\s*=\s*'[^']*')\)/g, '%resource.repeat(item).where($1)');
 // what ODM has no element for, as aliases of the protocol; a title or description is there only to tell an edit of it from its translations
 // (parts keep a start tag within what xml.js reads)
 const detailsOf = (q) => propertiesOf(q, { chunk: 8000, extra: ['version'] })
@@ -118,11 +121,21 @@ function unheld(node, { calculated, group = false }) {
 }
 const nowhere = (what, list) => `For ${what}: no ODM form here for ${list.join(', ')}; not exported.`;
 
+// FHIRPath the re-imported questionnaire can evaluate: no other variables, no paths through groups, and it runs
+function runsInFile(fp, engine) {
+  const code = fp.replace(/'(?:[^'\\]|\\.)*'/g, "''");
+  if (/%(?!(resource|context|ucum|sct|loinc)\b)[A-Za-z_`']/.test(code) || /(?<!repeat\(\s*)\bitem\b/.test(code)) return false;
+  const empty = { resourceType: 'QuestionnaireResponse' };
+  try { engine?.evaluate(empty, fp, { resource: empty, context: empty }); return true; } catch { return false; }
+}
+
 export function toOdm(q, opts = {}) {
   // Conditions are told in the types the file has, so a first writing is read back by the importer itself.
   const file = { asked: false, read: null };
   const draft = write(q, { ...opts, issues: [], embedOriginal: false }, file);
-  if (file.asked) file.read = typesOf(toFHIR(parseOdm(draft)).item);
+  if (file.asked) {
+    try { file.read = typesOf(toFHIR(parseOdm(draft)).item); } catch { /* a file the reader refuses: conditions stay in XPath */ }
+  }
   return write(q, opts, file);
 }
 
@@ -190,9 +203,10 @@ function write(q, opts, file) {
     const c = stored(item, 'condition', null);
     const expression = fhirExt(item, FHIR.enableWhenExpression)[0]?.valueExpression;
     const ewe = expression?.expression;
+    const moved = ewe && anywhere(ewe);
     const has = !!item.enableWhen?.length;
     const imported = c?.def && (c.fp ? ewe === c.fp : !ewe) ? c.def : null;
-    const authored = imported ? null : ewe;
+    const authored = imported ? null : moved;
     if (!has && !authored) return imported ? defOid('cond', imported) : null;
     if (has) file.asked = true;
     const joinable = imported && (xpathOf(imported) || c.fp) ? imported : null; // a part of the formula, so it gives its name
@@ -205,8 +219,8 @@ function write(q, opts, file) {
       if (imported) parts.push({ imported: true, xpath: xpathOf(imported) && `(${xpathOf(imported).text})`, shown: c.fp, byLinkId: true, lost: (rest) => `The imported collection condition of ${what} "${item.linkId}" is written in ${imported.formal?.[0]?.context || 'another language'} and cannot be joined to the show-when condition made in the builder: ${only(rest)}.` });
       if (authored) {
         // beside other parts, only what the file can run: FHIRPath without the variables it does not carry
-        const runs = (!expression.language || expression.language === 'text/fhirpath') && !/%(?!(resource|context)\b)[A-Za-z_`']/.test(authored);
-        parts.push({ authored: true, shown: runs || (!imported && !has) ? authored : null, byLinkId: true, lost: (rest) => `For ${what} "${item.linkId}" the show-when expression cannot be joined to the other show-when conditions (it is not FHIRPath, or reads a variable the file does not carry, or they have no FHIRPath): ${only(rest)}.` });
+        const runs = (!expression.language || expression.language === 'text/fhirpath') && runsInFile(authored, opts.fhirpath ?? getFhirpath()) && keepsTypes(authored);
+        parts.push({ authored: true, shown: runs || (!imported && !has) ? authored : null, byLinkId: true, lost: (rest) => `For ${what} "${item.linkId}" the show-when expression cannot be joined to the other show-when conditions (it is not FHIRPath, fails to run, reads a variable, a path or an answer type the file does not carry, or they have no FHIRPath): ${only(rest)}.` });
       }
       if (has) {
         const when = whenText(item, oidOf);
@@ -227,25 +241,33 @@ function write(q, opts, file) {
       if (asItCame) return imported.formal || [];
       if (!chosen.length) { unwritten.add(oid); return []; }
       if (xpath) {
-        if (file.read && chosen.some((x) => x.rules && !x.shown)) left.push(`For ${what} "${item.linkId}" the show-when rules are written, but this builder cannot read them back: after an import the question is always shown.`);
+        if (file.read && chosen.some((x) => x.rules && !x.shown)) left.push(`For ${what} "${item.linkId}" the show-when rules are written, but this builder cannot read them back from the ODM text: without the original questionnaire the question is always shown.`);
         const alone = chosen.length === 1 && chosen[0].imported;
         return [{ context: 'XPath', text: alone ? xpathOf(imported).text : chosen.map((x) => x.xpath).join(' or ') }];
       }
       const shownOf = (x) => (x.byLinkId ? oidsIn(x.shown, item.linkId) : x.shown);
-      const shown = chosen.length === 1 ? shownOf(chosen[0]) : chosen.map((x) => (x.authored ? `((${shownOf(x)}) = true)` : `(${shownOf(x)})`)).join(' and ');
+      const closed = (text) => (text.includes('//') ? `${text}\n` : text); // a comment must not swallow what follows
+      const shown = chosen.length === 1 ? closed(shownOf(chosen[0])) : chosen.map((x) => (x.authored ? `((${closed(shownOf(x))}) = true)` : `(${shownOf(x)})`)).join(' and ');
       return [{ context: 'FHIRPath', text: `((${shown}) ~ true).not()` }];
     });
     deferredChecks.push(() => left.forEach((message) => warn(item.linkId, message)));
     return oid;
   };
+  // every question an expression reads has in the file the type it has here
+  const kind = (type) => ({ text: 'string', url: 'string', 'open-choice': 'choice' }[type] ?? type); // the same value of an answer
+  const builderTypes = new Map(all(q.item).map((i) => [i.linkId, kind(i.type)]));
+  // only `linkId = '…'` names are checked, so any other use of linkId is not joined
+  const keepsTypes = (fp) => !file.read || ([...fp.matchAll(/\blinkId\b(?!\s*=)/g)].length === 0
+    && [...fp.matchAll(/linkId\s*=\s*'([^']*)'/g)].every(([, name]) => kind(file.read.typeAt.get(oidOf.get(name))?.type) === builderTypes.get(name)));
   // XPath text made of the rules as FHIRPath, by the reader's own translation; null when it has none
   const shownBy = (item, text) => {
     if (!file.read) return null;
     const { typeAt, chainAt } = file.read;
-    const ctx = { linkIdOf: (oid) => (typeAt.has(oid) ? oid : undefined), typeOf: (oid) => typeAt.get(oid), repeatChain: chainAt.get(oidOf.get(item.linkId)) ?? [] };
+    const ctx = { linkIdOf: (oid) => (typeAt.has(oid) ? oid : undefined), typeOf: (oid) => typeAt.get(oid), repeatChain: chainAt.get(oidOf.get(item.linkId) ?? groupOids.get(item.linkId)) ?? [] };
     return conditionPath({ formal: [{ context: 'XPath', text }] }, ctx).fp ?? null;
   };
   const deferredChecks = [];
+  const groupOids = new Map(); // linkId → the OID of its item group
   const unwritten = new Set(); // conditions that turned out to have no formula: neither written nor referred to
   const itemGroups = []; // { oid, xml }
 
@@ -354,6 +376,7 @@ function write(q, opts, file) {
     if (missing.length) warn(g.linkId, nowhere(`the group "${g.linkId}"`, missing));
     if ([FHIR.minOccurs, FHIR.maxOccurs].some((url) => fhirExt(g, url).some((e) => e._valueInteger))) warn(g.linkId, `The calculated number of entries of "${g.linkId}" has no ODM form and is not exported.`);
     const oid = unique('group', m?.oid ?? `IG.${g.linkId}`, !!m?.oid);
+    groupOids.set(g.linkId, oid);
     const own = []; const nested = [];
     for (const c of g.item || []) (c.type === 'group' ? nested : own).push(c);
     const refs = own.map((c) => emitItem(c, { n: 0 })).filter(Boolean).map((x, i) => x.replace(/OrderNumber="\d+"/, `OrderNumber="${i + 1}"`));

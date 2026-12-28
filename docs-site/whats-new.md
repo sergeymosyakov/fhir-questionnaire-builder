@@ -9,7 +9,6 @@ Notable new features and fixes, newest first. Small changes are not listed.
 - **ODM export keeps Show When rules that compare a date or a time** (before, they were left out).
 - In ODM export, conditions imported from a file, Show When rules and expressions on one question are now written together.
 
-
 ## 25 December 2026
 
 - **Exported XLSForm files open in ODK and KoboToolbox** even when a question name has a space or a dot, or a question has no text. Text with an apostrophe in a condition no longer breaks the file.
