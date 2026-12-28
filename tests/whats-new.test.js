@@ -20,7 +20,7 @@ describe("what's new", () => {
   });
 
   it('is linked from the app, the site footer and the sitemap', () => {
-    expect(read('index.html')).toContain('href="whats-new.html"');
+    expect(read('js/ui/explore-links.js')).toContain("href: 'whats-new.html'");
     expect(siteFooter()).toContain('href="whats-new.html"');
     expect(read('sitemap.xml')).toContain('<loc>https://fhirbuilder.com/whats-new.html</loc>');
   });
