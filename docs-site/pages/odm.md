@@ -99,9 +99,12 @@ lists what ODM cannot hold; you can export anyway.
   (`not(...)`, with the questions named by their identifiers). A condition that came
   from an ODM file is written back as it was while it is unchanged; conditions added in
   the builder are joined to it. A show-when condition written as FHIRPath (the
-  "show when" expression) is written as a condition in FHIRPath, in the same way. A
-  structured condition that compares a date, or one that is joined to a FHIRPath
-  condition, is reported and not exported in part.
+  "show when" expression) is written as a condition in FHIRPath, in the same way.
+  Conditions that compare a date, a date-time or a time are written too. A structured
+  condition that compares a quantity, a reference, an incomplete date or time (a year and
+  month, a time without seconds), a choice without a code or a text holding both kinds of
+  quotes, or one that is
+  joined to a FHIRPath condition, is reported and not exported in part.
 - **Calculations** — a calculation that came from an ODM file is written back as its
   `MethodDef` while the calculation is unchanged. A calculation made in the builder (or
   one you changed) is written as a `MethodDef` whose formal expression is **FHIRPath**

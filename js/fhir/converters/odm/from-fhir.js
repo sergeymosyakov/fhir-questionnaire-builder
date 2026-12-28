@@ -33,6 +33,20 @@ const stored = (node, name, fallback = null) => { const e = node?.extension?.fin
 const fhirExt = (node, url) => (node?.extension || []).filter((e) => e.url === url);
 const ODM_OPS = new Set(['=', '!=', '<', '>', '<=', '>=']);
 const quoted = (s) => (!String(s).includes("'") ? `'${s}'` : !String(s).includes('"') ? `"${s}"` : null); // XPath 1.0 has no escape
+// a date is written as date('…'), a date-time and a time as text: only complete values, the ones the import reads back
+const CLOCK = '([01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(\\.\\d+)?';
+const ZONE = '(Z|[+-](0\\d|1[0-3]):[0-5]\\d|[+-]14:00)';
+const DATED = { answerDate: /^\d{4}-\d{2}-\d{2}$/, answerDateTime: new RegExp(`^\\d{4}-\\d{2}-\\d{2}T${CLOCK}${ZONE}?$`), answerTime: new RegExp(`^${CLOCK}$`) };
+const realDay = (t) => { const day = t.slice(0, 10); const d = new Date(`${day}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(day); };
+function whenValue(w) {
+  const number = w.answerInteger ?? w.answerDecimal;
+  if (number !== undefined) return String(number);
+  if (w.answerBoolean !== undefined) return `${w.answerBoolean}()`;
+  const dated = Object.keys(DATED).find((k) => w[k] !== undefined);
+  if (dated) return !DATED[dated].test(w[dated]) || (dated !== 'answerTime' && !realDay(w[dated])) ? null : dated === 'answerDate' ? `date('${w[dated]}')` : `'${w[dated]}'`;
+  const text = w.answerString ?? w.answerCoding?.code;
+  return text === undefined ? null : quoted(text);
+}
 // one enableWhen condition as ODM text (item OIDs by name), or null when it has no such form
 function whenPart(w, oidOf) {
   const oid = oidOf.get(w.question);
@@ -40,8 +54,7 @@ function whenPart(w, oidOf) {
   const ref = /^[A-Za-z_][A-Za-z0-9_.]*$/.test(oid) ? oid : `\${${oid}}`;
   if (w.operator === 'exists') return `${ref} ${w.answerBoolean === false ? '=' : '!='} ''`;
   if (!ODM_OPS.has(w.operator)) return null;
-  const v = w.answerInteger ?? w.answerDecimal;
-  const value = v !== undefined ? String(v) : w.answerBoolean !== undefined ? `${w.answerBoolean}()` : w.answerString !== undefined ? quoted(w.answerString) : w.answerCoding?.code !== undefined ? quoted(w.answerCoding.code) : null;
+  const value = whenValue(w);
   return value === null ? null : `${ref} ${w.operator} ${value}`;
 }
 const whenText = (item, oidOf) => {
@@ -136,7 +149,9 @@ export function toOdm(q, opts = {}) {
   const defXml = (kind, { oid, def, text }) => {
     const tag = kind === 'method' ? 'MethodDef' : 'ConditionDef';
     const description = def.description?.length ? def.description : [{ lang: defLang, text: def.name || oid }];
-    const formal = (text() || []).map((f) => `      <FormalExpression Context="${esc(f.context || 'XPath')}">${esc(f.text)}</FormalExpression>`);
+    const texts = text() || [];
+    if (kind === 'cond' && unwritten.has(oid)) return '';
+    const formal = texts.map((f) => `      <FormalExpression Context="${esc(f.context || 'XPath')}">${esc(f.text)}</FormalExpression>`);
     const type = kind === 'method' ? ` Type="${esc(def.type || 'Computation')}"` : '';
     return `    <${tag} OID="${esc(oid)}" Name="${esc(oneLine(def.name || oid))}"${type}>\n${wrap('Description', description, '      ')}${formal.length ? `\n${formal.join('\n')}` : ''}\n    </${tag}>`;
   };
@@ -179,13 +194,19 @@ export function toOdm(q, opts = {}) {
     let missing = false;
     const oid = defOid('cond', { ...def, formal: [{ context: 'XPath', text: `${base ? `(${base.text}) or ` : ''}when:${item.linkId}:${stable(item.enableWhen)}` }] }, () => {
       const when = whenText(item, oidOf);
-      if (when === null) { missing = true; return []; }
+      if (when === null) {
+        missing = true;
+        if (base) return [{ context: 'XPath', text: base.text }];
+        unwritten.add(oid);
+        return [];
+      }
       return [{ context: 'XPath', text: `${base ? `(${base.text}) or ` : ''}not(${when})` }];
     });
-    deferredChecks.push(() => { if (missing) warn(item.linkId, `For ${what} "${item.linkId}" the show-when condition has no ODM form here (a question it reads is not exported, or its answer is of a type ODM text cannot compare): it is not exported.`); });
+    deferredChecks.push(() => { if (missing) warn(item.linkId, `For ${what} "${item.linkId}" the show-when condition has no ODM form here (a question it reads is not exported, or it compares with a value ODM text cannot say: a quantity, a reference, an incomplete date or time, a choice without a code, text holding both kinds of quotes, or no value at all): it is not exported.`); });
     return oid;
   };
   const deferredChecks = [];
+  const unwritten = new Set(); // conditions that turned out to have no formula: neither written nor referred to
   const itemGroups = []; // { oid, xml }
 
   const listFor = (item, dt) => {
@@ -390,7 +411,7 @@ export function toOdm(q, opts = {}) {
       ...f.refs.map((g, i) => `        <ItemGroupRef ItemGroupOID="${esc(g.oid)}" OrderNumber="${i + 1}" Mandatory="${g.mandatory ? 'Yes' : 'No'}"${g.conditionOid ? ` CollectionExceptionConditionOID="${esc(g.conditionOid)}"` : ''}/>`),
       '      </FormDef>',
     ]),
-    ...[...itemGroups.map((g) => g.xml), ...itemDefs, ...codeLists, ...[...defs.cond.values()].map((d) => defXml('cond', d)), ...[...defs.method.values()].map((d) => defXml('method', d))].map(indent),
+    ...[...itemGroups.map((g) => g.xml), ...itemDefs, ...codeLists, ...[...defs.cond.values()].map((d) => defXml('cond', d)), ...[...defs.method.values()].map((d) => defXml('method', d))].filter(Boolean).map(indent),
     '    </MetaDataVersion>',
     '  </Study>',
     '</ODM>',
@@ -404,7 +425,7 @@ export function toOdm(q, opts = {}) {
   if (q.text?.div && q.text.status !== 'generated') metadata.push('narrative');
   if (all(q.item).some((i) => i.extension?.some((e) => e.url === FHIR.constraint && e.extension?.some((x) => x._valueString?.extension?.length)))) metadata.push('translations of constraint messages');
   if (metadata.length) warn('', `Questionnaire ${metadata.join(', ')} ${metadata.length > 1 ? 'have' : 'has'} no ODM form and ${metadata.length > 1 ? 'are' : 'is'} not exported.`);
-  const xml = lines.join('\n');
+  const xml = [...unwritten].reduce((text, oid) => text.split(` CollectionExceptionConditionOID="${esc(oid)}"`).join(''), lines.join('\n'));
   if (!opts.embedOriginal) return xml;
   // a vendor extension comes last in its MetaDataVersion
   const vendor = `      <fqb:${ORIGINAL_ELEMENT} xmlns:fqb="${esc(NS)}" fingerprint="${fingerprintOf(parseXml(xml))}">${esc(storable(q))}</fqb:${ORIGINAL_ELEMENT}>\n`;

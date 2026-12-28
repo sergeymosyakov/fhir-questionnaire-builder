@@ -762,6 +762,7 @@ Split out of `docs/CONTEXT.md` (see that file for the rest of the architecture d
 | `tests/xlsform-choice-filter.test.js` | Unit tests — choice_filter → answer-option toggles (parsing with column names, binding, grouping, export) |
 | `tests/answer-options-toggle.test.js` | Unit tests — the answerOptionsToggleExpression item extension and the options the preview offers |
 | `tests/item-media-roundtrip.test.js` | Unit tests — itemMedia kept on questions, notes and groups |
+| `tests/odm-show-when.test.js` | Unit tests — Show When rules in ODM: dates and times, "not equal" as in the builder, rules ODM cannot say |
 | `tests/odm-xml.test.js` | Unit tests — the XML reader (attributes, entities, CDATA, namespaces, refused input, DOCTYPE) |
 | `tests/odm-help-codes.test.js` | Unit tests — ODM Description ↔ help text, Alias ↔ question code |
 | `tests/translate-help.test.js` | Unit tests — an attached help text in the translation review table and the documentation |
