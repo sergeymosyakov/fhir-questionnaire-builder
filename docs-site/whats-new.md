@@ -7,6 +7,7 @@ Notable new features and fixes, newest first. Small changes are not listed.
 - **More of your form works in ODK and KoboToolbox**: calculations, scores, conditions, constraints, initial values, variables, hidden questions, exclusive and computed options, and CQL that counts from the patient's birth date.
 - **Editing an exported XLSForm no longer throws the rest away**: the file now keeps the original questionnaire by default (untick it to share the form without it), and what XLSForm cannot hold comes back wherever you edited nothing.
 - **ODM export keeps Show When rules that compare a date or a time** (before, they were left out).
+- In ODM export, conditions imported from a file, Show When rules and expressions on one question are now written together.
 
 
 ## 25 December 2026

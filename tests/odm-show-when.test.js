@@ -42,7 +42,9 @@ describe('dates and times', () => {
 describe('values as the builder stores them', () => {
   it('writes a date-time picked in the builder (no time zone) and one with an offset', () => {
     for (const value of ['2020-01-01T10:00:00', '2020-01-01T10:00:00+03:00']) {
-      expect(fromFHIR(form('dateTime', [rule('=', 'answerDateTime', value)]))).toContain(`I.d = '${value}'`);
+      const xml = fromFHIR(form('dateTime', [rule('=', 'answerDateTime', value)]));
+      expect(xml).toContain('<FormalExpression Context="FHIRPath">');
+      expect(xml).toContain(`@${value}`);
     }
     expect(shown(form('dateTime', [rule('>', 'answerDateTime', '2020-01-01T10:00:00')]), 'valueDateTime', ['2020-01-01T09:00:00', '2020-01-01T11:00:00'])).toEqual([false, true]);
   });
@@ -54,6 +56,148 @@ describe('values as the builder stores them', () => {
   ])('"not equal" on %s shows the question without an answer, as the builder does', (type, key, value, valueKey, same, other) => {
     expect(compareValue(undefined, rule('!=', key, value))).toBe(true);
     expect(shown(form(type, [rule('!=', key, value)]), valueKey, [undefined, same, other])).toEqual([true, false, true]);
+  });
+});
+
+describe('the language of the formula', () => {
+  it('is FHIRPath for a rule on a date or time, XPath for the others', () => {
+    expect(fromFHIR(form('date', [rule('=', 'answerDate', '2020-01-01')]))).not.toContain('Context="XPath"');
+    expect(fromFHIR(form('integer', [rule('=', 'answerInteger', 1)]))).toContain('Context="XPath">not((I.d = 1))');
+  });
+  it('keeps an imported condition inside the FHIRPath when a date rule is added to it', () => {
+    const q = form('date', [rule('=', 'answerDate', '2020-01-01')]);
+    q.item[0].item.push({ linkId: 'n', type: 'integer', text: 'N' });
+    q.item[0].item[1].enableWhen = [{ question: 'n', operator: '>', answerInteger: 5 }];
+    const imported = toFHIR(parseOdm(fromFHIR(q)));
+    find(imported.item, 'I.a').enableWhen = [{ question: 'I.d', operator: '=', answerDate: '2020-01-01' }];
+    const back = toFHIR(parseOdm(fromFHIR(imported)));
+    const expression = find(back.item, 'I.a').extension.find((e) => e.url.endsWith('enableWhenExpression')).valueExpression.expression;
+    const run = (n, d) => {
+      const qr = { resourceType: 'QuestionnaireResponse', item: [{ linkId: 'I.n', answer: [{ valueInteger: n }] }, { linkId: 'I.d', answer: [{ valueDate: d }] }] };
+      return fp.evaluate(qr, expression, { resource: qr })[0] === true;
+    };
+    expect([run(9, '2020-01-01'), run(1, '2020-01-01'), run(9, '2021-01-01')]).toEqual([true, false, false]);
+  });
+  it('keeps a date rule in XPath when it reads a repeat from outside: there is no FHIRPath for it', () => {
+    const q = form('date', [rule('=', 'answerDate', '2020-01-01')]);
+    const [d, a] = q.item[0].item;
+    q.item = [{ linkId: 'r', type: 'group', repeats: true, text: 'R', item: [d] }, { linkId: 'o', type: 'group', text: 'O', item: [a] }];
+    expect(fromFHIR(q)).toContain("Context=\"XPath\">not((I.d = date('2020-01-01')))");
+  });
+});
+
+describe('a date rule next to other conditions', () => {
+  const date = rule('=', 'answerDate', '2020-01-01');
+  // the form with a second question "n" the rules of "a" may read
+  const withOther = (other, rules, extra) => {
+    const q = form('date', rules);
+    q.item[0].item.splice(1, 0, { linkId: 'n', text: 'N', type: 'integer', ...other });
+    Object.assign(q.item[0].item[2], extra);
+    return q;
+  };
+  const run = (xml, values) => {
+    const expression = find(toFHIR(parseOdm(xml)).item, 'I.a').extension.find((e) => e.url.endsWith('enableWhenExpression')).valueExpression.expression;
+    const qr = { resourceType: 'QuestionnaireResponse', item: Object.entries(values).map(([id, v]) => ({ linkId: `I.${id}`, answer: [v] })) };
+    return fp.evaluate(qr, expression, { resource: qr })[0] === true;
+  };
+  const day = (d) => ({ valueDate: d });
+  const nine = { valueInteger: 9 };
+  const other = { question: 'n', operator: '>', answerInteger: 5 };
+
+  it.each([
+    ['a question with several answers', { repeats: true }],
+    ['a date question that repeats', { repeats: true, type: 'date' }],
+  ])('is written beside a rule on %s', (_name, extra) => {
+    const r = extra.type === 'date' ? { question: 'n', operator: '=', answerDate: '2021-01-01' } : other;
+    const xml = fromFHIR(withOther(extra, [date, r]));
+    const n = extra.type === 'date' ? day('2021-01-01') : nine;
+    expect([run(xml, { d: day('2020-01-01'), n }), run(xml, { d: day('2019-01-01'), n })]).toEqual([true, false]);
+  });
+  it('is written beside a rule on a question that accepts its own answer', () => {
+    const q = withOther({ type: 'open-choice', answerOption: [{ valueCoding: { code: 'x' } }] }, [date, { question: 'n', operator: '=', answerCoding: { code: 'x' } }]);
+    expect(run(fromFHIR(q), { d: day('2020-01-01'), n: { valueCoding: { code: 'x' } } })).toBe(true);
+  });
+  it('joins a rule added after a trip through ODM, both ways round', () => {
+    for (const [first, then] of [[date, other], [other, date]]) {
+      const imported = toFHIR(parseOdm(fromFHIR(withOther({}, [first]))));
+      find(imported.item, 'I.a').enableWhen = [{ ...then, question: `I.${then.question}` }];
+      const issues = [];
+      const xml = fromFHIR(imported, { issues });
+      expect(issues.filter((i) => /joined|no ODM form/.test(i.message))).toEqual([]);
+      expect([run(xml, { d: day('2020-01-01'), n: nine }), run(xml, { d: day('2019-01-01'), n: nine }), run(xml, { d: day('2020-01-01'), n: { valueInteger: 1 } })]).toEqual([true, false, false]);
+    }
+  });
+  it('joins a show-when expression and rules', () => {
+    const ewe = { url: 'http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-enableWhenExpression', valueExpression: { language: 'text/fhirpath', expression: "%resource.repeat(item).where(linkId='n').answer.valueInteger > 5" } };
+    const xml = fromFHIR(withOther({}, [date], { extension: [ewe] }));
+    expect(xml).toContain('Context="FHIRPath"');
+    const values = (d, n) => ({ d: day(d), n: { valueInteger: n } });
+    expect([run(xml, values('2020-01-01', 9)), run(xml, values('2019-01-01', 9)), run(xml, values('2020-01-01', 1))]).toEqual([true, false, false]);
+  });
+  it('stays in XPath, both kept, when the imported condition has no FHIRPath', () => {
+    const file = fromFHIR(withOther({}, [other])).replace('not((I.n &gt; 5))', 'sin(I.n) = 1');
+    const imported = toFHIR(parseOdm(file));
+    find(imported.item, 'I.a').enableWhen = [{ ...date, question: 'I.d' }];
+    const issues = [];
+    expect(fromFHIR(imported, { issues })).toContain("Context=\"XPath\">(sin(I.n) = 1) or not((I.d = date('2020-01-01')))");
+    expect(issues.filter((i) => /joined|no ODM form/.test(i.message))).toEqual([]);
+  });
+
+  const EWE = 'http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-enableWhenExpression';
+  const withExpression = (expression, language = 'text/fhirpath') => withOther({}, [other], { extension: [{ url: EWE, valueExpression: { language, expression } }] });
+  it.each([
+    ['in another language', 'Is Adult', 'text/cql'],
+    ['reading a variable', '%limit = 1', 'text/fhirpath'],
+  ])('an expression %s does not take the rules down with it', (_name, expression, language) => {
+    const issues = [];
+    const xml = fromFHIR(withExpression(expression, language), { issues });
+    expect(xml).toContain('Context="XPath">not((I.n &gt; 5))');
+    expect(issues.map((i) => i.message).join(' ')).toMatch(/expression cannot be joined .*: only the rest is exported/);
+    expect([run(xml, { n: nine }), run(xml, { n: { valueInteger: 1 } })]).toEqual([true, false]);
+  });
+  it('a joined expression holds only when it is true, as in the builder', () => {
+    const xml = fromFHIR(withOther({}, [date], { extension: [{ url: EWE, valueExpression: { language: 'text/fhirpath', expression: "'abc'" } }] }));
+    expect(run(xml, { d: day('2020-01-01') })).toBe(false);
+  });
+  it('takes the types from the file: a choice from a contained value set is text there', () => {
+    const q = withOther({ type: 'choice', answerValueSet: '#vs' }, [date, { question: 'n', operator: '=', answerCoding: { code: 'x' } }]);
+    expect(run(fromFHIR(q), { d: day('2020-01-01'), n: { valueString: 'x' } })).toBe(true);
+  });
+  it('says so when rules are written that cannot be read back', () => {
+    const issues = [];
+    fromFHIR(withOther({ type: 'string' }, [date, { question: 'n', operator: '>', answerString: 'b' }]), { issues });
+    expect(issues.map((i) => i.message).join(' ')).toContain('cannot read them back');
+  });
+  it('writes an imported condition in another language back when the added rule cannot be said', () => {
+    const file = fromFHIR(withOther({}, [other])).replace('Context="XPath">not((I.n &gt; 5))', 'Context="Python">n &gt; 5');
+    const imported = toFHIR(parseOdm(file));
+    find(imported.item, 'I.a').enableWhen = [{ question: 'I.n', operator: '=', answerQuantity: { value: 1 } }];
+    const issues = [];
+    const xml = fromFHIR(imported, { issues });
+    expect(xml).toContain('Context="Python">n &gt; 5');
+    expect(issues.map((i) => i.message).join(' ')).not.toMatch(/only the|cannot be joined/);
+  });
+  it('does not give an imported condition\'s name to rules that leave it out', () => {
+    const file = fromFHIR(withOther({}, [other])).replace('Context="XPath">not((I.n &gt; 5))', 'Context="Python">n &gt; 5').replace('Name="a not shown"', 'Name="Skip for men"');
+    const imported = toFHIR(parseOdm(file));
+    find(imported.item, 'I.a').enableWhen = [{ ...other, question: 'I.n' }];
+    const xml = fromFHIR(imported);
+    expect(xml).not.toContain('Skip for men');
+  });
+  it('keeps the imported date condition when the two have no language in common', () => {
+    const imported = toFHIR(parseOdm(fromFHIR(withOther({ type: 'string' }, [date]))));
+    find(imported.item, 'I.a').enableWhen = [{ question: 'I.n', operator: '>', answerString: 'b' }];
+    const issues = [];
+    expect(fromFHIR(imported, { issues })).toContain('Context="FHIRPath"');
+    expect(issues.map((i) => i.message).join(' ')).toContain('show-when rules cannot be joined');
+  });
+  it('sees that a group nested in a repeat has left it in the file', () => {
+    const q = form('date', [date]);
+    const [d] = q.item[0].item;
+    q.item = [{ linkId: 'r', type: 'group', repeats: true, text: 'R', item: [d, { linkId: 'inner', type: 'group', text: 'I', item: [{ linkId: 'z', type: 'string', text: 'Z' }], enableWhen: [date] }] }];
+    const issues = [];
+    fromFHIR(q, { issues });
+    expect(issues.some((i) => i.nodeId === 'inner' && /cannot read them back/.test(i.message))).toBe(true);
   });
 });
 
