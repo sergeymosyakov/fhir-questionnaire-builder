@@ -334,6 +334,7 @@ Split out of `docs/CONTEXT.md` (see that file for the rest of the architecture d
 | `js/fhir/converters/xlsform/options.js` | Option prefixes, pictures, exclusivity and computed lists |
 | `js/fhir/converters/xlsform/presentation.js` | Item controls, units, entry formats as `appearance` and `hint` |
 | `js/fhir/converters/xlsform/kept.js` | The FHIRPath kept beside a cell, renamed linkIds, option scores |
+| `js/fhir/converters/xlsform/cql.js` | CQL of a contained library (ELM) as XLSForm formulas; patient fields become questions |
 | `js/fhir/converters/xlsform/edited.js` | `withOriginal` — an edited workbook merged with its stored original |
 | `js/fhir/converters/xlsform/expr.js` | XLSForm (XPath subset) expression parser → `toEnableWhen` / `toFhirPath` |
 | `js/fhir/converters/xlsform/lang.js` | `langCode(suffix)` / `langColumn(col)` — the BCP 47 code of a translation column (`label::French (fr)` → `fr`) |
@@ -767,6 +768,7 @@ Split out of `docs/CONTEXT.md` (see that file for the rest of the architecture d
 | `tests/odm-original.test.js` | Unit tests — the original stored in an ODM file: restored whole from an untouched file, not used after an edit |
 | `tests/xlsform-original.test.js` | Unit tests — the original stored in a workbook: restored whole from an untouched one, not used after an edit |
 | `tests/xlsform-merge-original.test.js` | Unit tests — an edited workbook: what comes back from the original and what stays edited |
+| `tests/xlsform-cql.test.js`, `tests/xlsform-score.test.js` | Unit tests — CQL and answer scores as XLSForm formulas |
 | `tests/xlsform-behaviour.test.js`, `tests/xlsform-options.test.js`, `tests/xlsform-variable-inputs.test.js` | Unit tests — constraints, initial values and hidden questions; options and appearance; variables as questions |
 | `tests/odm-schema.test.js` | Unit tests — element order the ODM schema asks for, the vendor element and its namespace |
 | `tests/odm.test.js` | Unit tests — ODM parse, validation, import, export and the round trip of the sample |

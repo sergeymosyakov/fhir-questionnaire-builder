@@ -2,6 +2,7 @@
 import { FHIR } from '../../urls/fhir.js';
 import { formulaFromFhirPath } from './formula.js';
 import { keptText, keptFor } from './kept.js';
+import { CQL } from './cql.js';
 
 const RULES = [FHIR.constraint, FHIR.minValue, FHIR.maxValue, FHIR.minLength, FHIR.regex, FHIR.maxDecimalPlaces];
 export const hasLimits = (item) => (item.extension || []).some((e) => e.url !== FHIR.constraint && RULES.includes(e.url));
@@ -37,11 +38,13 @@ export function restoredRules(json, cell) {
 
 /** An initialExpression as a cell: a read-only question computes it, an editable one starts with it. */
 export function initialCell(item, initial, fp, ctx) {
-  const at = item.readOnly ? 'calculation' : 'default';
+  const fromCql = initial.language === CQL ? ctx.cql?.formula(initial.expression) : null;
+  // a CQL value reads patient fields the form asks for, so it follows them: a default is taken once, at opening
+  const at = item.readOnly || fromCql ? 'calculation' : 'default';
   const fhirPath = !initial.language || initial.language === 'text/fhirpath';
   const result = {};
-  const text = (fhirPath && formulaFromFhirPath(initial.expression, fp, { ...ctx, result })) || '';
-  return { at, text, boolean: !!result.boolean, kept: keptText(text, { at, expression: initial.expression, language: initial.language }) };
+  const text = fromCql?.text || (fhirPath && formulaFromFhirPath(initial.expression, fp, { ...ctx, result })) || '';
+  return { at, text, boolean: fromCql?.boolean || !!result.boolean, kept: keptText(text, { at, expression: initial.expression, language: initial.language }) };
 }
 
 /** What an unchanged cell stood for: { at, expression, language }, or null. */

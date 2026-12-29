@@ -6,6 +6,7 @@
 //   required_message, constraint_message, extra (JSON of columns the importer has no field for), unconverted (JSON list of the
 //   columns whose text could not become FHIR, so the exporter may write them back), settings and choices (on the Questionnaire)
 import { VARIABLE_COLUMN } from './variables.js';
+import { PATIENT } from './cql.js';
 import { inputExpression, EXTERNAL } from './inputs.js';
 import { restoredRules, restoredInitial } from './behaviour.js';
 import { readPresentation, restorePresentation, ITEM_COLUMN } from './presentation.js';
@@ -143,6 +144,7 @@ export function toFHIR(parsed, opts = {}) {
     if (c.kind === 'end-group' || c.kind === 'end-repeat') { if (stack.length > 1) lastKey = 'end:' + stack.pop().name; continue; }
     if (c.kind === 'skip' || c.kind === 'unsupported') { skipped.push({ after: lastKey, row: asWritten(r) }); continue; }
     if (!r.name) continue;
+    if (r[VARIABLE_COLUMN] === PATIENT) { if (c.list) usedLists.add(c.list); continue; } // asked for ODK only: the builder has a patient of its own
     if (isInput(r)) {
       if (c.list) usedLists.add(c.list);
       const expression = inputExpression(c.fhirType, r.fhir_type === 'boolean', r.default ?? '', keptFor(r[KEPT.calculation], r.default));
@@ -269,11 +271,12 @@ export function toFHIR(parsed, opts = {}) {
 
       // calculation
       const keptCalc = !r.calculation && keptFor(r[KEPT.calculation], '');
-      if (keptCalc) extensions.push({ url: FHIR.calculatedExpression, valueExpression: { language: 'text/fhirpath', expression: keptCalc.expression } });
+      if (keptCalc) extensions.push({ url: FHIR.calculatedExpression, valueExpression: { language: keptCalc.language || 'text/fhirpath', expression: keptCalc.expression } });
       if (r.calculation && c.scalar !== 'note' && initial?.at !== 'calculation') {
-        const fp = keptFor(r[KEPT.calculation], r.calculation)?.expression ?? toFhirPath(parseExpr(r.calculation), { typeOf, self: r.name, yesNo: types.get(r.name)?.madeBoolean });
+        const kept = keptFor(r[KEPT.calculation], r.calculation);
+        const fp = kept?.expression ?? toFhirPath(parseExpr(r.calculation), { typeOf, self: r.name, yesNo: types.get(r.name)?.madeBoolean });
         keep('calculation', r.calculation);
-        if (fp) extensions.push({ url: FHIR.calculatedExpression, valueExpression: { language: 'text/fhirpath', expression: fp } });
+        if (fp) extensions.push({ url: FHIR.calculatedExpression, valueExpression: { language: kept?.language || 'text/fhirpath', expression: fp } });
         else { unconverted.push('calculation'); note('warning', r.__row, r.name, `calculation "${r.calculation}" is kept but could not be converted to FHIRPath.`); }
       }
 

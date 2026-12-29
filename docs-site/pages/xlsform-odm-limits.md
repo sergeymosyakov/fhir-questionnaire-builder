@@ -90,8 +90,9 @@ The export compatibility report lists these; you can still export.
   yes/no answer list).
 - A question inside another question is written right after it (XLSForm only nests
   inside groups). A repeating question that is not a group is written as a single one.
-- **Not computed by ODK:** CQL, expressions that read patient records or other resources,
-  and FHIRPath with no XLSForm equivalent. The report names each one.
+- **Not computed by ODK:** CQL that reads patient records (observations, conditions and the
+  like) or a library kept outside the form, expressions that read other resources, and FHIRPath
+  with no XLSForm equivalent. The report names each one.
 - **Dropped:** rules of warning severity (XLSForm has no warning), all but the first initial
   value, all but the first help text, the initial value of a group, the item code, prefix and
   definition, value sets on a server, links to profiles and extraction maps, any other

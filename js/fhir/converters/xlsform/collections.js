@@ -11,7 +11,8 @@ const plus = (list) => (list.length ? list.reduce((l, r) => bin('+', l, r)) : nu
 
 export const FOLDS = {
   count: (list) => plus(list.map((e) => pick(e.when, num(1), num(0)))),
-  sum: (list) => plus(list.map((e) => pick(e.when, e.value, num(0)))),
+  // FHIRPath's sum of nothing is nothing, not 0: `present` says when there is one (see formula.js)
+  sum: (list) => ({ ...plus(list.map((e) => pick(e.when, e.value, num(0)))), present: any(list.map((e) => e.when)) }),
   exists: (list) => any(list.map((e) => e.when)),
   empty: (list) => call('not', any(list.map((e) => e.when))),
   join: (list, sep) => (list.length ? call('substr', call('concat', ...list.map((e) => pick(e.when, call('concat', str(sep), e.value), EMPTY))), num(sep.length)) : EMPTY),
@@ -88,6 +89,20 @@ export function questionsOf(node, ctx) {
     const when = predicate(s.args[0], q);
     return when === false ? [] : [{ q, when: when === true ? YES : when }];
   });
+}
+
+/** `%resource.repeat(item).answer(.value)` → every answer of the form that has a score, for weight() and ordinal(); else null. */
+export function scoredAnswers(node, ctx) {
+  let s = step(node);
+  if (s && !s.args && (s.name === 'value' || s.name === 'valueCoding')) s = step(s.base);
+  if (s?.name !== 'answer' || s.args || !isRepeatItem(s.base)) return null;
+  const root = bare(step(s.base).base);
+  if (!root?.type?.startsWith('ExternalConstant') || nameOf(root) !== 'resource') return null;
+  const scored = ctx.questions().filter((q) => q.options?.some((o) => o.weight !== undefined));
+  // repeat(item) does not go below an answer, and one formula cannot add up the entries of a repeat
+  const reached = scored.filter((q) => ctx.typeOf(q.linkId)?.parents?.every((p) => ctx.typeOf(p)?.type === 'group'));
+  if (reached.some((q) => ctx.typeOf(q.linkId)?.inRepeat)) no();
+  return reached.flatMap(answersOf);
 }
 
 /** The entries `questions.answer` holds. */

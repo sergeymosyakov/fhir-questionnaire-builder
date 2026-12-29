@@ -167,6 +167,11 @@ What you build here is written so that ODK behaves the same way where it can:
 
 - **Calculations, show-when expressions, constraints and initial-value expressions** written in
   FHIRPath become XLSForm formulas.
+- **Scores** summed from the values of the chosen answers (`weight()`, `ordinal()` or the
+  `ordinalValue` extension) become a sum in ODK, empty while nothing is answered.
+- **CQL** of a library stored inside the form: ages counted from the birth date, comparisons,
+  arithmetic and if/else become formulas. ODK has no patient record, so the form **asks** for
+  the birth date (and gender) it needs.
 - **Variables**: a computed one is a `calculate` row; one that holds a fixed value, or that a
   formula reads but the form does not declare, becomes a question, so it can be filled in.
 - **Hidden questions** become `hidden` rows.

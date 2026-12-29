@@ -19,7 +19,7 @@ function collectCqlInitialNodes(nodes, out = []) {
   return out;
 }
 
-function resolveContainedLibrary(contained, canonical) {
+export function resolveContainedLibrary(contained, canonical) {
   const ref = (canonical || '').split('|')[0]; // strip |version
   if (!ref.startsWith('#')) return null; // external canonical — not supported in v1
   const id = ref.slice(1);
@@ -31,7 +31,7 @@ function decodeBase64Json(data) {
   return JSON.parse(new TextDecoder('utf-8').decode(bytes));
 }
 
-function extractElmJson(libraryResource) {
+export function extractElmJson(libraryResource) {
   const content = (libraryResource.content || []).find(c => c.contentType === 'application/elm+json');
   if (!content?.data) return null;
   try {

@@ -4,7 +4,7 @@
 import { questionOf } from './relevant.js';
 import { refusesRepeat, isBoolean } from './expr.js';
 import { ref, str, num, bin, call, EMPTY, bare, kids, nameOf, functionOf, step, literal, no } from './formula-ast.js';
-import { FOLDS, YES, answersOf, answersAmong, questionsOf, narrow, weights } from './collections.js';
+import { FOLDS, YES, answersOf, answersAmong, questionsOf, scoredAnswers, narrow, weights } from './collections.js';
 import { shiftMonths } from './calendar.js';
 import { FHIR } from '../../urls/fhir.js';
 
@@ -33,11 +33,13 @@ function listOf(node, ctx) {
   }
   const own = s.name === 'valueCoding' || s.name === 'code' ? multiAnswers(n, ctx) : null;
   if (own) return own;
-  const list = listOf(s.base, ctx) ?? (s.name === 'extension' || s.name === 'where' ? multiAnswers(s.base, ctx, true) : null);
+  const scored = s.name === 'weight' || s.name === 'ordinal';
+  const list = (scored ? scoredAnswers(s.base, ctx) : null) ?? listOf(s.base, ctx) ?? (s.name === 'extension' || s.name === 'where' || scored ? multiAnswers(s.base, ctx, true) : null);
   if (!list) return null;
   if (!s.args) return s.name === 'code' || s.name === 'extension' || VALUE.test(s.name) ? list : no();
   if (s.name === 'extension') return literal(s.args[0]) === FHIR.ordinalValue ? weights(list) : no();
   if (s.name === 'where') { const test = bare(s.args[0]); return nameOf(kids(test)[0]) === 'url' && literal(kids(test)[1]) === FHIR.ordinalValue ? weights(list) : no(); }
+  if (scored && !s.args.length) return weights(list);
   return narrow(list, s); // any other function folds the list: see fn()
 }
 
@@ -99,7 +101,10 @@ function read(node, ctx) {
       if (!OPS[n.text]) no();
       let [l, r] = two();
       [l, r] = [yesNo(l, r, ctx), yesNo(r, l, ctx)];
-      return bin(OPS[n.text], ...(n.text === 'and' || n.text === 'or' ? [truth(l, ctx), truth(r, ctx)] : [l, r]));
+      if (n.text === 'and' || n.text === 'or') return bin(OPS[n.text], truth(l, ctx), truth(r, ctx));
+      const made = bin(OPS[n.text], l, r);
+      // a condition has no guard around it: a comparison with a sum of nothing is not true
+      return ctx.condition && PASSES.has(made.op) ? [l, r].reduce((e, side) => (side.present ? bin('and', side.present, e) : e), made) : made;
     }
     case 'MembershipExpression': {
       const [item, list] = kids(n);
@@ -199,8 +204,10 @@ function guarded(a) {
 function guardedBy(test, body) {
   const refs = new Set();
   const divisors = [];
+  const sums = [];
   const walk = (x) => {
-    if (x.k === 'ref') refs.add(x.name);
+    if (x.present) sums.push(x.present);
+    else if (x.k === 'ref') refs.add(x.name);
     else if (x.k === 'neg') walk(x.e);
     else if (x.k === 'call' && THROUGH.has(x.name)) x.args.forEach(walk);
     else if (x.k === 'bin' && PASSES.has(x.op) && !(x.r.k === 'str' && x.r.v === '')) {
@@ -209,7 +216,7 @@ function guardedBy(test, body) {
     }
   };
   walk(test);
-  const tests = [...[...refs].map((r) => bin('=', ref(r), EMPTY)), ...divisors.map((d) => bin('=', d, num(0)))];
+  const tests = [...[...refs].map((r) => bin('=', ref(r), EMPTY)), ...sums.map((present) => call('not', present)), ...divisors.map((d) => bin('=', d, num(0)))];
   return tests.length ? call('if', tests.reduce((l, r) => bin('or', l, r)), EMPTY, body) : body;
 }
 

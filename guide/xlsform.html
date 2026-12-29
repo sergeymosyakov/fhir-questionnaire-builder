@@ -315,6 +315,11 @@ as an empty one.</li>
 <ul>
 <li><strong>Calculations, show-when expressions, constraints and initial-value expressions</strong> written in
 FHIRPath become XLSForm formulas.</li>
+<li><strong>Scores</strong> summed from the values of the chosen answers (<code>weight()</code>, <code>ordinal()</code> or the
+<code>ordinalValue</code> extension) become a sum in ODK, empty while nothing is answered.</li>
+<li><strong>CQL</strong> of a library stored inside the form: ages counted from the birth date, comparisons,
+arithmetic and if/else become formulas. ODK has no patient record, so the form <strong>asks</strong> for
+the birth date (and gender) it needs.</li>
 <li><strong>Variables</strong>: a computed one is a <code>calculate</code> row; one that holds a fixed value, or that a
 formula reads but the form does not declare, becomes a question, so it can be filled in.</li>
 <li><strong>Hidden questions</strong> become <code>hidden</code> rows.</li>

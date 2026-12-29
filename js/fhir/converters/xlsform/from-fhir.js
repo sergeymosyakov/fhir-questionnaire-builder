@@ -8,6 +8,7 @@ import { classifyType, xlsTypeFor, COLUMNS, TODAY, MAX_NAME, fixedRepeatCount } 
 import { relevantFromFhirPath } from './relevant.js';
 import { formulaFromFhirPath } from './formula.js';
 import { variableRows, VARIABLE_COLUMN } from './variables.js';
+import { cqlReader, CQL, PATIENT } from './cql.js';
 import { optionExtras, withPrefix, exclusiveParts, computedChoices, keptAnswers, OPTION_COLUMN, ANSWERS_COLUMN } from './options.js';
 import { writePresentation, ITEM_COLUMN } from './presentation.js';
 import { constraintCell, keptRules, initialCell, hasLimits } from './behaviour.js';
@@ -246,6 +247,7 @@ export function toSheets(q, opts = {}) {
   const variables = variableRows(q, opts.fhirpath ?? getFhirpath(), { typeOf, questions });
   for (const v of variables.rows) { rows.push(newRow(v)); extraCols.add(VARIABLE_COLUMN); extraCols.add(KEPT.calculation); if (v.fhir_type) extraCols.add('fhir_type'); if (v.type === 'select_one @yes_no') needsYesNo = true; }
   for (const name of variables.skipped) note('warning', '', `The variable "${name}" cannot be written in XLSForm; it is not exported.`);
+  const cql = cqlReader(q, (name) => typeOf(name) || variables.types.has(name));
   const emit = (item) => {
     if (typeof item.linkId !== 'string' || !item.linkId) { note('warning', '', 'An item without a linkId is not exported.'); return; }
     const row = newRow({ name: item.linkId, label: item.text || '' });
@@ -316,7 +318,8 @@ export function toSheets(q, opts = {}) {
         note('warning', item.linkId, `The enableWhenExpression of this question is not FHIRPath: ${row.relevant ? 'only its enableWhen rules are exported' : 'it is exported without a condition'}.`);
       } else if (ewe) {
         // the condition text from the import while it still gives this FHIRPath, else a translation
-        const made = sameFhirPath(origRel, ewe, { typeOf, repeatChain }) ? origRel : relevantFromFhirPath(ewe, opts.fhirpath ?? getFhirpath(), { typeOf, repeatChain })
+        const made = condition.language === CQL ? cql.formula(ewe, { condition: true })?.text
+          : sameFhirPath(origRel, ewe, { typeOf, repeatChain }) ? origRel : relevantFromFhirPath(ewe, opts.fhirpath ?? getFhirpath(), { typeOf, repeatChain })
           ?? formulaFromFhirPath(ewe, opts.fhirpath ?? getFhirpath(), { typeOf, questions, repeatChain, variables: variables.types, condition: true });
         // beside enableWhen rules both have to hold, here as in the builder
         if (made && row.relevant) row.relevant = `(${made}) and (${row.relevant})`;
@@ -384,7 +387,8 @@ export function toSheets(q, opts = {}) {
     const original = xlExt(item, 'type');
     const oc = original ? classifyType(original) : null;
     const slider = hasControl(item, 'slider');
-    const calc = fhirExt(item, FHIR.calculatedExpression)?.valueExpression?.expression;
+    const calculated = fhirExt(item, FHIR.calculatedExpression)?.valueExpression;
+    const calc = calculated?.expression;
     const answers = fhirExt(item, FHIR.answerExpression)?.valueExpression;
     const computedList = answers && CHOICE_TYPES.has(item.type) && !item.answerOption?.length && !item.answerValueSet
       ? computedChoices(answers, opts.fhirpath ?? getFhirpath(), { typeOf, questions, repeatChain: typeOf(item.linkId)?.chain ?? [], variables: variables.types }) : null;
@@ -438,14 +442,17 @@ export function toSheets(q, opts = {}) {
     // ── calculation: the original while it still equals the FHIRPath; otherwise only a never-converted one ──
     if (calc) {
       const origCalc = xlExt(item, 'calculation');
-      if (sameFhirPath(origCalc, calc, { typeOf, self: item.linkId })) row.calculation = origCalc;
+      const fromCql = calculated.language === CQL;
+      if (!fromCql && sameFhirPath(origCalc, calc, { typeOf, self: item.linkId })) row.calculation = origCalc;
       else {
         const result = {};
-        const made = formulaFromFhirPath(calc, opts.fhirpath ?? getFhirpath(), { typeOf, questions, repeatChain: typeOf(item.linkId)?.chain ?? [], variables: variables.types, result });
-        if (made && result.boolean) { row.fhir_type = 'boolean'; extraCols.add('fhir_type'); }
-        if (made) { row.calculation = made; row[KEPT.calculation] = keptText(made, { expression: calc }); extraCols.add(KEPT.calculation); }
+        const source = { expression: calc, ...(fromCql ? { language: CQL } : {}) };
+        const translated = fromCql ? cql.formula(calc) : null;
+        const made = fromCql ? translated?.text : formulaFromFhirPath(calc, opts.fhirpath ?? getFhirpath(), { typeOf, questions, repeatChain: typeOf(item.linkId)?.chain ?? [], variables: variables.types, result });
+        if (made && (result.boolean || translated?.boolean)) { row.fhir_type = 'boolean'; extraCols.add('fhir_type'); }
+        if (made) { row.calculation = made; row[KEPT.calculation] = keptText(made, source); extraCols.add(KEPT.calculation); }
         else {
-          row[KEPT.calculation] = keptText('', { expression: calc }); extraCols.add(KEPT.calculation);
+          row[KEPT.calculation] = keptText('', source); extraCols.add(KEPT.calculation);
           note('warning', item.linkId, 'ODK cannot compute this calculation; the file keeps it for the import back.');
         }
       }
@@ -496,7 +503,7 @@ export function toSheets(q, opts = {}) {
     const initExpr = initial?.expression;
     let made = null; // the initial expression translated into a cell
     if (initExpr && initExpr !== TODAY && !row.default && !item.initial?.length && !row.calculation && !CHOICE_TYPES.has(item.type)) {
-      made = initialCell(item, initial, opts.fhirpath ?? getFhirpath(), { typeOf, questions, repeatChain: typeOf(item.linkId)?.chain ?? [], variables: variables.types });
+      made = initialCell(item, initial, opts.fhirpath ?? getFhirpath(), { typeOf, questions, repeatChain: typeOf(item.linkId)?.chain ?? [], variables: variables.types, cql });
       if (made.text) row[made.at] = made.text;
       if (made.boolean) { row.fhir_type = 'boolean'; extraCols.add('fhir_type'); }
       row[KEPT.initial] = made.kept; extraCols.add(KEPT.initial);
@@ -548,6 +555,14 @@ export function toSheets(q, opts = {}) {
     for (const c of kids) if (!isHelp(c)) { note('warning', c.linkId, `"${c.linkId}" is nested under the question "${item.linkId}"; XLSForm cannot nest it, so it is exported right after.`); emit(c); }
   };
   for (const it of q.item || []) emit(it);
+
+  // what the CQL formulas read of the patient: ODK has no patient record, so the form asks
+  const asked = [...cql.asked.values()].map((f) => {
+    note('info', '', `ODK has no patient record: the form asks for "${f.label}", which the CQL library reads.`);
+    const type = f.options ? `select_one ${takeList(f.name, f.options.map((o) => ({ name: o, label: o })))}` : f.type;
+    return newRow({ type, name: f.name, label: f.label, [VARIABLE_COLUMN]: PATIENT });
+  });
+  if (asked.length) { rows.unshift(...asked); extraCols.add(VARIABLE_COLUMN); }
 
   // yes/no list: shared when it matches, otherwise a name of its own
   const yesNo = needsYesNo ? takeList('yes_no', [{ name: 'yes', label: 'Yes' }, { name: 'no', label: 'No' }]) : null;
