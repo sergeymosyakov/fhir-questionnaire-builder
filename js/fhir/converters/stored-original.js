@@ -1,5 +1,5 @@
 // ── The original Questionnaire a converted file may carry: what ODM and XLSForm share ──
-// It is used only while the file still says what it said at export; nothing is merged.
+// Whole while the file says what it said at export; an edited XLSForm is compared with it field by field (merge-original.js).
 
 /** The checkbox of the export dialog (see format-registry.js). */
 export const ORIGINAL_OPTION = {
@@ -29,15 +29,16 @@ export function fingerprintOfValue(value) {
 
 const isItems = (items) => items === undefined || (Array.isArray(items) && items.every((i) => typeof i?.linkId === 'string' && isItems(i.item)));
 
-function questionnaireOf(text) {
+export function questionnaireOf(text) {
   try {
     const q = JSON.parse(text);
     return q?.resourceType === 'Questionnaire' && isItems(q.item) ? q : null;
   } catch { return null; }
 }
 
-/** `stored` = { json, untouched } | undefined → the original to use, or null when the file is to be converted (with the reason in `issues`). */
-export function restoreOriginal(stored, issues = []) {
+/** `stored` = { json, untouched } | undefined → the original to use, or null when the file is to be converted (with the reason in `issues`).
+ *  `merges`: the caller compares an edited file with the original, so only what is lost is reported, by it. */
+export function restoreOriginal(stored, issues = [], { merges = false } = {}) {
   if (!stored) return null;
   const note = (severity, message) => issues.push({ severity, nodeId: '', message });
   const original = questionnaireOf(stored.json);
@@ -45,7 +46,8 @@ export function restoreOriginal(stored, issues = []) {
     note('info', 'The file was not edited since it was exported: the original questionnaire stored in it is used.');
     return original;
   }
-  note('warning', original
+  if (original && merges) note('info', 'The file was edited since it was exported: it is converted, and what the format cannot hold is taken from the original stored in it where nothing was edited.');
+  else note('warning', original
     ? 'The file was edited since it was exported, so the original questionnaire stored in it is not used: the file is converted as it is, and what this format cannot hold is not there.'
     : 'The original questionnaire stored in the file is damaged: the file is converted as it is.');
   return null;

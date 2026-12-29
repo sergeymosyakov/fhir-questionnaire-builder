@@ -241,5 +241,5 @@ export function formulaFromFhirPath(expression, fp, ctx) {
     const yesNo = isBoolean(whole);
     if (ctx.result) ctx.result.boolean = yesNo;
     return printExpr(guarded(yesNo ? call('if', whole, str('yes'), str('no')) : whole));
-  } catch (e) { if (globalThis.FDEBUG) console.log("ERR", e.stack.split("\n").slice(0,5).join(" | "), expression.slice(0,70)); return null; }
+  } catch { return null; }
 }

@@ -154,8 +154,8 @@ form or accept the loss. For example:
   question is exported as a text question;
 - a question nested under another question is written right after it, because
   XLSForm only nests inside groups;
-- calculations that you wrote in the builder (rather than imported from XLSForm)
-  and custom FHIRPath rules are not exported;
+- a calculation, condition or FHIRPath rule that ODK cannot compute the same way (for example
+  one in CQL, or one that reads patient records) is named in the report;
 - a name that XLSForm does not allow (for example `1.1`) is changed to one it does (`q_1.1`),
   together with every `${…}` that names it, and the report lists the new name;
 - a question with no text gets its name as the label, because ODK does not open a form
@@ -163,7 +163,18 @@ form or accept the loss. For example:
 - a hidden computed value whose formula is not exported keeps its default, or is written
   as an empty one.
 
-A minimum or maximum, a maximum length and a pattern are written as a `constraint`.
+What you build here is written so that ODK behaves the same way where it can:
+
+- **Calculations, show-when expressions, constraints and initial-value expressions** written in
+  FHIRPath become XLSForm formulas.
+- **Variables**: a computed one is a `calculate` row; one that holds a fixed value, or that a
+  formula reads but the form does not declare, becomes a question, so it can be filled in.
+- **Hidden questions** become `hidden` rows.
+- **Limits** (minimum, maximum, length, pattern, decimal places) and an **exclusive option** become
+  a `constraint`.
+- **Answer options computed by a formula** from fixed texts become a list with a `choice_filter`.
+- **Option prefixes and pictures**, **units**, **entry formats** and **how choices are laid out**
+  are written to the label, media column, `hint` and `appearance`.
 
 Conditions you change in the builder are written out from the current "show when"
 rules, and a condition, calculation or constraint you remove stays removed. The original
@@ -189,11 +200,25 @@ When such a workbook is loaded here:
 
 - **The workbook was not edited** — you get the original questionnaire back exactly,
   with everything XLSForm cannot hold.
-- **Any other sheet was edited** — the original is not used at all: the workbook is
-  imported as an ordinary XLSForm, and a warning says so. Empty cells and rows added at
-  the end of a sheet do not count as edits.
+- **The workbook was edited** — it is imported, and what XLSForm cannot hold is taken from
+  the original **where you edited nothing**. What the cells say always wins: a changed or
+  cleared cell is never undone by the original.
 
-A spreadsheet program that rewrites cell values when it saves makes the workbook count
+In an edited workbook, for each question (found by its `name`):
+
+| What the original has | It comes back |
+|---|---|
+| the question's code and definition, design notes, notes kept for REDCap and ODM | while the question is still there |
+| the text with its prefix and formatting | while the label is not edited |
+| the answer options or value set | while its choice list is not edited |
+| conditions, rules and limits, calculations and initial values | while the cells they were written to are not edited and the type is the same |
+| slider step, reference and unit settings and the like | while the type is the same |
+| anything else | only while the whole row is not edited |
+
+The import report names what did not come back. A question you **renamed** or deleted gets
+nothing back. Empty cells and rows added at the end of a sheet do not count as edits.
+
+A spreadsheet program that rewrites cell values when it saves makes those cells count
 as edited.
 
 ## No server needed

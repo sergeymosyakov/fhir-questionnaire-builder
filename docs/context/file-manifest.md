@@ -328,6 +328,13 @@ Split out of `docs/CONTEXT.md` (see that file for the rest of the architecture d
 | `js/fhir/converters/xlsform/types.js` | XLSForm row type ↔ FHIR item type classification |
 | `js/fhir/converters/metadata-properties.js` | `propertiesOf(q)` / `applyProperties(q, properties, issues)` — form metadata ↔ named texts `fhir.<field>`: XLSForm custom document properties, ODM protocol aliases |
 | `js/fhir/converters/xlsform/relevant.js` | `relevantFromFhirPath` — FHIRPath condition → XLSForm `relevant`, only where both show the question in the same cases |
+| `js/fhir/converters/xlsform/formula.js`, `formula-ast.js`, `collections.js`, `calendar.js` | `formulaFromFhirPath` — a FHIRPath expression as an XLSForm formula |
+| `js/fhir/converters/xlsform/variables.js`, `inputs.js` | Questionnaire variables as `calculate` rows; fixed and undeclared ones as questions |
+| `js/fhir/converters/xlsform/behaviour.js` | Constraints, limits and initial expressions of a row, and their return |
+| `js/fhir/converters/xlsform/options.js` | Option prefixes, pictures, exclusivity and computed lists |
+| `js/fhir/converters/xlsform/presentation.js` | Item controls, units, entry formats as `appearance` and `hint` |
+| `js/fhir/converters/xlsform/kept.js` | The FHIRPath kept beside a cell, renamed linkIds, option scores |
+| `js/fhir/converters/xlsform/edited.js` | `withOriginal` — an edited workbook merged with its stored original |
 | `js/fhir/converters/xlsform/expr.js` | XLSForm (XPath subset) expression parser → `toEnableWhen` / `toFhirPath` |
 | `js/fhir/converters/xlsform/lang.js` | `langCode(suffix)` / `langColumn(col)` — the BCP 47 code of a translation column (`label::French (fr)` → `fr`) |
 | `js/fhir/converters/xlsform/media.js` | `mediaOf(row)` / `contentTypeOf(kind, file)` / `columnFor(contentType)` — the media columns of a row and the MIME type of a file name |
@@ -341,6 +348,7 @@ Split out of `docs/CONTEXT.md` (see that file for the rest of the architecture d
 | `js/fhir/converters/odm/to-fhir.js` | `toFHIR(model, opts) → Questionnaire` — forms/item groups/items/code lists, range checks as questionnaire-constraint (`rangeCheckPath`), other languages as translations, `MethodDef`/`ConditionDef` as calculated/show expressions (via `expression.js`), external code lists as value sets; originals kept in `fhir-qb.app/odm/*` extensions |
 | `js/fhir/converters/odm/codes.js` | ODM `Alias` whose `Context` is a code-system address ↔ `item.code` (`aliasesOf`, `isCodeAlias`) |
 | `js/fhir/converters/stored-original.js` | `ORIGINAL_OPTION`, `storable`, `fingerprintOfValue`, `restoreOriginal` — the original a converted file may carry, used only while the file is untouched |
+| `js/fhir/converters/merge-original.js` | `mergeOriginal(original, baseline, current)` — a field of the original comes back while the file says the same about it |
 | `js/fhir/converters/xlsform/original.js` | The hidden `fhir_original` sheet: writing it and telling whether the other sheets were edited |
 | `js/fhir/converters/help-item.js` | `isHelp` / `helpItem` / `helpKeyOf` — the help text of a question as a nested FHIR item and the linkId it travels under, shared by the converters and the builder |
 | `js/fhir/converters/odm/fingerprint.js` | `fingerprintOf(root)` — a hash of what an ODM file says: whether it was edited since the export |
@@ -758,6 +766,8 @@ Split out of `docs/CONTEXT.md` (see that file for the rest of the architecture d
 | `tests/odm-metadata.test.js` | Unit tests — form details through ODM protocol aliases |
 | `tests/odm-original.test.js` | Unit tests — the original stored in an ODM file: restored whole from an untouched file, not used after an edit |
 | `tests/xlsform-original.test.js` | Unit tests — the original stored in a workbook: restored whole from an untouched one, not used after an edit |
+| `tests/xlsform-merge-original.test.js` | Unit tests — an edited workbook: what comes back from the original and what stays edited |
+| `tests/xlsform-behaviour.test.js`, `tests/xlsform-options.test.js`, `tests/xlsform-variable-inputs.test.js` | Unit tests — constraints, initial values and hidden questions; options and appearance; variables as questions |
 | `tests/odm-schema.test.js` | Unit tests — element order the ODM schema asks for, the vendor element and its namespace |
 | `tests/odm.test.js` | Unit tests — ODM parse, validation, import, export and the round trip of the sample |
 | `tests/xlsform-translations.test.js` | Unit tests — XLSForm language columns are FHIR translations (label, hint, options) and come back from them (edited, removed, added) |
