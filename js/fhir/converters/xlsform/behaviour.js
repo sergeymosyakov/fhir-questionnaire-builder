@@ -3,7 +3,7 @@ import { FHIR } from '../../urls/fhir.js';
 import { formulaFromFhirPath } from './formula.js';
 import { keptText, keptFor } from './kept.js';
 
-const RULES = [FHIR.constraint, FHIR.minValue, FHIR.maxValue, FHIR.minLength, FHIR.regex];
+const RULES = [FHIR.constraint, FHIR.minValue, FHIR.maxValue, FHIR.minLength, FHIR.regex, FHIR.maxDecimalPlaces];
 export const hasLimits = (item) => (item.extension || []).some((e) => e.url !== FHIR.constraint && RULES.includes(e.url));
 const part = (c, url) => c.extension?.find((e) => e.url === url);
 

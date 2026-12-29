@@ -1,0 +1,238 @@
+// Do the sample forms behave in ODK as in the builder? `gen <dir>` exports them with random answers and what the
+// builder makes of them, `diff <dir>` compares that with what Harness.java read from JavaRosa. Run by run.sh.
+import { readFileSync, writeFileSync, readdirSync, mkdirSync } from 'node:fs';
+import { loadFhirpath } from '../../tests/helpers/fhirpath-node.js';
+import { toSheets, fromFHIR } from '../../js/fhir/converters/xlsform/from-fhir.js';
+import { buildQR } from '../../js/fhir/qr-builder.js';
+import { buildVarEnv } from '../../js/fhir/calc.js';
+import { evaluateNode } from '../../js/eval.js';
+import { evalConstraints, decimalPlaces } from '../../js/fhir/form-checks.js';
+import { regexMatches } from '../../js/fhir/safe-regex.js';
+import { fhirModel } from '../../js/core/fhirpath.js';
+import { FHIR } from '../../js/fhir/urls/fhir.js';
+
+const [, , mode, dir] = process.argv;
+const fp = loadFhirpath();
+const CASES = 100;
+
+// differences that come from the form itself, not from the conversion
+const KNOWN = new Map([
+  ['xlsform-health-intake bmi calc', 'the workbook it came from divides by a height of 0'],
+]);
+
+const ext = (item, url) => item.extension?.find((e) => e.url === url);
+const expressionOf = (item, url) => ext(item, url)?.valueExpression;
+const isFhirPath = (e) => e?.expression && (!e.language || e.language === 'text/fhirpath');
+/** The expression that keeps computing the value: a calculation, or the initial one of a read-only question. */
+const computed = (item) => [expressionOf(item, FHIR.calculatedExpression), item.readOnly ? expressionOf(item, FHIR.initialExpression) : null].find(isFhirPath);
+const INPUT_TYPES = ['integer', 'decimal', 'string', 'text', 'boolean', 'choice', 'date'];
+const LIMITS = [FHIR.constraint, FHIR.minValue, FHIR.maxValue, FHIR.minLength, FHIR.regex];
+
+let seed = 7;
+const random = (n) => { seed = (seed * 48271) % 2147483647; return seed % n; };
+const pick = (list) => list[random(list.length)];
+
+/** The form as exported: items with their place in ODK, the questions a case answers and what is compared. */
+function prepare(q) {
+  const sheets = toSheets(q, { fhirpath: fp });
+  const [head, ...body] = sheets.survey;
+  const cell = (row, column) => row[head.indexOf(column)] ?? '';
+  const rows = new Map(body.filter((r) => !/^end /.test(r[0])).map((r) => [cell(r, 'fhir_linkid') || cell(r, 'name'), r]));
+  const items = [];
+  const walk = (list, parents) => (list || []).forEach((item) => {
+    items.push({ item, parents, inRepeat: parents.some((p) => p.repeats) });
+    walk(item.item, [...parents, item]);
+  });
+  walk(q.item, []);
+  const nameOf = (linkId) => cell(rows.get(linkId) ?? [], 'name');
+  // the place in the sheet: a question nested under a question follows it, so the item tree is not the path
+  const paths = new Map(), open = [];
+  for (const r of body) {
+    if (/^end /.test(r[0])) { open.pop(); continue; }
+    paths.set(cell(r, 'name'), [...open, cell(r, 'name')].join('/'));
+    if (/^begin /.test(r[0])) open.push(cell(r, 'name'));
+  }
+  const pathOf = (entry) => paths.get(nameOf(entry.item.linkId));
+  const external = body.filter((r) => cell(r, 'fhir_variable') === 'external').map((r) => ({
+    name: cell(r, 'name'),
+    type: cell(r, 'fhir_type') === 'boolean' ? 'boolean' : /^select_one/.test(cell(r, 'type')) ? 'choice' : cell(r, 'type') === 'text' ? 'string' : cell(r, 'type'),
+    default: cell(r, 'default'),
+  }));
+  const inputs = items.filter(({ item, inRepeat }) => !inRepeat && !item.readOnly && !computed(item) && !ext(item, FHIR.hidden) &&
+    INPUT_TYPES.includes(item.type) && (item.type !== 'choice' || (!item.repeats && item.answerOption?.some((o) => o.valueCoding?.code))) && rows.has(item.linkId));
+  const targets = [];
+  for (const entry of items) {
+    const { item, parents, inRepeat } = entry;
+    const row = rows.get(item.linkId);
+    if (!row || inRepeat) continue;
+    const add = (kind) => targets.push({ ...entry, kind, path: pathOf(entry) });
+    if ([...parents, item].some((i) => i.enableWhen || expressionOf(i, FHIR.enableWhenExpression)) && cell(row, 'relevant')) add('show');
+    if (computed(item) && cell(row, 'calculation')) add('calc');
+    const limited = item.maxLength || item.extension?.some((e) => LIMITS.includes(e.url));
+    if (cell(row, 'constraint') && limited && inputs.includes(entry)) add('valid');
+    const starts = !computed(item) && (item.initial?.length || isFhirPath(expressionOf(item, FHIR.initialExpression)));
+    if (starts && cell(row, 'default')) add('start');
+  }
+  return { q, items, inputs, external, targets, pathOf };
+}
+
+// ── answers ──
+const literal = (type, v) => (v === '' ? null : type === 'boolean' ? String(v === true || v === 'yes') : type === 'string' || type === 'choice' ? `'${String(v).replace(/'/g, "\\'")}'` : type === 'date' ? `@${v}` : String(v));
+const POOL = { gender: ['male', 'female', 'other'], proc: ['43644', 'x'], comorb: ['', 'diabetes, hypertension'], age: [10, 17, 18, 45, 65, 66], bmi: [16, 30, 35, 40] };
+
+function makeCases(form) {
+  const numbers = new Set([0, 1, 2]);
+  const texts = JSON.stringify(form.q).match(/\d+(\.\d+)?/g) || [];
+  for (const n of texts.map(Number).filter((n) => n < 100000)) for (const v of [n - 1, n, n + 1]) if (v >= 0) numbers.add(Math.round(v * 100) / 100);
+  const list = [...numbers];
+  const dates = ['2000-01-01', '2020-06-15', '2999-01-01'];
+  return Array.from({ length: CASES }, () => {
+    const answers = {}, cells = [], variables = {};
+    for (const { item } of form.inputs) {
+      let v = '';
+      if (random(6)) {
+        if (item.type === 'integer') v = Math.round(pick(list));
+        else if (item.type === 'decimal') v = pick(list) + pick([0, 0, 0.5, 0.25]);
+        else if (item.type === 'string' || item.type === 'text') v = pick(['x', 'yes', 'abcdefgh', '+7 123 4567', 'a@b.co', 'x'.repeat(1 + random(12))]);
+        else if (item.type === 'boolean') v = pick([true, false]);
+        else if (item.type === 'date') v = pick(dates);
+        else v = pick(item.answerOption.map((o) => o.valueCoding?.code).filter(Boolean));
+      }
+      if (v !== '') answers[item.linkId] = [item.type === 'choice' ? { ...item.answerOption.find((o) => o.valueCoding?.code === v).valueCoding } : v];
+      cells.push(v === true ? 'yes' : v === false ? 'no' : String(v));
+    }
+    for (const e of form.external) {
+      const v = e.type === 'boolean' ? pick([true, false]) : POOL[e.name] ? pick(POOL[e.name]) : e.type === 'decimal' ? pick(list) : e.type === 'date' ? pick(dates) : pick(['', 'x', e.default]);
+      variables[e.name] = literal(e.type, v);
+      cells.push(v === true ? 'yes' : v === false ? 'no' : String(v));
+    }
+    return { answers, cells, variables };
+  });
+}
+
+// ── the builder ──
+function builderState(form, answers, variables = {}) {
+  const declared = (form.q.extension || []).filter((e) => e.url === FHIR.variable).map((e) => e.valueExpression);
+  for (const item of form.items) for (const e of item.item.extension || []) if (e.url === FHIR.variable) declared.push(e.valueExpression);
+  const list = declared.map((v) => (v.name in variables ? { ...v, expression: variables[v.name] ?? '{}' } : v));
+  for (const [name, expression] of Object.entries(variables)) if (!list.some((v) => v.name === name)) list.unshift({ name, language: 'text/fhirpath', expression: expression ?? '{}' });
+  const values = structuredClone(answers);
+  for (const { item } of form.items) if (ext(item, FHIR.hidden) && !computed(item) && item.initial?.length && !(item.linkId in values)) values[item.linkId] = item.initial.map((v) => Object.values(v)[0]);
+  const calculated = form.items.filter(({ item, inRepeat }) => !inRepeat && computed(item));
+  let qr, env, enabled = values;
+  for (let pass = 0; pass < 8; pass++) {
+    qr = buildQR(form.q, enabled, undefined, { itemText: true });
+    env = buildVarEnv(list, qr, fp);
+    for (const { item } of calculated) {
+      let result;
+      try { [result] = fp.evaluate(qr, computed(item).expression, { resource: qr, ...env }, fhirModel()); } catch { result = undefined; }
+      if (result === undefined) delete values[item.linkId]; else values[item.linkId] = [result];
+    }
+    // as the builder does: a question that is switched off has no answer
+    const state = { values: enabled, qr, env };
+    enabled = Object.fromEntries(Object.entries(values).filter(([id]) => { const entry = form.items.find((e) => e.item.linkId === id); return !entry || entry.inRepeat || visible(state, [...entry.parents, entry.item]); }));
+  }
+  return { values: enabled, qr, env };
+}
+
+const nodeOf = (item) => ({ id: item.linkId, type: 'item', children: [], enableWhen: item.enableWhen, enableBehavior: item.enableBehavior, enableWhenExpression: expressionOf(item, FHIR.enableWhenExpression)?.expression });
+
+function visible({ values, qr, env }, chain) {
+  return chain.every((item) => {
+    const results = [];
+    evaluateNode(nodeOf(item), { fp, qr, envVars: env, answerStore: { getAll: (id) => values[id] ?? [] } }, results, false, []);
+    return results[0].visible;
+  });
+}
+
+/** Whether the builder takes the answer: its blocking rules and limits. */
+function accepted({ qr, env }, item, value) {
+  const rules = (item.extension || []).filter((e) => e.url === FHIR.constraint).map((c) => Object.fromEntries(c.extension.map((x) => [x.url, x.valueString ?? x.valueCode ?? x.valueId])));
+  if (!evalConstraints({ constraint: rules }, fp, qr, env)) return false;
+  const limit = (url) => { const e = ext(item, url); return e && (e.valueInteger ?? e.valueDecimal ?? e.valueDate ?? e.valueString); };
+  const number = item.type === 'integer' || item.type === 'decimal';
+  const min = limit(FHIR.minValue), max = limit(FHIR.maxValue);
+  if (min !== undefined && (number ? Number(value) < Number(min) : String(value) < String(min))) return false;
+  if (max !== undefined && (number ? Number(value) > Number(max) : String(value) > String(max))) return false;
+  const places = limit(FHIR.maxDecimalPlaces);
+  if (number && places !== undefined && decimalPlaces(value) > places) return false;
+  if (!number && typeof value === 'string') {
+    if (limit(FHIR.minLength) && value.length < limit(FHIR.minLength)) return false;
+    if (item.maxLength && value.length > item.maxLength) return false;
+    if (limit(FHIR.regex) && !regexMatches(limit(FHIR.regex), value)) return false;
+  }
+  return true;
+}
+
+const shownAs = (v) => (v === undefined ? '' : v === true ? 'yes' : v === false ? 'no' : typeof v === 'object' ? String(v.value ?? v.code ?? v.asStr ?? v) : String(v));
+
+function expected(form, state, target) {
+  const value = state.values[target.item.linkId]?.[0];
+  if (target.kind === 'show') return visible(state, [...target.parents, target.item]) ? '1' : '0';
+  if (!visible(state, [...target.parents, target.item])) return '-';
+  if (target.kind === 'valid') return value === undefined ? '-' : accepted(state, target.item, typeof value === 'object' ? value.code : value) ? 'ok' : 'refused';
+  return shownAs(value);
+}
+
+/** What a question holds when the form opens. */
+function started(form, target) {
+  const { item } = target;
+  if (item.initial?.length) return shownAs(Object.values(item.initial[0])[0]);
+  const constants = Object.fromEntries(form.external.map((e) => [e.name, literal(e.type, e.default)]));
+  const { qr, env } = builderState(form, {}, constants);
+  try { return shownAs(fp.evaluate(qr, expressionOf(item, FHIR.initialExpression).expression, { resource: qr, ...env }, fhirModel())[0]); } catch { return ''; }
+}
+
+// now() is a moment here and a day in the value read back
+const same = (builder, odk) => builder === odk || (/^\d{4}-\d{2}-\d{2}T/.test(builder) && builder.startsWith(odk) && odk !== '') || (builder !== '' && odk !== '' && Math.abs(Number(builder) - Number(odk)) < 1e-6);
+
+function forms() {
+  const samples = new URL('../../sampledata/', import.meta.url);
+  seed = 7;
+  return readdirSync(samples).filter((f) => f.endsWith('.json')).map((file) => ({ name: file.replace(/(\.fhir)?\.json$/, ''), q: JSON.parse(readFileSync(new URL(file, samples), 'utf8')) }))
+    .filter(({ q }) => q.resourceType === 'Questionnaire')
+    .map(({ name, q }) => ({ name, ...prepare(q) }))
+    .filter((form) => form.targets.length)
+    .map((form) => ({ ...form, cases: makeCases(form) }));
+}
+
+mkdirSync(`${dir}/behaviour`, { recursive: true });
+if (mode === 'gen') {
+  for (const form of forms()) {
+    const base = `${dir}/behaviour/${form.name}`;
+    writeFileSync(`${base}.xlsx`, fromFHIR(form.q, { fhirpath: fp }));
+    const columns = [...form.inputs.map((i) => `${form.pathOf(i)}|${i.item.type}`), ...form.external.map((e) => `${e.name}|${e.type}`)];
+    writeFileSync(`${base}.tsv`, [columns.join('\t'), form.targets.map((t) => `${t.path}|${t.kind}`).join('\t'), ...form.cases.map((c) => c.cells.join('\t'))].join('\n') + '\n');
+  }
+} else if (mode === 'diff') {
+  let bad = 0;
+  const count = {};
+  for (const form of forms()) {
+    const lines = readFileSync(`${dir}/behaviour/${form.name}.jr`, 'utf8').split('\n').filter(Boolean).map((l) => l.split('\t'));
+    if (lines.length !== form.cases.length + 1) throw new Error(`${form.name}: ${lines.length - 1} of ${form.cases.length} cases came back`);
+    const [start, ...odk] = lines;
+    const states = form.cases.map((c) => builderState(form, c.answers, c.variables));
+    form.targets.forEach((target, t) => {
+      let checked = 0, wrong = null;
+      const compare = (mine, theirs, answers) => {
+        const [relevant, value, valid] = theirs.split('|');
+        if (mine === '-') return;
+        const got = target.kind === 'show' ? relevant : target.kind === 'valid' ? (valid === '1' ? 'ok' : 'refused') : value;
+        checked++;
+        if (!same(mine, got)) wrong ??= { builder: mine, odk: got, answers };
+      };
+      if (target.kind === 'start') compare(started(form, target), start[t], 'on opening');
+      else odk.forEach((line, k) => compare(expected(form, states[k], target), line[t], form.cases[k].cells.join(' ; ')));
+      const id = `${form.name} ${target.item.linkId} ${target.kind}`;
+      count[target.kind] ??= [0, 0, 0];
+      count[target.kind][1]++;
+      if (!checked) { count[target.kind][2]++; console.log(`never reached: ${id}`); return; }
+      if (!wrong) count[target.kind][0]++;
+      else if (KNOWN.has(id)) console.log(`known: ${id}: ${KNOWN.get(id)}`);
+      else { bad++; console.log(`${id}: ${JSON.stringify(wrong)}`); }
+    });
+  }
+  console.log('same as the builder [same, compared, never reached]', JSON.stringify(count));
+  console.log(`differences: ${bad}`);
+  if (bad) process.exit(1);
+}

@@ -128,6 +128,8 @@ function limitsConstraint(item) {
   const minLength = get(FHIR.minLength)?.valueInteger;
   if (minLength) parts.push(`string-length(.) >= ${minLength}`);
   if (item.maxLength) parts.push(`string-length(.) <= ${item.maxLength}`);
+  const places = get(FHIR.maxDecimalPlaces)?.valueInteger;
+  if (places !== undefined && item.type === 'decimal') parts.push(`. = round(., ${places})`);
   const re = get(FHIR.regex)?.valueString;
   if (re) parts.push(`regex(., ${lit(re)})`);
   return parts.join(' and ');
