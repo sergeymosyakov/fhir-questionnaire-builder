@@ -46,7 +46,7 @@ export function restoreOriginal(stored, issues = [], { merges = false } = {}) {
     note('info', 'The file was not edited since it was exported: the original questionnaire stored in it is used.');
     return original;
   }
-  if (original && merges) note('info', 'The file was edited since it was exported: it is converted, and what the format cannot hold is taken from the original stored in it where nothing was edited.');
+  if (original && merges) note('info', 'The file was edited since it was exported, so it is converted and compared with the original questionnaire stored in it.');
   else note('warning', original
     ? 'The file was edited since it was exported, so the original questionnaire stored in it is not used: the file is converted as it is, and what this format cannot hold is not there.'
     : 'The original questionnaire stored in the file is damaged: the file is converted as it is.');

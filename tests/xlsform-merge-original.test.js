@@ -27,8 +27,8 @@ const original = () => ({
 });
 
 /** Saves with the original, lets `edit` change the sheets, loads as the app does. */
-function load(edit) {
-  const bytes = fromFHIR(original(), { fhirpath, embedOriginal: true });
+function load(edit, source = original) {
+  const bytes = fromFHIR(source(), { fhirpath, embedOriginal: true });
   const sheets = readWorkbook(bytes);
   const table = (name) => sheets.find((s) => s.name === name).rows;
   const cell = (sheet, row, column, value) => {
@@ -99,5 +99,64 @@ describe('XLSForm: an edited file and its original', () => {
   it('puts a question nested under a question back, whether or not its parent was edited', () => {
     const { items } = load(({ cell }) => cell('survey', 'pet', 'label', 'A pet'));
     expect(items.get('pet').item.map((i) => i.linkId)).toEqual(['name']);
+  });
+});
+
+const help = (linkId, text) => ({ linkId, type: 'display', text, extension: [{ url: FHIR.itemControl, valueCodeableConcept: { coding: [{ system: 'http://hl7.org/fhir/questionnaire-item-control', code: 'help' }] } }] });
+const variable = (name, expression) => ({ url: FHIR.variable, valueExpression: { name, language: 'text/fhirpath', expression } });
+const second = () => ({
+  resourceType: 'Questionnaire', status: 'active', title: 'T', _title: { extension: [{ url: 'urn:vendor:translation', valueString: 't' }] },
+  extension: [{ url: 'urn:vendor:flag', valueBoolean: true }, variable('a', '1'), variable('b', '2')],
+  item: [
+    { linkId: 'site', type: 'url', text: 'Site' },
+    { linkId: 'note', type: 'string', text: 'Note', initial: [{ valueString: 'n/a' }] },
+    { linkId: 'fur', type: 'choice', text: 'Fur', answerOption: [{ ...coding('s', 'Short'), initialSelected: true }, coding('l', 'Long')] },
+    { linkId: 'owner', type: 'string', text: 'Owner', item: [help('owner-help', 'Who feeds it'), help('vet', 'The vet')] },
+    { linkId: 'kind', type: 'string', text: 'Kind', item: [{ linkId: 'breed', type: 'string', text: 'Breed' }] },
+  ],
+});
+
+describe('XLSForm: what an edit of the file takes along', () => {
+  const loadSecond = (edit) => load(edit, second);
+  const variables = (q) => q.extension.filter((e) => e.url === FHIR.variable).map((e) => e.valueExpression.name);
+
+  it('does not bring back a default that was cleared, typed or chosen', () => {
+    const { items } = loadSecond(({ cell }) => { cell('survey', 'note', 'default', ''); cell('survey', 'fur', 'default', ''); });
+    expect(items.get('note').initial).toBeUndefined();
+    expect(items.get('fur').initial).toBeUndefined();
+    expect(items.get('fur').answerOption.some((o) => o.initialSelected)).toBe(false);
+  });
+
+  it('does not restore a type the new default is not of, and says so', () => {
+    const { items, issues } = loadSecond(({ cell }) => cell('survey', 'site', 'default', 'x.org'));
+    expect(items.get('site').type).toBe('string');
+    expect(items.get('site').initial).toEqual([{ valueString: 'x.org' }]);
+    expect(issues.find((i) => i.nodeId === 'site').message).toContain('type');
+  });
+
+  it('keeps a urn: extension of the form an extension, and the variables in their order', () => {
+    const { q, issues } = loadSecond(({ table }) => { const s = table('settings'); s[1][s[0].indexOf('form_title')] = 'Other'; });
+    expect(q.extension).toEqual(expect.arrayContaining([second().extension[0]]));
+    expect(Object.keys(q).filter((k) => k.includes(':'))).toEqual([]);
+    expect(variables(q)).toEqual(['a', 'b']);
+    expect(q.title).toBe('Other');
+    expect(issues.map((i) => i.message)).toContain('The form was edited, so this was not restored from the original: _title.');
+  });
+
+  it('keeps what was under a question there when a row is added between them', () => {
+    const { q, items } = loadSecond(({ table }) => {
+      const s = table('survey');
+      const at = s.findIndex((r) => r[s[0].indexOf('name')] === 'kind');
+      s.splice(at + 1, 0, s[0].map((c) => ({ type: 'text', name: 'added', label: 'Added' })[c] ?? ''));
+    });
+    expect(items.get('kind').item.map((i) => i.linkId)).toEqual(['breed']);
+    expect(q.item.map((i) => i.linkId)).toContain('added');
+  });
+
+  it('says which questions were not found by name, and that a second help text stays the file\'s', () => {
+    const { issues } = loadSecond(({ cell }) => { cell('survey', 'owner', 'hint', 'Someone else'); cell('survey', 'note', 'name', 'remark'); });
+    const messages = issues.map((i) => i.message);
+    expect(messages).toContain('Not found in the file by name (renamed or removed), so nothing of the original was restored for: note.');
+    expect(messages.find((m) => m.startsWith('"owner"'))).toContain('help text');
   });
 });

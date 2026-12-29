@@ -3,6 +3,7 @@ import { FHIR } from '../../urls/fhir.js';
 import { resolveContainedLibrary, extractElmJson } from '../../sdc-cql-eval.js';
 import { ref, str, num, bin, call, EMPTY, no } from './formula-ast.js';
 import { printExpr } from './formula.js';
+import { isTrue, guarded, yesNoValue } from './truth.js';
 
 export const CQL = 'text/cql-identifier';
 export const PATIENT = 'patient'; // the mark of a row that asks for a field of the patient
@@ -11,14 +12,25 @@ const FIELDS = {
   birthDate: { name: 'patient_birthDate', label: 'Patient birth date', type: 'date' },
   gender: { name: 'patient_gender', label: 'Patient gender', options: ['male', 'female', 'other', 'unknown'] },
 };
+export const PATIENT_LABELS = new Map(Object.values(FIELDS).map((f) => [f.name, f.label]));
 const COMPARE = { Equal: '=', Less: '<', Greater: '>', LessOrEqual: '<=', GreaterOrEqual: '>=' };
 const ARITHMETIC = { Add: '+', Subtract: '-', Multiply: '*', And: 'and', Or: 'or' };
 const AS_IS = new Set(['As', 'ToString', 'ToDecimal', 'ToDate', 'ToDateTime']);
 const BOOLEAN = new Set([...Object.keys(COMPARE), 'And', 'Or', 'Not']);
 
 const today = call('today');
+// "today", as a date or the current moment cut to one
+const isToday = (at) => at?.type === 'Today' || (at?.type === 'ToDate' && (at.operand?.type === 'Now' || at.operand?.type === 'Today'));
 const part = (date, from, to) => call('int', call('substr', call('string', date), num(from), num(to)));
 const nonZero = (node) => node?.type === 'Literal' && Number(node.value) !== 0;
+
+const anyOf = (names) => names.map((n) => bin('!=', ref(n), EMPTY)).reduce((l, r) => bin('or', l, r));
+/** `made`, or nothing when none of the fields is given (a single comparison may say that itself already). */
+function unlessNone(names, made) {
+  const none = names.map((n) => bin('=', ref(n), EMPTY)).reduce((l, r) => bin('and', l, r));
+  const said = made.k === 'call' && made.name === 'if' && made.args[1] === EMPTY && printExpr(made.args[0]) === printExpr(none);
+  return said ? made : call('if', none, EMPTY, made);
+}
 
 /** Whole years, months, weeks or days from `born` to today, counted as the CQL engine counts them. */
 function age(precision, born) {
@@ -68,20 +80,26 @@ function read(node, ctx) {
   }
   if (node.type === 'CalculateAge' || node.type === 'CalculateAgeAt' || node.type === 'DurationBetween') {
     const [born, at] = [node.operand].flat();
-    if (at && !/"type":"(Today|Now)"/.test(JSON.stringify(at))) return no(); // an age at another date is not asked for
+    if (at && !isToday(at)) return no(); // an age at another date is not asked for
     const date = read(born, ctx);
     return date.k === 'ref' && date.name === ctx.nameOf('birthDate') ? age(node.precision, date) : no();
   }
   if (COMPARE[node.type]) return bin(COMPARE[node.type], ...operands());
-  if (ARITHMETIC[node.type]) return bin(ARITHMETIC[node.type], ...operands());
+  if (ARITHMETIC[node.type]) {
+    const sides = operands();
+    if (node.type === 'Add' && sides.some((s) => s.k === 'str' || (s.k === 'ref' && s.name === ctx.nameOf('gender')))) return no(); // CQL joins text, XPath `+` does not
+    return bin(ARITHMETIC[node.type], ...sides);
+  }
   if (node.type === 'Divide' || node.type === 'TruncatedDivide') {
     if (!nonZero(node.operand[1])) return no();
     const made = bin('div', ...operands());
     return node.type === 'Divide' ? made : call('int', made);
   }
   if (node.type === 'Not') return call('not', read(node.operand, ctx));
-  if (node.type === 'If') return call('if', read(node.condition, ctx), read(node.then, ctx), read(node.else, ctx));
-  if (node.type === 'Case' && !node.comparand) return node.caseItem.reduceRight((rest, c) => call('if', read(c.when, ctx), read(c.then, ctx), rest), read(node.else, ctx));
+  // an unknown condition takes the else branch, as in CQL
+  const when = (c) => isTrue(read(c, ctx));
+  if (node.type === 'If') return call('if', when(node.condition), read(node.then, ctx), read(node.else, ctx));
+  if (node.type === 'Case' && !node.comparand) return node.caseItem.reduceRight((rest, c) => call('if', when(c.when), read(c.then, ctx), rest), read(node.else, ctx));
   return no();
 }
 
@@ -111,12 +129,10 @@ export function cqlReader(q, taken) {
       let made = read(defines.get(define), ctx);
       const boolean = isBoolean(defines.get(define), defines);
       const names = [...ctx.used].map(nameOf);
-      // without the patient field there is no value, as in the builder
-      if (condition) made = names.reduce((e, n) => bin('and', bin('!=', ref(n), EMPTY), e), made);
-      else {
-        if (boolean) made = call('if', made, str('yes'), str('no'));
-        if (names.length) made = call('if', names.map((n) => bin('=', ref(n), EMPTY)).reduce((l, r) => bin('or', l, r)), EMPTY, made);
-      }
+      // CQL's unknown is FHIRPath's empty; with no patient field at all the builder computes nothing
+      if (condition) made = isTrue(made);
+      else made = boolean ? yesNoValue(made) : guarded(made);
+      if (names.length) made = condition ? bin('and', anyOf(names), made) : unlessNone(names, made);
       const text = printExpr(made);
       for (const field of ctx.used) asked.set(field, { ...FIELDS[field], name: nameOf(field) });
       return { text, boolean: boolean && !condition };

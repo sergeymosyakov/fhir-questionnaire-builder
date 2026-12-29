@@ -276,11 +276,18 @@ function dateLiteral(kind, v) {
 
 const flat = (n, op) => (n.k === 'bin' && n.op === op ? [...flat(n.l, op), ...flat(n.r, op)] : [n]);
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-/** `${a} = '' or d = 0` around a formula that divides by d and reads a. */
-function isGuard(test, body) {
-  const inside = (x, y) => same(x, y) || ['l', 'r', 'e'].some((k) => y[k] && inside(x, y[k])) || (y.args || []).some((z) => inside(x, z));
-  const divides = (d, y) => (y.k === 'bin' && (y.op === 'div' || y.op === 'mod') && same(y.r, d)) || ['l', 'r', 'e'].some((k) => y[k] && divides(d, y[k])) || (y.args || []).some((z) => divides(d, z));
-  return flat(test, 'or').every((t) => t.k === 'bin' && t.op === '=' && ((isEmptyText(t.r) && t.l.k === 'ref' && inside(t.l, body)) || (t.r.k === 'num' && t.r.v === '0' && divides(t.l, body))));
+// functions whose FHIRPath is empty when an argument is
+const CARRY_EMPTY = new Set(['round', 'pow', 'int', 'number', 'string', 'substr', 'string-length', 'format-date', 'decimal-date-time', 'date']);
+/** `${a} = '' or d = 0` around a formula that divides by d and reads a, and would be empty then anyway. */
+function isGuard(test, body, yesNo) {
+  const carries = (leaf, y) => leaf(y)
+    || (y.k === 'neg' && carries(leaf, y.e))
+    || (y.k === 'bin' && y.op !== 'and' && y.op !== 'or' && (carries(leaf, y.l) || carries(leaf, y.r)))
+    || (y.k === 'call' && CARRY_EMPTY.has(y.name) && y.args.some((z) => carries(leaf, z)))
+    // `iif` takes its else branch on an empty condition: both branches have to be empty, or the yes/no wrapper comes off
+    || (y.k === 'call' && y.name === 'if' && (yesNo && y.args[1]?.v === 'yes' && y.args[2]?.v === 'no' ? carries(leaf, y.args[0]) : y.args.slice(1).every((z) => carries(leaf, z))));
+  const divides = (d) => (y) => y.k === 'bin' && (y.op === 'div' || y.op === 'mod') && same(y.r, d);
+  return flat(test, 'or').every((t) => t.k === 'bin' && t.op === '=' && ((isEmptyText(t.r) && t.l.k === 'ref' && carries((y) => same(y, t.l), body)) || (t.r.k === 'num' && t.r.v === '0' && carries(divides(t.l), body))));
 }
 
 export function toFhirPath(ast, ctx) {
@@ -378,7 +385,7 @@ export function toFhirPath(ast, ctx) {
   };
   const call = (n) => {
     const arg0 = n.args[0];
-    if (modern && n.name === 'if' && n.args.length === 3 && isEmptyText(n.args[1]) && isGuard(arg0, n.args[2])) return go(n.args[2]);
+    if (modern && n.name === 'if' && n.args.length === 3 && isEmptyText(n.args[1]) && isGuard(arg0, n.args[2], ctx.yesNo)) return go(n.args[2]);
     if (ctx.yesNo && n.name === 'if' && n.args[1]?.v === 'yes' && n.args[2]?.v === 'no' && isBoolean(arg0)) return go(arg0);
     const q0 = arg0?.k === 'ref' ? ctx.typeOf(arg0.name) : undefined;
     // these read the answers of a question (or all rows of a repeat), not one value

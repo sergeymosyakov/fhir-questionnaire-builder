@@ -1,7 +1,8 @@
 // ── Several answers at once (filters, multi-select codes, scores): a list of values, each present under a condition ──
 // An entry is { when, value } in the expression object of expr.js; count, sum, exists and join fold the list into one formula.
 import { linkIdOf } from './relevant.js';
-import { ref, str, num, bin, call, EMPTY, bare, kids, nameOf, step, literal, no } from './formula-ast.js';
+import { ref, str, num, bin, call, EMPTY, VALUE, CODED, bare, kids, nameOf, step, literal, no } from './formula-ast.js';
+import { total } from './truth.js';
 
 const YES = call('true');
 const all = (a, b) => (a === YES ? b : b === YES ? a : bin('and', a, b));
@@ -10,11 +11,11 @@ const pick = (when, value, other) => (when === YES ? value : call('if', when, va
 const plus = (list) => (list.length ? list.reduce((l, r) => bin('+', l, r)) : num(0));
 
 export const FOLDS = {
-  count: (list) => plus(list.map((e) => pick(e.when, num(1), num(0)))),
+  count: (list) => total(plus(list.map((e) => pick(e.when, num(1), num(0))))),
   // FHIRPath's sum of nothing is nothing, not 0: `present` says when there is one (see formula.js)
-  sum: (list) => ({ ...plus(list.map((e) => pick(e.when, e.value, num(0)))), present: any(list.map((e) => e.when)) }),
-  exists: (list) => any(list.map((e) => e.when)),
-  empty: (list) => call('not', any(list.map((e) => e.when))),
+  sum: (list) => ({ ...plus(list.map((e) => pick(e.when, e.value, num(0)))), present: total(any(list.map((e) => e.when))) }),
+  exists: (list) => total(any(list.map((e) => e.when))),
+  empty: (list) => total(call('not', any(list.map((e) => e.when)))),
   join: (list, sep) => (list.length ? call('substr', call('concat', ...list.map((e) => pick(e.when, call('concat', str(sep), e.value), EMPTY))), num(sep.length)) : EMPTY),
 };
 
@@ -22,8 +23,8 @@ const isSelected = (q, code) => (q.repeats ? call('selected', ref(q.linkId), str
 
 /** The answers of one question. */
 export function answersOf(q) {
-  if (q.options?.length) return q.options.map((o) => ({ when: isSelected(q, o.code), value: str(o.code), weight: o.weight }));
-  return [{ when: bin('!=', ref(q.linkId), EMPTY), value: ref(q.linkId) }];
+  if (q.options?.length) return q.options.map((o) => ({ when: total(isSelected(q, o.code)), value: str(o.code), weight: o.weight, coded: true }));
+  return [{ when: total(bin('!=', ref(q.linkId), EMPTY)), value: ref(q.linkId) }];
 }
 
 const literals = (node) => {
@@ -34,6 +35,13 @@ const literals = (node) => {
 };
 
 const COMPARE = { '=': '=', '!=': '!=', '<': '<', '>': '>', '<=': '<=', '>=': '>=' };
+
+const NUMERIC = new Set(['integer', 'decimal', 'quantity']);
+// the value[x] an answer of a question has; a choice may hold any, one with coded options a Coding
+const HELD = { integer: 'Integer', decimal: 'Decimal', string: 'String', text: 'String', boolean: 'Boolean', date: 'Date', dateTime: 'DateTime', time: 'Time', url: 'Uri', quantity: 'Quantity', reference: 'Reference' };
+const named = (q, suffix) => (q.options?.length ? suffix === 'Coding' : CODED.has(q.type) || HELD[q.type] === suffix);
+// can the answer of a question of this type be equal to such a literal at all?
+const holds = (type, value) => CODED.has(type) || (typeof value === 'boolean' ? type === 'boolean' : typeof value === 'number' ? NUMERIC.has(type) : !NUMERIC.has(type) && type !== 'boolean');
 
 /** `answer.where(value… op literal).exists()` of one question. */
 function answerTest(node, q) {
@@ -47,13 +55,23 @@ function answerTest(node, q) {
   if (!COMPARE[test?.text]) no();
   const value = literal(kids(test)[1]);
   if (value === undefined) no();
+  const path = step(kids(test)[0]);
+  const code = path?.name === 'code' && VALUE.test(nameOf(path.base) ?? '');
+  const step0 = code ? nameOf(path.base) : path ? null : nameOf(bare(kids(test)[0]));
+  if (!VALUE.test(step0 ?? '')) no(); // display, system and the like are not in the form
+  if (step0 !== 'value' && !named(q, step0.slice('value'.length))) return false; // `valueInteger` of a string answer is empty
+  const equality = test.text === '=' || test.text === '!=';
+  const answered = total(bin('!=', ref(q.linkId), EMPTY));
+  const never = () => (test.text === '!=' ? answered : equality ? false : no()); // what no answer of this question equals
   if (q.options?.length) {
-    if (typeof value === 'number') return false; // a choice holds no number
-    const hit = q.options.filter((o) => (test.text === '=' ? o.code === String(value) : test.text === '!=' ? o.code !== String(value) : no()));
-    return any(hit.map((o) => isSelected(q, o.code)));
+    if (!code || typeof value !== 'string') return never();
+    if (!equality) no();
+    return total(any(q.options.filter((o) => (o.code === value) === (test.text === '=')).map((o) => isSelected(q, o.code))));
   }
-  if (typeof value !== 'number') return all(bin('!=', ref(q.linkId), EMPTY), bin(test.text, ref(q.linkId), str(String(value))));
-  return all(bin('!=', ref(q.linkId), EMPTY), bin(test.text, ref(q.linkId), num(value)));
+  if ((code && !CODED.has(q.type)) || !holds(q.type, value)) return never();
+  if (typeof value === 'boolean' && !equality) no();
+  const literalNode = typeof value === 'number' ? num(value) : str(typeof value === 'boolean' ? (value ? 'yes' : 'no') : value);
+  return total(all(answered, bin(test.text, ref(q.linkId), literalNode)));
 }
 
 /** A `where()` over every item, decided for one question: true, false, or a condition on its answer. */
@@ -85,10 +103,18 @@ const isRepeatItem = (node) => {
 export function questionsOf(node, ctx) {
   const s = step(node);
   if (s?.name !== 'where' || s.args?.length !== 1 || !isRepeatItem(s.base) || linkIdOf(s) !== null) return null;
-  return ctx.questions().flatMap((q) => {
+  return reachable(ctx, ctx.questions().flatMap((q) => {
+    if (q.linkId === ctx.own) return []; // a computed value does not count itself
     const when = predicate(s.args[0], q);
     return when === false ? [] : [{ q, when: when === true ? YES : when }];
-  });
+  }), (e) => e.q.linkId);
+}
+
+/** The questions a fold takes, when one formula can read them: no entries of a repeat, no two folds that count each other. */
+function reachable(ctx, list, idOf) {
+  const walks = !!ctx.typeOf(ctx.own)?.walks;
+  if (list.some((e) => ctx.typeOf(idOf(e))?.inRepeat || (walks && ctx.typeOf(idOf(e))?.walks))) no();
+  return list;
 }
 
 /** `%resource.repeat(item).answer(.value)` → every answer of the form that has a score, for weight() and ordinal(); else null. */
@@ -98,11 +124,10 @@ export function scoredAnswers(node, ctx) {
   if (s?.name !== 'answer' || s.args || !isRepeatItem(s.base)) return null;
   const root = bare(step(s.base).base);
   if (!root?.type?.startsWith('ExternalConstant') || nameOf(root) !== 'resource') return null;
-  const scored = ctx.questions().filter((q) => q.options?.some((o) => o.weight !== undefined));
-  // repeat(item) does not go below an answer, and one formula cannot add up the entries of a repeat
+  const scored = ctx.questions().filter((q) => q.linkId !== ctx.own && q.options?.some((o) => o.weight !== undefined));
+  // repeat(item) does not go below an answer
   const reached = scored.filter((q) => ctx.typeOf(q.linkId)?.parents?.every((p) => ctx.typeOf(p)?.type === 'group'));
-  if (reached.some((q) => ctx.typeOf(q.linkId)?.inRepeat)) no();
-  return reached.flatMap(answersOf);
+  return reachable(ctx, reached, (q) => q.linkId).flatMap(answersOf);
 }
 
 /** The entries `questions.answer` holds. */
@@ -110,6 +135,7 @@ export const answersAmong = (questions) => questions.flatMap(({ q, when }) => an
 
 /** `exclude`, `intersect`, `distinct` and the ordinal value of each entry. */
 export function narrow(list, { name, args }) {
+  if ((name === 'exclude' || name === 'intersect' || name === 'distinct') && list.some((e) => e.value.k !== 'str')) no(); // typed answers are not known here
   if (name === 'exclude' || name === 'intersect') {
     const codes = literals(args[0]).map(String);
     return list.filter((e) => codes.includes(e.value.v) === (name === 'intersect'));

@@ -318,7 +318,7 @@ test.describe('XLSForm export', () => {
     await openDropdownItem(page, 'export-btn', 'export-quest-item');
     await pickCustomSelect(page, 'save-format-select', 'xlsform');
     await expect(page.getByTestId('save-option-embedOriginal')).toBeChecked(); // on by default, with what it is for
-    await expect(page.getByTestId('save-legend-embedOriginal')).toContainText('loses nothing');
+    await expect(page.getByTestId('save-legend-embedOriginal')).toContainText('gives back what XLSForm cannot hold');
     await page.getByTestId('saveFormatModalApply').click();
     const download = page.waitForEvent('download', { timeout: 15_000 });
     await page.getByTestId('validate-export-btn').click();

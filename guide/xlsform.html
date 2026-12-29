@@ -303,7 +303,8 @@ question is exported as a text question;</li>
 <li>a question nested under another question is written right after it, because
 XLSForm only nests inside groups;</li>
 <li>a calculation, condition or FHIRPath rule that ODK cannot compute the same way (for example
-one in CQL, or one that reads patient records) is named in the report;</li>
+one that reads patient records, or a count over the entries of a repeating group) is named
+in the report;</li>
 <li>a name that XLSForm does not allow (for example <code>1.1</code>) is changed to one it does (<code>q_1.1</code>),
 together with every <code>${…}</code> that names it, and the report lists the new name;</li>
 <li>a question with no text gets its name as the label, because ODK does not open a form
@@ -322,9 +323,12 @@ arithmetic and if/else become formulas. ODK has no patient record, so the form <
 the birth date (and gender) it needs.</li>
 <li><strong>Variables</strong>: a computed one is a <code>calculate</code> row; one that holds a fixed value, or that a
 formula reads but the form does not declare, becomes a question, so it can be filled in.</li>
-<li><strong>Hidden questions</strong> become <code>hidden</code> rows.</li>
+<li><strong>Hidden questions</strong> stay hidden; a hidden choice or slider question (other than yes/no) or
+group is shown, and the report says so.</li>
 <li><strong>Limits</strong> (minimum, maximum, length, pattern, decimal places) and an <strong>exclusive option</strong> become
 a <code>constraint</code>.</li>
+<li><strong>Unanswered questions</strong> count as in the builder: a condition on a missing answer is not met,
+also when it is negated.</li>
 <li><strong>Answer options computed by a formula</strong> from fixed texts become a list with a <code>choice_filter</code>.</li>
 <li><strong>Option prefixes and pictures</strong>, <strong>units</strong>, <strong>entry formats</strong> and <strong>how choices are laid out</strong>
 are written to the label, media column, <code>hint</code> and <code>appearance</code>.</li>
@@ -340,7 +344,7 @@ calculations, constraints, defaults and extra columns. Treat the round trip as
 their first question, and a yes/no question becomes a <code>yes_no</code> list.</p>
 <h2 id="keeping-the-original-in-the-workbook">Keeping the original in the workbook</h2>
 <p>The export dialog has a <strong>Keep the original questionnaire in the file</strong> box, on by
-default for XLSForm, so that loading the file here loses nothing. With it ticked, the whole FHIR questionnaire is stored in the workbook on a
+default for XLSForm, so that loading the file here gives back what XLSForm cannot hold. With it ticked, the whole FHIR questionnaire is stored in the workbook on a
 hidden sheet named <code>fhir_original</code>, together with a fingerprint of the other sheets.
 XLSForm tools do not read that sheet; <strong>anyone who receives the file can read all of
 it</strong>, design notes included.</p>
@@ -349,8 +353,10 @@ it</strong>, design notes included.</p>
 <li><strong>The workbook was not edited</strong> — you get the original questionnaire back exactly,
 with everything XLSForm cannot hold.</li>
 <li><strong>The workbook was edited</strong> — it is imported, and what XLSForm cannot hold is taken from
-the original <strong>where you edited nothing</strong>. What the cells say always wins: a changed or
-cleared cell is never undone by the original.</li>
+the original <strong>where you edited nothing</strong>. What the cells say wins: a changed or cleared
+cell is not undone by the original.</li>
+<li><strong>The workbook was edited and was exported by another version of the builder</strong>, which wrote
+the cells differently — it is imported as it is, and the report says so.</li>
 </ul>
 <p>In an edited workbook, for each question (found by its <code>name</code>):</p>
 <table>

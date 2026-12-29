@@ -16,7 +16,7 @@ formatRegistry.register({
     ...ORIGINAL_OPTION,
     checked: true,
     tip: 'The whole FHIR questionnaire is stored inside the file. Loading the file here gives it back whole; after edits, what XLSForm cannot hold is taken from it where nothing was edited.',
-    legend: 'So that loading this file here loses nothing, also after you edit it in a spreadsheet. Whoever gets the file can read the whole questionnaire, design notes included.',
+    legend: 'So that loading this file here gives back what XLSForm cannot hold, wherever you did not edit it. Whoever gets the file can read the whole questionnaire, design notes included.',
   }],
   build(baseQ, opts) { return fromFHIR(baseQ, opts); },
   onBeforeReport() { xlsformCompatValidator.enabled = true; },

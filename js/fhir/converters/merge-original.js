@@ -10,7 +10,7 @@ const GROUPS = {
   choices: ['answerOption', 'answerValueSet', 'answerConstraint', FHIR.answerExpression, FHIR.answerOptionsToggleExpression],
   condition: ['enableWhen', 'enableBehavior', FHIR.enableWhenExpression, 'disabledDisplay'],
   rules: ['maxLength', FHIR.constraint, FHIR.minValue, FHIR.maxValue, FHIR.minLength, FHIR.regex, FHIR.maxDecimalPlaces],
-  value: ['initial', 'readOnly', '_readOnly', FHIR.initialExpression, FHIR.calculatedExpression],
+  value: ['readOnly', '_readOnly', FHIR.initialExpression, FHIR.calculatedExpression],
   repeat: ['repeats', FHIR.minOccurs, FHIR.maxOccurs],
 };
 const GROUP_OF = new Map(Object.entries(GROUPS).flatMap(([name, fields]) => fields.map((f) => [f, name])));
@@ -28,6 +28,9 @@ const same = (a, b) => stable(a) === stable(b);
 const isHelp = (i) => i.type === 'display' && !!i.extension?.some((e) => e.url === FHIR.itemControl && e.valueCodeableConcept?.coding?.some((k) => k.code === 'help'));
 const isBookkeeping = (url) => url.startsWith(APP_URL.xlsformNs); // the importer's own notes are always the file's
 
+const EXTENSION = 'ext:'; // marks a unit made of extensions: a url need not look different from a field name
+const plain = (unit) => (unit.startsWith(EXTENSION) ? unit.slice(EXTENSION.length) : unit);
+
 /** A node as [unit, value] pairs in its own order; an extension url (a variable: its name) is one unit. */
 function unitsOf(node, skip) {
   const out = new Map();
@@ -36,12 +39,23 @@ function unitsOf(node, skip) {
     if (key !== 'extension') { out.set(key, value); continue; }
     for (const e of value) {
       if (isBookkeeping(e.url)) continue;
-      const unit = e.url === FHIR.variable ? `${e.url}#${e.valueExpression?.name}` : e.url;
+      const unit = EXTENSION + (e.url === FHIR.variable ? `${e.url}#${e.valueExpression?.name}` : e.url);
       if (!out.has(unit)) out.set(unit, []);
       out.get(unit).push(e);
     }
   }
   return out;
+}
+
+/** The units of both, in the original's order; one only the file has follows what it follows there. */
+function inOrder(from, now) {
+  const units = [...from.keys()];
+  let after = -1;
+  for (const unit of now.keys()) {
+    const at = units.indexOf(unit);
+    if (at >= 0) after = at; else units.splice(++after, 0, unit);
+  }
+  return units;
 }
 
 /** The node with every unit taken from `original` where `restores(unit)`, else from `current`. */
@@ -50,10 +64,10 @@ function assemble(original, current, restores, skip) {
   const now = unitsOf(current, skip);
   const node = {};
   const extension = [];
-  for (const unit of new Set([...from.keys(), ...now.keys()])) {
+  for (const unit of inOrder(from, now)) {
     const value = (restores(unit) ? from : now).get(unit);
     if (value === undefined) continue;
-    if (unit.includes('://')) extension.push(...value); else node[unit] = value; // a unit of extensions is named by its url
+    if (unit.startsWith(EXTENSION)) extension.push(...value); else node[unit] = value;
   }
   extension.push(...(current.extension || []).filter((e) => isBookkeeping(e.url)));
   if (extension.length) node.extension = extension;
@@ -62,7 +76,7 @@ function assemble(original, current, restores, skip) {
 
 const ITEM_SKIP = new Set(['item', 'linkId']);
 const own = (item) => ({ ...item, item: (item.item || []).filter(isHelp) }); // a question without its questions; the help is the hint of its row
-const nameOfUnit = (unit) => unit.split(/[/#]/).filter(Boolean).at(-1);
+const nameOfUnit = (unit) => plain(unit).split(/[/#]/).filter(Boolean).at(-1);
 
 function mergeItem(original, baseline, current, lost) {
   const help = (item) => (item.item || []).filter(isHelp);
@@ -72,18 +86,24 @@ function mergeItem(original, baseline, current, lost) {
   const now = unitsOf(current, ITEM_SKIP);
   const from = unitsOf(original, ITEM_SKIP);
   const unchanged = (unit) => same(was.get(unit), now.get(unit));
-  const sameType = unchanged('type') && unchanged('repeats');
+  const groupUnchanged = (group) => GROUPS[group].every((field) => unchanged(field) && unchanged(EXTENSION + field));
+  const sameType = unchanged('type') && groupUnchanged('repeat');
   const restores = (unit) => {
-    const group = GROUP_OF.get(unit);
-    if (WITH_THE_QUESTION.has(unit) || SOURCE_NOTES.some((ns) => unit.startsWith(ns))) return true;
-    if (WITH_THE_TYPE.has(unit)) return sameType && unchanged(unit);
-    if (group) return (sameType || SURVIVE_A_NEW_TYPE.has(group)) && GROUPS[group].every(unchanged);
+    const name = plain(unit);
+    const group = GROUP_OF.get(name);
+    if (name === 'initial') return sameType && unchanged(unit) && groupUnchanged('choices') && groupUnchanged('value');
+    // a type from the original goes only with a value and choices of that type
+    if (name === 'type') return unchanged(unit) && groupUnchanged('repeat') && groupUnchanged('value') && groupUnchanged('choices') && same(was.get('initial'), now.get('initial'));
+    if (WITH_THE_QUESTION.has(name) || SOURCE_NOTES.some((ns) => name.startsWith(ns))) return true;
+    if (WITH_THE_TYPE.has(name)) return sameType && unchanged(unit);
+    if (group) return (sameType || SURVIVE_A_NEW_TYPE.has(group)) && groupUnchanged(group);
     return (was.has(unit) || now.has(unit)) && unchanged(unit); // an unknown field comes back with an untouched row only
   };
   // named: what the file could not hold and does not come back (an edit of the person is not a loss)
   const fields = [...from.keys()].filter((u) => from.get(u) !== false && !restores(u) && !same(from.get(u), was.get(u)));
   if (fields.length) lost.push({ linkId: original.linkId, fields: fields.map(nameOfUnit) });
   const helpKept = same(help(baseline), help(current));
+  if (!helpKept && !same(help(original), help(baseline))) lost.push({ linkId: original.linkId, fields: ['help text'] });
   return { node: assemble(original, current, restores, ITEM_SKIP), help: help(helpKept ? original : current) };
 }
 
@@ -112,8 +132,7 @@ export function mergeOriginal(original, baseline, current, issues = []) {
     for (const item of (items || []).filter((i) => !isRowHelp(i, parent))) {
       const { item: o, parent: from } = originals.get(item.linkId) || {};
       const b = baselines.get(item.linkId)?.item;
-      const ownHelp = parent ? (item.item || []).filter(isHelp) : (item.item || []).filter((i) => isRowHelp(i, item));
-      const { node, help } = o && b ? mergeItem(o, b, item, lost) : { node: item, help: ownHelp };
+      const { node, help } = o && b ? mergeItem(o, b, item, lost) : { node: item, help: (item.item || []).filter(isHelp) };
       const merged = { ...node, linkId: item.linkId };
       delete merged.item;
       const children = walk(item.item, item);
@@ -121,7 +140,8 @@ export function mergeOriginal(original, baseline, current, issues = []) {
       if (help.length) helps.push({ node: merged, help, o });
       // XLSForm cannot nest under a question: what follows its question goes back under it
       const above = from && from.type !== 'group' ? open.get(from.linkId) : undefined;
-      if (above) (above.item ??= []).push(merged); else { out.push(merged); open = new Map(); }
+      if (above) (above.item ??= []).push(merged); else out.push(merged);
+      if (!above && o) open = new Map(); // a row added in the file does not end what is under a question
       open.set(merged.linkId, merged);
     }
     return out;
@@ -140,6 +160,19 @@ export function mergeOriginal(original, baseline, current, issues = []) {
     for (const h of help) children.splice(Math.min(at.get(h.linkId) ?? 0, children.length), 0, h);
     node.item = children;
   }
-  for (const { linkId, fields } of lost) issues.push({ severity: 'warning', nodeId: linkId, message: `"${linkId}" was edited, so this was not restored from the original: ${fields.join(', ')}.` });
+  const byId = new Map();
+  for (const { linkId, fields } of lost) byId.set(linkId, [...(byId.get(linkId) ?? []), ...fields]);
+  for (const [linkId, fields] of byId) issues.push({ severity: 'warning', nodeId: linkId, message: `"${linkId}" was edited, so this was not restored from the original: ${fields.join(', ')}.` });
+  // a question is found by its name: what a renamed one had stays behind
+  const present = byLinkId(current.item);
+  const gone = [...originals.keys()].filter((id) => !present.has(id));
+  if (gone.length && [...present.keys()].some((id) => !originals.has(id))) {
+    issues.push({ severity: 'warning', nodeId: '', message: `Not found in the file by name (renamed or removed), so nothing of the original was restored for: ${gone.join(', ')}.` });
+  }
+  // of the form itself: what the file could not hold, and the translations an edited text drops
+  const from = unitsOf(original, skip);
+  const result = unitsOf(q, skip);
+  const dropped = [...from.keys()].filter((u) => !result.has(u) && (u.startsWith('_') || !same(from.get(u), was.get(u))));
+  if (dropped.length) issues.push({ severity: 'warning', nodeId: '', message: `The form was edited, so this was not restored from the original: ${dropped.map(nameOfUnit).join(', ')}.` });
   return q;
 }

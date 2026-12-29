@@ -1,15 +1,15 @@
 // ── FHIRPath formula → the XLSForm expression object of expr.js → XLSForm text ──
 // The import reads the text back with parseExpr + toFhirPath, so both directions share one object.
-// formulaFromFhirPath(expression, fp, ctx) → text | null. ctx: { typeOf, repeatChain, variables: Map(name → type) }
+// formulaFromFhirPath(expression, fp, ctx) → text | null. ctx: { typeOf, repeatChain, variables: Map(name → type), own: the computed question }
 import { questionOf } from './relevant.js';
 import { refusesRepeat, isBoolean } from './expr.js';
-import { ref, str, num, bin, call, EMPTY, bare, kids, nameOf, functionOf, step, literal, no } from './formula-ast.js';
+import { ref, str, num, bin, call, EMPTY, VALUE, CODED, bare, kids, nameOf, functionOf, step, literal, no } from './formula-ast.js';
 import { FOLDS, YES, answersOf, answersAmong, questionsOf, scoredAnswers, narrow, weights } from './collections.js';
 import { shiftMonths } from './calendar.js';
+import { total, needs, isTrue, guarded, yesNoValue } from './truth.js';
 import { FHIR } from '../../urls/fhir.js';
 
 const OPS = { '+': '+', '-': '-', '*': '*', '/': 'div', mod: 'mod', '=': '=', '!=': '!=', '<': '<', '>': '>', '<=': '<=', '>=': '>=', and: 'and', or: 'or' };
-const VALUE = /^value([A-Z]\w*)?$/;
 
 /** `$this.item.where(linkId='x').answer` inside `answer.select(…)` → 'x' */
 function underThis(node, ctx) {
@@ -36,6 +36,7 @@ function listOf(node, ctx) {
   const scored = s.name === 'weight' || s.name === 'ordinal';
   const list = (scored ? scoredAnswers(s.base, ctx) : null) ?? listOf(s.base, ctx) ?? (s.name === 'extension' || s.name === 'where' || scored ? multiAnswers(s.base, ctx, true) : null);
   if (!list) return null;
+  if (s.name === 'code' && list.some((e) => !e.coded)) no(); // a typed answer has no code
   if (!s.args) return s.name === 'code' || s.name === 'extension' || VALUE.test(s.name) ? list : no();
   if (s.name === 'extension') return literal(s.args[0]) === FHIR.ordinalValue ? weights(list) : no();
   if (s.name === 'where') { const test = bare(s.args[0]); return nameOf(kids(test)[0]) === 'url' && literal(kids(test)[1]) === FHIR.ordinalValue ? weights(list) : no(); }
@@ -48,6 +49,7 @@ function multiAnswers(node, ctx, anyChoice = false) {
   const answer = answerOf(node, ctx);
   if (!answer || !answer.q) return null;
   const q = ctx.questions().find((x) => x.linkId === answer.id);
+  if (refusesRepeat(answer.q, ctx)) no();
   return q?.options?.length && (q.repeats || anyChoice) ? answersOf(q) : null;
 }
 
@@ -82,7 +84,8 @@ function read(node, ctx) {
   if (list) return list.length === 1 ? (list[0].when === YES ? list[0].value : call('if', list[0].when, list[0].value, EMPTY)) : no();
   const answer = answerOf(n, ctx);
   if (answer) {
-    if (!answer.q || refusesRepeat(answer.q, ctx) || answer.q.repeats) no();
+    if (!answer.q || refusesRepeat(answer.q, ctx) || answer.q.repeats || answer.id === ctx.own) no();
+    if (answer.coded && !CODED.has(answer.q.type)) no(); // a typed answer has no code
     return ref(answer.id);
   }
   const two = () => kids(n).map((c) => read(c, ctx));
@@ -96,21 +99,23 @@ function read(node, ctx) {
     case 'AdditiveExpression': {
       const shifted = shiftMonths(n, (x) => read(x, ctx));
       if (shifted) return shifted;
-      const [l, r] = two(); return n.text === '&' ? call('concat', l, r) : bin(OPS[n.text], l, r); }
+      const [l, r] = two();
+      if (n.text === '&') return call('concat', l, r);
+      // XPath `+` adds numbers only; unlike `&`, FHIRPath gives nothing when a side is missing
+      if (n.text === '+' && (textual(l, ctx) || textual(r, ctx))) return { ...call('concat', l, r), strict: true };
+      return bin(OPS[n.text], l, r); }
     case 'MultiplicativeExpression': case 'InequalityExpression': case 'EqualityExpression': case 'AndExpression': case 'OrExpression': {
       if (!OPS[n.text]) no();
       let [l, r] = two();
       [l, r] = [yesNo(l, r, ctx), yesNo(r, l, ctx)];
       if (n.text === 'and' || n.text === 'or') return bin(OPS[n.text], truth(l, ctx), truth(r, ctx));
-      const made = bin(OPS[n.text], l, r);
-      // a condition has no guard around it: a comparison with a sum of nothing is not true
-      return ctx.condition && PASSES.has(made.op) ? [l, r].reduce((e, side) => (side.present ? bin('and', side.present, e) : e), made) : made;
+      return bin(OPS[n.text], l, r);
     }
     case 'MembershipExpression': {
       const [item, list] = kids(n);
       const many = answerOf(list, ctx);
       if (n.text !== 'in' || !many?.coded || refusesRepeat(many.q, ctx)) no();
-      return many.q.repeats ? call('selected', ref(many.id), read(item, ctx)) : bin('=', ref(many.id), read(item, ctx));
+      return total(many.q.repeats ? call('selected', ref(many.id), read(item, ctx)) : bin('=', ref(many.id), read(item, ctx)));
     }
     case 'ExternalConstant': case 'Identifier': return variable(nameOf(n) ?? n.text, ctx);
     case 'FunctionInvocation': return fn(null, functionOf(n), ctx);
@@ -129,6 +134,11 @@ const typeOfRef = (a, ctx) => (a.k === 'ref' ? ctx.variables?.get(a.name) ?? ctx
 // XLSForm keeps a yes/no answer as 'yes' / 'no'
 const yesNo = (a, other, ctx) => (a.k === 'call' && (a.name === 'true' || a.name === 'false') && typeOfRef(other, ctx) === 'boolean' ? str(a.name === 'true' ? 'yes' : 'no') : a);
 const truth = (a, ctx) => (typeOfRef(a, ctx) === 'boolean' ? bin('=', a, str('yes')) : a);
+
+const TEXTUAL = new Set(['string', 'text', 'url', ...CODED]);
+const textual = (x, ctx) => x.k === 'str' || TEXTUAL.has(typeOfRef(x, ctx)) || (x.k === 'call' && (['concat', 'substr', 'string'].includes(x.name) || (x.name === 'if' && x.args.slice(1).some((a) => a !== EMPTY && textual(a, ctx)))));
+// XPath int() cuts a fraction off; FHIRPath toInteger() of one is empty
+const fraction = (x, ctx) => ['decimal', 'quantity'].includes(typeOfRef(x, ctx)) || (x.k === 'num' && x.v.includes('.')) || (x.k === 'neg' && fraction(x.e, ctx)) || (x.k === 'bin' && (x.op === 'div' || fraction(x.l, ctx) || fraction(x.r, ctx)));
 
 /** `(list | literal).first()`: the first of the list, else the literal. */
 function firstOr(node, ctx) {
@@ -155,21 +165,22 @@ function fn(base, { name, args }, ctx) {
   if (!base) {
     if (name === 'iif' && (args.length === 2 || args.length === 3)) {
       const [c, a, b] = rest();
-      return call('if', truth(c, ctx), a, b ?? EMPTY);
+      return call('if', isTrue(truth(c, ctx)), truth(a, ctx), b ? truth(b, ctx) : EMPTY);
     }
     if ((name === 'today' || name === 'now') && !args.length) return call(name);
     return no();
   }
   const answer = answerOf(base, ctx);
-  if (answer && answer.q?.repeats && name === 'count' && !args.length) return call('count-selected', ref(answer.id));
-  if (answer && name === 'exists' && !args.length) return bin('!=', ref(answer.id), EMPTY);
-  if (answer && name === 'empty' && !args.length) return bin('=', ref(answer.id), EMPTY);
+  if (answer && name !== 'sum' && (refusesRepeat(answer.q, ctx) || answer.id === ctx.own)) no();
+  if (answer && answer.q?.repeats && name === 'count' && !args.length) return total(call('count-selected', ref(answer.id)));
+  if (answer && name === 'exists' && !args.length) return total(bin('!=', ref(answer.id), EMPTY));
+  if (answer && name === 'empty' && !args.length) return total(bin('=', ref(answer.id), EMPTY));
   if (answer && name === 'sum' && !args.length) return answer.q?.inRepeat ? call('sum', ref(answer.id)) : ref(answer.id);
   if (name === 'first' && !args.length) return read(base, ctx);
   if (name === 'select' && args.length === 1 && answer && !answer.q?.repeats) return read(args[0], { ...ctx, self: answer.id });
   const x = read(base, ctx);
   if (name === 'where' && args.length === 1) { // `(a - b).where($this >= 0)`: the value, when it passes
-    const test = truth(read(args[0], { ...ctx, thisValue: x }), ctx);
+    const test = isTrue(truth(read(args[0], { ...ctx, thisValue: x }), ctx));
     return call('if', test, x, EMPTY);
   }
   if (name === 'substring' && (args.length === 1 || args.length === 2)) {
@@ -177,47 +188,18 @@ function fn(base, { name, args }, ctx) {
     return Number.isInteger(from) && (length === undefined || Number.isInteger(length)) ? call('substr', x, num(from), ...(length === undefined ? [] : [num(from + length)])) : no();
   }
   if (name === 'not' && !args.length) return call('not', truth(x, ctx));
-  if (name === 'exists' && !args.length) return bin('!=', x, EMPTY);
+  if ((name === 'exists' || name === 'empty') && !args.length) {
+    const there = needs(x).reduce((l, r) => (l ? bin('and', l, r) : r), null) ?? call('true');
+    return total(name === 'exists' ? there : call('not', there));
+  }
   if (name === 'round' && args.length <= 1) return call('round', x, ...(args.length ? rest() : [num(0)]));
   if (name === 'power' && args.length === 1) return call('pow', x, ...rest());
   if (name === 'toString' && !args.length) return call('string', x);
-  if (name === 'toInteger' && !args.length) return call('int', x);
+  if (name === 'toInteger' && !args.length) return fraction(x, ctx) ? no() : call('int', x);
   if (name === 'length' && !args.length) return call('string-length', x);
   if (name === 'startsWith' && args.length === 1) return call('starts-with', x, ...rest());
   if (name === 'contains' && args.length === 1) return call('contains', x, ...rest());
   return no();
-}
-
-// FHIRPath carries an empty value through arithmetic and comparisons; XPath would make it NaN or false
-const PASSES = new Set(['+', '-', '*', 'div', 'mod', '<', '>', '<=', '>=', '=', '!=']);
-const THROUGH = new Set(['round', 'pow', 'int', 'string', 'substr']);
-function guarded(a) {
-  if (a.k === 'call' && a.name === 'if') {
-    // a yes/no result: an empty comparison is neither yes nor no
-    if (a.args[1].v === 'yes' && a.args[2].v === 'no') return guardedBy(a.args[0], a);
-    return call('if', a.args[0], guarded(a.args[1]), guarded(a.args[2]));
-  }
-  return guardedBy(a, a);
-}
-
-/** `body`, or nothing when a value `test` reads is missing or it divides by zero. */
-function guardedBy(test, body) {
-  const refs = new Set();
-  const divisors = [];
-  const sums = [];
-  const walk = (x) => {
-    if (x.present) sums.push(x.present);
-    else if (x.k === 'ref') refs.add(x.name);
-    else if (x.k === 'neg') walk(x.e);
-    else if (x.k === 'call' && THROUGH.has(x.name)) x.args.forEach(walk);
-    else if (x.k === 'bin' && PASSES.has(x.op) && !(x.r.k === 'str' && x.r.v === '')) {
-      walk(x.l); walk(x.r);
-      if ((x.op === 'div' || x.op === 'mod') && !(x.r.k === 'num' && Number(x.r.v) !== 0)) divisors.push(x.r);
-    }
-  };
-  walk(test);
-  const tests = [...[...refs].map((r) => bin('=', ref(r), EMPTY)), ...sums.map((present) => call('not', present)), ...divisors.map((d) => bin('=', d, num(0)))];
-  return tests.length ? call('if', tests.reduce((l, r) => bin('or', l, r)), EMPTY, body) : body;
 }
 
 const LEVEL = { or: 1, and: 2, '=': 3, '!=': 3, '<': 4, '>': 4, '<=': 4, '>=': 4, '+': 5, '-': 5, '*': 6, div: 6, mod: 6 };
@@ -238,15 +220,22 @@ export function printExpr(a, outer = 0, right = false) {
   }
 }
 
-/** ctx.condition: the text is a `relevant`, where an empty value already reads as "not true".
+/** A boolean result: a comparison or test, or a choice between such. */
+const logical = (x) => isBoolean(x) || (x.k === 'call' && x.name === 'if' && x.args.slice(1).every((v) => v === EMPTY || logical(v)) && x.args.slice(1).some((v) => v !== EMPTY));
+
+const MAX_CELL = 32000; // a spreadsheet cell holds no more
+
+/** ctx.condition: the text is a `relevant` or a constraint, which only asks whether the FHIRPath is true.
  *  A calculated condition is written as 'yes' / 'no', the way the form keeps a yes/no answer; ctx.result.boolean says so. */
 export function formulaFromFhirPath(expression, fp, ctx) {
   if (!fp || typeof expression !== 'string') return null;
   try {
     const whole = read(fp.parse(expression.replace(/^\s*item\./, '%resource.item.')), ctx); // a form variable may start at the response
-    if (ctx.condition) return printExpr(truth(whole, ctx));
-    const yesNo = isBoolean(whole);
-    if (ctx.result) ctx.result.boolean = yesNo;
-    return printExpr(guarded(yesNo ? call('if', whole, str('yes'), str('no')) : whole));
+    const condition = !!ctx.condition;
+    const boolean = !condition && logical(whole);
+    const text = printExpr(condition ? isTrue(truth(whole, ctx)) : boolean ? yesNoValue(whole) : guarded(whole));
+    if (text.length > MAX_CELL) return null;
+    if (!condition && ctx.result) ctx.result.boolean = boolean;
+    return text;
   } catch { return null; }
 }

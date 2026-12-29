@@ -91,7 +91,8 @@ The export compatibility report lists these; you can still export.
 - A question inside another question is written right after it (XLSForm only nests
   inside groups). A repeating question that is not a group is written as a single one.
 - **Not computed by ODK:** CQL that reads patient records (observations, conditions and the
-  like) or a library kept outside the form, expressions that read other resources, and FHIRPath
+  like) or a library kept outside the form, expressions that read other resources, a count or
+  sum over the entries of a repeating group, two totals that would count each other, and FHIRPath
   with no XLSForm equivalent. The report names each one.
 - **Dropped:** rules of warning severity (XLSForm has no warning), all but the first initial
   value, all but the first help text, the initial value of a group, the item code, prefix and
@@ -99,8 +100,8 @@ The export compatibility report lists these; you can still export.
   extension with no XLSForm form, an edited answer filter, media stored inside the
   questionnaire. (The questionnaire's own details — publisher, description and the others —
   are kept, in the workbook's custom document properties.)
-- A group cannot be hidden or read-only in XLSForm: that is **dropped**, and a hidden
-  question that is not a calculation is exported as a visible one.
+- A group cannot be hidden or read-only in XLSForm: that is **dropped**. A hidden choice or
+  slider question (other than yes/no) is exported as a visible one.
 - A name XLSForm does not allow (for example `1.1`) is **changed** (`q_1.1`), and text longer
   than a spreadsheet cell allows is cut.
 

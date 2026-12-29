@@ -88,6 +88,8 @@ class SaveFormatModal extends Modal {
       const legend = document.createElement('p');
       legend.className = 'lf-format-legend';
       legend.dataset.testid = `save-legend-${o.id}`;
+      legend.id = `save-legend-${this._format}-${o.id}`;
+      box.setAttribute('aria-describedby', legend.id);
       legend.textContent = o.legend;
       this._options.appendChild(legend);
     }

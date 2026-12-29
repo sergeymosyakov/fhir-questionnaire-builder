@@ -97,3 +97,11 @@ describe('XLSForm export: rows ODK can open', () => {
     expect(rows[1].relevant).toBe("(not(selected(${m}, 'a')) or count-selected(${m}) > 1)");
   });
 });
+
+describe('XLSForm export: a calculation with no formula in a calculate row', () => {
+  it.each([['with a default', { initial: [{ valueInteger: 7 }] }], ['without one', {}]])('brings the calculation back, %s', (_, more) => {
+    const extension = [{ url: FHIR.calculatedExpression, valueExpression: { language: 'text/fhirpath', expression: '%unknown.value' } }, { url: FHIR.hidden, valueBoolean: true }];
+    const back = toFHIR(parseXlsform(fromFHIR({ resourceType: 'Questionnaire', title: 'T', item: [{ linkId: 'k', type: 'integer', readOnly: true, extension, ...more }] })), { issues: [] }).item[0];
+    expect(back.extension.find((e) => e.url === FHIR.calculatedExpression).valueExpression.expression).toBe('%unknown.value');
+  });
+});

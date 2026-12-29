@@ -4,6 +4,11 @@ import { FHIR } from '../../urls/fhir.js';
 export const ITEM_COLUMN = 'fhir_item';
 const URLS = [FHIR.itemControl, FHIR.choiceOrientation, FHIR.unit, FHIR.unitOption, FHIR.entryFormat, FHIR.entryFormatSdc, FHIR.supportLink, FHIR.columnCount, FHIR.collapsible, FHIR.choiceColumn, FHIR.shortText, FHIR.displayCategory, FHIR.openLabel];
 
+// what each cell stands for: an edited cell takes these with it
+const BY_APPEARANCE = [FHIR.itemControl, FHIR.choiceOrientation, FHIR.columnCount];
+const BY_HINT = [FHIR.unit, FHIR.unitOption, FHIR.entryFormat, FHIR.entryFormatSdc];
+const LAYOUT = /^(minimal|likert|columns(-.+)?)$/;
+
 const find = (item, url) => item.extension?.find((e) => e.url === url);
 const controlOf = (item) => find(item, FHIR.itemControl)?.valueCodeableConcept?.coding?.[0]?.code;
 
@@ -25,7 +30,7 @@ export function writePresentation(item, row, plainHint) {
   const format = find(item, FHIR.entryFormat)?.valueString ?? find(item, FHIR.entryFormatSdc)?.valueString;
   const hint = plainHint ? unit?.display || unit?.code || format || '' : '';
   if (hint) row.hint = hint;
-  row[ITEM_COLUMN] = JSON.stringify({ extension: list, appearance: row.appearance, added, ...(hint ? { hint } : {}) });
+  row[ITEM_COLUMN] = JSON.stringify({ extension: list, appearance: row.appearance, type: row.type, added, ...(hint ? { hint } : {}) });
   return true;
 }
 
@@ -33,10 +38,15 @@ export function writePresentation(item, row, plainHint) {
 export function readPresentation(row) {
   try {
     const kept = row[ITEM_COLUMN] ? JSON.parse(row[ITEM_COLUMN]) : null;
-    if (!Array.isArray(kept?.extension)) return null;
-    const appearance = (row.appearance || '') === kept.appearance;
-    const words = String(row.appearance || '').split(/\s+/).filter((w) => w && !(appearance && kept.added?.includes(w)));
-    return { extension: kept.extension.filter((e) => URLS.includes(e?.url)), appearance, own: words.join(' '), hint: !!kept.hint && row.hint === kept.hint };
+    if (!Array.isArray(kept?.extension) || kept.row !== row.name || kept.type !== row.type) return null;
+    const now = String(row.appearance || '').split(/\s+/).filter(Boolean);
+    const was = String(kept.appearance || '').split(/\s+/).filter(Boolean);
+    // the layout words are as written: none taken away, none added
+    const appearance = was.filter((w) => LAYOUT.test(w)).join(' ') === now.filter((w) => LAYOUT.test(w)).join(' ');
+    const hint = !!kept.hint && row.hint === kept.hint;
+    const extension = kept.extension.filter((e) => URLS.includes(e?.url) && (appearance || !BY_APPEARANCE.includes(e.url)) && (!kept.hint || hint || !BY_HINT.includes(e.url)));
+    const own = now.filter((w) => !kept.added?.includes(w)).join(' ');
+    return { extension, appearance, own, hint };
   } catch { return null; }
 }
 

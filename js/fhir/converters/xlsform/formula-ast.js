@@ -5,6 +5,8 @@ export const num = (v) => (String(v).startsWith('-') ? { k: 'neg', e: { k: 'num'
 export const bin = (op, l, r) => ({ k: 'bin', op, l, r });
 export const call = (name, ...args) => ({ k: 'call', name, args });
 export const EMPTY = str('');
+export const VALUE = /^value([A-Z]\w*)?$/; // a `value` or `valueString` step
+export const CODED = new Set(['choice', 'open-choice', 'coding', 'question']); // question types (R4, R5) whose answer may be a Coding
 
 export class Refused extends Error {}
 export const no = () => { throw new Refused(); };

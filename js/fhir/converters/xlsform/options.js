@@ -1,7 +1,7 @@
 // ── Answer options with behaviour of their own ⇄ choices columns: exclusive, prefix, media, computed lists ──
 import { FHIR } from '../../urls/fhir.js';
 import { formulaFromFhirPath } from './formula.js';
-import { keptText, keptFor } from './kept.js';
+import { keptText, keptFor, otherCells } from './kept.js';
 
 export const OPTION_COLUMN = 'fhir_option';
 export const ANSWERS_COLUMN = 'fhir_answers';
@@ -16,9 +16,18 @@ export function optionExtras(option) {
   if (!list.length) return {};
   const prefix = list.find((e) => e.url === FHIR.optionPrefix)?.valueString;
   const media = list.find((e) => e.url === FHIR.answerMedia || e.url === FHIR.answerMediaLegacy)?.valueAttachment;
-  const column = media?.url && !/^data:/i.test(media.url) ? String(media.contentType || '').split('/')[0] : '';
+  const inside = /^data:/i.test(media?.url || ''); // stored in the questionnaire itself: too long for a cell
+  const column = media?.url && !inside ? String(media.contentType || '').split('/')[0] : '';
   const col = ['image', 'audio', 'video'].includes(column) ? column : '';
-  return { prefix, media: col ? { col, url: media.url } : null, cell: JSON.stringify({ extension: list, ...(col ? { col } : {}) }) };
+  const kept = inside ? list.filter((e) => e.url !== FHIR.answerMedia && e.url !== FHIR.answerMediaLegacy) : list;
+  return { prefix, media: col ? { col, url: media.url } : null, inside, cell: kept.length ? JSON.stringify({ extension: kept, ...(col ? { col } : {}) }) : '' };
+}
+
+/** Ties the kept cell of a finished choices row to what it was made from. */
+export function stampOption(row) {
+  if (!row[OPTION_COLUMN]) return;
+  const kept = JSON.parse(row[OPTION_COLUMN]);
+  row[OPTION_COLUMN] = JSON.stringify({ ...kept, name: row.name, labels: otherCells(row, ['label']), ...(kept.col ? { file: String(row[kept.col] ?? '') } : {}) });
 }
 
 export const withPrefix = (label, prefix) => (prefix ? `${prefix}${NBSP}${label}` : label);
@@ -27,28 +36,54 @@ export const withPrefix = (label, prefix) => (prefix ? `${prefix}${NBSP}${label}
 function readCell(cell) {
   try {
     const kept = cell ? JSON.parse(cell) : null;
-    return kept && Array.isArray(kept.extension) ? { extension: kept.extension.filter((e) => KEPT_URLS.includes(e?.url)), col: kept.col } : null;
+    return kept && Array.isArray(kept.extension) ? { ...kept, extension: kept.extension.filter((e) => KEPT_URLS.includes(e?.url)) } : null;
   } catch { return null; }
 }
 
-export const mediaColumnOf = (cell) => readCell(cell)?.col;
+const isMedia = (e) => e.url === FHIR.answerMedia || e.url === FHIR.answerMediaLegacy;
 
-export function applyOption(option, cell) {
-  const kept = readCell(cell);
-  if (!kept?.extension.length) return option;
-  option.extension = [...(option.extension || []), ...kept.extension];
-  const prefix = kept.extension.find((e) => e.url === FHIR.optionPrefix)?.valueString;
+/** The media column the kept cell speaks for, while the file name in it is the written one. */
+export function mediaColumnOf(row) {
+  const kept = readCell(row[OPTION_COLUMN]);
+  return kept?.name === row.name && kept.col && String(row[kept.col] ?? '') === kept.file ? kept.col : undefined;
+}
+
+export function applyOption(option, row) {
+  const kept = readCell(row[OPTION_COLUMN]);
+  if (!kept || kept.name !== row.name) return option;
+  const sameLabel = kept.labels === otherCells(row, ['label']);
+  const sameFile = !kept.col || String(row[kept.col] ?? '') === kept.file;
+  const list = kept.extension.filter((e) => (e.url !== FHIR.optionPrefix || sameLabel) && (!isMedia(e) || sameFile));
+  if (!list.length) return option;
+  option.extension = [...(option.extension || []), ...list];
+  const prefix = list.find((e) => e.url === FHIR.optionPrefix)?.valueString;
   const coding = option.valueCoding;
   if (prefix && coding?.display?.startsWith(prefix + NBSP)) coding.display = coding.display.slice(prefix.length + 1);
   return option;
 }
 
+const isExclusive = (o) => o.extension?.some((e) => e.url === FHIR.optionExclusive && e.valueBoolean);
+// the name the option has in the choices sheet
+const nameOf = (o) => (o.valueCoding ? o.valueCoding.code || o.valueCoding.display : o.valueString ?? o.valueInteger);
+const exclusivePart = (name) => {
+  const text = String(name ?? '');
+  const quote = !text.includes("'") ? "'" : !text.includes('"') ? '"' : '';
+  return text && quote ? `not(selected(., ${quote}${text}${quote}) and count-selected(.) > 1)` : '';
+};
+
 /** "Nothing else beside this one", as constraint parts. */
 export const exclusiveParts = (item) => (item.repeats ? item.answerOption || [] : [])
-  .filter((o) => o.extension?.some((e) => e.url === FHIR.optionExclusive && e.valueBoolean))
-  .map((o) => o.valueCoding?.code ?? o.valueString)
-  .filter((code) => code !== undefined && !String(code).includes("'"))
-  .map((code) => `not(selected(., '${code}') and count-selected(.) > 1)`);
+  .filter(isExclusive).map((o) => exclusivePart(nameOf(o))).filter(Boolean);
+
+/** An option whose part was taken out of the constraint cell is no longer exclusive. */
+export function dropClearedExclusives(item, constraint) {
+  for (const o of item.repeats ? item.answerOption || [] : []) {
+    const part = isExclusive(o) && exclusivePart(nameOf(o));
+    if (!part || String(constraint || '').includes(part)) continue;
+    o.extension = o.extension.filter((e) => e.url !== FHIR.optionExclusive);
+    if (!o.extension.length) delete o.extension;
+  }
+}
 
 /** Splits at `separator` outside quotes and brackets. */
 function split(text, separator) {
@@ -95,5 +130,13 @@ export function computedChoices(expression, fp, ctx) {
   return { options: [...when.keys()].map((value) => ({ name: value, label: value })), filter };
 }
 
-export const keptAnswers = (filter, expression) => keptText(filter, { expression: expression.expression, language: expression.language });
-export const restoredAnswers = (json, filter) => { const kept = keptFor(json, filter); return kept?.expression ? kept : null; };
+export const keptAnswers = (filter, expression, names) => keptText(filter, { expression: expression.expression, language: expression.language, names });
+
+/** The expression a computed list came from, while its filter and its choices are as written. */
+export function restoredAnswers(row, choices) {
+  const kept = keptFor(row[ANSWERS_COLUMN], row.choice_filter, row);
+  if (!kept?.expression || !Array.isArray(kept.names)) return null;
+  const untouched = choices.length === kept.names.length && choices.every((c, i) => c.name === kept.names[i]
+    && Object.entries(c).every(([column, v]) => column.split('::')[0] !== 'label' || v === '' || v === c.name));
+  return untouched ? kept : null;
+}

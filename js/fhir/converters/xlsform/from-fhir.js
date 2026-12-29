@@ -9,10 +9,10 @@ import { relevantFromFhirPath } from './relevant.js';
 import { formulaFromFhirPath } from './formula.js';
 import { variableRows, VARIABLE_COLUMN } from './variables.js';
 import { cqlReader, CQL, PATIENT } from './cql.js';
-import { optionExtras, withPrefix, exclusiveParts, computedChoices, keptAnswers, OPTION_COLUMN, ANSWERS_COLUMN } from './options.js';
+import { optionExtras, withPrefix, exclusiveParts, computedChoices, keptAnswers, stampOption, OPTION_COLUMN, ANSWERS_COLUMN } from './options.js';
 import { writePresentation, ITEM_COLUMN } from './presentation.js';
-import { constraintCell, keptRules, initialCell, hasLimits } from './behaviour.js';
-import { KEPT, keptText, weightCell, WEIGHT_COLUMN } from './kept.js';
+import { constraintCell, keptRules, initialCell, hasLimits, sentences } from './behaviour.js';
+import { KEPT, keptText, stampRow, weightCell, WEIGHT_COLUMN } from './kept.js';
 import { getFhirpath } from '../../../core/fhirpath.js';
 import { writeWorkbook, readWorkbook, readProperties } from './xlsx.js';
 import { propertiesOf } from '../metadata-properties.js';
@@ -65,11 +65,11 @@ function optionOf(o) {
     const tr = translationsIn(o._valueCoding?._display?.extension);
     const weight = weightCell(o);
     const extra = optionExtras(o);
-    return name ? { name: String(name), label: withPrefix(String(vc.display || vc.code), extra.prefix), ...(extra.cell ? { extra } : {}), ...(weight ? { weight } : {}), ...(Object.keys(tr).length ? { tr: { ...tr } } : {}) } : null;
+    return name ? { name: String(name), label: withPrefix(String(vc.display || vc.code), extra.prefix), ...(extra.cell || extra.inside ? { extra } : {}), ...(weight ? { weight } : {}), ...(Object.keys(tr).length ? { tr: { ...tr } } : {}) } : null;
   }
   const v = o.valueString ?? o.valueInteger ?? o.valueDecimal ?? o.valueDate ?? o.valueTime;
   const extra = optionExtras(o);
-  return v === undefined || v === '' ? null : { name: String(v), label: withPrefix(String(v), extra.prefix), ...(extra.cell ? { extra } : {}) };
+  return v === undefined || v === '' ? null : { name: String(v), label: withPrefix(String(v), extra.prefix), ...(extra.cell || extra.inside ? { extra } : {}) };
 }
 
 // (`types` maps a question to { type, repeats, ack })
@@ -191,7 +191,7 @@ export function toSheets(q, opts = {}) {
   const note = (severity, nodeId, message) => issues.push({ severity, nodeId: nodeId || '', message });
 
   const types = new Map();
-  const mark = (items, chain, parents) => { for (const i of items || []) { types.set(i.linkId, { type: i.type, repeats: !!i.repeats, ack: classifyType(xlExt(i, 'type') || '').scalar === 'acknowledge', inRepeat: chain.length > 0, chain, parents, codes: (i.answerOption || []).map((o) => String(o.valueCoding?.code ?? '')) }); mark(i.item, i.type === 'group' && i.repeats ? [...chain, i.linkId] : chain, [...parents, i.linkId]); } };
+  const mark = (items, chain, parents) => { for (const i of items || []) { types.set(i.linkId, { type: i.type, repeats: !!i.repeats, ack: classifyType(xlExt(i, 'type') || '').scalar === 'acknowledge', inRepeat: chain.length > 0, chain, parents, walks: !!fhirExt(i, FHIR.calculatedExpression)?.valueExpression?.expression?.includes('repeat(item)'), codes: (i.answerOption || []).map((o) => String(o.valueCoding?.code ?? '')) }); mark(i.item, i.type === 'group' && i.repeats ? [...chain, i.linkId] : chain, [...parents, i.linkId]); } };
   mark(q.item, [], []);
   const typeOf = (n) => types.get(n);
   const questions = () => listQuestions(q.item);
@@ -284,6 +284,7 @@ export function toSheets(q, opts = {}) {
     const origReq = xlExt(item, 'required');
     const reqRule = origReq && !item.required ? (item.extension || []).find((e) => e.url === FHIR.constraint && e.extension?.find((x) => x.url === 'key')?.valueId === requiredKey(item.linkId)) : null;
     const repeatChain = typeOf(item.linkId)?.chain;
+    const scope = { typeOf, questions, repeatChain: repeatChain ?? [], variables: variables.types }; // what a formula of this item may read
     const condRequired = !!reqRule && reqRule.extension.find((x) => x.url === 'expression')?.valueString === requiredWhenPath(item.linkId, parseExpr(origReq), { typeOf, repeatChain });
     // the translations of the message of a rule: { language code: text }
     const messageTrs = (key) => translationsIn((item.extension || []).find((e) => e.url === FHIR.constraint && e.extension?.some((x) => x.url === 'key' && x.valueId === key))?.extension.find((x) => x.url === 'human')?._valueString?.extension);
@@ -314,13 +315,14 @@ export function toSheets(q, opts = {}) {
         else note('warning', item.linkId, 'An enableWhen condition could not be written as relevant.');
         if (unconv.has('relevant') && origRel) note('warning', item.linkId, 'The condition text kept from the XLSForm import is replaced by the conditions set in the builder.');
       } else if (origRel && unconv.has('relevant') && !ewe) row.relevant = origRel;
-      if (ewe && hasRules && condition.language && condition.language !== 'text/fhirpath') {
+      const byCql = ewe && condition.language === CQL ? cql.formula(ewe, { condition: true }) : null;
+      if (ewe && hasRules && condition.language && condition.language !== 'text/fhirpath' && !byCql) {
         note('warning', item.linkId, `The enableWhenExpression of this question is not FHIRPath: ${row.relevant ? 'only its enableWhen rules are exported' : 'it is exported without a condition'}.`);
       } else if (ewe) {
         // the condition text from the import while it still gives this FHIRPath, else a translation
-        const made = condition.language === CQL ? cql.formula(ewe, { condition: true })?.text
+        const made = condition.language === CQL ? byCql?.text
           : sameFhirPath(origRel, ewe, { typeOf, repeatChain }) ? origRel : relevantFromFhirPath(ewe, opts.fhirpath ?? getFhirpath(), { typeOf, repeatChain })
-          ?? formulaFromFhirPath(ewe, opts.fhirpath ?? getFhirpath(), { typeOf, questions, repeatChain, variables: variables.types, condition: true });
+          ?? formulaFromFhirPath(ewe, opts.fhirpath ?? getFhirpath(), { ...scope, own: item.linkId, condition: true });
         // beside enableWhen rules both have to hold, here as in the builder
         if (made && row.relevant) row.relevant = `(${made}) and (${row.relevant})`;
         else if (made) {
@@ -391,7 +393,7 @@ export function toSheets(q, opts = {}) {
     const calc = calculated?.expression;
     const answers = fhirExt(item, FHIR.answerExpression)?.valueExpression;
     const computedList = answers && CHOICE_TYPES.has(item.type) && !item.answerOption?.length && !item.answerValueSet
-      ? computedChoices(answers, opts.fhirpath ?? getFhirpath(), { typeOf, questions, repeatChain: typeOf(item.linkId)?.chain ?? [], variables: variables.types }) : null;
+      ? computedChoices(answers, opts.fhirpath ?? getFhirpath(), { ...scope, own: item.linkId }) : null;
     const options = !CHOICE_TYPES.has(item.type) ? [] : computedList ? computedList.options : choiceOptions(item);
     if (CHOICE_TYPES.has(item.type)) {
       const dropped = Math.max(0, (item.answerOption || []).length - options.length);
@@ -433,13 +435,14 @@ export function toSheets(q, opts = {}) {
     }
     if (computedList) {
       row.choice_filter = computedList.filter;
-      row[ANSWERS_COLUMN] = keptAnswers(computedList.filter, answers); extraCols.add(ANSWERS_COLUMN);
+      row[ANSWERS_COLUMN] = keptAnswers(computedList.filter, answers, computedList.options.map((o) => o.name)); extraCols.add(ANSWERS_COLUMN);
     }
     row.parameters = parametersFor(item, row.type);
     if (item.readOnly && row.type !== 'calculate') row.read_only = 'yes';
     common();
 
     // ── calculation: the original while it still equals the FHIRPath; otherwise only a never-converted one ──
+    let unwritten = null; // a calculation with no formula
     if (calc) {
       const origCalc = xlExt(item, 'calculation');
       const fromCql = calculated.language === CQL;
@@ -448,11 +451,12 @@ export function toSheets(q, opts = {}) {
         const result = {};
         const source = { expression: calc, ...(fromCql ? { language: CQL } : {}) };
         const translated = fromCql ? cql.formula(calc) : null;
-        const made = fromCql ? translated?.text : formulaFromFhirPath(calc, opts.fhirpath ?? getFhirpath(), { typeOf, questions, repeatChain: typeOf(item.linkId)?.chain ?? [], variables: variables.types, result });
+        const made = fromCql ? translated?.text : formulaFromFhirPath(calc, opts.fhirpath ?? getFhirpath(), { ...scope, own: item.linkId, result });
         if (made && (result.boolean || translated?.boolean)) { row.fhir_type = 'boolean'; extraCols.add('fhir_type'); }
         if (made) { row.calculation = made; row[KEPT.calculation] = keptText(made, source); extraCols.add(KEPT.calculation); }
         else {
           row[KEPT.calculation] = keptText('', source); extraCols.add(KEPT.calculation);
+          unwritten = source;
           note('warning', item.linkId, 'ODK cannot compute this calculation; the file keeps it for the import back.');
         }
       }
@@ -469,17 +473,23 @@ export function toSheets(q, opts = {}) {
       const mine = cons.find((c) => fps.some((fp) => exprOf(c) === `%resource.repeat(item).where(linkId='${item.linkId}').answer.empty() or ${fp}`) && (!severityOf(c) || severityOf(c) === 'error')); // XLSForm has no warning level
       if (mine) { row.constraint = origCons; row.constraint_message = mine.extension.find((e) => e.url === 'human')?.valueString || ''; used = 1; }
     }
-    const others = cons.length && !used ? constraintCell(item, cons, opts.fhirpath ?? getFhirpath(), { typeOf, questions, repeatChain: typeOf(item.linkId)?.chain ?? [], variables: variables.types }) : null;
+    const others = cons.length && !used ? constraintCell(item, cons, opts.fhirpath ?? getFhirpath(), scope) : null;
     if (others?.text) { row.constraint = others.text; row.constraint_message = others.message; }
     const lost = others ? others.unwritten : cons.length - used;
     if (lost) note('warning', item.linkId, 'A FHIRPath constraint has no XLSForm form and is not exported.');
-    // a constraint added in the builder does not replace the one FHIR never held
-    if (!row.constraint && origCons && unconv.has('constraint')) { row.constraint = origCons; row.constraint_message = xlExt(item, 'constraint_message') || ''; }
+    // a constraint added in the builder does not replace the one FHIR never held: both have to hold
+    const foreign = !used && origCons && unconv.has('constraint') ? { text: origCons, message: xlExt(item, 'constraint_message') || '' } : null;
+    if (foreign) {
+      row.constraint_message = sentences([foreign.message, row.constraint ? row.constraint_message : '']);
+      row.constraint = row.constraint ? `(${foreign.text}) and (${row.constraint})` : foreign.text;
+    }
     const limits = row.type === 'range' ? '' : limitsConstraint(item); // a range keeps its limits in parameters
     if (limits) row.constraint = row.constraint ? `(${row.constraint}) and ${limits}` : limits;
-    if (!used && row.type !== 'range' && (cons.length || limits || hasLimits(item))) { row[KEPT.constraint] = keptRules(item, cons, row.constraint || ''); extraCols.add(KEPT.constraint); }
+    if (!used && row.type !== 'range' && (cons.length || limits || hasLimits(item))) { row[KEPT.constraint] = keptRules(item, cons, row.constraint || '', foreign); extraCols.add(KEPT.constraint); }
 
     // ── default ──
+    const initial = fhirExt(item, FHIR.initialExpression)?.valueExpression;
+    const initExpr = initial?.expression;
     if (CHOICE_TYPES.has(item.type)) {
       const keep = new Set(options.map((o) => o.name));
       const sel = (item.answerOption || []).filter((o) => o.initialSelected).map(optionOf).filter((o) => o && keep.has(o.name)).map((o) => o.name);
@@ -493,17 +503,14 @@ export function toSheets(q, opts = {}) {
       const text = v.valueString ?? v.valueInteger ?? v.valueDecimal ?? v.valueDate ?? v.valueDateTime ?? v.valueTime ?? (v.valueBoolean === undefined ? undefined : v.valueBoolean ? 'yes' : 'no');
       if (text === undefined) note('warning', item.linkId, 'The initial value has a type XLSForm cannot hold and is not exported.');
       else row.default = String(text);
-    } else if (fhirExt(item, FHIR.initialExpression)?.valueExpression?.expression === TODAY) row.default = TODAY;
+    } else if (initExpr === TODAY) row.default = TODAY;
     else {
-      const initial = fhirExt(item, FHIR.initialExpression)?.valueExpression?.expression;
       const origDef = xlExt(item, 'default');
-      if (sameFhirPath(origDef, initial, { typeOf, self: item.linkId, noRepeatRefs: true })) row.default = origDef;
+      if (sameFhirPath(origDef, initExpr, { typeOf, self: item.linkId, noRepeatRefs: true })) row.default = origDef;
     }
-    const initial = fhirExt(item, FHIR.initialExpression)?.valueExpression;
-    const initExpr = initial?.expression;
     let made = null; // the initial expression translated into a cell
     if (initExpr && initExpr !== TODAY && !row.default && !item.initial?.length && !row.calculation && !CHOICE_TYPES.has(item.type)) {
-      made = initialCell(item, initial, opts.fhirpath ?? getFhirpath(), { typeOf, questions, repeatChain: typeOf(item.linkId)?.chain ?? [], variables: variables.types, cql });
+      made = initialCell(item, initial, opts.fhirpath ?? getFhirpath(), { ...scope, own: item.linkId, cql });
       if (made.text) row[made.at] = made.text;
       if (made.boolean) { row.fhir_type = 'boolean'; extraCols.add('fhir_type'); }
       row[KEPT.initial] = made.kept; extraCols.add(KEPT.initial);
@@ -543,13 +550,17 @@ export function toSheets(q, opts = {}) {
       row.calculation = "''";
       note('warning', item.linkId, `"${item.linkId}" is a computed value with no formula XLSForm can hold; it is exported as an empty one.`);
     }
+    // the calculation stays with what the cell holds in its place
+    if (unwritten && row.calculation && row.calculation !== "''") row[KEPT.calculation] = keptText(row.calculation, unwritten); // the empty formula reads back as none
     // ODK does not open a form with a question that has nothing to show
     // (a group, and a row that calculates its value, open without one)
     if (!/^(calculate|hidden|begin )/.test(row.type) && !row.calculation && !Object.keys(row).some((c) => SHOWN.test(c) && row[c])) {
       row.label = item.linkId;
       note('warning', item.linkId, `"${item.linkId}" has no text; XLSForm needs one, so its name is written as the label.`);
     }
-    if (writePresentation(item, row, !row.hint && !Object.keys(row).some((c) => c.startsWith('hint')))) extraCols.add(ITEM_COLUMN);
+    const freeHint = !row.hint && !Object.keys(row).some((c) => c.startsWith('hint'));
+    if (!freeHint && [FHIR.unit, FHIR.entryFormat, FHIR.entryFormatSdc].some((url) => fhirExt(item, url))) note('warning', item.linkId, 'ODK does not show the unit or entry format of this question: its hint is taken by another text.');
+    if (writePresentation(item, row, freeHint)) extraCols.add(ITEM_COLUMN);
     rows.push(row);
     // a question nested under a question has no XLSForm form: it follows its parent as a sibling
     for (const c of kids) if (!isHelp(c)) { note('warning', c.linkId, `"${c.linkId}" is nested under the question "${item.linkId}"; XLSForm cannot nest it, so it is exported right after.`); emit(c); }
@@ -630,7 +641,8 @@ export function toSheets(q, opts = {}) {
         if (!seen.has(code) && !present.has(code) && more[col] === undefined && safeCol(col)) more[col] = text;
       }
       if (o.weight) more[WEIGHT_COLUMN] = o.weight; else delete more[WEIGHT_COLUMN];
-      if (o.extra) { more[OPTION_COLUMN] = o.extra.cell; if (o.extra.media) more[o.extra.media.col] = o.extra.media.url; } else delete more[OPTION_COLUMN];
+      if (o.extra?.cell) { more[OPTION_COLUMN] = o.extra.cell; if (o.extra.media) more[o.extra.media.col] = o.extra.media.url; } else delete more[OPTION_COLUMN];
+      if (o.extra?.inside) note('warning', list, `The picture of the option "${o.name}" is stored in the questionnaire itself; XLSForm keeps media in separate files, so it is not exported.`);
       for (const k of Object.keys(more)) choiceExtraCols.add(k);
       // the label returns to the translation column it came from, else (a new option) to the sheet's translation column
       const target = safeCol(e.lc) || safeCol(headers.choices_label) || 'label';
@@ -678,7 +690,7 @@ export function toSheets(q, opts = {}) {
   if (renamed.size) {
     survey[0].push(KEPT.name);
     const at = survey[0].indexOf('name');
-    for (const r of survey.slice(1)) r.push(renamed.has(r[at]) && !/^end /.test(r[0]) ? r[at] : '');
+    for (const r of survey.slice(1)) r.push(renamed.has(r[at]) && !/^end /.test(r[0]) ? JSON.stringify({ id: r[at], row: renamed.get(r[at]) }) : '');
   }
   for (const [from, to] of renamed) note('warning', from, `"${from}" is not a name XLSForm accepts, so it is exported as "${to}".`);
   // Excel holds 32,767 characters in a cell; longer text would make the file need repair
@@ -689,7 +701,15 @@ export function toSheets(q, opts = {}) {
   // a renamed question takes its `${references}` with it
   const rename = (v) => [...renamed].reduce((s, [from, to]) => s.split(`\${${from}}`).join(`\${${to}}`), v);
   const named = (table) => { const at = table[0].indexOf('name'); return table.map((r, i) => r.map((v, c) => (typeof v !== 'string' ? v : i && c === at && renamed.has(v) ? renamed.get(v) : rename(v)))); };
-  return { survey: clip(named(survey), 'survey'), choices: clip(choices.map((r) => r.map((v) => (typeof v === 'string' ? rename(v) : v))), 'choices'), settings: clip([keys, keys.map((k) => rename(String(settings[k])))], 'settings') };
+  // kept values are tied to the finished rows: names and references are the ones in the file
+  const stamped = (table, stamp) => [table[0], ...table.slice(1).map((r) => {
+    const row = Object.fromEntries(table[0].map((h, i) => [h, r[i]]));
+    stamp(row);
+    return table[0].map((h) => row[h]);
+  })];
+  const written = stamped(named(survey), (row) => stampRow(row, [KEPT.calculation, KEPT.relevant, KEPT.constraint, KEPT.initial, ANSWERS_COLUMN, ITEM_COLUMN].filter((c) => c in row)));
+  const listed = stamped(choices.map((r) => r.map((v) => (typeof v === 'string' ? rename(v) : v))), stampOption);
+  return { survey: clip(written, 'survey'), choices: clip(listed, 'choices'), settings: clip([keys, keys.map((k) => rename(String(settings[k])))], 'settings') };
 }
 
 /** Questionnaire → .xlsx bytes. */

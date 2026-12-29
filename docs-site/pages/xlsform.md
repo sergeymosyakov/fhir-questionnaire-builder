@@ -155,7 +155,8 @@ form or accept the loss. For example:
 - a question nested under another question is written right after it, because
   XLSForm only nests inside groups;
 - a calculation, condition or FHIRPath rule that ODK cannot compute the same way (for example
-  one in CQL, or one that reads patient records) is named in the report;
+  one that reads patient records, or a count over the entries of a repeating group) is named
+  in the report;
 - a name that XLSForm does not allow (for example `1.1`) is changed to one it does (`q_1.1`),
   together with every `${…}` that names it, and the report lists the new name;
 - a question with no text gets its name as the label, because ODK does not open a form
@@ -174,9 +175,12 @@ What you build here is written so that ODK behaves the same way where it can:
   the birth date (and gender) it needs.
 - **Variables**: a computed one is a `calculate` row; one that holds a fixed value, or that a
   formula reads but the form does not declare, becomes a question, so it can be filled in.
-- **Hidden questions** become `hidden` rows.
+- **Hidden questions** stay hidden; a hidden choice or slider question (other than yes/no) or
+  group is shown, and the report says so.
 - **Limits** (minimum, maximum, length, pattern, decimal places) and an **exclusive option** become
   a `constraint`.
+- **Unanswered questions** count as in the builder: a condition on a missing answer is not met,
+  also when it is negated.
 - **Answer options computed by a formula** from fixed texts become a list with a `choice_filter`.
 - **Option prefixes and pictures**, **units**, **entry formats** and **how choices are laid out**
   are written to the label, media column, `hint` and `appearance`.
@@ -196,7 +200,7 @@ their first question, and a yes/no question becomes a `yes_no` list.
 ## Keeping the original in the workbook
 
 The export dialog has a **Keep the original questionnaire in the file** box, on by
-default for XLSForm, so that loading the file here loses nothing. With it ticked, the whole FHIR questionnaire is stored in the workbook on a
+default for XLSForm, so that loading the file here gives back what XLSForm cannot hold. With it ticked, the whole FHIR questionnaire is stored in the workbook on a
 hidden sheet named `fhir_original`, together with a fingerprint of the other sheets.
 XLSForm tools do not read that sheet; **anyone who receives the file can read all of
 it**, design notes included.
@@ -206,8 +210,10 @@ When such a workbook is loaded here:
 - **The workbook was not edited** — you get the original questionnaire back exactly,
   with everything XLSForm cannot hold.
 - **The workbook was edited** — it is imported, and what XLSForm cannot hold is taken from
-  the original **where you edited nothing**. What the cells say always wins: a changed or
-  cleared cell is never undone by the original.
+  the original **where you edited nothing**. What the cells say wins: a changed or cleared
+  cell is not undone by the original.
+- **The workbook was edited and was exported by another version of the builder**, which wrote
+  the cells differently — it is imported as it is, and the report says so.
 
 In an edited workbook, for each question (found by its `name`):
 

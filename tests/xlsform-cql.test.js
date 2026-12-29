@@ -7,6 +7,7 @@ import { loadFhirpath } from './helpers/fhirpath-node.js';
 import { toSheets, fromFHIR } from '../js/fhir/converters/xlsform/from-fhir.js';
 import { toFHIR } from '../js/fhir/converters/xlsform/to-fhir.js';
 import { parseXlsform } from '../js/fhir/converters/xlsform/parse.js';
+import { withOriginal } from '../js/fhir/converters/xlsform/edited.js';
 import { FHIR } from '../js/fhir/urls/fhir.js';
 
 const fhirpath = loadFhirpath();
@@ -20,6 +21,11 @@ const DEFINES = {
   Female: { type: 'Equal', operand: [{ type: 'FunctionRef', libraryName: 'FHIRHelpers', name: 'ToString', operand: [patient('gender')] }, lit('String', 'female')] },
   Records: { type: 'Exists', operand: { type: 'Retrieve', dataType: '{http://hl7.org/fhir}Observation' } },
   Loop: { type: 'ExpressionRef', name: 'Loop' },
+  Either: { type: 'Or', operand: [{ type: 'ExpressionRef', name: 'Adult' }, { type: 'ExpressionRef', name: 'Female' }] },
+  Minor: { type: 'Not', operand: { type: 'ExpressionRef', name: 'Adult' } },
+  AtToday: { type: 'CalculateAgeAt', precision: 'Year', operand: [patient('birthDate.value'), { type: 'ToDate', operand: { type: 'Now' } }] },
+  LastYear: { type: 'CalculateAgeAt', precision: 'Year', operand: [patient('birthDate.value'), { type: 'Subtract', operand: [{ type: 'Today' }, { type: 'Quantity', value: 1, unit: 'year' }] }] },
+  Joined: { type: 'Add', operand: [lit('String', 'a'), patient('gender')] },
 };
 const library = { resourceType: 'Library', id: 'lib', content: [{ contentType: 'application/elm+json',
   data: Buffer.from(JSON.stringify({ library: { statements: { def: Object.entries(DEFINES).map(([name, expression]) => ({ name, expression })) } } })).toString('base64') }] };
@@ -60,7 +66,37 @@ describe('XLSForm export of CQL', () => {
     expect(back.item[0].extension.find((e) => e.url === FHIR.calculatedExpression).valueExpression).toEqual({ language: 'text/cql-identifier', expression: 'Age' });
   });
 
-  it.each(['Records', 'Loop', 'Missing'])('%s: what has no formula is kept, named and asks nothing', (define) => {
+  it('needs one of the patient fields of an `or`, not all of them', () => {
+    const { row } = sheets([computed('either', 'Either', 'boolean'), { linkId: 'note', type: 'display', text: 'N', extension: [value(FHIR.enableWhenExpression, 'Either')] }]);
+    expect(row('either').calculation).toMatch(/^if\(\$\{patient_birthDate\} = '' and \$\{patient_gender\} = '', '', /);
+    expect(row('note').relevant).toMatch(/^\(\$\{patient_birthDate\} != '' or \$\{patient_gender\} != ''\) and /);
+  });
+
+  it('a negated test of an unknown age is not true', () => {
+    const { row } = sheets([{ linkId: 'note', type: 'display', text: 'N', extension: [value(FHIR.enableWhenExpression, 'Minor')] }]);
+    expect(row('note').relevant).toContain("${patient_birthDate} != '' and not(");
+  });
+
+  it('reads an age at today as the age', () => {
+    expect(sheets([computed('x', 'AtToday')]).row('x').calculation).toBe(sheets([computed('x', 'Age')]).row('x').calculation);
+  });
+
+  it('writes a CQL condition beside the enableWhen rules of a question', () => {
+    const { row } = sheets([
+      { linkId: 'q', type: 'string', text: 'Q' },
+      { linkId: 'note', type: 'display', text: 'N', enableWhen: [{ question: 'q', operator: 'exists', answerBoolean: true }], extension: [value(FHIR.enableWhenExpression, 'Female')] },
+    ]);
+    expect(row('note').relevant).toBe("(${patient_gender} != '' and ${patient_gender} = 'female') and (${q} != '')");
+  });
+
+  it('says so when CQL comes back without its library', () => {
+    const parsed = parseXlsform(fromFHIR(form([computed('age', 'Age')]), { fhirpath }));
+    const issues = [];
+    withOriginal(parsed, toFHIR(parsed), { issues });
+    expect(issues.map((i) => i.message)).toEqual([expect.stringContaining('the file does not hold their library')]);
+  });
+
+  it.each(['Records', 'Loop', 'Missing', 'LastYear', 'Joined'])('%s: what has no formula is kept, named and asks nothing', (define) => {
     const { rows, issues } = sheets([computed('x', define)]);
     expect(rows.map((r) => r.name)).toEqual(['x']);
     expect(rows[0].calculation ?? '').toBe('');

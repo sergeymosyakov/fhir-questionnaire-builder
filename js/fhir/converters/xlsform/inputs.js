@@ -18,29 +18,33 @@ function literal(expression) {
 }
 
 /** The type of an undeclared name, from what the form compares it with. */
-function kindFromUse(name, texts) {
+function kindFromUse(name, texts, conditions) {
   const v = `%${name}(?![A-Za-z0-9_])`;
   const used = (pattern) => texts.some((t) => new RegExp(pattern).test(t));
   if (used(`${v}\\s*(=|!=|<=?|>=?)\\s*-?\\d`) || used(`\\d\\s*(=|!=|<=?|>=?)\\s*${v}`)) return 'decimal';
-  const bare = used(`${v}\\s*(=|!=)\\s*(true|false)`) || used(`(^|\\b(and|or)\\s+)\\(*${v}\\)*(\\s+(and|or)\\b|\\s*$)`) || used(`${v}\\.not\\(\\)`);
+  // a name by itself is a yes/no only where it is read as a condition: as a value it is any text
+  const bare = used(`${v}\\s*(=|!=)\\s*(true|false)`) || used(`\\b(and|or)\\s+\\(*${v}`) || used(`${v}\\)*\\s+(and|or)\\b`) || used(`${v}\\.not\\(\\)`)
+    || used(`\\biif\\(\\s*${v}\\s*,`) || conditions.some((t) => new RegExp(`^[\\s(]*${v}[\\s)]*$`).test(t));
   return bare ? 'boolean' : 'string';
 }
 
-/** Every FHIRPath text of the questionnaire, and the names it declares. */
-function scan(node, texts, declared) {
+/** Every FHIRPath text of the questionnaire, those read as conditions, and the names it declares. */
+function scan(node, texts, declared, conditions) {
   if (!node || typeof node !== 'object') return;
   if (node.url === FHIR.variable && node.valueExpression?.name) declared.add(node.valueExpression.name);
   if (node.url === FHIR.launchContext) for (const part of node.extension || []) if (part.url === 'name') declared.add(part.valueCoding?.code ?? part.valueId);
   if (typeof node.expression === 'string' && (!node.language || node.language === 'text/fhirpath')) texts.push(node.expression);
+  if (node.url === FHIR.enableWhenExpression && typeof node.valueExpression?.expression === 'string') conditions.push(node.valueExpression.expression);
   if (node.url === 'expression' && typeof node.valueString === 'string') texts.push(node.valueString);
-  for (const child of Object.values(node)) scan(child, texts, declared);
+  for (const child of Object.values(node)) scan(child, texts, declared, conditions);
 }
 
 /** The variables that become questions: { name, kind, value, source? }. */
 export function inputVariables(q, taken) {
   const texts = [];
   const declared = new Set();
-  scan(q, texts, declared);
+  const conditions = [];
+  scan(q, texts, declared, conditions);
   const found = new Map();
   for (const e of q.extension || []) {
     const v = e.url === FHIR.variable ? e.valueExpression : null;
@@ -53,7 +57,7 @@ export function inputVariables(q, taken) {
   for (const text of code) {
     for (const [, name] of text.matchAll(/%([A-Za-z_]\w*)(?!\w)(?!\s*\.(?!not\(\)))/g)) {
       if (BUILT_IN.has(name) || declared.has(name) || found.has(name) || taken(name) || text.includes(`defineVariable('')`)) continue;
-      found.set(name, { name, kind: kindFromUse(name, code), value: '' });
+      found.set(name, { name, kind: kindFromUse(name, code, conditions), value: '' });
     }
   }
   return [...found.values()];
@@ -66,7 +70,7 @@ export const inputType = ({ kind }) => ({ boolean: 'select_one @yes_no', decimal
 export function inputExpression(fhirType, boolean, value, kept) {
   if (kept) return kept.expression ?? null;
   if (value === '') return null;
-  if (boolean) return String(value === 'yes');
+  if (boolean) return /^(yes|true)$/i.test(value) ? 'true' : /^(no|false)$/i.test(value) ? 'false' : null;
   if (fhirType === 'decimal' || fhirType === 'integer') return /^-?\d+(\.\d+)?$/.test(value) ? value : null;
   if (fhirType === 'date') return `@${value}`;
   return `'${value.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;

@@ -26,7 +26,7 @@ const isFhirPath = (e) => e?.expression && (!e.language || e.language === 'text/
 /** The expression that keeps computing the value: a calculation, or the initial one of a read-only question. */
 const computed = (item) => [expressionOf(item, FHIR.calculatedExpression), item.readOnly ? expressionOf(item, FHIR.initialExpression) : null].find(isFhirPath);
 const INPUT_TYPES = ['integer', 'decimal', 'string', 'text', 'boolean', 'choice', 'date'];
-const LIMITS = [FHIR.constraint, FHIR.minValue, FHIR.maxValue, FHIR.minLength, FHIR.regex];
+const LIMITS = [FHIR.constraint, FHIR.minValue, FHIR.maxValue, FHIR.minLength, FHIR.regex, FHIR.maxDecimalPlaces];
 
 let seed = 7;
 const random = (n) => { seed = (seed * 48271) % 2147483647; return seed % n; };
@@ -37,7 +37,9 @@ function prepare(q) {
   const sheets = toSheets(q, { fhirpath: fp });
   const [head, ...body] = sheets.survey;
   const cell = (row, column) => row[head.indexOf(column)] ?? '';
-  const rows = new Map(body.filter((r) => !/^end /.test(r[0])).map((r) => [cell(r, 'fhir_linkid') || cell(r, 'name'), r]));
+  // a renamed question keeps its linkId in `fhir_linkid`
+  const linkIdOf = (r) => (cell(r, 'fhir_linkid') ? JSON.parse(cell(r, 'fhir_linkid')).id : cell(r, 'name'));
+  const rows = new Map(body.filter((r) => !/^end /.test(r[0])).map((r) => [linkIdOf(r), r]));
   const items = [];
   const walk = (list, parents) => (list || []).forEach((item) => {
     items.push({ item, parents, inRepeat: parents.some((p) => p.repeats) });
