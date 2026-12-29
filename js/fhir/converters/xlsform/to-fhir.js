@@ -8,6 +8,8 @@
 import { VARIABLE_COLUMN } from './variables.js';
 import { inputExpression, EXTERNAL } from './inputs.js';
 import { restoredRules, restoredInitial } from './behaviour.js';
+import { readPresentation, restorePresentation, ITEM_COLUMN } from './presentation.js';
+import { applyOption, mediaColumnOf, restoredAnswers, OPTION_COLUMN, ANSWERS_COLUMN } from './options.js';
 import { KEPT, keptFor, restoreNames, applyWeight, WEIGHT_COLUMN } from './kept.js';
 import { classifyType, isTrue, parseBool, calculatesText, KNOWN_COLUMNS, TODAY, WHOLE_NUMBER, MAX_FIXED_REPEAT } from './types.js';
 import { parseExpr, toEnableWhen, toFhirPath, isExpression, isBoolean, resultType, requiredWhenPath, requiredKey, constraintKey, choiceToggles } from './expr.js';
@@ -66,7 +68,7 @@ function initialFor(type, text) {
 }
 
 const HIDDEN_TYPES = new Set(['string', 'boolean', 'integer', 'decimal', 'date', 'dateTime', 'time', 'url']);
-const OWN_COLUMNS = new Set([...Object.values(KEPT), VARIABLE_COLUMN, 'fhir_type']);
+const OWN_COLUMNS = new Set([...Object.values(KEPT), VARIABLE_COLUMN, ANSWERS_COLUMN, ITEM_COLUMN, 'fhir_type']);
 
 export function toFHIR(parsed, opts = {}) {
   const issues = opts.issues || [];
@@ -87,11 +89,11 @@ export function toFHIR(parsed, opts = {}) {
   }
   const optionsOf = (list) => (lists.get(list) || []).filter((r) => r.name !== '').map((r) => {
     const trs = translationsOf(r, 'label', choices.names, lang);
-    return applyWeight({ valueCoding: { code: r.name, display: pick(r, 'label', lang) || r.name }, ...(trs.length ? { _valueCoding: { _display: { extension: trs.map((x) => translationExt(x.code, x.text)) } } } : {}) }, r[WEIGHT_COLUMN]);
+    return applyOption(applyWeight({ valueCoding: { code: r.name, display: pick(r, 'label', lang) || r.name }, ...(trs.length ? { _valueCoding: { _display: { extension: trs.map((x) => translationExt(x.code, x.text)) } } } : {}) }, r[WEIGHT_COLUMN]), r[OPTION_COLUMN]);
   });
   // choices-sheet columns with no FHIR field (other languages, filters), and lists no question uses, travel in one extension
   const usedLists = new Set();
-  const choiceKnown = new Set(['list_name', 'list name', 'name', 'label', WEIGHT_COLUMN]);
+  const choiceKnown = new Set(['list_name', 'list name', 'name', 'label', WEIGHT_COLUMN, OPTION_COLUMN]);
 
   // question name → FHIR type, so expressions can be read before the question is built
   const types = new Map();
@@ -155,6 +157,7 @@ export function toFHIR(parsed, opts = {}) {
     const label = pick(r, 'label', lang);
     const labelCol = pickCol(r, 'label', lang);
     const item = { linkId: r.name, text: label || r.name, type: c.fhirType || 'group' };
+    const look = readPresentation(r);
     const rules = restoredRules(r[KEPT.constraint], r.constraint); // the builder's own constraints and initial expression, while the cell is unchanged
     const initial = restoredInitial(r, r[KEPT.initial]);
     const hiddenType = c.scalar === 'hidden' && HIDDEN_TYPES.has(r.fhir_type) ? r.fhir_type : null;
@@ -169,7 +172,7 @@ export function toFHIR(parsed, opts = {}) {
       item.item = [];
       if (c.kind === 'begin-repeat') item.repeats = true;
       if (r.fhir_type === 'hidden-group') extensions.push(ext(FHIR.hidden, 'Boolean', true));
-      keep('appearance', r.appearance);
+      keep('appearance', look ? look.own : r.appearance);
       keep('repeat_count', r.repeat_count);
       if (r.read_only && parseBool(r.read_only) !== false) note('warning', r.__row, r.name, `read_only "${r.read_only}" is on a group: it is kept but has no effect here.`);
       if (c.kind === 'begin-repeat' && r.repeat_count) {
@@ -195,7 +198,11 @@ export function toFHIR(parsed, opts = {}) {
       }
     } else {
       if (c.repeats) item.repeats = true;
-      if (c.fhirType === 'choice' || c.fhirType === 'open-choice') {
+      const computedList = restoredAnswers(r[ANSWERS_COLUMN], r.choice_filter);
+      if (computedList) {
+        usedLists.add(c.list);
+        extensions.push({ url: FHIR.answerExpression, valueExpression: { language: computedList.language || 'text/fhirpath', expression: computedList.expression } });
+      } else if (c.fhirType === 'choice' || c.fhirType === 'open-choice') {
         item.answerOption = optionsOf(c.list);
         keep('list', c.list);
         usedLists.add(c.list);
@@ -220,9 +227,9 @@ export function toFHIR(parsed, opts = {}) {
       if (c.scalar === 'acknowledge') item.text = label || r.name;
       if (hiddenType) item.type = hiddenType;
       if (!hiddenType && ['barcode', 'hidden', 'calculate', 'range', 'acknowledge', 'image', 'audio', 'video', 'file', 'int'].includes(c.scalar) || c.fhirType === 'open-choice') keep('type', r.type);
-      keep('appearance', r.appearance);
-      keep('choice_filter', r.choice_filter);
-      if (r.choice_filter && c.list !== undefined && lists.has(c.list)) { // the options a filter offers: answer-option toggles, one per distinct condition
+      keep('appearance', look ? look.own : r.appearance);
+      if (!computedList) keep('choice_filter', r.choice_filter);
+      if (!computedList && r.choice_filter && c.list !== undefined && lists.has(c.list)) { // the options a filter offers: answer-option toggles, one per distinct condition
         const toggles = choiceToggles(r.choice_filter, lists.get(c.list), { typeOf, repeatChain: chains.get(r) });
         if (toggles) {
           for (const { expression, codes } of toggles) {
@@ -403,8 +410,9 @@ export function toFHIR(parsed, opts = {}) {
       if (m && text) keep(base + '_mirror', survey.names?.[m] ?? m);
     }
 
+    if (look) restorePresentation(extensions, look);
     if (extensions.length) item.extension = extensions;
-    if (hint && item.type !== 'display') { // a display item cannot hold a help child: its hint column travels as an extra
+    if (hint && !look?.hint && item.type !== 'display') { // a display item cannot hold a help child: its hint column travels as an extra
       const help = { linkId: helpId(r.name), text: hint, type: 'display', extension: [control('help')], ...(hintTrs.length ? { _text: { extension: hintTrs.map((x) => translationExt(x.code, x.text)) } } : {}) };
       if (item.type === 'group') item.item.unshift(help); else item.item = [help];
     }
@@ -446,7 +454,7 @@ export function toFHIR(parsed, opts = {}) {
     const lc = labelCol.includes('::') ? (choices.names?.[labelCol] ?? labelCol) : undefined; // the text came from a translation column: it goes back there
     const more = Object.create(null);
     for (const [col, v] of Object.entries(r)) {
-      if (col === '__row' || v === '' || choiceKnown.has(col)) continue;
+      if (col === '__row' || v === '' || choiceKnown.has(col) || col === mediaColumnOf(r[OPTION_COLUMN])) continue;
       if (col.startsWith('label::') && isShownColumn(r, col, lang)) continue;
       more[choices.names?.[col] ?? col] = v;
     }

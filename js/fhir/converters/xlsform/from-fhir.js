@@ -8,6 +8,8 @@ import { classifyType, xlsTypeFor, COLUMNS, TODAY, MAX_NAME, fixedRepeatCount } 
 import { relevantFromFhirPath } from './relevant.js';
 import { formulaFromFhirPath } from './formula.js';
 import { variableRows, VARIABLE_COLUMN } from './variables.js';
+import { optionExtras, withPrefix, exclusiveParts, computedChoices, keptAnswers, OPTION_COLUMN, ANSWERS_COLUMN } from './options.js';
+import { writePresentation, ITEM_COLUMN } from './presentation.js';
 import { constraintCell, keptRules, initialCell, hasLimits } from './behaviour.js';
 import { KEPT, keptText, weightCell, WEIGHT_COLUMN } from './kept.js';
 import { getFhirpath } from '../../../core/fhirpath.js';
@@ -61,10 +63,12 @@ function optionOf(o) {
     const name = vc.code || vc.display;
     const tr = translationsIn(o._valueCoding?._display?.extension);
     const weight = weightCell(o);
-    return name ? { name: String(name), label: String(vc.display || vc.code), ...(weight ? { weight } : {}), ...(Object.keys(tr).length ? { tr: { ...tr } } : {}) } : null;
+    const extra = optionExtras(o);
+    return name ? { name: String(name), label: withPrefix(String(vc.display || vc.code), extra.prefix), ...(extra.cell ? { extra } : {}), ...(weight ? { weight } : {}), ...(Object.keys(tr).length ? { tr: { ...tr } } : {}) } : null;
   }
   const v = o.valueString ?? o.valueInteger ?? o.valueDecimal ?? o.valueDate ?? o.valueTime;
-  return v === undefined || v === '' ? null : { name: String(v), label: String(v) };
+  const extra = optionExtras(o);
+  return v === undefined || v === '' ? null : { name: String(v), label: withPrefix(String(v), extra.prefix), ...(extra.cell ? { extra } : {}) };
 }
 
 // (`types` maps a question to { type, repeats, ack })
@@ -127,6 +131,7 @@ function limitsConstraint(item) {
   if (max !== undefined) parts.push(`. <= ${fmt(max)}`);
   const minLength = get(FHIR.minLength)?.valueInteger;
   if (minLength) parts.push(`string-length(.) >= ${minLength}`);
+  parts.push(...exclusiveParts(item));
   if (item.maxLength) parts.push(`string-length(.) <= ${item.maxLength}`);
   const places = get(FHIR.maxDecimalPlaces)?.valueInteger;
   if (places !== undefined && item.type === 'decimal') parts.push(`. = round(., ${places})`);
@@ -368,6 +373,7 @@ export function toSheets(q, opts = {}) {
       if (isHidden(item)) note('warning', item.linkId, `The group "${item.linkId}" is hidden; XLSForm cannot hide a group, so it is exported as a visible one.`);
       if (item.readOnly) note('warning', item.linkId, `The group "${item.linkId}" is read-only; that is not exported.`);
       common();
+      if (writePresentation(item, row, false)) extraCols.add(ITEM_COLUMN);
       rows.push(row);
       for (const c of kids) if (!isHelp(c)) emit(c);
       rows.push(newRow({ type: item.repeats ? 'end repeat' : 'end group', name: item.linkId }));
@@ -379,7 +385,10 @@ export function toSheets(q, opts = {}) {
     const oc = original ? classifyType(original) : null;
     const slider = hasControl(item, 'slider');
     const calc = fhirExt(item, FHIR.calculatedExpression)?.valueExpression?.expression;
-    const options = CHOICE_TYPES.has(item.type) ? choiceOptions(item) : [];
+    const answers = fhirExt(item, FHIR.answerExpression)?.valueExpression;
+    const computedList = answers && CHOICE_TYPES.has(item.type) && !item.answerOption?.length && !item.answerValueSet
+      ? computedChoices(answers, opts.fhirpath ?? getFhirpath(), { typeOf, questions, repeatChain: typeOf(item.linkId)?.chain ?? [], variables: variables.types }) : null;
+    const options = !CHOICE_TYPES.has(item.type) ? [] : computedList ? computedList.options : choiceOptions(item);
     if (CHOICE_TYPES.has(item.type)) {
       const dropped = Math.max(0, (item.answerOption || []).length - options.length);
       if (dropped) note('warning', item.linkId, `${dropped} answer option(s) have no value XLSForm can hold and are not exported.`);
@@ -417,6 +426,10 @@ export function toSheets(q, opts = {}) {
     if (row.choice_filter && madeToggles && stable(togglesOf(item, FHIR.answerOptionsToggleExpression)) !== stable(safeJson(madeToggles, []).map(({ expression, codes }) => ({ expression, codes })))) {
       note('warning', item.linkId, `The answer-option toggles of "${item.linkId}" were changed after the import, so its choice_filter is not exported.`);
       row.choice_filter = '';
+    }
+    if (computedList) {
+      row.choice_filter = computedList.filter;
+      row[ANSWERS_COLUMN] = keptAnswers(computedList.filter, answers); extraCols.add(ANSWERS_COLUMN);
     }
     row.parameters = parametersFor(item, row.type);
     if (item.readOnly && row.type !== 'calculate') row.read_only = 'yes';
@@ -529,6 +542,7 @@ export function toSheets(q, opts = {}) {
       row.label = item.linkId;
       note('warning', item.linkId, `"${item.linkId}" has no text; XLSForm needs one, so its name is written as the label.`);
     }
+    if (writePresentation(item, row, !row.hint && !Object.keys(row).some((c) => c.startsWith('hint')))) extraCols.add(ITEM_COLUMN);
     rows.push(row);
     // a question nested under a question has no XLSForm form: it follows its parent as a sibling
     for (const c of kids) if (!isHelp(c)) { note('warning', c.linkId, `"${c.linkId}" is nested under the question "${item.linkId}"; XLSForm cannot nest it, so it is exported right after.`); emit(c); }
@@ -601,6 +615,7 @@ export function toSheets(q, opts = {}) {
         if (!seen.has(code) && !present.has(code) && more[col] === undefined && safeCol(col)) more[col] = text;
       }
       if (o.weight) more[WEIGHT_COLUMN] = o.weight; else delete more[WEIGHT_COLUMN];
+      if (o.extra) { more[OPTION_COLUMN] = o.extra.cell; if (o.extra.media) more[o.extra.media.col] = o.extra.media.url; } else delete more[OPTION_COLUMN];
       for (const k of Object.keys(more)) choiceExtraCols.add(k);
       // the label returns to the translation column it came from, else (a new option) to the sheet's translation column
       const target = safeCol(e.lc) || safeCol(headers.choices_label) || 'label';
