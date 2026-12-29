@@ -129,7 +129,7 @@ export function limitError(node, value) {
 
 // Whether a question says something to an "any item" group: an empty optional one must not stand in for the others.
 export function saysSomething(node, store, path) {
-  if (isMandatory(node) || node.constraint?.length || (node.itemType === 'checkbox' && node._calculatedExpr)) return true;
+  if (isMandatory(node) || (node.itemType === 'checkbox' && node._calculatedExpr)) return true;
   const at = (id) => (path?.length ? store.get(id, path) : store.get(id));
   return Array.from({ length: (Number(at(node.id + '$$n')) || 0) + 1 }, (_, i) => at(i ? node.id + '$$' + i : node.id))
     .some((v) => v !== undefined && v !== null && v !== '');

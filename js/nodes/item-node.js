@@ -379,7 +379,7 @@ export class ItemNode extends BaseNode {
     vb.dataset.testid = 'preview-readonly-value';
     vb.textContent = this._answersText(values, rc);
     row.appendChild(vb);
-    addLimitNote(this, row, () => values, { required: true });
+    addLimitNote(this, row, () => values, { required: !res.hidden });
   }
 
   // Every answer of the question where it is being rendered, one per repeat row.
@@ -453,7 +453,7 @@ export class ItemNode extends BaseNode {
       this._attachCalcExplain(badge, rc);
     }
     row.appendChild(badge);
-    const paintNote = this._readOnly ? null : addLimitNote(this, row, () => current); // its own readOnly is not judged
+    const paintNote = this._readOnly ? null : addLimitNote(this, row, () => current, { required: !res?.hidden }); // its own readOnly is not judged
     // Called on REFRESH_CALC_BADGES without a full DOM rebuild.
     this._addCalcRefresher(badge, rc, (values) => {
       paint(values);

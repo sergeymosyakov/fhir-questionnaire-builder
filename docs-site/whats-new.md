@@ -5,11 +5,11 @@ Notable new features and fixes, newest first. Small changes are not listed.
 ## 30 December 2026
 
 - **Groups can be made read-only in the builder** (States → Read-only).
-- **A locked value says why it fails**: a broken limit, length or pattern, or a required answer that is missing.
+- A locked value that breaks a limit, length or pattern, or is required and empty, now says so.
 - In an **any item** group, an optional question left empty no longer counts as the item that passes.
-- **"Check my form" is closer to what a person can answer**: a read-only question keeps its starting value, and the dates your rules and formulas name are tried.
-- A score no longer fails when an option has no weight, in a question that weighs its other options.
-- A date and time limit with a time zone is compared with your answer as your local time.
+- **"Check my form" is closer to what a person can answer**: a read-only question keeps its starting value, and the dates your Show When rules and calculations name are tried.
+- When a score cannot be computed because an option has no weight, the message now says so.
+- When only one of a date-time answer and its limit names a time zone, the other is read as your local time.
 
 ## 29 December 2026
 

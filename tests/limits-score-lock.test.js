@@ -434,27 +434,34 @@ describe('an "any item" group', () => {
   });
 });
 
-describe('scores without a stated weight', () => {
-  const weigh = (code, value) => ({ valueCoding: { system: 'urn:s', code }, ...(value === undefined ? {} : { extension: [{ url: HL7 + 'itemWeight', valueDecimal: value }] }) });
-  const scored = { linkId: 's', type: 'choice', answerOption: [weigh('a', 3), weigh('skip')] };
-  const sum = calc('t', 'decimal', "%resource.item.answer.value.ofType(Coding).weight().sum()");
-
-  it('counts an option without a weight as none, where the question weighs its own options', async () => {
-    const { load, answer } = await mount(Q([scored, { ...scored, linkId: 's2' }, sum]));
-    const pick = (code) => ({ valueCoding: { system: 'urn:s', code } });
-    await load([answered('s', pick('a')), answered('s2', pick('skip'))]);
-    expect(answer('t')?.valueDecimal).toBe(3);
+describe('a score that cannot be computed', () => {
+  it('says which option needs a weight', async () => {
+    const weigh = (code, value) => ({ valueCoding: { system: 'urn:s', code }, ...(value === undefined ? {} : { extension: [{ url: HL7 + 'itemWeight', valueDecimal: value }] }) });
+    const scored = { linkId: 's', type: 'choice', answerOption: [weigh('a', 3), weigh('skip')] };
+    const { load, row } = await mount(Q([scored, calc('t', 'decimal', "%resource.item.answer.value.ofType(Coding).weight().sum()")]));
+    await load([answered('s', { valueCoding: { system: 'urn:s', code: 'skip' } })]);
+    expect(row('t').innerHTML).toContain('give that option a weight');
   });
+});
 
-  it('adds nothing for a form whose weights may live on a server', async () => {
-    const { withOwnScores } = await import('../js/fhir/own-scores.js');
-    const options = [weigh('a', 3)];
-    expect(withOwnScores(Q([{ ...scored, answerOption: options }])).contained.map((r) => r.url)).toEqual(['urn:s']);
-    const elsewhere = { linkId: 'x', type: 'choice', answerValueSet: 'http://example.org/vs' };
-    const plain = { linkId: 'y', type: 'choice', answerOption: [{ valueCoding: { system: 'urn:s', code: 'z' } }] };
-    for (const other of [elsewhere, plain]) {
-      const q = Q([{ ...scored, answerOption: options }, other]);
-      expect(withOwnScores(q)).toBe(q);
-    }
+describe('an empty optional question with a rule of its own', () => {
+  it('does not pass an "any item" group for one that fails', async () => {
+    const limit = { linkId: 'a', type: 'date', extension: [{ url: HL7 + 'maxValue', valueDate: '2020-12-31' }] };
+    const ruled = { linkId: 'b', type: 'string', extension: [{ url: HL7 + 'questionnaire-constraint', extension: [{ url: 'key', valueId: 'k' }, { url: 'severity', valueCode: 'error' }, { url: 'expression', valueString: 'true' }] }] };
+    const anyOf = { url: HL7 + 'questionnaire-constraint', extension: [{ url: 'key', valueId: ITLH_KEY_GROUP_OR }] };
+    const { load, row } = await mount(Q([group('g', [limit, ruled], { extension: [anyOf] })]));
+    await load([{ linkId: 'g', item: [answered('a', { valueDate: '2030-01-01' })] }]);
+    expect(row('g').querySelector('.icon-fail')).not.toBeNull();
+  });
+});
+
+describe('the note under a locked value', () => {
+  it('is for a missing row too, and not for a hidden question', async () => {
+    const hidden = { url: HL7 + 'questionnaire-hidden', valueBoolean: true };
+    const items = [{ linkId: 'r', type: 'string', required: true, repeats: true }, { linkId: 'h', type: 'string', required: true, extension: [hidden] }];
+    const { load, row } = await mount(Q([group('g', items, { readOnly: true })]));
+    await load([{ linkId: 'g', item: [answered('r', { valueString: '' }, { valueString: 'y' })] }]);
+    const note = (id) => row(id).querySelector('[data-testid="limit-err"]')?.textContent ?? '';
+    expect([note('r'), note('h')]).toEqual(['Required, but no value', '']);
   });
 });

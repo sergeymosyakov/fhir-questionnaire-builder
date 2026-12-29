@@ -87,10 +87,12 @@ function addNamedDates(tree, inputs) {
   for (const input of dates) {
     for (const [question, text] of named) {
       if ((question && question !== input.id) || !/^\d{4}-\d{2}-\d{2}/.test(text ?? '')) continue;
+      const at = Date.parse(text.slice(0, 10));
+      if (!Number.isFinite(at)) continue; // not a date at all, such as month 13
       for (const shift of [-1, 0, 1]) {
-        const day = new Date(Date.parse(text.slice(0, 10)) + shift * 86_400_000).toISOString().slice(0, 10);
+        const day = new Date(at + shift * 86_400_000).toISOString().slice(0, 10);
         const value = input.timed ? `${day}T12:00:00` : day;
-        if (input.allows(value) && !input.values.includes(value)) input.values.push(value);
+        if (input.allows(value) && !input.values.includes(value) && !input.named.includes(value)) input.named.push(value);
       }
     }
   }

@@ -4,7 +4,8 @@ import { limitError, hasValueRule, isMandatory } from '../fhir/form-checks.js';
 /** Appends the message for the answers `read()` gives; returns what repaints it. `required` also reports a missing value. */
 export function addLimitNote(node, parent, read, { required = false } = {}) {
   const missing = required && isMandatory(node);
-  if (!hasValueRule(node) && !missing && node.itemType !== 'url') return () => {};
+  const limited = (hasValueRule(node) && node.itemType !== 'quantity') || node.itemType === 'url';
+  if (!limited && !missing) return () => {};
   const msg = document.createElement('span');
   msg.className = 'ctrl-err ctrl-err--ml';
   msg.dataset.testid = /^(date|dateTime|time)$/.test(node.itemType) ? 'temporal-err' : 'limit-err';
@@ -12,7 +13,7 @@ export function addLimitNote(node, parent, read, { required = false } = {}) {
   msg.setAttribute('aria-live', 'assertive');
   const paint = () => {
     const values = read();
-    const empty = values.every((v) => v === undefined || v === null || v === '');
+    const empty = values.some((v) => v === undefined || v === null || v === '');
     const text = (missing && empty ? 'Required, but no value' : values.map((v) => limitError(node, v)).find(Boolean)) ?? '';
     msg.textContent = text;
     msg.style.display = text ? 'inline' : 'none';

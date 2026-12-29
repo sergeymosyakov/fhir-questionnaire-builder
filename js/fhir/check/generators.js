@@ -28,7 +28,7 @@ export function collectInputs(nodes, inGroup = false, out = [], locked = false) 
 // A read-only question with a fixed starting value only ever has that one; without it the system fills it, with anything.
 function pinned(n, input) {
   const start = n._initialValue ?? n._initialValues?.[0];
-  if (start === undefined || n._initialExpression) return input;
+  if (start === undefined || n._initialExpr || n.repeats) return input; // a scenario holds one answer per question
   const value = initialAnswerValue(n, start);
   return { ...input, values: [value], lo: value, hi: value, sampled: false, fixed: true };
 }
@@ -63,7 +63,7 @@ function inputOf(n) {
     const exact = (raw) => (n.itemType === 'dateTime' && raw?.valueDateTime?.includes('T') ? [raw.valueDateTime] : []); // noon alone misses the hours at a limit
     const values = n.itemType === 'date' ? days : [...new Set([...exact(n._minValueRaw), ...days.map(moment), ...exact(n._maxValueRaw)])];
     const allows = (value) => !temporalLimitError(n, value);
-    return { id: n.id, kind: 'date', values, lo: values[0], hi: values[values.length - 1], sampled: !(min && max), timed: n.itemType === 'dateTime', allows };
+    return { id: n.id, kind: 'date', values, lo: values[0], hi: values[values.length - 1], sampled: !(min && max), timed: n.itemType === 'dateTime', allows, named: [] };
   }
   if (NUMBER.has(n.itemType)) { // without limits: positive numbers 1-100, a spread rather than a guess at a realistic range
     const given = (v) => Number.isFinite(v);
@@ -109,6 +109,9 @@ export function buildScenarios(inputs, cap = Math.min(MAX_SCENARIOS, Math.max(MI
   }
   const kept = out.slice(0, cap);
   kept.truncated = out.length > cap; // a very large form: later combinations were left out
+  for (const input of free) { // the dates the form names come on top of the plan, so they push nothing out of it
+    for (const v of input.named ?? []) for (const side of ['lo', 'hi']) kept.push({ ...fill((i) => i[side]), ...fixed, [input.id]: v });
+  }
   if (withRandom) kept.push(...randomSets(free).map((set) => ({ ...set, ...fixed }))); // only when a calculation reads a number tried without its own limits
   return kept;
 }

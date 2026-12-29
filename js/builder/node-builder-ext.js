@@ -357,7 +357,7 @@ ItemNode.prototype.buildBuilder = function () {
 
   const statesLink = node._makeActionLink('States', 'states', {
     title: 'Item / group states',
-    body:  'Required \u2014 must be answered to pass validation.\nRead-only \u2014 value set programmatically, not editable (items only).\nHidden \u2014 excluded from patient view; participates in logic.',
+    body:  'Required \u2014 must be answered to pass validation.\nRead-only \u2014 value set programmatically, not editable; on a group, everything in it.\nHidden \u2014 excluded from patient view; participates in logic.',
     fhir:  'item.required / item.readOnly / questionnaire-hidden',
     spec:  'R4 \u00B7 SDC',
   }, actions);

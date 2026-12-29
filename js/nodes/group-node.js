@@ -54,7 +54,7 @@ export class GroupNode extends BaseNode {
   _verdict(rc, relevant, itemOk) {
     if (this.logicWithParent !== 'OR') return relevant.every(itemOk);
     const said = relevant.filter((k) => rc.saysSomething(k.node, k.path));
-    return !said.length || said.some(itemOk);
+    return said.length ? said.some(itemOk) : relevant.every(itemOk); // nothing said: a rule that fails on empty still fails
   }
 
   // The answerable questions under this group among evaluation results.

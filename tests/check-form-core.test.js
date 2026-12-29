@@ -27,7 +27,7 @@ describe('a read-only question in "Check my form"', () => {
   });
 
   it('is varied when the system fills it', () => {
-    for (const node of [locked(), locked({ _initialValue: 4, _initialExpression: '1 + 1' })]) {
+    for (const node of [locked(), locked({ _initialValue: 4, _initialExpr: '1 + 1' }), locked({ _initialValue: 4, repeats: true })]) {
       expect(collectInputs([node])[0].values.length).toBeGreaterThan(1);
     }
   });
@@ -39,6 +39,15 @@ describe('dates the form names', () => {
   it('are tried with the days beside them', async () => {
     const { calcs } = await run([{ ...d }, calc('c', `iif(${ref('d', 'valueDate')} >= @2020-03-01 and ${ref('d', 'valueDate')} <= @2020-03-02, 'Spring', 'Other')`)]);
     expect(calcs[0].status).toBe('ok');
+  });
+
+  it('push nothing out of the planned answer sets, and a date that is none is left alone', async () => {
+    const yn = (id) => ({ id, type: 'item', itemType: 'checkbox', children: [] });
+    const days = Array.from({ length: 12 }, (_, k) => ({ ...d, id: `d${k}` }));
+    const q = { id: 'q', type: 'item', itemType: 'text', enableWhen: [{ question: 'y', operator: '=', answerBoolean: true }, { question: 'z', operator: '=', answerBoolean: false }], children: [] };
+    const named = calc('c', `iif(${ref('d0', 'valueDate')} > @2020-13-01, 'a', iif(${ref('d0', 'valueDate')} > @2020-03-01, 'b', iif(${ref('d1', 'valueDate')} > @2020-04-01, 'c', iif(${ref('d2', 'valueDate')} > @2020-05-01, 'd', iif(${ref('d3', 'valueDate')} > @2020-06-01, 'e', 'f')))))`);
+    const { unshown, truncated } = await run([...days, yn('y'), yn('z'), q, named]);
+    expect([unshown, truncated]).toEqual([[], false]);
   });
 
   it('show a question whose rule names a day inside the limits', async () => {
