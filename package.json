@@ -30,12 +30,12 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.66.1",
-    "@supabase/supabase-js": "^2.120.0",
+    "@supabase/supabase-js": "^2.121.0",
     "@vitest/coverage-v8": "^5.1.2",
     "buffer": "^6.0.3",
     "cql-exec-fhir": "^2.2.0",
     "cql-execution": "^3.3.2",
-    "dompurify": "^3.5.1",
+    "dompurify": "^3.5.2",
     "esbuild": "^0.28.2",
     "eslint": "^10.17.0",
     "events": "^3.3.0",
@@ -44,7 +44,7 @@
     "fhirpath": "^6.0.0",
     "globals": "^17.15.0",
     "jsdom": "^31.3.0",
-    "marked": "^18.4.1",
+    "marked": "^18.4.2",
     "serve": "^14.2.8",
     "vitest": "^5.1.0"
   },
