@@ -208,11 +208,11 @@ export class GroupNode extends BaseNode {
     // questionnaire-itemControl gtable — render as table (takes priority over repeats,
     // because GTableRenderer handles repeating rows itself when group.repeats is true)
     if (this._itemControl === 'gtable') {
-      new GTableRenderer(this).render(target, rc, rc.instancePath || []);
+      new GTableRenderer(this).render(target, rc, rc.instancePath || [], !!res.locked);
       return;
     }
 
-    if (this.repeats) { this._renderInstances(target, rc); return; }
+    if (this.repeats) { this._renderInstances(target, rc, !!res.locked); return; }
 
     const nested = document.createElement('div');
     nested.className = 'preview-nested';
@@ -222,7 +222,7 @@ export class GroupNode extends BaseNode {
 
   // Repeating group: render N instance blocks, each evaluated & rendered with its
   // own instance path so values / enableWhen / validation are scoped per entry.
-  _renderInstances(target, rc) {
+  _renderInstances(target, rc, locked = false) {
     const parentPath = rc.instancePath || [];
     pruneEntryIcons(rc, this.id, parentPath);
     const limits = rc.occursOf(this, parentPath);
@@ -240,7 +240,7 @@ export class GroupNode extends BaseNode {
       const block = document.createElement('div');
       block.className = 'rg-inst';
 
-      if (count > min) {
+      if (count > min && !locked) {
         const rm = document.createElement('button');
         rm.type = 'button';
         rm.className = 'repeat-remove-btn rg-del';
@@ -255,7 +255,7 @@ export class GroupNode extends BaseNode {
 
       try {
         rc.instancePath = instPath;
-        const instResults = rc.evalChildren(this.children, instPath);
+        const instResults = rc.evalChildren(this.children, instPath, locked);
         rc.resultMap = new Map(instResults.map(r => [r.node.id, r]));
         rc.visible   = instResults;
         this._appendChildRows(block, rc);
@@ -278,7 +278,7 @@ export class GroupNode extends BaseNode {
       add.dataset.tipTitle = 'Maximum ' + max + ' entr' + (max === 1 ? 'y' : 'ies') + ' reached';
     }
     add.onclick = () => { if (!atMax) { rc.addInstance(this.id, parentPath); BaseNode.notifyChanged(rc.bus); } };
-    wrap.appendChild(add);
+    if (!locked) wrap.appendChild(add);
 
     target.appendChild(wrap);
   }

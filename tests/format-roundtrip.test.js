@@ -32,7 +32,7 @@ function switchedOff(widget) {
   const ctx = settleEnablement(questDoc.tree, answerStore, {
     fp,
     response: (path) => entryQR(questDoc.rawFhir, values, resolve, path),
-    variables: (qr) => withWhole(buildVarEnv(questDoc.variables, qr, fp), qr),
+    variables: (qr) => withWhole(buildVarEnv(questDoc.variables, qr, fp, questDoc.rawFhir), qr),
   });
   return [...ctx.off];
 }

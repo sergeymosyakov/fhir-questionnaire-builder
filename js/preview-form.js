@@ -7,7 +7,7 @@ import { GroupNode } from './nodes/group-node.js';
 import { _evalAnswerOpts, keepOffered } from './nodes/choice-helpers.js';
 import { AppEvents, EventState } from './events.js';
 import { highlightJson } from './utils.js';
-import { evaluateNode, occursOf, pruneDisabled, settleEnablement, hasConditions, offSignature, answersRead } from './eval.js';
+import { evaluateNode, locksNow, occursOf, pruneDisabled, settleEnablement, hasConditions, offSignature, answersRead } from './eval.js';
 import { buildQR } from './fhir/qr-builder.js';
 import { evalCalcNodes, buildVarEnv, evalInitialExprNodes, buildCalcCache, entryQR, answersSnapshot, withWhole } from './fhir/calc.js';
 import { buildFHIRObject } from './fhir/export.js';
@@ -140,9 +140,9 @@ export class PreviewForm {
       _rc.addInstance     = (id, p) => { this._entryChanges++; return answerStore.addInstance(id, p); };
       _rc.removeInstance  = (id, i, p) => { this._entryChanges++; answerStore.removeInstance(id, i, p); };
       _rc.occursOf        = (node, p) => occursOf(node, _rc.ctx, p);
-      _rc.evalChildren    = (children, p) => {
+      _rc.evalChildren    = (children, p, locked) => {
         const r = [];
-        for (const ch of children) evaluateNode(ch, _rc.ctx, r, false, p);
+        for (const ch of children) evaluateNode(ch, _rc.ctx, r, false, p, locked);
         for (const e of r) e.path = p; // the entry each result belongs to, for per-entry constraints
         return r;
       };
@@ -229,6 +229,9 @@ export class PreviewForm {
    *  dereferenced; this just cancels the debounced render timer. */
   destroy() {
     clearTimeout(this._renderTimer);
+    this._destroyed = true;
+    this._renderVersion += 1; // a render under way stops at its next step
+    this._progress.hide();
   }
 
   mount() {
@@ -283,30 +286,31 @@ export class PreviewForm {
   async _reinitForm({ silent = false } = {}) {
     if (!fhirpath) return;
     const progress = this._progress;
+    const say = (msg) => { if (!silent && !this._destroyed) progress.show(msg); };
     // Questionnaire structure changed — all cached state is stale.
     this._calcCache      = null;
     this._pendingCtx     = null;
     this._invalidateRenderCaches();
-    if (!silent) progress.show('Building questionnaire response\u2026');
+    say('Building questionnaire response\u2026');
     await _yield();
     const base = { resourceType: 'Questionnaire', item: [] };
     const qr = buildQR(base, this._answerStore.toValueMap(), this._answerStore.codingResolver(this._tree));
-    if (!silent) progress.show('Evaluating variables…');
-    await _yield();
-    const envVars = withWhole(buildVarEnv(this._questVariables, qr, fhirpath), qr);
-    if (!silent) progress.show('Evaluating CQL expressions…');
+    say('Evaluating variables…');
     await _yield();
     const questJson = buildFHIRObject(this._session.questDoc);
+    const envVars = withWhole(buildVarEnv(this._questVariables, qr, fhirpath, questJson), qr);
+    say('Evaluating CQL expressions…');
+    await _yield();
     const initErrors = new Map();
     const cqlValues = await resolveCqlInitialValues(questJson, this._tree, envVars, initErrors);
-    if (!silent) progress.show('Applying initial values…');
+    say('Applying initial values…');
     await _yield();
     const initMap = this._answerStore.toValueMap();
     evalInitialExprNodes(this._tree, qr, fhirpath, initMap, envVars, cqlValues, initErrors, this._initWritten);
     this._initErrors = initErrors;
     this._answerStore.merge(initMap);
     this._initialised = true;
-    if (!silent) progress.show('Refreshing preview\u2026');
+    say('Refreshing preview\u2026');
     await _yield();
     this._invalidateRenderCaches(); // a render started meanwhile holds controls without these values
     this._asyncRender(++this._renderVersion);
@@ -385,6 +389,7 @@ export class PreviewForm {
     const _rc = this._rc;
     for (const r of results) {
       if (!r.visible) continue;
+      if (this._previewMode === 'patient' && r.node.type === 'item') r.node._previewEl?.classList.toggle('lform-item--invalid', !_rc.calcFormOk(r.node));
       const iconEl = r.node._iconEl;
       if (!iconEl || !document.contains(iconEl)) continue;
       const { displayOk } = r.node._evalCondition?.(r, _rc) ?? { displayOk: true };
@@ -414,22 +419,24 @@ export class PreviewForm {
   }
 
   // An answer that a toggle no longer offers (the region changed, so the town is gone) is dropped, as XLSForm does; true when one was. Questions inside repeats are left alone.
-  _dropHiddenAnswers() {
+  _dropHiddenAnswers(ctx) {
     if (this._initialised === false) return false; // toggles would judge answers against values not filled yet
     let dropped = false;
-    const walk = (nodes) => {
+    const walk = (nodes, locked) => {
       for (const n of nodes) {
+        // a locked question keeps its answer: it could not be given again
+        const lockedHere = locked || locksNow(n, ctx);
         // only a question whose options are its own list: an external value set may not be expanded yet, an expression or a calculation may give the value back
-        const own = !n._answerExpression && !n._candidateExpression && !n._calculatedExpr && !n._readOnly && !(n._answerValueSet && !n._answerValueSet.startsWith('#'));
+        const own = !n._answerExpression && !n._candidateExpression && !n._calculatedExpr && !lockedHere && !(n._answerValueSet && !n._answerValueSet.startsWith('#'));
         if (own && n._optionToggles?.length && n.type === 'item') {
           const value = this._answerStore.get(n.id);
           const kept = keepOffered(n, value, _evalAnswerOpts(n, this._lastCtx, this._lastCtx.qr));
           if (kept !== value) { if (kept === undefined) this._answerStore.remove(n.id); else this._answerStore.set(n.id, kept); dropped = true; }
         }
-        if (n.children?.length && !n.repeats) walk(n.children);
+        if (n.children?.length && !n.repeats) walk(n.children, n.type === 'group' ? lockedHere : locked);
       }
     };
-    walk(this._tree);
+    walk(this._tree, false);
     return dropped;
   }
 
@@ -443,7 +450,7 @@ export class PreviewForm {
         return settleEnablement(this._tree, this._answerStore, {
           fp: fhirpath,
           response: (path) => entryQR(base, values, resolve, path),
-          variables: (q) => withWhole(buildVarEnv(this._questVariables, q, fhirpath), q),
+          variables: (q) => withWhole(buildVarEnv(this._questVariables, q, fhirpath, base), q),
         });
       };
       const enabled = settle();
@@ -472,7 +479,7 @@ export class PreviewForm {
       ctx.entryChanges = this._entryChanges;
       // a calculated value may switch questions on or off: then this pass read the wrong answers
       const moved = !!asRead && JSON.stringify(this._answerStore.toValueMap()) !== asRead && offSignature(settle()) !== offSignature(enabled);
-      if (depth < 3 && (moved || this._dropHiddenAnswers())) return this._reCalc(depth + 1); // calculate again
+      if (depth < 3 && (moved || this._dropHiddenAnswers(ctx))) return this._reCalc(depth + 1); // calculate again
       this._pendingCtx = ctx;
       return ctx;
     }
@@ -542,6 +549,7 @@ export class PreviewForm {
   }
 
   async _asyncRender(version) {
+    if (this._destroyed) return;
     try { await this._renderAsync(version); } catch (err) { this._progress.hide(); console.error(err); this._notify.error(`The preview could not be rendered: ${err.message}`); }
   }
 

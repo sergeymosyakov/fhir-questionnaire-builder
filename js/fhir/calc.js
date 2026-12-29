@@ -9,8 +9,8 @@ import { joinCodes } from './checklist-codec.js';
 
 // Pre-compute questionnaire-level SDC variables into an environment object.
 // Variables are evaluated in order; later ones may reference earlier ones via %name.
-export function buildVarEnv(variables, qr, fp) {
-  const env = {};
+export function buildVarEnv(variables, qr, fp, questionnaire) {
+  const env = questionnaire ? { questionnaire } : {}; // %questionnaire: weight() and ordinal() look the scores up in it
   for (const v of variables) {
     if (!v.name || !v.expression) continue;
     try {

@@ -29,7 +29,7 @@ export class GTableRenderer {
    * @param {object}      rc       render context from preview-form.js
    * @param {Array}       [instancePath=[]]  parent instance path (for nested groups)
    */
-  render(target, rc, instancePath = []) {
+  render(target, rc, instancePath = [], locked = false) {
     const group = this._group;
 
     const table = document.createElement('table');
@@ -62,7 +62,7 @@ export class GTableRenderer {
       if (!isPatient) {
         const indRow = document.createElement('div');
         indRow.className = 'gtable-th-indicators';
-        this._buildColIndicators(indRow, ch, rc);
+        this._buildColIndicators(indRow, ch, rc, locked);
         if (indRow.childElementCount > 0) th.appendChild(indRow);
       }
 
@@ -79,7 +79,7 @@ export class GTableRenderer {
     const tbody = table.createTBody();
 
     if (group.repeats) {
-      this._renderRepeatingRows(tbody, rc, instancePath);
+      this._renderRepeatingRows(tbody, rc, instancePath, locked);
     } else {
       // Non-repeating gtable: single row (uses current rc.resultMap)
       const tr = tbody.insertRow();
@@ -111,7 +111,7 @@ export class GTableRenderer {
         if (!atMax) { rc.addInstance(group.id, instancePath); BaseNode.notifyChanged(rc.bus); }
       });
 
-      footTd.appendChild(addBtn);
+      if (!locked) footTd.appendChild(addBtn);
       footTr.appendChild(footTd);
     }
 
@@ -123,7 +123,7 @@ export class GTableRenderer {
   }
 
   // ── Repeating rows: one <tr> per instance ────────────────────────────────
-  _renderRepeatingRows(tbody, rc, instancePath) {
+  _renderRepeatingRows(tbody, rc, instancePath, locked) {
     const group = this._group;
     pruneEntryIcons(rc, group.id, instancePath);
     const limits = rc.occursOf(group, instancePath);
@@ -138,7 +138,7 @@ export class GTableRenderer {
       const instPath   = [...instancePath, { id: group.id, idx: i }];
       try { // a throwing cell must not leave the context in this row's scope
       rc.instancePath  = instPath;
-      const instResults = rc.evalChildren(group.children, instPath);
+      const instResults = rc.evalChildren(group.children, instPath, locked);
       rc.resultMap = new Map(instResults.map(r => [r.node.id, r]));
       rc.visible   = instResults;
 
@@ -148,7 +148,7 @@ export class GTableRenderer {
       // Remove button (only when we have more than the minimum)
       const actionTd = document.createElement('td');
       actionTd.className = 'gtable-td-action';
-      if (count > min) {
+      if (count > min && !locked) {
         const rm = document.createElement('button');
         rm.type           = 'button';
         rm.className      = 'repeat-remove-btn gtable-rm-btn';
@@ -197,7 +197,7 @@ export class GTableRenderer {
   // Shows small icon badges in the column <th> for properties that are the same
   // for every row: enableWhen condition, readOnly, calculatedExpression,
   // constraint, support links.
-  _buildColIndicators(th, ch, rc) {
+  _buildColIndicators(th, ch, rc, locked) {
     // enableWhen / enableWhenExpression → 👁️
     const expression = visibilityExpression(ch);
     if (ch.enableWhen?.length || expression) {
@@ -213,14 +213,14 @@ export class GTableRenderer {
     }
 
     // readOnly → 🔒
-    if (ch._readOnly && !ch._calculatedExpr) {
+    if ((ch._readOnly || locked) && !ch._calculatedExpr) {
       const ind = document.createElement('span');
       ind.className    = 'gtable-col-ind';
       ind.textContent  = '🔒';
       ind.dataset.tipTitle = 'Read-only column';
-      ind.dataset.tipBody  = 'Values in this column are read-only (item.readOnly).';
+      ind.dataset.tipBody  = ch._readOnly ? 'Values in this column are read-only (item.readOnly).' : 'Values in this column are read-only: the group is read-only.';
       ind.dataset.tipFhir  = 'Questionnaire.item.readOnly';
-      ind.dataset.tipSpec  = 'R4';
+      ind.dataset.tipSpec  = ch._readOnly ? 'R4' : 'R5';
       th.appendChild(ind);
     }
 

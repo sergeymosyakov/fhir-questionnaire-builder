@@ -259,6 +259,11 @@
     "xlsform": "same",
     "odm": "differs, reported"
   },
+  "calculation/score by option weights": {
+    "redcap": "differs, reported",
+    "xlsform": "same",
+    "odm": "differs, reported"
+  },
   "calculation/a date ten days later": {
     "redcap": "differs, reported",
     "xlsform": "same",
@@ -319,6 +324,11 @@
     "xlsform": "same",
     "odm": "same"
   },
+  "check/date range": {
+    "redcap": "same",
+    "xlsform": "same",
+    "odm": "same"
+  },
   "check/maximum length": {
     "redcap": "same",
     "xlsform": "same",
@@ -362,6 +372,11 @@
   "access/read only choice": {
     "redcap": "same",
     "xlsform": "same",
+    "odm": "differs, reported"
+  },
+  "access/read only group": {
+    "redcap": "differs, reported",
+    "xlsform": "differs, reported",
     "odm": "differs, reported"
   },
   "access/hidden question": {

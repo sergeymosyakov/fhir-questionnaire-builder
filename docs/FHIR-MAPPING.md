@@ -236,8 +236,8 @@ Stored in `questDoc.meta` (`js/fhir/quest-document.js`). Populated on import, wr
 | `_minLength` | core ext `http://hl7.org/fhir/StructureDefinition/minLength` (`valueInteger`) | imported → `node._minLength`; exported back when set; `minlength` HTML attribute enforced in preview; inline error `Min N chars` shown on blur when value is non-empty but shorter than limit; clears when value reaches the limit |
 | `_maxFileSizeMB` | `questionnaire-maxSize` ext `http://hl7.org/fhir/StructureDefinition/maxSize` (`valueDecimal`) | imported → `node._maxFileSizeMB`; exported back when set; attachment items only; validated on file selection — error tag shown when file exceeds limit; `calcFormOk` returns `false`; hint shown below file button; editable in Answer Type modal |
 | `_mimeTypes` | `http://hl7.org/fhir/StructureDefinition/mimeType` (`valueCode`, 0..*) | imported → `node._mimeTypes` string array; exported as one extension entry per MIME type; sets `accept` attribute on file input; hint shown below file button; editable in Answer Type modal (comma-separated) |
-| `_minValue` | `questionnaire-minValue` ext (`valueDecimal` or `valueInteger`) | imported/exported for `integer`/`decimal` items (`valueDecimal` vs `valueInteger` is remembered in `_minValueType`); date/dateTime/time bounds are kept apart in `_minValueRaw`; min HTML attribute set on input; error shown in preview when violated |
-| `_maxValue` | `questionnaire-maxValue` ext (`valueDecimal` or `valueInteger`) | imported/exported for `integer`/`decimal` items (`valueDecimal` vs `valueInteger` is remembered in `_maxValueType`); date/dateTime/time bounds are kept apart in `_maxValueRaw`; max HTML attribute set on input; error shown in preview when violated |
+| `_minValue` | `questionnaire-minValue` ext (`valueDecimal` or `valueInteger`) | imported/exported for `integer`/`decimal` items (`valueDecimal` vs `valueInteger` is remembered in `_minValueType`); date/dateTime/time bounds are kept apart in `_minValueRaw`; min HTML attribute set on number inputs; error shown in preview when violated (date/dateTime/time: compared at the precision both values have, two zoned dateTimes as instants) |
+| `_maxValue` | `questionnaire-maxValue` ext (`valueDecimal` or `valueInteger`) | imported/exported for `integer`/`decimal` items (`valueDecimal` vs `valueInteger` is remembered in `_maxValueType`); date/dateTime/time bounds are kept apart in `_maxValueRaw`; max HTML attribute set on number inputs; error shown in preview when violated (date/dateTime/time as for the minimum) |
 | `_optionOrdinals` | `ordinalValue` ext on `answerOption[].extension` (primary) or `valueCoding.extension` (fallback) | map of option code → numeric score; shown as `(N)` badge in radio/select; editable in Answer Type modal (`code=Label=score` format); exported to `answerOption.extension` |
 | `_optionSystems` | `answerOption[].valueCoding.system` | map of option code → system URI (e.g. `http://loinc.org`); optional per-option; editable in Answer Type modal **System** column; exported as `valueCoding.system` in the simple options path; preserved from `_rawAnswerOptions.valueCoding.system` in the raw path |
 | `_optionPrefixes` | `questionnaire-optionPrefix` ext on `answerOption[].extension` | map of option code → display prefix string (e.g. `'A.'`, `'1.'`); prepended to option label in select/radio preview; editable in Answer Type modal (`code=Prefix` format, comma-separated); exported to `answerOption.extension` alongside `ordinalValue` when present |
@@ -314,8 +314,8 @@ The builder stores standard FHIR `enableWhen[]` objects directly on the node. Th
 | `http://hl7.org/fhir/StructureDefinition/questionnaire-signatureRequired` | standard | `_signatureRequired` (0..* CodeableConcept with Signature Type Codes; item-level and root-level) | Yes |
 | `http://hl7.org/fhir/StructureDefinition/questionnaire-minOccurs` | standard | `_minOccurs` (min repeat rows required) | Yes |
 | `http://hl7.org/fhir/StructureDefinition/questionnaire-maxOccurs` | standard | `_maxOccurs` (max repeat rows; enforced in preview) | Yes |
-| `http://hl7.org/fhir/StructureDefinition/minValue` | standard | `_minValue` (minimum value for numeric inputs; enforced in preview) | Yes |
-| `http://hl7.org/fhir/StructureDefinition/maxValue` | standard | `_maxValue` (maximum value for numeric inputs; enforced in preview) | Yes |
+| `http://hl7.org/fhir/StructureDefinition/minValue` | standard | `_minValue` / `_minValueRaw` (lowest number, date, dateTime or time; enforced in preview) | Yes |
+| `http://hl7.org/fhir/StructureDefinition/maxValue` | standard | `_maxValue` / `_maxValueRaw` (highest number, date, dateTime or time; enforced in preview) | Yes |
 | `http://hl7.org/fhir/StructureDefinition/ordinalValue` | standard | `_optionOrdinals[code]` (score per answer option; on `answerOption.extension`; displayed in preview; editable in builder) | Yes |
 | `http://hl7.org/fhir/StructureDefinition/questionnaire-optionPrefix` | standard | `_optionPrefixes[code]` (display prefix per answer option e.g. `'A.'`; prepended to label in select/radio preview; editable in Answer Type modal; exported to `answerOption.extension`) | Yes |
 | `http://hl7.org/fhir/StructureDefinition/questionnaire-sliderStepValue` | standard | `_sliderStep` (step for range slider; triggers slider rendering); also sets `_itemControl = 'slider'` on export and recognises imported `questionnaire-itemControl = slider`; **Version rules:** always `valueInteger` (decimal steps are rounded); R4/R4B allow it only on `integer` items (`type='integer'` context invariant) and omit it elsewhere, R5 keeps it on any item; local validator warns | Yes |
@@ -603,7 +603,7 @@ A complete status listing of every FHIR R4 Questionnaire field, extension, and S
 | `type` | ✅ | All 16 R4 item types + builder aliases (radio, checklist, select, checkbox, …) |
 | `required` | ✅ | |
 | `repeats` | ✅ | |
-| `readOnly` | ✅ | |
+| `readOnly` | ✅ | On a group it locks every question beneath it (R5 wording, applied to all versions); on a question only that question |
 | `maxLength` | 🔄 | Round-trip only; enforced in preview, no builder UI |
 | `prefix` | ✅ | Editable inline |
 | `definition` (URL) | 🔧 | Preserved and editable as a URL; not resolved against StructureDefinition (requires server) |
@@ -629,7 +629,7 @@ A complete status listing of every FHIR R4 Questionnaire field, extension, and S
 | `rendering-xhtml` | ✅ | Raw XHTML, sanitized via DOMPurify |
 | `rendering-markdown` | ✅ | Parsed by marked.js + DOMPurify |
 | `ordinalValue` | ✅ | Per-option numeric score |
-| `itemWeight` | ✅ | Per-option weight |
+| `itemWeight` | ✅ | Per-option weight; FHIRPath `weight()` reads it (and `ordinalValue`) through `%questionnaire` |
 | `questionnaire-optionPrefix` | ✅ | Per-option display prefix |
 | `questionnaire-optionExclusive` | ✅ | "None of the above" exclusive option |
 | `questionnaire-unit` | ✅ | Quantity default unit (UCUM) |
@@ -642,7 +642,7 @@ A complete status listing of every FHIR R4 Questionnaire field, extension, and S
 | `questionnaire-maxOccurs` | ✅ | Max repeat rows; enforced in preview |
 | `minValue` | ✅ | Numeric min; enforced in preview |
 | `maxValue` | ✅ | Numeric max; enforced in preview |
-| `minValue` / `maxValue` on `date` / `dateTime` / `time` items | 🔄 Round-trip only | Kept with the exact `valueDate` / `valueDateTime` / `valueTime` type (`_minValueRaw` / `_maxValueRaw`); not enforced in preview |
+| `minValue` / `maxValue` on `date` / `dateTime` / `time` items | ✅ | Kept with the exact `valueDate` / `valueDateTime` / `valueTime` type (`_minValueRaw` / `_maxValueRaw`); enforced in preview; not editable in the builder |
 | `maxDecimalPlaces` | ✅ | Max decimal digits |
 | `minLength` | 🔄 | Min character count; round-trip only, enforced in preview, no builder UI (core `StructureDefinition/minLength` ext) |
 | `maxSize` | ✅ | Max file size in MB (attachment) |
