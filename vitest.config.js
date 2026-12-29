@@ -4,6 +4,7 @@ export default defineConfig({
   test: {
     environment: 'node',
     testTimeout: 60_000, // slow scenarios stay green on a loaded CI machine; a hang still fails
+    hookTimeout: 60_000, // the same for a setup that imports the app on a cold cache
     include: ['tests/**/*.test.js'],
     setupFiles: ['./tests/setup.js'],
     coverage: {

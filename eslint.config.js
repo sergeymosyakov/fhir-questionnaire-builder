@@ -31,7 +31,7 @@ export default [
   },
   // Unit test files (Vitest) — browser globals, vitest imported explicitly
   {
-    files: ['tests/*.test.js', 'tests/*.spec.js'],
+    files: ['tests/*.test.js', 'tests/*.spec.js', 'tests/helpers/**/*.js'],
     languageOptions: {
       ecmaVersion: 2022,
       sourceType: 'module',

@@ -1,0 +1,412 @@
+{
+  "show/boolean =": {
+    "redcap": "same",
+    "xlsform": "same",
+    "odm": "same"
+  },
+  "show/boolean !=": {
+    "redcap": "same",
+    "xlsform": "same",
+    "odm": "same"
+  },
+  "show/boolean exists": {
+    "redcap": "same",
+    "xlsform": "same",
+    "odm": "same"
+  },
+  "show/integer =": {
+    "redcap": "same",
+    "xlsform": "same",
+    "odm": "same"
+  },
+  "show/integer !=": {
+    "redcap": "same",
+    "xlsform": "same",
+    "odm": "same"
+  },
+  "show/integer >": {
+    "redcap": "same",
+    "xlsform": "same",
+    "odm": "same"
+  },
+  "show/integer <=": {
+    "redcap": "same",
+    "xlsform": "same",
+    "odm": "same"
+  },
+  "show/integer exists": {
+    "redcap": "same",
+    "xlsform": "same",
+    "odm": "same"
+  },
+  "show/decimal >": {
+    "redcap": "same",
+    "xlsform": "same",
+    "odm": "same"
+  },
+  "show/decimal <": {
+    "redcap": "same",
+    "xlsform": "same",
+    "odm": "same"
+  },
+  "show/string =": {
+    "redcap": "same",
+    "xlsform": "same",
+    "odm": "same"
+  },
+  "show/string !=": {
+    "redcap": "same",
+    "xlsform": "same",
+    "odm": "same"
+  },
+  "show/string exists": {
+    "redcap": "same",
+    "xlsform": "same",
+    "odm": "same"
+  },
+  "show/date =": {
+    "redcap": "same",
+    "xlsform": "same",
+    "odm": "same"
+  },
+  "show/date >": {
+    "redcap": "same",
+    "xlsform": "same",
+    "odm": "same"
+  },
+  "show/date exists": {
+    "redcap": "same",
+    "xlsform": "same",
+    "odm": "same"
+  },
+  "show/dateTime >": {
+    "redcap": "same",
+    "xlsform": "same",
+    "odm": "same"
+  },
+  "show/time >": {
+    "redcap": "same",
+    "xlsform": "same",
+    "odm": "same"
+  },
+  "show/choice =": {
+    "redcap": "same",
+    "xlsform": "same",
+    "odm": "same"
+  },
+  "show/choice !=": {
+    "redcap": "same",
+    "xlsform": "same",
+    "odm": "same"
+  },
+  "show/choice exists": {
+    "redcap": "same",
+    "xlsform": "same",
+    "odm": "same"
+  },
+  "show/open-choice =": {
+    "redcap": "differs, reported",
+    "xlsform": "same",
+    "odm": "differs, reported"
+  },
+  "show/url =": {
+    "redcap": "type, reported",
+    "xlsform": "type, reported",
+    "odm": "same"
+  },
+  "show/quantity >": {
+    "redcap": "differs, reported",
+    "xlsform": "differs, reported",
+    "odm": "differs, reported"
+  },
+  "show/reference =": {
+    "redcap": "differs, reported",
+    "xlsform": "differs, reported",
+    "odm": "differs, reported"
+  },
+  "show/two rules, all": {
+    "redcap": "same",
+    "xlsform": "same",
+    "odm": "same"
+  },
+  "show/two rules, any": {
+    "redcap": "same",
+    "xlsform": "same",
+    "odm": "same"
+  },
+  "show/on a group": {
+    "redcap": "differs, reported",
+    "xlsform": "same",
+    "odm": "same"
+  },
+  "show/on a group and on its child": {
+    "redcap": "differs, reported",
+    "xlsform": "same",
+    "odm": "same"
+  },
+  "show/a chain of three": {
+    "redcap": "same",
+    "xlsform": "same",
+    "odm": "same"
+  },
+  "show/inside a repeating group": {
+    "redcap": "differs, reported",
+    "xlsform": "same",
+    "odm": "same"
+  },
+  "show expression/compare": {
+    "redcap": "differs, reported",
+    "xlsform": "same",
+    "odm": "same"
+  },
+  "show expression/and, or": {
+    "redcap": "differs, reported",
+    "xlsform": "same",
+    "odm": "same"
+  },
+  "show expression/not": {
+    "redcap": "differs, reported",
+    "xlsform": "same",
+    "odm": "same"
+  },
+  "show expression/answered": {
+    "redcap": "differs, reported",
+    "xlsform": "same",
+    "odm": "same"
+  },
+  "show expression/text contains": {
+    "redcap": "differs, reported",
+    "xlsform": "same",
+    "odm": "same"
+  },
+  "show expression/sum of two": {
+    "redcap": "differs, reported",
+    "xlsform": "same",
+    "odm": "same"
+  },
+  "show expression/before a date": {
+    "redcap": "differs, reported",
+    "xlsform": "same",
+    "odm": "same"
+  },
+  "show expression/yes-no": {
+    "redcap": "differs, reported",
+    "xlsform": "same",
+    "odm": "same"
+  },
+  "show expression/variable": {
+    "redcap": "differs, reported",
+    "xlsform": "same",
+    "odm": "differs, reported"
+  },
+  "show expression/with a rule": {
+    "redcap": "differs, reported",
+    "xlsform": "same",
+    "odm": "same"
+  },
+  "calculation/sum": {
+    "redcap": "differs, reported",
+    "xlsform": "same",
+    "odm": "same"
+  },
+  "calculation/divide and round": {
+    "redcap": "differs, reported",
+    "xlsform": "same",
+    "odm": "same"
+  },
+  "calculation/if then else": {
+    "redcap": "differs, reported",
+    "xlsform": "same",
+    "odm": "same"
+  },
+  "calculation/join texts": {
+    "redcap": "differs, reported",
+    "xlsform": "same",
+    "odm": "same"
+  },
+  "calculation/text length": {
+    "redcap": "differs, reported",
+    "xlsform": "same",
+    "odm": "same"
+  },
+  "calculation/upper case": {
+    "redcap": "differs, reported",
+    "xlsform": "same",
+    "odm": "same"
+  },
+  "calculation/yes-no result": {
+    "redcap": "differs, reported",
+    "xlsform": "same",
+    "odm": "same"
+  },
+  "calculation/chain": {
+    "redcap": "differs, reported",
+    "xlsform": "same",
+    "odm": "same"
+  },
+  "calculation/variable": {
+    "redcap": "differs, reported",
+    "xlsform": "same",
+    "odm": "differs, reported"
+  },
+  "calculation/sum over a repeating group": {
+    "redcap": "differs, reported",
+    "xlsform": "same",
+    "odm": "same"
+  },
+  "calculation/count of chosen": {
+    "redcap": "differs, reported",
+    "xlsform": "same",
+    "odm": "differs, reported"
+  },
+  "calculation/a date ten days later": {
+    "redcap": "differs, reported",
+    "xlsform": "same",
+    "odm": "same"
+  },
+  "starting value/text": {
+    "redcap": "same",
+    "xlsform": "same",
+    "odm": "differs, reported"
+  },
+  "starting value/number": {
+    "redcap": "same",
+    "xlsform": "same",
+    "odm": "differs, reported"
+  },
+  "starting value/yes-no": {
+    "redcap": "same",
+    "xlsform": "same",
+    "odm": "differs, reported"
+  },
+  "starting value/date": {
+    "redcap": "same",
+    "xlsform": "same",
+    "odm": "differs, reported"
+  },
+  "starting value/chosen option": {
+    "redcap": "same",
+    "xlsform": "same",
+    "odm": "differs, reported"
+  },
+  "starting value/several chosen": {
+    "redcap": "same",
+    "xlsform": "same",
+    "odm": "differs, reported"
+  },
+  "starting value/quantity": {
+    "redcap": "differs, reported",
+    "xlsform": "differs, reported",
+    "odm": "differs, reported"
+  },
+  "starting value/expression": {
+    "redcap": "differs, reported",
+    "xlsform": "same",
+    "odm": "differs, reported"
+  },
+  "check/required": {
+    "redcap": "same",
+    "xlsform": "same",
+    "odm": "same"
+  },
+  "check/required while shown": {
+    "redcap": "same",
+    "xlsform": "same",
+    "odm": "same"
+  },
+  "check/minimum and maximum": {
+    "redcap": "same",
+    "xlsform": "same",
+    "odm": "same"
+  },
+  "check/maximum length": {
+    "redcap": "same",
+    "xlsform": "same",
+    "odm": "same"
+  },
+  "check/minimum length": {
+    "redcap": "differs, reported",
+    "xlsform": "same",
+    "odm": "differs, reported"
+  },
+  "check/pattern": {
+    "redcap": "differs, reported",
+    "xlsform": "same",
+    "odm": "differs, reported"
+  },
+  "check/decimal places": {
+    "redcap": "differs, reported",
+    "xlsform": "same",
+    "odm": "same"
+  },
+  "check/rule by expression": {
+    "redcap": "differs, reported",
+    "xlsform": "same",
+    "odm": "differs, reported"
+  },
+  "check/rule over two answers": {
+    "redcap": "differs, reported",
+    "xlsform": "same",
+    "odm": "differs, reported"
+  },
+  "access/read only": {
+    "redcap": "same",
+    "xlsform": "same",
+    "odm": "differs, reported"
+  },
+  "access/read only yes-no": {
+    "redcap": "same",
+    "xlsform": "same",
+    "odm": "differs, reported"
+  },
+  "access/read only choice": {
+    "redcap": "same",
+    "xlsform": "same",
+    "odm": "differs, reported"
+  },
+  "access/hidden question": {
+    "redcap": "same",
+    "xlsform": "same",
+    "odm": "differs, reported"
+  },
+  "access/hidden group": {
+    "redcap": "differs, reported",
+    "xlsform": "same",
+    "odm": "differs, reported"
+  },
+  "answers/several choices": {
+    "redcap": "same",
+    "xlsform": "same",
+    "odm": "differs, reported"
+  },
+  "answers/other as free text": {
+    "redcap": "differs, reported",
+    "xlsform": "same",
+    "odm": "differs, reported"
+  },
+  "answers/repeated text": {
+    "redcap": "differs, reported",
+    "xlsform": "differs, reported",
+    "odm": "differs, reported"
+  },
+  "answers/quantity with a unit": {
+    "redcap": "differs, reported",
+    "xlsform": "differs, reported",
+    "odm": "differs, reported"
+  },
+  "answers/reference": {
+    "redcap": "type, reported",
+    "xlsform": "type, reported",
+    "odm": "type, reported"
+  },
+  "answers/url": {
+    "redcap": "type, reported",
+    "xlsform": "type, reported",
+    "odm": "same"
+  },
+  "answers/options of a code system": {
+    "redcap": "differs, reported",
+    "xlsform": "differs, reported",
+    "odm": "differs, reported"
+  }
+}
