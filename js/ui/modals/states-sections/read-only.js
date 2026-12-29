@@ -6,9 +6,7 @@ class ReadOnlySection extends StatesSection {
     return { draftReadOnly: !!node._readOnly, draftReadOnlyExpr: node._readOnlyExpr || '' };
   }
 
-  isVisible(node) { return node.type === 'item'; }
-
-  build(pending) {
+  build(pending, node) {
     const row = document.createElement('div');
     row.className = 'states-modal-check-row';
 
@@ -24,13 +22,18 @@ class ReadOnlySection extends StatesSection {
     lbl.className        = 'states-modal-chk-label';
     lbl.textContent      = 'Read-only';
     lbl.dataset.tipTitle = 'item.readOnly';
-    lbl.dataset.tipBody  = 'Prevents the user from editing this field. Typically combined with a calculatedExpression that writes the value programmatically.';
+    const group = node?.type === 'group';
+    lbl.dataset.tipBody  = group
+      ? 'Prevents the user from editing anything in this group: every question beneath it, and its repeating entries.'
+      : 'Prevents the user from editing this field. Typically combined with a calculatedExpression that writes the value programmatically.';
     lbl.dataset.tipFhir  = 'Questionnaire.item.readOnly';
-    lbl.dataset.tipSpec  = 'R4';
+    lbl.dataset.tipSpec  = group ? 'R5' : 'R4';
 
     const hint = document.createElement('span');
     hint.className   = 'states-modal-chk-hint';
-    hint.textContent = 'Value set programmatically \u2014 user cannot edit. Typically combined with a calculatedExpression.';
+    hint.textContent = group
+      ? 'Locks every question in the group \u2014 user cannot edit them.'
+      : 'Value set programmatically \u2014 user cannot edit. Typically combined with a calculatedExpression.';
 
     row.appendChild(chk);
     row.appendChild(lbl);
@@ -60,11 +63,11 @@ class ReadOnlySection extends StatesSection {
   }
 
   commit(pending, node) {
-    if (node.type === 'item') { node._readOnly = pending.draftReadOnly || undefined; node._readOnlyExpr = pending.draftReadOnlyExpr.trim() || undefined; }
+    node._readOnly = pending.draftReadOnly || undefined;
+    node._readOnlyExpr = pending.draftReadOnlyExpr.trim() || undefined;
   }
 
-  buildPatch(pending, node) {
-    if (node.type !== 'item') return {};
+  buildPatch(pending) {
     return { _readOnly: pending.draftReadOnly || null, _readOnlyExpr: pending.draftReadOnlyExpr.trim() || null };
   }
 }

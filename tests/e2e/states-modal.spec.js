@@ -16,7 +16,7 @@
 //   node-title-display     read-only title span
 //   action-states          "States" action link on an item or group node
 //   states-required-sel    custom select trigger for Required field
-//   states-readonly-chk    checkbox for Read-only flag (items only)
+//   states-readonly-chk    checkbox for Read-only flag (items and groups)
 //   states-hidden-chk      checkbox for Hidden flag
 //
 // ── element IDs ──────────────────────────────────────────────────────────────
@@ -151,7 +151,7 @@ test.describe('States modal — item layout', () => {
 // ── group layout ──────────────────────────────────────────────────────────────
 
 test.describe('States modal — group layout', () => {
-  test('shows Required select and Hidden checkbox for groups (no Read-only)', async ({ page }) => {
+  test('shows Required select, Read-only and Hidden checkboxes for groups', async ({ page }) => {
     await freshStart(page);
     await clickAddRootGroup(page);
     await expect(page.locator('[data-node-id="1"]')).toBeVisible();
@@ -162,7 +162,12 @@ test.describe('States modal — group layout', () => {
     await expect(modal(page)).toBeVisible();
     await expect(reqSel(page)).toBeVisible();
     await expect(hidChk(page)).toBeVisible();
-    await expect(roChk(page)).toBeHidden();
+    await roChk(page).check();
+    await modalApply(page).click();
+    await expect(modal(page)).toBeHidden();
+    await expect(groupLink).toHaveClass(/action-edit--active/);
+    await groupLink.click();
+    await expect(roChk(page)).toBeChecked();
   });
 });
 

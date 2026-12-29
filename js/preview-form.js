@@ -12,7 +12,7 @@ import { buildQR } from './fhir/qr-builder.js';
 import { evalCalcNodes, buildVarEnv, evalInitialExprNodes, buildCalcCache, entryQR, answersSnapshot, withWhole } from './fhir/calc.js';
 import { buildFHIRObject } from './fhir/export.js';
 import { titlesOf } from './fhir/expr-builder/describe-expression.js';
-import { calcFormOk, isMandatory, evalConstraints, hasEnforceableRule, showsCheckIcon, scopedQR } from './fhir/form-checks.js';
+import { calcFormOk, isMandatory, evalConstraints, hasEnforceableRule, showsCheckIcon, scopedQR, saysSomething } from './fhir/form-checks.js';
 import { importQRAnswers } from './fhir/qr-import.js';
 import { populateFromServer, populateSummary } from './fhir/sdc-populate.js';
 import { exploreLinksHtml } from './ui/explore-links.js';
@@ -128,6 +128,7 @@ export class PreviewForm {
       _rc.instancePath    = [];
       _rc.translations    = questDoc.translations;
       _rc.calcFormOk      = (node, path = _rc.instancePath) => this._calcFormOk(node, path);
+      _rc.saysSomething   = (node, path = _rc.instancePath) => saysSomething(node, answerStore, path);
       // icons follow the answers as they stand now, not those of the last render
       _rc.updateGroupIcons = () => GroupNode.updateAll(withLatestCtx(_rc, this._pending()));
       _rc.getValue        = id => answerStore.get(id, _rc.instancePath);

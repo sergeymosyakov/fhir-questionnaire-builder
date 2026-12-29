@@ -85,10 +85,9 @@ export function parseRelativeRef(ref) {
 }
 
 const ZONE = /(Z|[+-]\d{2}:\d{2})$/;
-const zoned = (s) => s.includes('T') && ZONE.test(s);
-// -1, 0 or 1: two moments with time zones as instants, else as written down to the precision both have.
+// -1, 0 or 1: two moments of which one names a time zone as instants (the other is local time), else as written down to the precision both have.
 function temporalOrder(value, bound) {
-  if (zoned(value) && zoned(bound)) return Math.sign(Date.parse(value) - Date.parse(bound));
+  if (value.includes('T') && bound.includes('T') && (ZONE.test(value) || ZONE.test(bound))) return Math.sign(Date.parse(value) - Date.parse(bound));
   const [x, y] = [value.replace(ZONE, ''), bound.replace(ZONE, '')];
   const n = Math.min(x.length, y.length);
   const [a, b] = [x.slice(0, n), y.slice(0, n)];
@@ -103,6 +102,37 @@ export function temporalLimitError(node, value) {
   if (min && temporalOrder(value, min) < 0) return 'Min: ' + min;
   if (max && temporalOrder(value, max) > 0) return 'Max: ' + max;
   return '';
+}
+
+const NUMERIC = new Set(['integer', 'decimal', 'number']);
+
+/** Why an answer breaks the item's own limits (range, precision, length, pattern, URL form), as the message says it, else ''. */
+export function limitError(node, value) {
+  if (value === undefined || value === null || value === '' || value === false) return '';
+  if (NUMERIC.has(node.itemType)) {
+    const num = Number(value);
+    if (!isFinite(num)) return 'Not a number';
+    if (node._minValue !== undefined && num < Number(node._minValue)) return 'Min: ' + node._minValue;
+    if (node._maxValue !== undefined && num > Number(node._maxValue)) return 'Max: ' + node._maxValue;
+    const places = node._maxDecimalPlaces;
+    return places !== undefined && decimalPlaces(value) > places ? `Max ${places} decimal place${places !== 1 ? 's' : ''}` : '';
+  }
+  const temporal = temporalLimitError(node, value);
+  if (temporal || typeof value === 'object') return temporal;
+  if (node.itemType === 'url' && !_isValidUrl(value)) return 'Not a valid URL';
+  const length = String(value).length;
+  if (node._minLength && length < node._minLength) return 'Min length: ' + node._minLength;
+  // a loaded or computed answer is not held back by the input's own limit
+  if (node._maxLength && (node.itemType === 'text' || node.itemType === 'url') && length > node._maxLength) return 'Max length: ' + node._maxLength;
+  return node._regex && !regexMatches(node._regex, value) ? 'Does not match the required format' : '';
+}
+
+// Whether a question says something to an "any item" group: an empty optional one must not stand in for the others.
+export function saysSomething(node, store, path) {
+  if (isMandatory(node) || (node.itemType === 'checkbox' && node._calculatedExpr)) return true;
+  const at = (id) => (path?.length ? store.get(id, path) : store.get(id));
+  return Array.from({ length: (Number(at(node.id + '$$n')) || 0) + 1 }, (_, i) => at(i ? node.id + '$$' + i : node.id))
+    .some((v) => v !== undefined && v !== null && v !== '');
 }
 
 // Range, precision, length or pattern limits on the answer value.
@@ -171,12 +201,8 @@ function rowOk(node, store) {
   if (node.itemType === 'quantity' && store.get(node.id)?.incomplete) return false; // a value without a unit (or the reverse) is wrong, required or not
   if (node.itemType === 'url') {
     const val = store.get(node.id);
-    if (!val || val === '') return !isMandatory(node);
-    if (!_isValidUrl(val)) return false;
-    if (node._minLength && String(val).length < node._minLength) return false;
-    if (node._maxLength && String(val).length > node._maxLength) return false;
-    if (node._regex && !regexMatches(node._regex, val)) return false;
-    return true;
+    if (!val) return !isMandatory(node);
+    return !limitError(node, val);
   }
   if (node.itemType === 'attachment') {
     const val = store.get(node.id);
@@ -186,34 +212,14 @@ function rowOk(node, store) {
     if (!isMandatory(node)) return true;
     return val != null;
   }
-  if (node.itemType === 'integer' || node.itemType === 'decimal' || node.itemType === 'number') {
+  if (NUMERIC.has(node.itemType)) {
     const val = store.get(node.id);
-    if (val !== undefined && val !== '' && val !== null) {
-      const num = Number(val);
-      if (!isFinite(num)) return false;
-      if (node._minValue !== undefined && num < Number(node._minValue)) return false;
-      if (node._maxValue !== undefined && num > Number(node._maxValue)) return false;
-      if (node._maxDecimalPlaces !== undefined) {
-        if (decimalPlaces(val) > node._maxDecimalPlaces) return false;
-      }
-    }
+    if (limitError(node, val)) return false;
     if (isMandatory(node)) return val !== undefined && val !== '' && val !== null;
     return true;
   }
-  if (temporalLimitError(node, store.get(node.id))) return false;
   // Format rules apply to any non-empty text, mandatory or not.
-  if (node._minLength) {
-    const val = store.get(node.id);
-    if (val && typeof val !== 'object' && String(val).length < node._minLength) return false;
-  }
-  if (node._maxLength && node.itemType === 'text') { // a loaded or computed answer is not held back by the input's own limit
-    const val = store.get(node.id);
-    if (typeof val === 'string' && val.length > node._maxLength) return false;
-  }
-  if (node._regex) {
-    const val = store.get(node.id);
-    if (val && typeof val !== 'object' && !regexMatches(node._regex, val)) return false;
-  }
+  if (limitError(node, store.get(node.id))) return false;
   if (node.mandatory === false) return true;
   if (node.itemType === 'reference') {
     if (!isMandatory(node)) return true;

@@ -7,6 +7,11 @@ import { buildAnswer, buildQR } from './qr-builder.js';
 import { fhirModel } from './fhir-model.js';
 import { joinCodes } from './checklist-codec.js';
 
+// FHIRPath words this one for programmers; a form author needs to know what to change.
+const why = (e) => (/asynchronous function "weight"/.test(e.message)
+  ? 'weight() / ordinal() found no score in this form for a chosen code: give its option a weight (itemWeight) or list the code in a contained code system'
+  : e.message);
+
 // Pre-compute questionnaire-level SDC variables into an environment object.
 // Variables are evaluated in order; later ones may reference earlier ones via %name.
 export function buildVarEnv(variables, qr, fp, questionnaire) {
@@ -269,7 +274,7 @@ export function evalCalcNodes(nodes, qr, fp, values, envVars = {}, base = null, 
             if (mainItem) writeAnswer(mainItem, fhirItem, value);
           }
         } catch (e) {
-          errors?.set(id, e.message); // the value stays as it was; the form shows why
+          errors?.set(id, why(e)); // the value stays as it was; the form shows why
         }
       }
       continue;
@@ -286,7 +291,7 @@ export function evalCalcNodes(nodes, qr, fp, values, envVars = {}, base = null, 
         if (qrItem && fhirItem) writeAnswer(qrItem, fhirItem, value);
       }
     } catch (e) {
-      errors?.set(id, e.message);
+      errors?.set(id, why(e));
     }
   }
 }
@@ -324,7 +329,7 @@ export function evalInitialExprNodes(nodes, qr, fp, values, envVars = {}, cqlVal
         const result = fp.evaluate(qr, node._initialExpr, env, fhirModel());
         put(node, rowsResult(node, result));
       } catch (e) {
-        errors?.set(node.id, e.message);
+        errors?.set(node.id, why(e));
       }
     }
     if (!node.children?.length) continue;

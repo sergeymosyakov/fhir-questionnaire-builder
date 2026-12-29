@@ -33,6 +33,7 @@ export function createRenderCtx() {
     calcFormOk:     null, // function(node) → bool
     hasEnforceableRule: null, // function(node) → bool
     showsCheckIcon:     null, // function(node) → bool
+    saysSomething:      null, // function(node, path) → bool
     evalConstraints: null, // function(node, fp, qr, env) → bool
     qrAt:            null, // function(path) → the response an expression at that repeat path reads
     getValue:       null, // function(id) → any
