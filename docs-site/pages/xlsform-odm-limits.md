@@ -165,9 +165,17 @@ from a file that was not edited.
 - Attachment, reference and quantity answers are written as text.
 - A group inside a group is written as a group of its own, and the conditions of the
   outer group do not apply to it.
-- A show condition that compares a date, or that is a FHIRPath condition joined to
-  another condition, is not written; a plain FHIRPath condition is written as FHIRPath.
+- A show condition that compares a quantity, a reference, an incomplete date or time (a
+  year and month, a time without seconds), a choice without a code or a text holding both
+  kinds of quotes, is not
+  written. Conditions on one question are joined; one that cannot be said in the language
+  chosen for the others (an imported condition in another language, for example) is not
+  written.
   A FHIRPath rule that is not a range check is not written.
+- Show conditions that compare dates and times are written as **FHIRPath** formulas too:
+  this builder reads them back, another ODM system will not run them.
+  One that reads a question of a repeating group from outside it is written but not applied after
+  import, and the report says so.
 - Calculations and conditions made in the builder are written as **FHIRPath** formulas.
   This builder reads them back, but another ODM system will not run them.
 - An imported calculation or range check is not written back once the type of its

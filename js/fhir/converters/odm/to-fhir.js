@@ -50,6 +50,20 @@ export function rangeCheckPath(linkId, type, check, numericCode = false) {
   return `${rows(linkId)}.empty() or ${numeric ? `${value}.empty() or ` : ''}${test}`; // an answer that is no number (a code like UNK in a numeric list) is not judged
 }
 
+/** What the formulas of a condition or calculation know about each question: its type and the repeats around it. */
+export function typesOf(items) {
+  const typeAt = new Map(); const chainAt = new Map();
+  const walk = (list, chain) => {
+    for (const it of list || []) {
+      chainAt.set(it.linkId, chain);
+      if (it.type === 'group') { typeAt.set(it.linkId, { type: 'group', inRepeat: chain.length > 0, chain }); walk(it.item, it.repeats ? [...chain, it.linkId] : chain); }
+      else typeAt.set(it.linkId, { type: it.type, uri: it.type === 'url', repeats: !!it.repeats, inRepeat: chain.length > 0, chain });
+    }
+  };
+  walk(items, []);
+  return { typeAt, chainAt };
+}
+
 export function toFHIR(odm, opts = {}) {
   const issues = opts.issues || [];
   const note = (severity, nodeId, message) => issues.push({ severity, nodeId: nodeId || '', message });
@@ -174,15 +188,7 @@ export function toFHIR(odm, opts = {}) {
   }
 
   // calculations and collection conditions: FHIRPath where the formula can be told, else kept to write back
-  const typeAt = new Map(); const chainAt = new Map();
-  const walk = (items, chain) => {
-    for (const it of items) {
-      chainAt.set(it.linkId, chain);
-      if (it.type === 'group') { typeAt.set(it.linkId, { type: 'group', inRepeat: chain.length > 0, chain }); walk(it.item || [], it.repeats ? [...chain, it.linkId] : chain); }
-      else typeAt.set(it.linkId, { type: it.type, repeats: !!it.repeats, inRepeat: chain.length > 0, chain });
-    }
-  };
-  walk(q.item, []);
+  const { typeAt, chainAt } = typesOf(q.item);
   const used = new Set();
   for (const p of pending) {
     const def = (p.kind === 'method' ? odm.methods : odm.conditions).get(p.oid);
