@@ -333,6 +333,7 @@ Split out of `docs/CONTEXT.md` (see that file for the rest of the architecture d
 | `js/fhir/converters/xlsform/behaviour.js` | Constraints, limits and initial expressions of a row, and their return |
 | `js/fhir/converters/xlsform/options.js` | Option prefixes, pictures, exclusivity and computed lists |
 | `js/fhir/converters/xlsform/presentation.js` | Item controls, units, entry formats as `appearance` and `hint` |
+| `js/fhir/converters/xlsform/cycles.js` | `breakCycles` — what depends on itself (ODK does not open it): the condition, else the formula, is not written |
 | `js/fhir/converters/xlsform/kept.js` | The FHIRPath kept beside a cell, renamed linkIds, option scores |
 | `js/fhir/converters/xlsform/cql.js` | CQL of a contained library (ELM) as XLSForm formulas; patient fields become questions |
 | `js/fhir/converters/xlsform/edited.js` | `withOriginal` — an edited workbook merged with its stored original |

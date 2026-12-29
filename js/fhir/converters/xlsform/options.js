@@ -1,7 +1,7 @@
 // ── Answer options with behaviour of their own ⇄ choices columns: exclusive, prefix, media, computed lists ──
 import { FHIR } from '../../urls/fhir.js';
 import { formulaFromFhirPath } from './formula.js';
-import { keptText, keptFor, otherCells } from './kept.js';
+import { keptText, keptFor, otherCells, asRead } from './kept.js';
 
 export const OPTION_COLUMN = 'fhir_option';
 export const ANSWERS_COLUMN = 'fhir_answers';
@@ -42,17 +42,23 @@ function readCell(cell) {
 
 const isMedia = (e) => e.url === FHIR.answerMedia || e.url === FHIR.answerMediaLegacy;
 
+/** The code a choices row had when its cell was kept, if it has another one now. */
+export function renamedOption(row) {
+  const was = readCell(row[OPTION_COLUMN])?.name;
+  return typeof was === 'string' && asRead(was) !== asRead(row.name) ? was : null;
+}
+
 /** The media column the kept cell speaks for, while the file name in it is the written one. */
 export function mediaColumnOf(row) {
   const kept = readCell(row[OPTION_COLUMN]);
-  return kept?.name === row.name && kept.col && String(row[kept.col] ?? '') === kept.file ? kept.col : undefined;
+  return asRead(kept?.name) === asRead(row.name) && kept.col && asRead(row[kept.col]) === asRead(kept.file) ? kept.col : undefined;
 }
 
 export function applyOption(option, row) {
   const kept = readCell(row[OPTION_COLUMN]);
-  if (!kept || kept.name !== row.name) return option;
+  if (!kept || asRead(kept.name) !== asRead(row.name)) return option;
   const sameLabel = kept.labels === otherCells(row, ['label']);
-  const sameFile = !kept.col || String(row[kept.col] ?? '') === kept.file;
+  const sameFile = !kept.col || asRead(row[kept.col]) === asRead(kept.file);
   const list = kept.extension.filter((e) => (e.url !== FHIR.optionPrefix || sameLabel) && (!isMedia(e) || sameFile));
   if (!list.length) return option;
   option.extension = [...(option.extension || []), ...list];
@@ -64,7 +70,7 @@ export function applyOption(option, row) {
 
 const isExclusive = (o) => o.extension?.some((e) => e.url === FHIR.optionExclusive && e.valueBoolean);
 // the name the option has in the choices sheet
-const nameOf = (o) => (o.valueCoding ? o.valueCoding.code || o.valueCoding.display : o.valueString ?? o.valueInteger);
+const nameOf = (o) => (o.valueCoding ? o.valueCoding.code || o.valueCoding.display : o.valueString ?? o.valueInteger ?? o.valueDecimal ?? o.valueDate ?? o.valueTime);
 const exclusivePart = (name) => {
   const text = String(name ?? '');
   const quote = !text.includes("'") ? "'" : !text.includes('"') ? '"' : '';

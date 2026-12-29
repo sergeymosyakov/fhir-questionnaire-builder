@@ -8,7 +8,7 @@ import { BUILDER_VERSION_EXTENSION_URL } from '../format-registry.js';
 import { toSheets, calculatedCountHolds } from '../converters/xlsform/from-fhir.js';
 import { fixedRepeatCount } from '../converters/xlsform/types.js';
 import { togglesOf } from '../converters/xlsform/expr.js';
-import { resolveContainedLibrary } from '../sdc-cql-eval.js';
+import { resolveContainedLibrary, extractElmJson } from '../sdc-cql-eval.js';
 
 const XL = APP_URL.xlsformNs;
 // what the exporter writes; any other extension is reported
@@ -53,7 +53,8 @@ export class XLSFormCompatValidator extends Validator {
       for (const e of item.extension || []) {
         if (fixedRepeat && (e?.url === FHIR.minOccurs || e?.url === FHIR.maxOccurs)) continue;
         if (keptFilter && e?.url === FHIR.answerOptionsToggleExpression) continue;
-        if (!e?.url || EXPORTED_EXTS.has(e.url) || isOurs(e.url) || (e.url === FHIR.maxDecimalPlaces && item.type === 'decimal')) continue;
+        const computesNoList = e?.url === FHIR.answerExpression && !['choice', 'open-choice'].includes(item.type);
+        if (!e?.url || (EXPORTED_EXTS.has(e.url) && !computesNoList) || isOurs(e.url) || (e.url === FHIR.maxDecimalPlaces && item.type === 'decimal')) continue;
         warn(id, `"${label}": extension "${e.url.split('/').pop()}" ${CARRIED_EXTS.has(e.url) ? 'is not used by ODK; the file keeps it for the import back' : 'has no XLSForm equivalent and is dropped'}.`);
       }
       for (const e of item.extension || []) {
@@ -74,6 +75,8 @@ export class XLSFormCompatValidator extends Validator {
 
     const canonical = questJson.extension?.find((e) => e?.url === FHIR.cqfLibrary)?.valueCanonical;
     const library = canonical ? resolveContainedLibrary(questJson.contained, canonical) : null; // its CQL becomes formulas
+    // with ELM the sheets say which expression could not become a formula
+    if (library && !extractElmJson(library)) warn('', 'The CQL library has no compiled ELM, so ODK computes nothing from it; the file keeps the library for the import back.');
     for (const e of questJson.extension || []) {
       // variables become calculations and questions; the sheets say which could not
       if (e?.url && !isOurs(e.url) && !isMetadataExtension(e.url) && e.url !== FHIR.variable && !(library && e.url === FHIR.cqfLibrary)) warn('', `Questionnaire extension "${e.url.split('/').pop()}" has no XLSForm equivalent and is dropped.`);

@@ -1,5 +1,6 @@
 // ── How a question looks ⇄ appearance and hint, with the original settings kept beside them ──
 import { FHIR } from '../../urls/fhir.js';
+import { asRead } from './kept.js';
 
 export const ITEM_COLUMN = 'fhir_item';
 const URLS = [FHIR.itemControl, FHIR.choiceOrientation, FHIR.unit, FHIR.unitOption, FHIR.entryFormat, FHIR.entryFormatSdc, FHIR.supportLink, FHIR.columnCount, FHIR.collapsible, FHIR.choiceColumn, FHIR.shortText, FHIR.displayCategory, FHIR.openLabel];
@@ -34,6 +35,11 @@ export function writePresentation(item, row, plainHint) {
   return true;
 }
 
+/** The row's type was renamed after the column was written (a list got its final name). */
+export function retype(row) {
+  if (row[ITEM_COLUMN]) row[ITEM_COLUMN] = JSON.stringify({ ...JSON.parse(row[ITEM_COLUMN]), type: row.type });
+}
+
 /** What the column brings back, and which cells are still the ones the export wrote. */
 export function readPresentation(row) {
   try {
@@ -43,7 +49,7 @@ export function readPresentation(row) {
     const was = String(kept.appearance || '').split(/\s+/).filter(Boolean);
     // the layout words are as written: none taken away, none added
     const appearance = was.filter((w) => LAYOUT.test(w)).join(' ') === now.filter((w) => LAYOUT.test(w)).join(' ');
-    const hint = !!kept.hint && row.hint === kept.hint;
+    const hint = !!kept.hint && asRead(row.hint) === asRead(kept.hint);
     const extension = kept.extension.filter((e) => URLS.includes(e?.url) && (appearance || !BY_APPEARANCE.includes(e.url)) && (!kept.hint || hint || !BY_HINT.includes(e.url)));
     const own = now.filter((w) => !kept.added?.includes(w)).join(' ');
     return { extension, appearance, own, hint };

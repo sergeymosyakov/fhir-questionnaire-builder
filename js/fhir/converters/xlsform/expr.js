@@ -276,14 +276,18 @@ function dateLiteral(kind, v) {
 
 const flat = (n, op) => (n.k === 'bin' && n.op === op ? [...flat(n.l, op), ...flat(n.r, op)] : [n]);
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-// functions whose FHIRPath is empty when an argument is
-const CARRY_EMPTY = new Set(['round', 'pow', 'int', 'number', 'string', 'substr', 'string-length', 'format-date', 'decimal-date-time', 'date']);
+// functions whose FHIRPath is empty when an argument is (not the ones that read a missing text as '')
+const CARRY_EMPTY = new Set(['round', 'pow', 'int', 'number', 'format-date', 'decimal-date-time', 'date']);
+// what earlier releases took the guard off too: the FHIRPath they stored is still recognised
+const CARRIED_BEFORE = new Set([...CARRY_EMPTY, 'string', 'substr', 'string-length']);
+// `${a} = '' or d = 0`: the shape of the guard the export writes
+const isGuardTest = (test) => flat(test, 'or').every((t) => t.k === 'bin' && t.op === '=' && ((isEmptyText(t.r) && t.l.k === 'ref') || (t.r.k === 'num' && t.r.v === '0')));
 /** `${a} = '' or d = 0` around a formula that divides by d and reads a, and would be empty then anyway. */
-function isGuard(test, body, yesNo) {
+function isGuard(test, body, yesNo, carriers = CARRY_EMPTY) {
   const carries = (leaf, y) => leaf(y)
     || (y.k === 'neg' && carries(leaf, y.e))
     || (y.k === 'bin' && y.op !== 'and' && y.op !== 'or' && (carries(leaf, y.l) || carries(leaf, y.r)))
-    || (y.k === 'call' && CARRY_EMPTY.has(y.name) && y.args.some((z) => carries(leaf, z)))
+    || (y.k === 'call' && carriers.has(y.name) && y.args.some((z) => carries(leaf, z)))
     // `iif` takes its else branch on an empty condition: both branches have to be empty, or the yes/no wrapper comes off
     || (y.k === 'call' && y.name === 'if' && (yesNo && y.args[1]?.v === 'yes' && y.args[2]?.v === 'no' ? carries(leaf, y.args[0]) : y.args.slice(1).every((z) => carries(leaf, z))));
   const divides = (d) => (y) => y.k === 'bin' && (y.op === 'div' || y.op === 'mod') && same(y.r, d);
@@ -385,7 +389,7 @@ export function toFhirPath(ast, ctx) {
   };
   const call = (n) => {
     const arg0 = n.args[0];
-    if (modern && n.name === 'if' && n.args.length === 3 && isEmptyText(n.args[1]) && isGuard(arg0, n.args[2], ctx.yesNo)) return go(n.args[2]);
+    if (modern && n.name === 'if' && n.args.length === 3 && isEmptyText(n.args[1]) && isGuard(arg0, n.args[2], ctx.yesNo, ctx.before ? CARRIED_BEFORE : CARRY_EMPTY)) return go(n.args[2]);
     if (ctx.yesNo && n.name === 'if' && n.args[1]?.v === 'yes' && n.args[2]?.v === 'no' && isBoolean(arg0)) return go(arg0);
     const q0 = arg0?.k === 'ref' ? ctx.typeOf(arg0.name) : undefined;
     // these read the answers of a question (or all rows of a repeat), not one value
@@ -423,7 +427,8 @@ export function toFhirPath(ast, ctx) {
       case 'today': return a.length ? null : TODAY;
       case 'now': return a.length ? null : 'now()';
       case 'not': return a.length === 1 ? (modern ? `iif(${a[0]}, false, true)` : `(${a[0]}).not()`) : null; // an unanswered comparison is empty: XPath not() of it holds
-      case 'if': return a.length === 3 ? `iif(${a.join(', ')})` : null;
+      // a guard that could not be taken off still means "no value"
+      case 'if': return a.length !== 3 ? null : `iif(${a[0]}, ${modern && isEmptyText(n.args[1]) && isGuardTest(arg0) ? '{}' : a[1]}, ${a[2]})`;
       case 'round': return a.length === 1 || a.length === 2 ? `(${a[0]}).round(${a[1] ?? ''})` : null;
       case 'number': return a.length !== 1 ? null : modern ? toNum(arg0, a[0], true) : a[0];
       case 'string': return a.length === 1 ? orEmpty(`(${a[0]}).toString()`) : null;

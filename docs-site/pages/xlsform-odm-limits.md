@@ -92,8 +92,12 @@ The export compatibility report lists these; you can still export.
   inside groups). A repeating question that is not a group is written as a single one.
 - **Not computed by ODK:** CQL that reads patient records (observations, conditions and the
   like) or a library kept outside the form, expressions that read other resources, a count or
-  sum over the entries of a repeating group, two totals that would count each other, and FHIRPath
-  with no XLSForm equivalent. The report names each one.
+  sum over the entries of a repeating group, and FHIRPath with no XLSForm equivalent. The report
+  names each one.
+- **Circles:** ODK does not open a form in which something depends on itself. Where a question is
+  shown by a value that depends on it (a group shown by its own question), the condition is not
+  written and ODK does not apply it; where values are computed from each other (two totals that
+  count each other), their formulas are not written. The report names each one.
 - **Dropped:** rules of warning severity (XLSForm has no warning), all but the first initial
   value, all but the first help text, the initial value of a group, the item code, prefix and
   definition, value sets on a server, links to profiles and extraction maps, any other

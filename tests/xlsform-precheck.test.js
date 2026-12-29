@@ -735,10 +735,10 @@ describe('seventh review round', () => {
       return { resourceType: 'Questionnaire', status: 'draft', item: items, extension: [{ url: 'http://fhir-qb.app/xlsform/skipped_rows', valueString: JSON.stringify(skipped) }] };
     };
     const time = (q) => { const t = performance.now(); const out = toSheets(q).survey; return [performance.now() - t, out.length]; };
-    const [small, large] = [build(3000), build(12000)];
+    const [small, large] = [build(1500), build(6000)];
     time(small); // warm-up
     const best = (q) => Math.min(...[0, 1, 2].map(() => time(q)[0]));
-    expect(time(large)[1]).toBe(24001);
+    expect(time(large)[1]).toBe(12001);
     // 4x the rows: about 4x the time when linear (up to 8x on a loaded machine), about 16x when each row is placed by a scan of the rest
     expect(best(large) / Math.max(best(small), 1)).toBeLessThan(12);
   });

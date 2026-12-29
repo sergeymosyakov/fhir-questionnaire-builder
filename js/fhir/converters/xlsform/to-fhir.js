@@ -7,11 +7,11 @@
 //   columns whose text could not become FHIR, so the exporter may write them back), settings and choices (on the Questionnaire)
 import { VARIABLE_COLUMN } from './variables.js';
 import { PATIENT, PATIENT_LABELS } from './cql.js';
-import { inputExpression, EXTERNAL } from './inputs.js';
+import { inputExpression, declares, EXTERNAL } from './inputs.js';
 import { restoredRules, restoredInitial } from './behaviour.js';
 import { readPresentation, restorePresentation, ITEM_COLUMN } from './presentation.js';
-import { applyOption, mediaColumnOf, restoredAnswers, dropClearedExclusives, OPTION_COLUMN, ANSWERS_COLUMN } from './options.js';
-import { KEPT, keptFor, keptNames, restoreNames, applyWeight, WEIGHT_COLUMN } from './kept.js';
+import { applyOption, mediaColumnOf, renamedOption, restoredAnswers, dropClearedExclusives, OPTION_COLUMN, ANSWERS_COLUMN } from './options.js';
+import { KEPT, keptFor, keptNames, restoreNames, adoptRenamed, applyWeight, WEIGHT_COLUMN } from './kept.js';
 import { classifyType, isTrue, parseBool, calculatesText, KNOWN_COLUMNS, TODAY, WHOLE_NUMBER, MAX_FIXED_REPEAT } from './types.js';
 import { parseExpr, toEnableWhen, toFhirPath, isExpression, isBoolean, resultType, requiredWhenPath, requiredKey, constraintKey, choiceToggles } from './expr.js';
 import { langColumn } from './lang.js';
@@ -64,6 +64,11 @@ function initialFor(type, text) {
     case 'date': return /^\d{4}-\d{2}-\d{2}$/.test(t) ? { valueDate: t } : null;
     case 'time': return /^\d{2}:\d{2}(:\d{2})?$/.test(t) ? { valueTime: t } : null;
     case 'boolean': { const b = parseBool(t); return b === null ? null : { valueBoolean: b }; }
+    // the builder's date picker writes no time zone, so one is not asked for
+    case 'dateTime': return /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})?)?$/.test(t) ? { valueDateTime: t } : null;
+    case 'url': return /^\S+$/.test(t) ? { valueUri: t } : null;
+    // a choice whose options are not in the file (a value set)
+    case 'choice': case 'open-choice': return /^\S+$/.test(t) ? { valueCoding: { code: t } } : null;
     default: return null;
   }
 }
@@ -82,7 +87,8 @@ export function toFHIR(parsed, opts = {}) {
   const note = (severity, row, nodeId, message) => issues.push({ severity, nodeId: nodeId || '', message: `${row ? `Row ${row}: ` : ''}${message}` });
   const { choices, settings } = parsed;
   // `''` is what the export writes for a computed value without a formula: read back as none
-  const survey = { ...parsed.survey, rows: parsed.survey.rows.map((r) => (r.calculation === "''" && !r[VARIABLE_COLUMN] && classifyType(r.type).scalar === 'calculate' ? { ...r, calculation: '' } : r)) };
+  const rows = adoptRenamed(parsed.survey.rows, [KEPT.calculation, KEPT.relevant, KEPT.constraint, KEPT.initial, ANSWERS_COLUMN, ITEM_COLUMN]);
+  const survey = { ...parsed.survey, rows: rows.map((r) => (r.calculation === "''" && !r[VARIABLE_COLUMN] && classifyType(r.type).scalar === 'calculate' ? { ...r, calculation: '' } : r)) };
   const lang = (settings.default_language || '').toLowerCase(); // headers are read lower-cased, so the language is too
 
   const langs = new Set([...survey.header, ...choices.header].filter((c) => c.startsWith('label::')).map(langOf));
@@ -93,6 +99,19 @@ export function toFHIR(parsed, opts = {}) {
     const list = r['list_name'] ?? r['list name'] ?? '';
     if (!lists.has(list)) lists.set(list, []);
     lists.get(list).push(r);
+  }
+  for (const [list, options] of lists) for (const r of options) {
+    const was = renamedOption(r);
+    if (was !== null) note('warning', r.__row, list, `The option "${was}" is now "${r.name}": what was kept for the old name (exclusive, prefix, media) is not applied.`);
+  }
+  // a condition kept beside a cell names its questions by linkId: a renamed one with nothing kept cannot be followed
+  const named = new Set([...survey.rows.map((r) => r.name), ...keptNames(survey.rows).values()]);
+  for (const r of survey.rows) {
+    const kept = keptFor(r[KEPT.relevant], r.relevant, r);
+    const read = [...(Array.isArray(kept?.enableWhen) ? kept.enableWhen.map((w) => w?.question) : []), ...[...String(kept?.expression ?? '').matchAll(/linkId\s*=\s*'([^']+)'/g)].map((m) => m[1])];
+    for (const question of new Set(read)) {
+      if (typeof question === 'string' && !named.has(question)) note('warning', r.__row, r.name, `The condition of "${r.name}" kept in the file reads "${question}", which no row is called now.`);
+    }
   }
   const optionsOf = (list) => (lists.get(list) || []).filter((r) => r.name !== '').map((r) => {
     const trs = translationsOf(r, 'label', choices.names, lang);
@@ -158,7 +177,10 @@ export function toFHIR(parsed, opts = {}) {
     if (madeFor === 'patient') { if (c.list) usedLists.add(c.list); continue; }
     if (madeFor) {
       if (c.list) usedLists.add(c.list);
-      const expression = inputExpression(c.fhirType, r.fhir_type === 'boolean', r.default ?? '', keptFor(r[KEPT.calculation], r.default, r));
+      let expression = inputExpression(c.fhirType, r.fhir_type === 'boolean', r.default ?? '', keptFor(r[KEPT.calculation], r.default, r));
+      // a variable the questionnaire declared stays declared: with no value rather than gone
+      if (expression === undefined) note('warning', r.__row, r.name, `default "${r.default}" of the variable "${r.name}" cannot be read: the variable is declared without a value.`);
+      if (expression === undefined || (expression === null && declares(r[KEPT.calculation]))) expression = '{}';
       if (expression !== null) variables.push({ url: FHIR.variable, valueExpression: { name: r.name, language: 'text/fhirpath', expression } });
       continue;
     }
@@ -171,7 +193,7 @@ export function toFHIR(parsed, opts = {}) {
     const labelCol = pickCol(r, 'label', lang);
     const item = { linkId: r.name, text: label || r.name, type: c.fhirType || 'group' };
     const look = readPresentation(r);
-    const rules = restoredRules(r); // the builder's own constraints and initial expression, while the cell is unchanged
+    const rules = restoredRules(r, pickCol(r, 'constraint_message', lang) || 'constraint_message'); // the builder's own constraints and initial expression, while the cell is unchanged
     const initial = restoredInitial(r, r[KEPT.initial]);
     const hiddenType = c.scalar === 'hidden' && HIDDEN_TYPES.has(r.fhir_type) ? r.fhir_type : null;
     const noLabel = !label; // the name stands in for a missing label; the exporter leaves it out again
@@ -262,7 +284,7 @@ export function toFHIR(parsed, opts = {}) {
       // default
       if (r.default && initial?.at !== 'default') {
         if (computedList) item.initial = r.default.split(/\s+/).map((valueString) => ({ valueString }));
-        else if (item.type === 'choice' || item.type === 'open-choice') {
+        else if ((item.type === 'choice' || item.type === 'open-choice') && item.answerOption) {
           const wanted = new Set(r.default.split(/\s+/));
           let any = false;
           for (const o of item.answerOption) if (wanted.has(o.valueCoding.code)) { o.initialSelected = true; any = true; }
@@ -276,7 +298,10 @@ export function toFHIR(parsed, opts = {}) {
           const fp = dynamic ? toFhirPath(ast, { typeOf, self: r.name, noRepeatRefs: true }) : null;
           const v = dynamic ? null : initialFor(item.type, r.default); // an expression that cannot be converted is not a literal answer
           if (fp) { keep('default', r.default); extensions.push({ url: FHIR.initialExpression, valueExpression: { language: 'text/fhirpath', expression: fp } }); }
-          else if (v) item.initial = [v];
+          else if (v) {
+            item.initial = [v];
+            if (/T[\d:.]+$/.test(v.valueDateTime ?? '')) note('info', r.__row, r.name, `default "${r.default}" has no time zone, which FHIR asks for with a time.`);
+          }
           else { keep('default', r.default); unconverted.push('default'); note('warning', r.__row, r.name, `default "${r.default}" is kept but not applied.`); }
         }
       }
@@ -296,6 +321,9 @@ export function toFHIR(parsed, opts = {}) {
       if (rules) {
         extensions.push(...rules.extensions);
         if (rules.maxLength) item.maxLength = rules.maxLength;
+        // limits alone have no rule to say the message: it is kept for the file
+        if (rules.limitsOnly && !rules.foreign && r.constraint) keep('limits_message', pick(r, 'constraint_message', lang));
+        if (rules.unsplit) note('warning', r.__row, r.name, 'The constraint message stands for several rules, so its edit is not applied to them: edit their messages in the builder.');
         if (rules.foreign) { keep('constraint', rules.foreign.text); keep('constraint_message', rules.foreign.message); unconverted.push('constraint'); }
       } else if (r.constraint && c.scalar !== 'note') {
         const fp = toFhirPath(parseExpr(r.constraint), { typeOf, self: r.name });
@@ -336,7 +364,7 @@ export function toFHIR(parsed, opts = {}) {
       if (r.relevant) keep('relevant', r.relevant);
       if (keptRelevant.enableWhen) item.enableWhen = keptRelevant.enableWhen;
       if (keptRelevant.enableBehavior) item.enableBehavior = keptRelevant.enableBehavior;
-      extensions.push({ url: FHIR.enableWhenExpression, valueExpression: { language: keptRelevant.language || 'text/fhirpath', expression: keptRelevant.expression } });
+      if (keptRelevant.expression) extensions.push({ url: FHIR.enableWhenExpression, valueExpression: { language: keptRelevant.language || 'text/fhirpath', expression: keptRelevant.expression } });
     } else if (r.relevant) {
       const parsedRelevant = toEnableWhen(parseExpr(r.relevant), { typeOf });
       keep('relevant', r.relevant);

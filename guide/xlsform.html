@@ -387,12 +387,19 @@ the cells differently — it is imported as it is, and the report says so.</li>
 <td>while the type is the same</td>
 </tr>
 <tr>
+<td>the type <code>reference</code>, <code>quantity</code> or <code>url</code> (text in the file)</td>
+<td>while the answer list is not edited and no new default is typed; a URL takes a new default too</td>
+</tr>
+<tr>
 <td>anything else</td>
 <td>only while the whole row is not edited</td>
 </tr>
 </tbody></table>
 <p>The import report names what did not come back. A question you <strong>renamed</strong> or deleted gets
-nothing back. Empty cells and rows added at the end of a sheet do not count as edits.</p>
+nothing back from the original; what is written beside its own cells (formulas, limits, look)
+follows a renamed row. Editing only the message of a constraint keeps its rules and limits, and
+the new text goes into the rule it stands for (a message that joins several rules is edited in the
+builder). Empty cells and rows added at the end of a sheet do not count as edits.</p>
 <p>A spreadsheet program that rewrites cell values when it saves makes those cells count
 as edited.</p>
 <h2 id="no-server-needed">No server needed</h2>

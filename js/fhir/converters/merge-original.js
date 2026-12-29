@@ -74,6 +74,11 @@ function assemble(original, current, restores, skip) {
   return node;
 }
 
+// the importer's note of a default it could not apply: an edit of that cell is an edit of the initial value
+const unapplied = (node) => node.extension?.find((e) => e.url === APP_URL.xlsformNs + 'default')?.valueString;
+// a url is written as text, and reads back as a string
+const asUrl = (initial) => initial.map((v) => (v.valueString === undefined ? v : { valueUri: v.valueString }));
+
 const ITEM_SKIP = new Set(['item', 'linkId']);
 const own = (item) => ({ ...item, item: (item.item || []).filter(isHelp) }); // a question without its questions; the help is the hint of its row
 const nameOfUnit = (unit) => plain(unit).split(/[/#]/).filter(Boolean).at(-1);
@@ -88,14 +93,19 @@ function mergeItem(original, baseline, current, lost) {
   const unchanged = (unit) => same(was.get(unit), now.get(unit));
   const groupUnchanged = (group) => GROUPS[group].every((field) => unchanged(field) && unchanged(EXTENSION + field));
   const sameType = unchanged('type') && groupUnchanged('repeat');
+  // what computes the value; read_only says nothing about its type
+  const sameSource = [FHIR.initialExpression, FHIR.calculatedExpression].every((url) => unchanged(EXTENSION + url));
+  const sameDefault = unchanged('initial') && unapplied(baseline) === unapplied(current);
+  // the original's type: url, reference and quantity are text in the file, so a new default is read as a string
+  const typeBack = sameType && groupUnchanged('choices') && sameSource && (now.get('initial') === undefined || sameDefault || (from.get('type') === 'url' && now.get('initial').every((v) => !/\s/.test(v.valueString ?? ''))));
+  const originalType = typeBack || now.get('type') === from.get('type');
   const restores = (unit) => {
     const name = plain(unit);
     const group = GROUP_OF.get(name);
-    if (name === 'initial') return sameType && unchanged(unit) && groupUnchanged('choices') && groupUnchanged('value');
-    // a type from the original goes only with a value and choices of that type
-    if (name === 'type') return unchanged(unit) && groupUnchanged('repeat') && groupUnchanged('value') && groupUnchanged('choices') && same(was.get('initial'), now.get('initial'));
+    if (name === 'initial') return sameType && originalType && sameDefault && groupUnchanged('choices') && sameSource;
+    if (name === 'type') return typeBack;
     if (WITH_THE_QUESTION.has(name) || SOURCE_NOTES.some((ns) => name.startsWith(ns))) return true;
-    if (WITH_THE_TYPE.has(name)) return sameType && unchanged(unit);
+    if (WITH_THE_TYPE.has(name)) return sameType && originalType && unchanged(unit);
     if (group) return (sameType || SURVIVE_A_NEW_TYPE.has(group)) && groupUnchanged(group);
     return (was.has(unit) || now.has(unit)) && unchanged(unit); // an unknown field comes back with an untouched row only
   };
@@ -104,7 +114,9 @@ function mergeItem(original, baseline, current, lost) {
   if (fields.length) lost.push({ linkId: original.linkId, fields: fields.map(nameOfUnit) });
   const helpKept = same(help(baseline), help(current));
   if (!helpKept && !same(help(original), help(baseline))) lost.push({ linkId: original.linkId, fields: ['help text'] });
-  return { node: assemble(original, current, restores, ITEM_SKIP), help: help(helpKept ? original : current) };
+  const node = assemble(original, current, restores, ITEM_SKIP);
+  if (node.type === 'url' && node.initial && !restores('initial')) node.initial = asUrl(node.initial);
+  return { node, help: help(helpKept ? original : current) };
 }
 
 const isRowHelp = (item, parent) => !!parent && isHelp(item); // a help text of its own has a row of its own

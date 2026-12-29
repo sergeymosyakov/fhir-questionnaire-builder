@@ -224,10 +224,14 @@ In an edited workbook, for each question (found by its `name`):
 | the answer options or value set | while its choice list is not edited |
 | conditions, rules and limits, calculations and initial values | while the cells they were written to are not edited and the type is the same |
 | slider step, reference and unit settings and the like | while the type is the same |
+| the type `reference`, `quantity` or `url` (text in the file) | while the answer list is not edited and no new default is typed; a URL takes a new default too |
 | anything else | only while the whole row is not edited |
 
 The import report names what did not come back. A question you **renamed** or deleted gets
-nothing back. Empty cells and rows added at the end of a sheet do not count as edits.
+nothing back from the original; what is written beside its own cells (formulas, limits, look)
+follows a renamed row. Editing only the message of a constraint keeps its rules and limits, and
+the new text goes into the rule it stands for (a message that joins several rules is edited in the
+builder). Empty cells and rows added at the end of a sheet do not count as edits.
 
 A spreadsheet program that rewrites cell values when it saves makes those cells count
 as edited.

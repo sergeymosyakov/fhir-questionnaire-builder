@@ -9,6 +9,8 @@ import { mergeOriginal } from '../merge-original.js';
 import { resolveContainedLibrary } from '../../sdc-cql-eval.js';
 import { FHIR } from '../../urls/fhir.js';
 
+const ours = (properties = []) => properties.some(([name]) => name.startsWith('fhir.'));
+
 // CQL came back with the cells, but its library is in the original only
 function lacksLibrary(q) {
   const canonical = q.extension?.find((e) => e.url === FHIR.cqfLibrary)?.valueCanonical;
@@ -33,8 +35,11 @@ function merged(parsed, converted, { title, fhirpath, issues }) {
       issues.push({ severity: 'warning', nodeId: '', message: 'The file was exported by another version of the builder, so the original questionnaire stored in it cannot be compared with it: the file is converted as it is, and what this format cannot hold is not there.' });
       return converted;
     }
-    const baseline = toFHIR(parseXlsform(bytes), { title }); // what an unedited file converts to
-    return mergeOriginal(original, baseline, converted, issues);
+    const unedited = parseXlsform(bytes);
+    const baseline = toFHIR(unedited, { title }); // what an unedited file converts to
+    // document properties that are all gone were lost by a program, not edited (see original.js)
+    const current = ours(parsed.properties) || !ours(unedited.properties) ? converted : toFHIR({ ...parsed, properties: unedited.properties }, { title });
+    return mergeOriginal(original, baseline, current, issues);
   } catch {
     issues.push({ severity: 'warning', nodeId: '', message: 'The original questionnaire stored in the file could not be compared with it: the file is converted as it is.' });
     return converted;

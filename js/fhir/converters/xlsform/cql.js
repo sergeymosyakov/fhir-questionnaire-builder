@@ -16,11 +16,22 @@ export const PATIENT_LABELS = new Map(Object.values(FIELDS).map((f) => [f.name, 
 const COMPARE = { Equal: '=', Less: '<', Greater: '>', LessOrEqual: '<=', GreaterOrEqual: '>=' };
 const ARITHMETIC = { Add: '+', Subtract: '-', Multiply: '*', And: 'and', Or: 'or' };
 const AS_IS = new Set(['As', 'ToString', 'ToDecimal', 'ToDate', 'ToDateTime']);
+const NOW = new Set(['Today', 'Now']);
 const BOOLEAN = new Set([...Object.keys(COMPARE), 'And', 'Or', 'Not']);
 
 const today = call('today');
 // "today", as a date or the current moment cut to one
-const isToday = (at) => at?.type === 'Today' || (at?.type === 'ToDate' && (at.operand?.type === 'Now' || at.operand?.type === 'Today'));
+const isToday = (at) => NOW.has(at?.type) || ((at?.type === 'ToDate' || at?.type === 'ToDateTime') && NOW.has(at.operand?.type));
+// text to CQL, whatever its formula looks like: `+` of XPath would add it
+const isText = (node, defines, seen = new Set()) => {
+  if (!node) return false;
+  if (node.type === 'ToString' || (node.type === 'Literal' && String(node.valueType).endsWith('}String'))) return true;
+  if (node.type === 'FunctionRef') return node.libraryName === 'FHIRHelpers' && node.name === 'ToString';
+  if (node.type === 'As') return String(node.asType).endsWith('}String') || isText(node.operand, defines, seen);
+  if (node.type === 'If') return isText(node.then, defines, seen) || isText(node.else, defines, seen);
+  if (node.type === 'Case') return isText(node.else, defines, seen) || (node.caseItem || []).some((c) => isText(c.then, defines, seen));
+  return node.type === 'ExpressionRef' && !seen.has(node.name) && isText(defines.get(node.name), defines, seen.add(node.name));
+};
 const part = (date, from, to) => call('int', call('substr', call('string', date), num(from), num(to)));
 const nonZero = (node) => node?.type === 'Literal' && Number(node.value) !== 0;
 
@@ -87,7 +98,8 @@ function read(node, ctx) {
   if (COMPARE[node.type]) return bin(COMPARE[node.type], ...operands());
   if (ARITHMETIC[node.type]) {
     const sides = operands();
-    if (node.type === 'Add' && sides.some((s) => s.k === 'str' || (s.k === 'ref' && s.name === ctx.nameOf('gender')))) return no(); // CQL joins text, XPath `+` does not
+    const joins = [node.operand].flat().some((o) => isText(o, ctx.defines)) || sides.some((s) => s.k === 'ref' && s.name === ctx.nameOf('gender'));
+    if (node.type === 'Add' && joins) return no(); // CQL joins text, XPath `+` does not
     return bin(ARITHMETIC[node.type], ...sides);
   }
   if (node.type === 'Divide' || node.type === 'TruncatedDivide') {

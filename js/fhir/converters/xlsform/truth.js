@@ -9,6 +9,8 @@ const THROUGH = new Set(['round', 'pow', 'int', 'string', 'substr', 'string-leng
 const TESTS = new Set(['starts-with', 'contains']);
 
 export const total = (node) => ({ ...node, total: true });
+const compares = (x) => x.k === 'bin' && COMPARE.has(x.op);
+const joins = (x) => x.k === 'bin' && (x.op === 'and' || x.op === 'or');
 const through = (x) => x.k === 'call' && (x.strict || THROUGH.has(x.name));
 const andAll = (list) => {
   const seen = new Map(list.map((x) => [JSON.stringify(x), x]));
@@ -24,9 +26,14 @@ export function needs(x) {
   if (x.k === 'ref') return [total(bin('!=', ref(x.name), EMPTY))];
   if (x.k === 'neg') return needs(x.e);
   if (x.k === 'bin' && ARITHMETIC.has(x.op)) return [...needs(x.l), ...needs(x.r), ...(divides(x) ? [total(bin('!=', x.r, num(0)))] : [])];
-  if (through(x)) return x.args.flatMap(needs);
+  // a condition is a value too: a comparison inside another, `.exists()` of one
+  if (compares(x)) return [...needs(x.l), ...needs(x.r)];
+  if (joins(x)) return unknowable(x) ? [total(bin('or', isTrue(x), isFalse(x)))] : [];
+  if (x.k === 'call' && x.name === 'not') return needs(x.args[0]);
+  if (through(x) || (x.k === 'call' && TESTS.has(x.name))) return x.args.flatMap(needs);
   if (x.k === 'call' && x.name === 'if') {
     const [c, a, b] = x.args;
+    if (a === EMPTY) return [total(andAll([call('not', isTrue(c)), ...needs(b)]))];
     const [first, second] = [needs(a), needs(b)];
     if (!first.length && !second.length) return [];
     const when = isTrue(c);
@@ -37,7 +44,7 @@ export function needs(x) {
 }
 
 // does the XPath comparison pass on a missing value? "" = "", "" != "a", 0 = 0 for the length of nothing
-const zeroes = (x) => !!x.present || (x.k === 'call' && x.name === 'string-length') || (x.k === 'bin' && (divides(x) || zeroes(x.l) || zeroes(x.r))) || (x.k === 'neg' && zeroes(x.e));
+const zeroes = (x) => !!x.present || (x.k === 'call' && x.name === 'string-length') || (x.k === 'call' && x.name === 'if' && x.args.slice(1).some(zeroes)) || (x.k === 'bin' && (divides(x) || zeroes(x.l) || zeroes(x.r))) || (x.k === 'neg' && zeroes(x.e));
 const literal = (x) => x.k === 'num' || (x.k === 'str' && x.v !== '');
 const leaks = (x) => x.op === '!=' || (x.op === '=' && !literal(x.l) && !literal(x.r)) || zeroes(x.l) || zeroes(x.r);
 
@@ -45,8 +52,8 @@ const leaks = (x) => x.op === '!=' || (x.op === '=' && !literal(x.l) && !literal
 export function isTrue(x) {
   if (x === EMPTY) return call('false');
   if (x.total) return x;
-  if (x.k === 'bin' && (x.op === 'and' || x.op === 'or')) return bin(x.op, isTrue(x.l), isTrue(x.r));
-  if (x.k === 'bin' && COMPARE.has(x.op)) return leaks(x) ? andAll([...needs(x.l), ...needs(x.r), x]) : x;
+  if (joins(x)) return bin(x.op, isTrue(x.l), isTrue(x.r));
+  if (compares(x)) return leaks(x) ? andAll([...needs(x.l), ...needs(x.r), x]) : x;
   if (x.k === 'call' && x.name === 'not') return isFalse(x.args[0]);
   if (x.k === 'call' && TESTS.has(x.name)) return andAll([...x.args.flatMap(needs), x]);
   if (x.k === 'call' && x.name === 'if') {
@@ -61,8 +68,8 @@ export function isTrue(x) {
 export function isFalse(x) {
   if (x === EMPTY) return call('false');
   if (x.total) return call('not', x);
-  if (x.k === 'bin' && (x.op === 'and' || x.op === 'or')) return bin(x.op === 'and' ? 'or' : 'and', isFalse(x.l), isFalse(x.r));
-  if (x.k === 'bin' && COMPARE.has(x.op)) return andAll([...needs(x.l), ...needs(x.r), call('not', x)]);
+  if (joins(x)) return bin(x.op === 'and' ? 'or' : 'and', isFalse(x.l), isFalse(x.r));
+  if (compares(x)) return andAll([...needs(x.l), ...needs(x.r), call('not', x)]);
   if (x.k === 'call' && x.name === 'not') return isTrue(x.args[0]);
   if (x.k === 'call' && TESTS.has(x.name)) return andAll([...x.args.flatMap(needs), call('not', x)]);
   if (x.k === 'call' && x.name === 'if') {
@@ -78,8 +85,8 @@ export function isFalse(x) {
 function unknowable(x) {
   if (x === EMPTY) return true;
   if (x.total) return false;
-  if (x.k === 'bin' && (x.op === 'and' || x.op === 'or')) return unknowable(x.l) || unknowable(x.r);
-  if (x.k === 'bin' && COMPARE.has(x.op)) return needs(x.l).length + needs(x.r).length > 0;
+  if (joins(x)) return unknowable(x.l) || unknowable(x.r);
+  if (compares(x)) return needs(x.l).length + needs(x.r).length > 0;
   if (x.k === 'call' && x.name === 'not') return unknowable(x.args[0]);
   if (x.k === 'call' && TESTS.has(x.name)) return x.args.flatMap(needs).length > 0;
   if (x.k === 'call' && x.name === 'if') return unknowable(x.args[1]) || unknowable(x.args[2]);
@@ -91,12 +98,13 @@ export function yesNoValue(x) {
   const yes = call('if', isTrue(x), { k: 'str', v: 'yes' }, { k: 'str', v: 'no' });
   if (!unknowable(x)) return yes;
   // one comparison: empty when a value it reads is
-  if (x.k === 'bin' && COMPARE.has(x.op)) return guardedBy(x, call('if', x, { k: 'str', v: 'yes' }, { k: 'str', v: 'no' }));
+  if (compares(x)) return guardedBy(x, call('if', x, { k: 'str', v: 'yes' }, { k: 'str', v: 'no' }));
   return call('if', isTrue(x), { k: 'str', v: 'yes' }, call('if', isFalse(x), { k: 'str', v: 'no' }, EMPTY));
 }
 
 /** A calculated value, empty where the FHIRPath is. */
 export function guarded(a) {
+  if (a === EMPTY) return a;
   if (a.k === 'call' && a.name === 'if') return call('if', a.args[0], guarded(a.args[1]), guarded(a.args[2]));
   return guardedBy(a, a);
 }
@@ -112,10 +120,10 @@ function guardedBy(test, body) {
     else if (x.k === 'ref') refs.add(x.name);
     else if (x.k === 'neg') walk(x.e);
     else if (through(x)) x.args.forEach(walk);
-    else if (x.k === 'bin' && (ARITHMETIC.has(x.op) || COMPARE.has(x.op))) {
+    else if (x.k === 'bin' && (ARITHMETIC.has(x.op) || compares(x))) {
       walk(x.l); walk(x.r);
       if (divides(x)) divisors.push(x.r);
-    }
+    } else sums.push(...needs(x)); // a choice of values, or a condition read as a value
   };
   walk(test);
   const tests = [...[...refs].map((r) => bin('=', ref(r), EMPTY)), ...sums.map((present) => call('not', present)), ...divisors.map((d) => bin('=', d, num(0)))];

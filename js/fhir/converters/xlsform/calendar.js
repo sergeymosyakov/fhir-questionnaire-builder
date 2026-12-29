@@ -1,5 +1,5 @@
 // ── FHIRPath date ± years / months, spelled out: XPath counts dates in days only ──
-import { str, num, bin, call, bare, kids } from './formula-ast.js';
+import { str, num, bin, call, EMPTY, bare, kids } from './formula-ast.js';
 import { total } from './truth.js';
 
 const UNIT = /^(\d+)\s*'?(year|month)s?'?$/;
@@ -23,5 +23,5 @@ export function shiftMonths(node, read) {
   const length = call('if', bin('=', month, num(2)), call('if', leap, num(29), num(28)), call('if', thirty, num(30), num(31)));
   const day = call('if', bin('>', part(8, 10), length), length, part(8, 10));
   const two = (x) => call('if', bin('<', x, num(10)), call('concat', str('0'), x), x);
-  return { ...call('if', total(bin('=', date, str(''))), str(''), call('date', call('concat', year, str('-'), two(month), str('-'), two(day)))), shifted: true };
+  return { ...call('if', total(bin('=', date, EMPTY)), EMPTY, call('date', call('concat', year, str('-'), two(month), str('-'), two(day)))), shifted: true };
 }

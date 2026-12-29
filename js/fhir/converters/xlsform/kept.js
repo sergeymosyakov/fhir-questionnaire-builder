@@ -5,15 +5,18 @@ export const KEPT = { calculation: 'fhir_calculation', relevant: 'fhir_relevant'
 
 export const keptText = (cell, source) => JSON.stringify({ cell, ...source });
 
+/** A cell as the file reader gives it back: ends trimmed, one kind of line end. */
+export const asRead = (v) => String(v ?? '').replace(/\r\n?/g, '\n').trim();
+
 /** The other cells of a row (every language) a kept value was made from, beside the one that holds it. */
 export const otherCells = (row, bases) => JSON.stringify(Object.entries(row)
-  .map(([column, v]) => [column.toLowerCase(), String(v ?? '')])
+  .map(([column, v]) => [column.toLowerCase(), asRead(v)])
   .filter(([column, v]) => v !== '' && bases.includes(column.split('::')[0]))
   .sort(([a], [b]) => (a < b ? -1 : 1)));
 
 const ALSO = { [KEPT.constraint]: ['constraint_message'] };
 
-/** Ties every kept value of a finished row to the row's name, so a renamed or copied row does not take it along. */
+/** Ties every kept value of a finished row to the row's name, so a copied row does not take it along. */
 export function stampRow(row, columns) {
   for (const column of columns) {
     if (!row[column]) continue;
@@ -25,7 +28,7 @@ export function stampRow(row, columns) {
 export function keptFor(json, cell, row, column) {
   try {
     const kept = json ? JSON.parse(json) : null;
-    if (!kept || kept.cell !== (cell ?? '') || kept.row !== row?.name) return null;
+    if (!kept || asRead(kept.cell) !== asRead(cell) || kept.row !== row?.name) return null;
     return ALSO[column] && kept.also !== otherCells(row, ALSO[column]) ? null : kept;
   } catch { return null; }
 }
@@ -42,10 +45,45 @@ export function keptNames(rows) {
   return names;
 }
 
+const renameIn = (text, names) => text.replace(/(linkId\s*=\s*')([^']+)(')/g, (all, a, id, b) => (names.has(id) ? a + names.get(id) + b : all));
+const parsed = (text) => { try { return JSON.parse(text); } catch { return null; } };
+
+/** A row renamed in the file keeps what was kept beside its cells: the old name is on no row, and one row carries it. */
+export function adoptRenamed(rows, columns) {
+  const names = new Set(rows.filter((r) => !/^end /.test(r.type)).map((r) => r.name)); // an end row may still say the old name
+  const carriers = new Map(); // old name → the rows that carry it now
+  // the column of a linkId the file could not hold says which row it was, too
+  for (const r of rows) for (const column of [...columns, KEPT.name]) {
+    const was = parsed(r[column])?.row;
+    if (typeof was === 'string' && r.name && was !== r.name && !names.has(was)) carriers.set(was, (carriers.get(was) ?? new Set()).add(r.name));
+  }
+  const renamed = new Map([...carriers].filter(([, to]) => to.size === 1).map(([was, to]) => [was, [...to][0]]));
+  if (!renamed.size) return rows;
+  // expressions name a question by its linkId, which the file may hold under another name
+  for (const r of rows) {
+    const kept = parsed(r[KEPT.name]);
+    if (typeof kept?.id === 'string' && renamed.has(kept.row) && !names.has(kept.id)) renamed.set(kept.id, renamed.get(kept.row));
+  }
+  // the cells stay as compared; the expressions kept beside them follow the new names
+  const follow = (value, key) => {
+    if (typeof value === 'string') return key === 'cell' || key === 'also' ? value : key === 'question' && renamed.has(value) ? renamed.get(value) : renameIn(value, renamed);
+    if (Array.isArray(value)) return value.map((v) => follow(v));
+    return value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, follow(v, k)])) : value;
+  };
+  return rows.map((r) => {
+    const out = { ...r };
+    for (const column of columns) {
+      const kept = parsed(r[column]);
+      if (kept && typeof kept === 'object') out[column] = JSON.stringify({ ...follow(kept), ...(renamed.get(kept.row) === r.name ? { row: r.name } : {}) });
+    }
+    return out;
+  });
+}
+
 /** Puts them back: `names` maps the name in the file to the original. */
 export function restoreNames(q, names) {
   if (!names.size) return q;
-  const inText = (text) => text.replace(/(linkId\s*=\s*')([^']+)(')/g, (all, a, id, b) => (names.has(id) ? a + names.get(id) + b : all));
+  const inText = (text) => renameIn(text, names);
   const walk = (node) => {
     if (Array.isArray(node)) return node.forEach(walk);
     if (!node || typeof node !== 'object') return undefined;

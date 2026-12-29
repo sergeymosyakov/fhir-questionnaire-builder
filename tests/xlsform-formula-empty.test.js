@@ -38,6 +38,11 @@ describe('XLSForm formula and a missing answer', () => {
     [`iif(${a} > 1, 'yes', 'no')`, "if(${a} > 1, 'yes', 'no')"],
     [`${A('s')} + ${A('t')}`, "if(${s} = '' or ${t} = '', '', concat(${s}, ${t}))"],
     [`${A('s')}.length()`, "if(${s} = '', '', string-length(${s}))"],
+    // a condition read as a value, and a choice between values: empty where FHIRPath is
+    [`(${a} > 1).exists()`, "if(${a} != '', 'yes', 'no')"],
+    [`(${a} > 1).not().exists()`, "if(${a} != '', 'yes', 'no')"],
+    [`(${a} > 1) = true`, "if(${a} = '', '', if(${a} > 1 = true(), 'yes', 'no'))"],
+    [`(${a} > 1) != false`, "if(${a} = '', '', if(${a} > 1 != false(), 'yes', 'no'))"],
     [`(${a} + ${b}).empty()`, "if(not(${a} != '' and ${b} != ''), 'yes', 'no')"],
     [`${A('flag')} != true`, "if(${flag} = '', '', if(${flag} != 'yes', 'yes', 'no'))"],
   ])('value %s', (expression, text) => expect(made(expression)).toBe(text));
@@ -48,9 +53,8 @@ describe('XLSForm formula and a missing answer', () => {
     expect(result.boolean).toBe(true);
   });
 
-  it('does not count the question that is computed, and refuses two folds that would count each other', () => {
+  it('does not count the question that is computed', () => {
     expect(made(count('valueInteger > 1'), { own: 'b' })).toBe("if(${a} != '' and ${a} > 1, 1, 0)");
-    expect(made(count('valueInteger > 1'), { own: 'b' }, { b: { walks: true }, a: { walks: true } })).toBeNull();
     expect(made(`${a} + 1`, { own: 'a' })).toBeNull();
     expect(made(`${a}.exists()`, { own: 'a' })).toBeNull();
     expect(made('%resource.repeat(item).answer.value.weight().sum()', { own: 'c' })).not.toContain('${c}');
@@ -74,10 +78,12 @@ describe('XLSForm formula and a missing answer', () => {
     count("value.display = 'X'"),
     `%resource.repeat(item).where(linkId='s').answer.value.exclude('a').count()`,
     `%resource.repeat(item).where(linkId='s').answer.value.code`,
-    `${A('d')}.toInteger()`,
-    `(${a} / 2).toInteger()`,
     `${A('day')} + 1 year + 1 month`,
   ])('is not written: %s', (expression) => expect(made(expression)).toBeNull());
+
+  it.each([`${A('d')}.toInteger()`, `(${a} / 2).toInteger()`, `${a}.power(-1).toInteger()`])('writes %s only for a whole value', (expression) => {
+    expect(made(expression)).toContain('if(int(');
+  });
 
   it('writes a whole number as before, and no cell a spreadsheet cannot hold', () => {
     expect(made(`${a}.toInteger()`)).toBe("if(${a} = '', '', int(${a}))");

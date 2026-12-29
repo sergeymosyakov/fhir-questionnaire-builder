@@ -37,7 +37,9 @@ function listOf(node, ctx) {
   const list = (scored ? scoredAnswers(s.base, ctx) : null) ?? listOf(s.base, ctx) ?? (s.name === 'extension' || s.name === 'where' || scored ? multiAnswers(s.base, ctx, true) : null);
   if (!list) return null;
   if (s.name === 'code' && list.some((e) => !e.coded)) no(); // a typed answer has no code
-  if (!s.args) return s.name === 'code' || s.name === 'extension' || VALUE.test(s.name) ? list : no();
+  // a code is text, whatever its question holds
+  if (!s.args && s.name === 'code') return list.map((e) => (e.value.k === 'ref' ? { ...e, value: { ...e.value, textual: true } } : e));
+  if (!s.args) return s.name === 'extension' || VALUE.test(s.name) ? list : no();
   if (s.name === 'extension') return literal(s.args[0]) === FHIR.ordinalValue ? weights(list) : no();
   if (s.name === 'where') { const test = bare(s.args[0]); return nameOf(kids(test)[0]) === 'url' && literal(kids(test)[1]) === FHIR.ordinalValue ? weights(list) : no(); }
   if (scored && !s.args.length) return weights(list);
@@ -86,7 +88,7 @@ function read(node, ctx) {
   if (answer) {
     if (!answer.q || refusesRepeat(answer.q, ctx) || answer.q.repeats || answer.id === ctx.own) no();
     if (answer.coded && !CODED.has(answer.q.type)) no(); // a typed answer has no code
-    return ref(answer.id);
+    return answer.coded ? { ...ref(answer.id), textual: true } : ref(answer.id); // a code is text
   }
   const two = () => kids(n).map((c) => read(c, ctx));
   switch (n?.type) {
@@ -135,10 +137,14 @@ const typeOfRef = (a, ctx) => (a.k === 'ref' ? ctx.variables?.get(a.name) ?? ctx
 const yesNo = (a, other, ctx) => (a.k === 'call' && (a.name === 'true' || a.name === 'false') && typeOfRef(other, ctx) === 'boolean' ? str(a.name === 'true' ? 'yes' : 'no') : a);
 const truth = (a, ctx) => (typeOfRef(a, ctx) === 'boolean' ? bin('=', a, str('yes')) : a);
 
-const TEXTUAL = new Set(['string', 'text', 'url', ...CODED]);
-const textual = (x, ctx) => x.k === 'str' || TEXTUAL.has(typeOfRef(x, ctx)) || (x.k === 'call' && (['concat', 'substr', 'string'].includes(x.name) || (x.name === 'if' && x.args.slice(1).some((a) => a !== EMPTY && textual(a, ctx)))));
+const TEXTUAL = new Set(['string', 'text', 'url']);
+// a choice adds up where its options hold numbers
+const textRef = (a, ctx) => { const type = typeOfRef(a, ctx); return CODED.has(type) ? !!ctx.typeOf(a.name)?.textOptions : TEXTUAL.has(type); };
+const textual = (x, ctx) => x.k === 'str' || !!x.textual || textRef(x, ctx) || (x.k === 'call' && (['concat', 'substr', 'string'].includes(x.name) || (x.name === 'if' && x.args.slice(1).some((a) => a !== EMPTY && textual(a, ctx)))));
 // XPath int() cuts a fraction off; FHIRPath toInteger() of one is empty
-const fraction = (x, ctx) => ['decimal', 'quantity'].includes(typeOfRef(x, ctx)) || (x.k === 'num' && x.v.includes('.')) || (x.k === 'neg' && fraction(x.e, ctx)) || (x.k === 'bin' && (x.op === 'div' || fraction(x.l, ctx) || fraction(x.r, ctx)));
+const whole = (x, ctx) => typeOfRef(x, ctx) === 'integer' || (x.k === 'call' && x.name === 'substr') || (x.k === 'num' && !x.v.includes('.')) || (x.k === 'neg' && whole(x.e, ctx))
+  || (x.k === 'bin' && x.op !== 'div' && whole(x.l, ctx) && whole(x.r, ctx));
+const toInteger = (x, ctx) => (whole(x, ctx) ? call('int', x) : call('if', bin('=', call('int', x), x), call('int', x), EMPTY));
 
 /** `(list | literal).first()`: the first of the list, else the literal. */
 function firstOr(node, ctx) {
@@ -195,7 +201,7 @@ function fn(base, { name, args }, ctx) {
   if (name === 'round' && args.length <= 1) return call('round', x, ...(args.length ? rest() : [num(0)]));
   if (name === 'power' && args.length === 1) return call('pow', x, ...rest());
   if (name === 'toString' && !args.length) return call('string', x);
-  if (name === 'toInteger' && !args.length) return fraction(x, ctx) ? no() : call('int', x);
+  if (name === 'toInteger' && !args.length) return toInteger(x, ctx);
   if (name === 'length' && !args.length) return call('string-length', x);
   if (name === 'startsWith' && args.length === 1) return call('starts-with', x, ...rest());
   if (name === 'contains' && args.length === 1) return call('contains', x, ...rest());
@@ -235,7 +241,7 @@ export function formulaFromFhirPath(expression, fp, ctx) {
     const boolean = !condition && logical(whole);
     const text = printExpr(condition ? isTrue(truth(whole, ctx)) : boolean ? yesNoValue(whole) : guarded(whole));
     if (text.length > MAX_CELL) return null;
-    if (!condition && ctx.result) ctx.result.boolean = boolean;
+    if (!condition && ctx.result) Object.assign(ctx.result, { boolean, textual: textual(whole, ctx) });
     return text;
   } catch { return null; }
 }

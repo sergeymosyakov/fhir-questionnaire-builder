@@ -1,5 +1,6 @@
 // ── Variables that are inputs ⇄ XLSForm questions: a constant, or a name the form reads without declaring it ──
 import { FHIR } from '../../urls/fhir.js';
+import { parseBool } from './types.js';
 
 export const EXTERNAL = 'external';
 
@@ -33,6 +34,9 @@ function scan(node, texts, declared, conditions) {
   if (!node || typeof node !== 'object') return;
   if (node.url === FHIR.variable && node.valueExpression?.name) declared.add(node.valueExpression.name);
   if (node.url === FHIR.launchContext) for (const part of node.extension || []) if (part.url === 'name') declared.add(part.valueCoding?.code ?? part.valueId);
+  // a rule and an option toggle are conditions too
+  if (node.url === FHIR.constraint) for (const part of node.extension || []) if (part.url === 'expression' && typeof part.valueString === 'string') conditions.push(part.valueString);
+  if (node.url === FHIR.answerOptionsToggleExpression) for (const part of node.extension || []) if (part.url === 'expression' && typeof part.valueExpression?.expression === 'string') conditions.push(part.valueExpression.expression);
   if (typeof node.expression === 'string' && (!node.language || node.language === 'text/fhirpath')) texts.push(node.expression);
   if (node.url === FHIR.enableWhenExpression && typeof node.valueExpression?.expression === 'string') conditions.push(node.valueExpression.expression);
   if (node.url === 'expression' && typeof node.valueString === 'string') texts.push(node.valueString);
@@ -45,15 +49,17 @@ export function inputVariables(q, taken) {
   const declared = new Set();
   const conditions = [];
   scan(q, texts, declared, conditions);
+  // strings are emptied first: a % inside one is not a variable
+  const code = texts.map((t) => t.replace(/'(\\.|[^'\\])*'/g, "''"));
   const found = new Map();
   for (const e of q.extension || []) {
     const v = e.url === FHIR.variable ? e.valueExpression : null;
     if (!v?.name || !v.expression || taken(v.name) || found.has(v.name) || (v.language && v.language !== 'text/fhirpath')) continue;
-    const value = literal(v.expression);
+    // `{}` is a variable declared with no value
+    const value = literal(v.expression) ?? (v.expression.trim() === '{}' ? { kind: kindFromUse(v.name, code, conditions), value: '' } : null);
     if (value) found.set(v.name, { name: v.name, ...value, source: v.expression });
   }
-  // strings are emptied first: a % inside one is not a variable; a name followed by a dot is a resource, not a value
-  const code = texts.map((t) => t.replace(/'(\\.|[^'\\])*'/g, "''"));
+  // a name followed by a dot is a resource, not a value
   for (const text of code) {
     for (const [, name] of text.matchAll(/%([A-Za-z_]\w*)(?!\w)(?!\s*\.(?!not\(\)))/g)) {
       if (BUILT_IN.has(name) || declared.has(name) || found.has(name) || taken(name) || text.includes(`defineVariable('')`)) continue;
@@ -66,12 +72,17 @@ export function inputVariables(q, taken) {
 /** The survey row type of an input. */
 export const inputType = ({ kind }) => ({ boolean: 'select_one @yes_no', decimal: 'decimal', date: 'date' }[kind] ?? 'text');
 
-/** The variable's expression from the question's default: the kept one while unchanged; null when there is none. */
+/** Did the row come from a declared variable? */
+export function declares(json) {
+  try { return JSON.parse(json).expression !== undefined; } catch { return false; }
+}
+
+/** The variable's expression from the question's default: the kept one while unchanged; null when there is none, undefined when it cannot be read. */
 export function inputExpression(fhirType, boolean, value, kept) {
   if (kept) return kept.expression ?? null;
   if (value === '') return null;
-  if (boolean) return /^(yes|true)$/i.test(value) ? 'true' : /^(no|false)$/i.test(value) ? 'false' : null;
-  if (fhirType === 'decimal' || fhirType === 'integer') return /^-?\d+(\.\d+)?$/.test(value) ? value : null;
-  if (fhirType === 'date') return `@${value}`;
+  if (boolean) { const b = parseBool(value); return b === null ? undefined : String(b); }
+  if (fhirType === 'decimal' || fhirType === 'integer') return /^-?\d+(\.\d+)?$/.test(value) ? value : undefined;
+  if (fhirType === 'date') return /^\d{4}-\d{2}-\d{2}$/.test(value) ? `@${value}` : undefined;
   return `'${value.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
 }

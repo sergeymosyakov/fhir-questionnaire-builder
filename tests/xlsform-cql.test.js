@@ -26,6 +26,9 @@ const DEFINES = {
   AtToday: { type: 'CalculateAgeAt', precision: 'Year', operand: [patient('birthDate.value'), { type: 'ToDate', operand: { type: 'Now' } }] },
   LastYear: { type: 'CalculateAgeAt', precision: 'Year', operand: [patient('birthDate.value'), { type: 'Subtract', operand: [{ type: 'Today' }, { type: 'Quantity', value: 1, unit: 'year' }] }] },
   Joined: { type: 'Add', operand: [lit('String', 'a'), patient('gender')] },
+  Digits: { type: 'Add', operand: [{ type: 'ToString', operand: lit('Integer', '1') }, { type: 'ToString', operand: { type: 'ExpressionRef', name: 'Age' } }] },
+  Cast: { type: 'Add', operand: [{ type: 'As', asType: '{urn:hl7-org:elm-types:r1}String', operand: lit('String', '1') }, { type: 'FunctionRef', libraryName: 'FHIRHelpers', name: 'ToString', operand: [patient('birthDate.value')] }] },
+  AtNow: { type: 'CalculateAgeAt', precision: 'Year', operand: [patient('birthDate.value'), { type: 'ToDateTime', operand: { type: 'Today' } }] },
 };
 const library = { resourceType: 'Library', id: 'lib', content: [{ contentType: 'application/elm+json',
   data: Buffer.from(JSON.stringify({ library: { statements: { def: Object.entries(DEFINES).map(([name, expression]) => ({ name, expression })) } } })).toString('base64') }] };
@@ -78,7 +81,7 @@ describe('XLSForm export of CQL', () => {
   });
 
   it('reads an age at today as the age', () => {
-    expect(sheets([computed('x', 'AtToday')]).row('x').calculation).toBe(sheets([computed('x', 'Age')]).row('x').calculation);
+    for (const define of ['AtToday', 'AtNow']) expect(sheets([computed('x', define)]).row('x').calculation).toBe(sheets([computed('x', 'Age')]).row('x').calculation);
   });
 
   it('writes a CQL condition beside the enableWhen rules of a question', () => {
@@ -96,7 +99,7 @@ describe('XLSForm export of CQL', () => {
     expect(issues.map((i) => i.message)).toEqual([expect.stringContaining('the file does not hold their library')]);
   });
 
-  it.each(['Records', 'Loop', 'Missing', 'LastYear', 'Joined'])('%s: what has no formula is kept, named and asks nothing', (define) => {
+  it.each(['Records', 'Loop', 'Missing', 'LastYear', 'Joined', 'Digits', 'Cast'])('%s: what has no formula is kept, named and asks nothing', (define) => {
     const { rows, issues } = sheets([computed('x', define)]);
     expect(rows.map((r) => r.name)).toEqual(['x']);
     expect(rows[0].calculation ?? '').toBe('');

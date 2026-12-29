@@ -93,7 +93,7 @@ describe('XLSForm: the type of a variable asked as a question', () => {
   ])('%s %s → %s', (url, expression, expected) => expect(kind(url, expression)).toBe(expected));
 
   it('reads yes/no in any case, and nothing else', () => {
-    expect(['TRUE', 'yes', 'No', 'false', '1'].map((v) => inputExpression('boolean', true, v))).toEqual(['true', 'true', 'false', 'false', null]);
+    expect(['TRUE', 'yes', 'No', 'false', 'maybe'].map((v) => inputExpression('boolean', true, v))).toEqual(['true', 'true', 'false', 'false', undefined]);
   });
 });
 
@@ -120,12 +120,22 @@ describe('XLSForm: the compatibility report names only what is not written', () 
 
   it('says nothing of scores, a unit, variables, a unit of decimals or a CQL library of its own', async () => {
     const msgs = await report({
-      contained: [{ resourceType: 'Library', id: 'l' }],
+      contained: [{ resourceType: 'Library', id: 'l', content: [{ contentType: 'application/elm+json', data: btoa('{"library":{}}') }] }],
       extension: [{ url: FHIR.cqfLibrary, valueCanonical: '#l' }, { url: FHIR.variable, valueExpression: { name: 'v', language: 'text/fhirpath', expression: '1' } }],
       item: [{ linkId: 'c', type: 'choice', text: 'C', answerOption: [{ valueCoding: { code: 'x' }, extension: [{ url: FHIR.itemWeight, valueDecimal: 1 }] }] },
         { linkId: 'd', type: 'decimal', text: 'D', extension: [{ url: FHIR.maxDecimalPlaces, valueInteger: 2 }, { url: FHIR.unit, valueCoding: { code: 'kg' } }] }],
     });
     expect(msgs).toBe('');
+  });
+
+  it('says that a CQL library without compiled ELM computes nothing', async () => {
+    const msgs = await report({ contained: [{ resourceType: 'Library', id: 'l' }], extension: [{ url: FHIR.cqfLibrary, valueCanonical: '#l' }], item: [] });
+    expect(msgs).toContain('no compiled ELM');
+  });
+
+  it('reports a computed answer list on a question that has no list', async () => {
+    const msgs = await report({ item: [{ linkId: 's', type: 'string', text: 'S', extension: [{ url: FHIR.answerExpression, valueExpression: { language: 'text/fhirpath', expression: "'a'" } }] }] });
+    expect(msgs).toContain('answerExpression');
   });
 
   it('says of what only the file carries that ODK does not use it', async () => {

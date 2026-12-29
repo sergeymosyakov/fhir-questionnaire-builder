@@ -6,8 +6,6 @@ import { inputVariables, inputType, EXTERNAL } from './inputs.js';
 
 export const VARIABLE_COLUMN = 'fhir_variable';
 
-const kindOf = (expression) => (/^\s*'/.test(expression) ? 'string' : 'decimal');
-
 /** The input variables as questions, then the computed ones XLSForm can calculate, each after the ones it reads. */
 export function variableRows(q, fp, ctx) {
   const types = new Map();
@@ -26,7 +24,7 @@ export function variableRows(q, fp, ctx) {
     const result = {};
     const calculation = taken || (v.language && v.language !== 'text/fhirpath') ? null : formulaFromFhirPath(v.expression, fp, { ...ctx, variables: types, result });
     if (!calculation) { skipped.push(v.name); continue; }
-    types.set(v.name, result.boolean ? 'boolean' : kindOf(v.expression));
+    types.set(v.name, result.boolean ? 'boolean' : result.textual ? 'string' : 'decimal');
     rows.push({ type: 'calculate', name: v.name, calculation, [VARIABLE_COLUMN]: 'yes', [KEPT.calculation]: keptText(calculation, { expression: v.expression }), ...(result.boolean ? { fhir_type: 'boolean' } : {}) });
   }
   return { types, rows, skipped };

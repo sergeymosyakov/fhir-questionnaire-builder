@@ -16,7 +16,8 @@ export const FOLDS = {
   sum: (list) => ({ ...plus(list.map((e) => pick(e.when, e.value, num(0)))), present: total(any(list.map((e) => e.when))) }),
   exists: (list) => total(any(list.map((e) => e.when))),
   empty: (list) => total(call('not', any(list.map((e) => e.when)))),
-  join: (list, sep) => (list.length ? call('substr', call('concat', ...list.map((e) => pick(e.when, call('concat', str(sep), e.value), EMPTY))), num(sep.length)) : EMPTY),
+  // like sum: the join of nothing is nothing, not ''
+  join: (list, sep) => (list.length ? { ...call('substr', call('concat', ...list.map((e) => pick(e.when, call('concat', str(sep), e.value), EMPTY))), num(sep.length)), present: total(any(list.map((e) => e.when))) } : EMPTY),
 };
 
 const isSelected = (q, code) => (q.repeats ? call('selected', ref(q.linkId), str(code)) : bin('=', ref(q.linkId), str(code)));
@@ -24,7 +25,7 @@ const isSelected = (q, code) => (q.repeats ? call('selected', ref(q.linkId), str
 /** The answers of one question. */
 export function answersOf(q) {
   if (q.options?.length) return q.options.map((o) => ({ when: total(isSelected(q, o.code)), value: str(o.code), weight: o.weight, coded: true }));
-  return [{ when: total(bin('!=', ref(q.linkId), EMPTY)), value: ref(q.linkId) }];
+  return [{ when: total(bin('!=', ref(q.linkId), EMPTY)), value: ref(q.linkId), coded: CODED.has(q.type) }];
 }
 
 const literals = (node) => {
@@ -110,10 +111,9 @@ export function questionsOf(node, ctx) {
   }), (e) => e.q.linkId);
 }
 
-/** The questions a fold takes, when one formula can read them: no entries of a repeat, no two folds that count each other. */
+/** The questions a fold takes, when one formula can read them: no entries of a repeat. */
 function reachable(ctx, list, idOf) {
-  const walks = !!ctx.typeOf(ctx.own)?.walks;
-  if (list.some((e) => ctx.typeOf(idOf(e))?.inRepeat || (walks && ctx.typeOf(idOf(e))?.walks))) no();
+  if (list.some((e) => ctx.typeOf(idOf(e))?.inRepeat)) no();
   return list;
 }
 
