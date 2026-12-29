@@ -269,10 +269,15 @@ describe('edits of a row beside its kept data', () => {
     expect(reload(q, ({ cell }) => cell('c', 'name', 'c2')).messages.join(' ')).toContain('reads "c", which no row is called now');
   });
 
-  it('follows a group renamed on its begin row only', () => {
+  it.each(['end group', 'end_group', 'End group'])('follows a group renamed on its begin row only, closed by "%s"', (end) => {
     const calc = { linkId: 'o', type: 'string', text: 'o', extension: [expr(FHIR.calculatedExpression, "%resource.item.where(linkId='g 1').item.where(linkId='a').answer.value.upper()")] };
     const q = form([{ linkId: 'g 1', type: 'group', text: 'G', item: [{ linkId: 'a', type: 'string', text: 'A' }] }, calc]);
-    const back = reload(q, ({ rows }) => { const t = rows('survey'); t.find((r) => r[t[0].indexOf('type')] === 'begin group')[t[0].indexOf('name')] = 'sec'; });
+    const back = reload(q, ({ rows }) => {
+      const t = rows('survey');
+      const type = t[0].indexOf('type');
+      t.find((r) => r[type] === 'begin group')[t[0].indexOf('name')] = 'sec';
+      t.find((r) => r[type] === 'end group')[type] = end;
+    });
     expect(back.item('o').extension.find((e) => e.url === FHIR.calculatedExpression).valueExpression.expression).toContain("linkId='sec'");
   });
 
@@ -282,9 +287,41 @@ describe('edits of a row beside its kept data', () => {
     expect(back.messages.filter((m) => m.includes('reads "c", which no row is called now'))).toHaveLength(1);
   });
 
-  it.each(['{}', '5', '[null]'])('loads a kept condition damaged to %s', (bad) => {
+  it.each(['{}', '5', '[null]', '"a"', '[{"operator":"exists"}]'])('leaves out a kept condition damaged to %s, says so, and the form exports again', (bad) => {
     const rows = [['type', 'name', 'label', 'fhir_relevant'], ['text', 'x', 'X', `{"cell":"","row":"x","enableWhen":${bad}}`]];
-    expect(() => toFHIR(parseXlsform(writeWorkbook([{ name: 'survey', rows }], [])))).not.toThrow();
+    const issues = [];
+    const q = toFHIR(parseXlsform(writeWorkbook([{ name: 'survey', rows }], [])), { issues });
+    expect(q.item[0].enableWhen).toBeUndefined();
+    expect(issues.map((i) => i.message).join(' ')).toContain('cannot be read');
+    expect(() => fromFHIR(q, { fhirpath })).not.toThrow();
+  });
+
+  it('warns about a condition reading a group renamed on its begin row, when nothing kept says it was renamed', () => {
+    const x = { linkId: 'x', type: 'string', text: 'x', extension: [expr(FHIR.enableWhenExpression, "%resource.item.where(linkId='g1').item.where(linkId='a').answer.value.matches('a+')")] };
+    const q = form([{ linkId: 'g1', type: 'group', text: 'G', item: [{ linkId: 'a', type: 'string', text: 'A' }] }, x]);
+    const back = reload(q, ({ rows }) => { const t = rows('survey'); t.find((r) => r[t[0].indexOf('type')] === 'begin group')[t[0].indexOf('name')] = 'sec'; });
+    expect(back.messages.join(' ')).toContain('reads "g1", which no row is called now');
+  });
+
+  it('writes a linkId with an apostrophe or a backslash so that the formula still runs, and knows it again', () => {
+    for (const linkId of ["patient's age", 'a\\b']) {
+      const back = reload(form([int(linkId)]), ({ rows }) => {
+        const t = rows('survey');
+        const at = t[0].indexOf('constraint') < 0 ? t[0].push('constraint') - 1 : t[0].indexOf('constraint');
+        t[1][at] = '. < 130';
+      });
+      const rule = back.item(linkId).extension.find((e) => e.url.endsWith('/questionnaire-constraint'));
+      const text = rule.extension.find((e) => e.url === 'expression').valueString;
+      const answered = (v) => ({ resourceType: 'QuestionnaireResponse', item: [{ linkId, answer: [{ valueInteger: v }] }] });
+      expect([5, 200].map((v) => fhirpath.evaluate(answered(v), text, { resource: answered(v) })[0])).toEqual([true, false]);
+      expect(reload(back.q).messages.join(' ')).not.toContain('has no XLSForm form');
+    }
+  });
+
+  it('reads a linkId with an apostrophe as one name', () => {
+    const x = { linkId: 'x', type: 'string', text: 'x', extension: [expr(FHIR.enableWhenExpression, "%resource.item.where(linkId='it\\'s').answer.value.matches('a+')")] };
+    const back = reload(form([{ linkId: "it's", type: 'string', text: 'c' }, x]), ({ cell }) => cell('x', 'label', 'Edited'));
+    expect(back.messages.join(' ')).not.toContain('which no row is called');
   });
 
   it('leaves the messages of several rules alone, and says so', () => {

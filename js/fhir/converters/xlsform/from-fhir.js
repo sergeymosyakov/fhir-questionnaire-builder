@@ -4,7 +4,7 @@
 // or when it never had a FHIR form; a field the user removed in the builder stays removed.
 import { parseExpr, toEnableWhen, toFhirPath, requiredWhenPath, requiredKey, constraintKey, togglesOf, isExpression } from './expr.js';
 import { cqfExpressionOf } from '../../cqf-expression.js';
-import { classifyType, xlsTypeFor, COLUMNS, TODAY, MAX_NAME, fixedRepeatCount } from './types.js';
+import { classifyType, xlsTypeFor, COLUMNS, TODAY, MAX_NAME, fixedRepeatCount, quotedId } from './types.js';
 import { relevantFromFhirPath } from './relevant.js';
 import { formulaFromFhirPath } from './formula.js';
 import { variableRows, VARIABLE_COLUMN } from './variables.js';
@@ -480,7 +480,7 @@ export function toSheets(q, opts = {}) {
       const exprOf = (c) => c.extension?.find((e) => e.url === 'expression')?.valueString;
       const fps = fhirPathsOf(origCons, { typeOf, self: item.linkId }).filter(Boolean);
       const severityOf = (c) => c.extension?.find((e) => e.url === 'severity')?.valueCode;
-      const mine = cons.find((c) => fps.some((fp) => exprOf(c) === `%resource.repeat(item).where(linkId='${item.linkId}').answer.empty() or ${fp}`) && (!severityOf(c) || severityOf(c) === 'error')); // XLSForm has no warning level
+      const mine = cons.find((c) => fps.some((fp) => exprOf(c) === `%resource.repeat(item).where(linkId='${quotedId(item.linkId)}').answer.empty() or ${fp}`) && (!severityOf(c) || severityOf(c) === 'error')); // XLSForm has no warning level
       if (mine) { row.constraint = origCons; row.constraint_message = mine.extension.find((e) => e.url === 'human')?.valueString || ''; used = 1; }
     }
     const others = cons.length && !used ? constraintCell(item, cons, opts.fhirpath ?? getFhirpath(), scope) : null;

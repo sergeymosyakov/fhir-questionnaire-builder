@@ -11,8 +11,8 @@ import { inputExpression, declares, EXTERNAL } from './inputs.js';
 import { restoredRules, restoredInitial } from './behaviour.js';
 import { readPresentation, restorePresentation, ITEM_COLUMN } from './presentation.js';
 import { applyOption, mediaColumnOf, renamedOption, restoredAnswers, dropClearedExclusives, OPTION_COLUMN, ANSWERS_COLUMN } from './options.js';
-import { KEPT, keptFor, keptNames, restoreNames, adoptRenamed, applyWeight, WEIGHT_COLUMN } from './kept.js';
-import { classifyType, isTrue, parseBool, calculatesText, KNOWN_COLUMNS, TODAY, WHOLE_NUMBER, MAX_FIXED_REPEAT } from './types.js';
+import { KEPT, keptFor, keptNames, restoreNames, adoptRenamed, applyWeight, linkIdsIn, WEIGHT_COLUMN } from './kept.js';
+import { classifyType, isEndRow, isTrue, parseBool, calculatesText, KNOWN_COLUMNS, TODAY, WHOLE_NUMBER, MAX_FIXED_REPEAT } from './types.js';
 import { parseExpr, toEnableWhen, toFhirPath, isExpression, isBoolean, resultType, requiredWhenPath, requiredKey, constraintKey, choiceToggles } from './expr.js';
 import { langColumn } from './lang.js';
 import { mediaOf, contentTypeOf } from './media.js';
@@ -105,10 +105,10 @@ export function toFHIR(parsed, opts = {}) {
     if (was !== null) note('warning', r.__row, list, `The option "${was}" is now "${r.name}": what was kept for the old name (exclusive, prefix, media) is not applied.`);
   }
   // a condition kept beside a cell names its questions by linkId: a renamed one with nothing kept cannot be followed
-  const named = new Set([...survey.rows.map((r) => r.name), ...keptNames(survey.rows).values()]);
+  const named = new Set([...survey.rows.filter((r) => !isEndRow(r)).map((r) => r.name), ...keptNames(survey.rows).values()]);
   for (const r of survey.rows) {
     const kept = keptFor(r[KEPT.relevant], r.relevant, r);
-    const read = [...(Array.isArray(kept?.enableWhen) ? kept.enableWhen.map((w) => w?.question) : []), ...[...String(kept?.expression ?? '').matchAll(/linkId\s*=\s*'([^']+)'/g)].map((m) => m[1])];
+    const read = [...(Array.isArray(kept?.enableWhen) ? kept.enableWhen.map((w) => w?.question) : []), ...linkIdsIn(kept?.expression)];
     for (const question of new Set(read)) {
       if (typeof question === 'string' && !named.has(question)) note('warning', r.__row, r.name, `The condition of "${r.name}" kept in the file reads "${question}", which no row is called now.`);
     }
@@ -359,7 +359,12 @@ export function toFHIR(parsed, opts = {}) {
       }
     }
 
-    const keptRelevant = keptFor(r[KEPT.relevant], r.relevant, r);
+    let keptRelevant = keptFor(r[KEPT.relevant], r.relevant, r);
+    const keptWhen = keptRelevant?.enableWhen;
+    if (keptWhen !== undefined && !(Array.isArray(keptWhen) && keptWhen.every((w) => typeof w?.question === 'string'))) {
+      note('warning', r.__row, r.name, `The condition of "${r.name}" kept in the file cannot be read.`);
+      keptRelevant = null;
+    }
     if (keptRelevant) {
       if (r.relevant) keep('relevant', r.relevant);
       if (keptRelevant.enableWhen) item.enableWhen = keptRelevant.enableWhen;

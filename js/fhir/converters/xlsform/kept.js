@@ -1,5 +1,6 @@
 // ── The FHIRPath a cell was written from, beside the cell: the import takes it back while the cell is unchanged ──
 import { FHIR } from '../../urls/fhir.js';
+import { isEndRow, quotedId } from './types.js';
 
 export const KEPT = { calculation: 'fhir_calculation', relevant: 'fhir_relevant', name: 'fhir_linkid', constraint: 'fhir_constraint', initial: 'fhir_initial' };
 
@@ -45,12 +46,15 @@ export function keptNames(rows) {
   return names;
 }
 
-const renameIn = (text, names) => text.replace(/(linkId\s*=\s*')([^']+)(')/g, (all, a, id, b) => (names.has(id) ? a + names.get(id) + b : all));
+const LINK_ID = /(linkId\s*=\s*')((?:\\.|[^'\\])+)(')/g; // a linkId with an apostrophe is written \'
+const unquoted = (id) => id.replace(/\\(.)/g, '$1');
+export const linkIdsIn = (text) => [...String(text ?? '').matchAll(LINK_ID)].map((m) => unquoted(m[2]));
+const renameIn = (text, names) => text.replace(LINK_ID, (all, a, id, b) => (names.has(unquoted(id)) ? a + quotedId(names.get(unquoted(id))) + b : all));
 const parsed = (text) => { try { return JSON.parse(text); } catch { return null; } };
 
 /** A row renamed in the file keeps what was kept beside its cells: the old name is on no row, and one row carries it. */
 export function adoptRenamed(rows, columns) {
-  const names = new Set(rows.filter((r) => !/^end /.test(r.type)).map((r) => r.name)); // an end row may still say the old name
+  const names = new Set(rows.filter((r) => !isEndRow(r)).map((r) => r.name)); // an end row may still say the old name
   const carriers = new Map(); // old name → the rows that carry it now
   // the column of a linkId the file could not hold says which row it was, too
   for (const r of rows) for (const column of [...columns, KEPT.name]) {

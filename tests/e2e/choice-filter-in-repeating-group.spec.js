@@ -8,15 +8,14 @@ import path from 'node:path';
 import { test, expect } from '@playwright/test';
 import { freshStart } from './helpers/builder.js';
 import { loadFixtureFile } from './helpers/load-fixture.js';
-import { commitInputAndRender } from './helpers/preview.js';
+import { clickAndRender } from './helpers/preview.js';
 
 const FIXTURE = path.resolve('tests/fixtures/choice-filter-in-repeating-group.fhir.json');
 const entry = (page, i) => page.locator('[data-rg-group="trips"] > .rg-inst').nth(i);
 const trigger = (page, i, id) => entry(page, i).locator(`[data-preview-id="${id}"] .sc-trigger`);
 const pick = async (page, i, id, label) => {
   await trigger(page, i, id).click();
-  await page.locator('.oc-opt', { hasText: label }).click();
-  await commitInputAndRender(page);
+  await clickAndRender(page, page.locator('.oc-opt', { hasText: label }));
 };
 const offered = async (page, i, id) => {
   await trigger(page, i, id).click();

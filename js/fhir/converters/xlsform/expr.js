@@ -2,7 +2,7 @@
 // parseExpr(text) → AST | null · toEnableWhen(ast, ctx) → { enableWhen, enableBehavior } | null · toFhirPath(ast, ctx) → string | null
 // ctx.typeOf(name) → { type, repeats } of an already-defined question, or undefined.
 import { varRef } from '../redcap/calc-transpiler.js';
-import { parseBool, TODAY, WHOLE_NUMBER } from './types.js';
+import { parseBool, quotedId, TODAY, WHOLE_NUMBER } from './types.js';
 import { dayNumber } from '../../expr-builder/gallery/date-math.js';
 
 const TOKEN = /\s*(?:(\$\{[^}]+\})|('(?:[^']|'')*'|"(?:[^"]|"")*")|(\d+(?:\.\d+)?)|(<=|>=|!=|[=<>+\-*(),.])|([A-Za-z_][\w.-]*))/y;
@@ -159,7 +159,7 @@ export function toEnableWhen(ast, ctx) {
 const NUMBER_TYPES = ['integer', 'decimal'];
 const TEXT_TYPES = ['string', 'text', 'url', 'choice'];
 const DATE_TYPES = ['date', 'dateTime', 'time'];
-const rowsOf = (name) => `%resource.repeat(item).where(linkId='${name}')`;
+const rowsOf = (name) => `%resource.repeat(item).where(linkId='${quotedId(name)}')`;
 const answersOf = (name) => `${rowsOf(name)}.answer`;
 const VALUE_OF = { string: 'valueString', text: 'valueString', url: 'valueString', date: 'valueDate', dateTime: 'valueDateTime', time: 'valueTime', boolean: 'valueBoolean' };
 const AS_DATE = { date: '.toDate()', dateTime: '.toDateTime()', time: '.toTime()' };

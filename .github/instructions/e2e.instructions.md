@@ -24,6 +24,8 @@ async function commitInput(page) {
 }
 ```
 
+**Render after a list option** — picking an option re-renders at once, so waiting for `preview:render-done` after the click can miss it and hang. Use `clickAndRender(page, option)` from `helpers/preview.js`; `commitInputAndRender` is only for a typed value, which renders on blur.
+
 **Inline title click-to-edit** — to enter a node's inline title editor (`node-title-display` span → `node-title-input` textarea), never use the fragile `click(display)` then `expect(display).not.toBeVisible()`: a re-render right after node creation can swallow the single click. Retry the click until edit mode actually engages, and assert positively on the input:
 ```js
 await expect(item.getByTestId('node-title-display')).toBeVisible();

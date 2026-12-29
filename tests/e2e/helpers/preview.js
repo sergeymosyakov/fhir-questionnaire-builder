@@ -14,3 +14,10 @@ export async function commitInputAndRender(page) {
   await page.getByTestId('preview-search-input').click();
   await rendered;
 }
+
+// Clicks what re-renders the form at once (an option of a list): listens before the click, so the render cannot be missed.
+export async function clickAndRender(page, target) {
+  await page.evaluate(() => { window.__renderDone = new Promise((r) => document.addEventListener('preview:render-done', r, { once: true })); });
+  await target.click();
+  await page.evaluate(() => window.__renderDone);
+}

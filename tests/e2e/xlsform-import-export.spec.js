@@ -22,7 +22,7 @@ import { fileURLToPath } from 'node:url';
 import { test, expect } from '@playwright/test';
 import { openDropdownItem, pickCustomSelect } from './helpers/dropdown.js';
 import { loadFixtureFile } from './helpers/load-fixture.js';
-import { commitInput, commitInputAndRender } from './helpers/preview.js';
+import { commitInput, commitInputAndRender, clickAndRender } from './helpers/preview.js';
 import { readZip, writeZip, bytesToText, textToBytes } from '../../js/core/archive.js';
 import { writeWorkbook } from '../../js/fhir/converters/xlsform/xlsx.js';
 
@@ -95,8 +95,7 @@ test.describe('XLSForm import', () => {
     await page.locator('[data-preview-id="city"] .sc-trigger').click();
     await expect(page.locator('.oc-opt')).toHaveCount(0); // no region yet: no town is offered
     await page.locator('[data-preview-id="region"] .sc-trigger').click();
-    await page.locator('.oc-opt', { hasText: 'North' }).click();
-    await commitInputAndRender(page);
+    await clickAndRender(page, page.locator('.oc-opt', { hasText: 'North' }));
     await page.locator('[data-preview-id="city"] .sc-trigger').click();
     await expect(page.locator('.oc-opt', { hasText: 'Alpha' })).toBeVisible();
     await expect(page.locator('.oc-opt', { hasText: 'Beta' })).toBeVisible();
