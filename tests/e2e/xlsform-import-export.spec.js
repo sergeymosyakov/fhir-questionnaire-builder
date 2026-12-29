@@ -10,6 +10,7 @@
 //   export-btn / export-quest-item        Save ▾ menu and its "Questionnaire as…" item
 //   saveFormatModal / saveFormatModalApply / save-format-select   export picker, Export, its select
 //   validateModal / validateModalTitle / validateModalBody / validateModalClose / validate-export-btn   report dialog
+//   save-option-embedOriginal / save-legend-embedOriginal   "Keep the original questionnaire in the file" box and its explanation
 //   prompt-save            "Save" in the filename prompt
 //   notif-box-error / notif-body-error    error dialog and its text
 //   tree-container         builder tree
@@ -21,8 +22,8 @@ import { fileURLToPath } from 'node:url';
 import { test, expect } from '@playwright/test';
 import { openDropdownItem, pickCustomSelect } from './helpers/dropdown.js';
 import { loadFixtureFile } from './helpers/load-fixture.js';
-import { commitInput, commitInputAndRender } from './helpers/preview.js';
-import { readZip, bytesToText } from '../../js/core/archive.js';
+import { commitInput, commitInputAndRender, clickAndRender } from './helpers/preview.js';
+import { readZip, writeZip, bytesToText, textToBytes } from '../../js/core/archive.js';
 import { writeWorkbook } from '../../js/fhir/converters/xlsform/xlsx.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -94,8 +95,7 @@ test.describe('XLSForm import', () => {
     await page.locator('[data-preview-id="city"] .sc-trigger').click();
     await expect(page.locator('.oc-opt')).toHaveCount(0); // no region yet: no town is offered
     await page.locator('[data-preview-id="region"] .sc-trigger').click();
-    await page.locator('.oc-opt', { hasText: 'North' }).click();
-    await commitInputAndRender(page);
+    await clickAndRender(page, page.locator('.oc-opt', { hasText: 'North' }));
     await page.locator('[data-preview-id="city"] .sc-trigger').click();
     await expect(page.locator('.oc-opt', { hasText: 'Alpha' })).toBeVisible();
     await expect(page.locator('.oc-opt', { hasText: 'Beta' })).toBeVisible();
@@ -316,7 +316,8 @@ test.describe('XLSForm export', () => {
     await expect(page.locator('[data-preview-id="q"]')).toBeVisible({ timeout: 10_000 });
     await openDropdownItem(page, 'export-btn', 'export-quest-item');
     await pickCustomSelect(page, 'save-format-select', 'xlsform');
-    await page.getByTestId('save-option-embedOriginal').check();
+    await expect(page.getByTestId('save-option-embedOriginal')).toBeChecked(); // on by default, with what it is for
+    await expect(page.getByTestId('save-legend-embedOriginal')).toContainText('gives back what XLSForm cannot hold');
     await page.getByTestId('saveFormatModalApply').click();
     const download = page.waitForEvent('download', { timeout: 15_000 });
     await page.getByTestId('validate-export-btn').click();
@@ -326,5 +327,31 @@ test.describe('XLSForm export', () => {
     await start(page);
     await loadXlsform(page, { name: 'back.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: bytes });
     await expect(page.locator('[data-preview-id="q"]')).toContainText('7.', { timeout: 15_000 }); // XLSForm has no prefix
+  });
+
+  test('an edited workbook keeps the edit and takes the rest from the original', async ({ page }) => {
+    await start(page);
+    const original = { resourceType: 'Questionnaire', status: 'draft', title: 'Edited', item: [
+      { linkId: 'a', type: 'string', text: 'First question', prefix: '7.' },
+      { linkId: 'b', type: 'string', text: 'Second question', prefix: '8.' },
+    ] };
+    await loadFixtureFile(page, { name: 'n.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(original)) });
+    await expect(page.locator('[data-preview-id="a"]')).toBeVisible({ timeout: 10_000 });
+    await openDropdownItem(page, 'export-btn', 'export-quest-item');
+    await pickCustomSelect(page, 'save-format-select', 'xlsform');
+    await page.getByTestId('saveFormatModalApply').click();
+    const download = page.waitForEvent('download', { timeout: 15_000 });
+    await page.getByTestId('validate-export-btn').click();
+    await page.getByTestId('prompt-save').click();
+    const files = readZip(new Uint8Array(readFileSync(await (await download).path())));
+    // what a person does in a spreadsheet: one label is retyped (the hidden sheet keeps the old words)
+    const survey = 'xl/worksheets/sheet1.xml';
+    files.set(survey, textToBytes(bytesToText(files.get(survey)).replace('Second question', 'Changed question')));
+
+    await start(page);
+    await loadXlsform(page, { name: 'back.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from(writeZip(Object.fromEntries(files))) });
+    await expect(page.locator('[data-preview-id="a"]')).toContainText('7.', { timeout: 15_000 });
+    await expect(page.locator('[data-preview-id="b"]')).toContainText('Changed question');
+    await expect(page.locator('[data-preview-id="b"]')).not.toContainText('8.');
   });
 });

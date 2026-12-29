@@ -18,7 +18,7 @@ function contentOf(rows) {
   return out;
 }
 
-const fingerprintOf = (sheets) => fingerprintOfValue(sheets.filter((s) => !isOriginal(s)).map((s) => [s.name, contentOf(s.rows)]));
+export const fingerprintOf = (sheets) => fingerprintOfValue(sheets.filter((s) => !isOriginal(s)).map((s) => [s.name, contentOf(s.rows)]));
 // only ours, in any order: a program may add its own properties or reorder them
 const ours = (properties) => properties.filter(([name]) => name.startsWith('fhir.')).map(([name, text]) => [name, text.replace(/\r\n?/g, '\n')]).sort((a, b) => (a[0] < b[0] ? -1 : 1));
 const propertiesFingerprint = (properties) => fingerprintOfValue(ours(properties));
@@ -48,5 +48,5 @@ export function storedIn(sheet, readAll, properties = []) {
   try { untouched = fingerprint === fingerprintOf(readAll()); } catch { /* a sheet that cannot be read counts as an edit */ }
   // properties that are all gone were lost by a program, not edited: the original still says what the sheets say
   if (untouched && ours(properties).length) untouched = ofProperties === propertiesFingerprint(properties);
-  return { json: chunks.map((r) => r[0] ?? '').join(''), untouched };
+  return { json: chunks.map((r) => r[0] ?? '').join(''), untouched, fingerprint };
 }

@@ -34,13 +34,14 @@ describe('XLSForm cells', () => {
 });
 
 describe('XLSForm export report', () => {
-  it('names scores, code systems, a read-only condition and disabled display', async () => {
+  it('names code systems, a read-only condition and disabled display; scores have a column', async () => {
     const q = { resourceType: 'Questionnaire', item: [{
       linkId: 'a', text: 'A', type: 'choice', disabledDisplay: 'protected',
       _readOnly: { extension: [{ url: FHIR.cqfExpression, valueExpression: { language: 'text/fhirpath', expression: 'true' } }] },
       answerOption: [{ extension: [{ url: FHIR.ordinalValue, valueDecimal: 1 }], valueCoding: { system: 'http://loinc.org', code: 'x' } }],
     }] };
     const text = (await new XLSFormCompatValidator()._run(q)).map((i) => i.message).join('\n');
-    for (const what of ['scores', 'code system', 'read-only condition', 'disabled display']) expect(text).toContain(what);
+    for (const what of ['code system', 'read-only condition', 'disabled display']) expect(text).toContain(what);
+    expect(text).not.toContain('scores');
   });
 });

@@ -32,6 +32,12 @@ const SCALAR = { text: 'string', integer: 'integer', int: 'integer', decimal: 'd
 const METADATA = new Set(['start', 'end', 'today', 'deviceid', 'subscriberid', 'simserial', 'phonenumber', 'username', 'email', 'audit', 'start-geopoint']);
 const UNSUPPORTED = new Set(['geopoint', 'geotrace', 'geoshape', 'osm', 'rank', 'select_one_from_file', 'select_multiple_from_file', 'select_one_external', 'xml-external', 'csv-external', 'trigger']);
 
+/** A linkId as written between the quotes of a FHIRPath string. */
+export const quotedId = (id) => String(id).replace(/[\\']/g, '\\$&');
+
+/** A row that closes a group or a repeat: it names nothing. */
+export const isEndRow = (row) => classifyType(row.type).kind.startsWith('end-');
+
 /** One survey `type` cell → what the importer should do with the row. */
 export function classifyType(raw) {
   const words = String(raw ?? '').trim().replace(/_/g, ' ').replace(/\s+/g, ' ').toLowerCase();

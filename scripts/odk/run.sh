@@ -29,3 +29,11 @@ node "$here/check.mjs" entries "$work"
 java_run load "$work"/*.xml "$work"/samples/*.xml
 for name in flat repeating; do java_run run "$work/$name.xml" "$work/$name.tsv" "$work/$name.jr"; done
 node "$here/check.mjs" diff "$work"
+
+node "$here/behaviour.mjs" gen "$work"
+for xlsx in "$work"/behaviour/*.xlsx; do
+  base=${xlsx%.xlsx}
+  xls2xform --skip_validate "$xlsx" "$base.xml" > "$base.log" 2>&1
+  java_run values "$base.xml" "$base.tsv" "$base.jr"
+done
+node "$here/behaviour.mjs" diff "$work"

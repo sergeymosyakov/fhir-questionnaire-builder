@@ -302,8 +302,9 @@ form or accept the loss. For example:</p>
 question is exported as a text question;</li>
 <li>a question nested under another question is written right after it, because
 XLSForm only nests inside groups;</li>
-<li>calculations that you wrote in the builder (rather than imported from XLSForm)
-and custom FHIRPath rules are not exported;</li>
+<li>a calculation, condition or FHIRPath rule that ODK cannot compute the same way (for example
+one that reads patient records, or a count over the entries of a repeating group) is named
+in the report;</li>
 <li>a name that XLSForm does not allow (for example <code>1.1</code>) is changed to one it does (<code>q_1.1</code>),
 together with every <code>${…}</code> that names it, and the report lists the new name;</li>
 <li>a question with no text gets its name as the label, because ODK does not open a form
@@ -311,7 +312,27 @@ with a question that shows nothing;</li>
 <li>a hidden computed value whose formula is not exported keeps its default, or is written
 as an empty one.</li>
 </ul>
-<p>A minimum or maximum, a maximum length and a pattern are written as a <code>constraint</code>.</p>
+<p>What you build here is written so that ODK behaves the same way where it can:</p>
+<ul>
+<li><strong>Calculations, show-when expressions, constraints and initial-value expressions</strong> written in
+FHIRPath become XLSForm formulas.</li>
+<li><strong>Scores</strong> summed from the values of the chosen answers (<code>weight()</code>, <code>ordinal()</code> or the
+<code>ordinalValue</code> extension) become a sum in ODK, empty while nothing is answered.</li>
+<li><strong>CQL</strong> of a library stored inside the form: ages counted from the birth date, comparisons,
+arithmetic and if/else become formulas. ODK has no patient record, so the form <strong>asks</strong> for
+the birth date (and gender) it needs.</li>
+<li><strong>Variables</strong>: a computed one is a <code>calculate</code> row; one that holds a fixed value, or that a
+formula reads but the form does not declare, becomes a question, so it can be filled in.</li>
+<li><strong>Hidden questions</strong> stay hidden; a hidden choice or slider question (other than yes/no) or
+group is shown, and the report says so.</li>
+<li><strong>Limits</strong> (minimum, maximum, length, pattern, decimal places) and an <strong>exclusive option</strong> become
+a <code>constraint</code>.</li>
+<li><strong>Unanswered questions</strong> count as in the builder: a condition on a missing answer is not met,
+also when it is negated.</li>
+<li><strong>Answer options computed by a formula</strong> from fixed texts become a list with a <code>choice_filter</code>.</li>
+<li><strong>Option prefixes and pictures</strong>, <strong>units</strong>, <strong>entry formats</strong> and <strong>how choices are laid out</strong>
+are written to the label, media column, <code>hint</code> and <code>appearance</code>.</li>
+</ul>
 <p>Conditions you change in the builder are written out from the current &quot;show when&quot;
 rules, and a condition, calculation or constraint you remove stays removed. The original
 text from an import is used only while it still means the same as the rules in the builder,
@@ -322,8 +343,8 @@ calculations, constraints, defaults and extra columns. Treat the round trip as
 <strong>high-fidelity but not byte-identical</strong>: lists you did not name are named after
 their first question, and a yes/no question becomes a <code>yes_no</code> list.</p>
 <h2 id="keeping-the-original-in-the-workbook">Keeping the original in the workbook</h2>
-<p>The export dialog has a <strong>Keep the original questionnaire in the file</strong> box, off by
-default. With it ticked, the whole FHIR questionnaire is stored in the workbook on a
+<p>The export dialog has a <strong>Keep the original questionnaire in the file</strong> box, on by
+default for XLSForm, so that loading the file here gives back what XLSForm cannot hold. With it ticked, the whole FHIR questionnaire is stored in the workbook on a
 hidden sheet named <code>fhir_original</code>, together with a fingerprint of the other sheets.
 XLSForm tools do not read that sheet; <strong>anyone who receives the file can read all of
 it</strong>, design notes included.</p>
@@ -331,11 +352,55 @@ it</strong>, design notes included.</p>
 <ul>
 <li><strong>The workbook was not edited</strong> — you get the original questionnaire back exactly,
 with everything XLSForm cannot hold.</li>
-<li><strong>Any other sheet was edited</strong> — the original is not used at all: the workbook is
-imported as an ordinary XLSForm, and a warning says so. Empty cells and rows added at
-the end of a sheet do not count as edits.</li>
+<li><strong>The workbook was edited</strong> — it is imported, and what XLSForm cannot hold is taken from
+the original <strong>where you edited nothing</strong>. What the cells say wins: a changed or cleared
+cell is not undone by the original.</li>
+<li><strong>The workbook was edited and was exported by another version of the builder</strong>, which wrote
+the cells differently — it is imported as it is, and the report says so.</li>
 </ul>
-<p>A spreadsheet program that rewrites cell values when it saves makes the workbook count
+<p>In an edited workbook, for each question (found by its <code>name</code>):</p>
+<table>
+<thead>
+<tr>
+<th>What the original has</th>
+<th>It comes back</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>the question&#39;s code and definition, design notes, notes kept for REDCap and ODM</td>
+<td>while the question is still there</td>
+</tr>
+<tr>
+<td>the text with its prefix and formatting</td>
+<td>while the label is not edited</td>
+</tr>
+<tr>
+<td>the answer options or value set</td>
+<td>while its choice list is not edited</td>
+</tr>
+<tr>
+<td>conditions, rules and limits, calculations and initial values</td>
+<td>while the cells they were written to are not edited and the type is the same</td>
+</tr>
+<tr>
+<td>slider step, reference and unit settings and the like</td>
+<td>while the type is the same</td>
+</tr>
+<tr>
+<td>the type <code>reference</code>, <code>quantity</code> or <code>url</code> (text in the file)</td>
+<td>while the answer list is not edited and no new default is typed; a URL takes a new default too</td>
+</tr>
+<tr>
+<td>anything else</td>
+<td>only while the whole row is not edited</td>
+</tr>
+</tbody></table>
+<p>The import report names what did not come back. A question you <strong>renamed</strong> or deleted gets
+nothing back from the original; what is written beside its own cells (formulas, limits, look)
+follows a renamed row. Editing only the message of a constraint keeps its rules and limits, and
+the new text goes into the rule it stands for (a message that joins several rules is edited in the
+builder). Empty cells and rows added at the end of a sheet do not count as edits.</p>
+<p>A spreadsheet program that rewrites cell values when it saves makes those cells count
 as edited.</p>
 <h2 id="no-server-needed">No server needed</h2>
 <p>Reading and writing the workbook happens entirely in the browser.</p>

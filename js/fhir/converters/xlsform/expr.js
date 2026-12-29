@@ -2,7 +2,7 @@
 // parseExpr(text) → AST | null · toEnableWhen(ast, ctx) → { enableWhen, enableBehavior } | null · toFhirPath(ast, ctx) → string | null
 // ctx.typeOf(name) → { type, repeats } of an already-defined question, or undefined.
 import { varRef } from '../redcap/calc-transpiler.js';
-import { parseBool, TODAY, WHOLE_NUMBER } from './types.js';
+import { parseBool, quotedId, TODAY, WHOLE_NUMBER } from './types.js';
 import { dayNumber } from '../../expr-builder/gallery/date-math.js';
 
 const TOKEN = /\s*(?:(\$\{[^}]+\})|('(?:[^']|'')*'|"(?:[^"]|"")*")|(\d+(?:\.\d+)?)|(<=|>=|!=|[=<>+\-*(),.])|([A-Za-z_][\w.-]*))/y;
@@ -93,7 +93,7 @@ function condition(node, ctx, negate = false) {
   if (negate) op = INVERT[op];
 
   const q = ctx.typeOf(ref.name);
-  if (!q) return null;
+  if (!q || q.variable) return null; // a rule names a question
   if (negate && q.repeats) return null; // not(selected()) of several answers: a rule on "any other answer" reads differently
   const textual = ['string', 'text', 'url'].includes(q.type);
   if (textual && op !== '=' && op !== '!=') return null; // an unanswered text would read as 0
@@ -153,13 +153,13 @@ export function toEnableWhen(ast, ctx) {
 }
 
 // ── FHIRPath ────────────────────────────────────────────────────────────────
-// ctx: { typeOf, self?, noRepeatRefs? (refuse a question inside a repeat: a default is not evaluated per entry),
+// ctx: { typeOf, self?, yesNo? (the result is a yes/no answer written as 'yes' / 'no'), noRepeatRefs? (refuse a question inside a repeat: a default is not evaluated per entry),
 //        repeatChain? (the repeats around the row this is for: it may read a question of those repeats, not of another one),
 //        legacy? (the first release's output, to recognise text stored by it) }
 const NUMBER_TYPES = ['integer', 'decimal'];
 const TEXT_TYPES = ['string', 'text', 'url', 'choice'];
 const DATE_TYPES = ['date', 'dateTime', 'time'];
-const rowsOf = (name) => `%resource.repeat(item).where(linkId='${name}')`;
+const rowsOf = (name) => `%resource.repeat(item).where(linkId='${quotedId(name)}')`;
 const answersOf = (name) => `${rowsOf(name)}.answer`;
 const VALUE_OF = { string: 'valueString', text: 'valueString', url: 'valueString', date: 'valueDate', dateTime: 'valueDateTime', time: 'valueTime', boolean: 'valueBoolean' };
 const AS_DATE = { date: '.toDate()', dateTime: '.toDateTime()', time: '.toTime()' };
@@ -167,6 +167,7 @@ const AS_DATE = { date: '.toDate()', dateTime: '.toDateTime()', time: '.toTime()
 export const refusesRepeat = (q, ctx) => !!q?.inRepeat && (!!ctx.noRepeatRefs || (!!ctx.repeatChain && !(Array.isArray(q.chain) && q.chain.every((g, i) => ctx.repeatChain[i] === g))));
 const refPath = (name, q, ctx) => {
   if (!q) return null;
+  if (q.variable) return `%${name}`;
   if (!ctx.legacy) {
     if (q.ack || q.repeats) return null; // an acknowledge holds "OK", a select_multiple several codes
     if (refusesRepeat(q, ctx)) return null;
@@ -273,6 +274,26 @@ function dateLiteral(kind, v) {
   return `@${t}`;
 }
 
+const flat = (n, op) => (n.k === 'bin' && n.op === op ? [...flat(n.l, op), ...flat(n.r, op)] : [n]);
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+// functions whose FHIRPath is empty when an argument is (not the ones that read a missing text as '')
+const CARRY_EMPTY = new Set(['round', 'pow', 'int', 'number', 'format-date', 'decimal-date-time', 'date']);
+// what earlier releases took the guard off too: the FHIRPath they stored is still recognised
+const CARRIED_BEFORE = new Set([...CARRY_EMPTY, 'string', 'substr', 'string-length']);
+// `${a} = '' or d = 0`: the shape of the guard the export writes
+const isGuardTest = (test) => flat(test, 'or').every((t) => t.k === 'bin' && t.op === '=' && ((isEmptyText(t.r) && t.l.k === 'ref') || (t.r.k === 'num' && t.r.v === '0')));
+/** `${a} = '' or d = 0` around a formula that divides by d and reads a, and would be empty then anyway. */
+function isGuard(test, body, yesNo, carriers = CARRY_EMPTY) {
+  const carries = (leaf, y) => leaf(y)
+    || (y.k === 'neg' && carries(leaf, y.e))
+    || (y.k === 'bin' && y.op !== 'and' && y.op !== 'or' && (carries(leaf, y.l) || carries(leaf, y.r)))
+    || (y.k === 'call' && carriers.has(y.name) && y.args.some((z) => carries(leaf, z)))
+    // `iif` takes its else branch on an empty condition: both branches have to be empty, or the yes/no wrapper comes off
+    || (y.k === 'call' && y.name === 'if' && (yesNo && y.args[1]?.v === 'yes' && y.args[2]?.v === 'no' ? carries(leaf, y.args[0]) : y.args.slice(1).every((z) => carries(leaf, z))));
+  const divides = (d) => (y) => y.k === 'bin' && (y.op === 'div' || y.op === 'mod') && same(y.r, d);
+  return flat(test, 'or').every((t) => t.k === 'bin' && t.op === '=' && ((isEmptyText(t.r) && t.l.k === 'ref' && carries((y) => same(y, t.l), body)) || (t.r.k === 'num' && t.r.v === '0' && carries(divides(t.l), body))));
+}
+
 export function toFhirPath(ast, ctx) {
   const modern = !ctx.legacy;
   const selfName = (n) => (n.k === 'ref' ? n.name : n.k === 'self' ? ctx.self : null);
@@ -339,6 +360,14 @@ export function toFhirPath(ast, ctx) {
     }
     let l = go(n.l), r = go(n.r);
     if (!l || !r) return null;
+    const yesNo = modern && eq && [n.l, n.r].findIndex((m) => typeOfNode(m) === 'boolean' && !ctx.typeOf(selfName(m)).ack);
+    if (yesNo === 0 || yesNo === 1) {
+      const word = [n.r, n.l][yesNo];
+      const value = word.k === 'str' ? parseBool(word.v) : null;
+      if (value === null) return null;
+      const answer = [l, r][yesNo];
+      return n.op === '=' ? `(${answer} = ${value})` : `iif(${answer} = ${value}, false, true)`;
+    }
     const dated = [n.l, n.r].some((m) => DATE_TYPES.includes(typeOfNode(m)) || isDateCall(m) || dayKind(m)); // dates are compared as dates
     if (modern && dated && COMPARE.includes(n.op)) {
       const kinds = [n.l, n.r].map((m) => (DATE_TYPES.includes(typeOfNode(m)) ? typeOfNode(m) : m.k === 'bin' ? dayKind(m) : null));
@@ -360,6 +389,8 @@ export function toFhirPath(ast, ctx) {
   };
   const call = (n) => {
     const arg0 = n.args[0];
+    if (modern && n.name === 'if' && n.args.length === 3 && isEmptyText(n.args[1]) && isGuard(arg0, n.args[2], ctx.yesNo, ctx.before ? CARRIED_BEFORE : CARRY_EMPTY)) return go(n.args[2]);
+    if (ctx.yesNo && n.name === 'if' && n.args[1]?.v === 'yes' && n.args[2]?.v === 'no' && isBoolean(arg0)) return go(arg0);
     const q0 = arg0?.k === 'ref' ? ctx.typeOf(arg0.name) : undefined;
     // these read the answers of a question (or all rows of a repeat), not one value
     if (n.name === 'selected' && n.args.length === 2 && q0) {
@@ -396,7 +427,8 @@ export function toFhirPath(ast, ctx) {
       case 'today': return a.length ? null : TODAY;
       case 'now': return a.length ? null : 'now()';
       case 'not': return a.length === 1 ? (modern ? `iif(${a[0]}, false, true)` : `(${a[0]}).not()`) : null; // an unanswered comparison is empty: XPath not() of it holds
-      case 'if': return a.length === 3 ? `iif(${a.join(', ')})` : null;
+      // a guard that could not be taken off still means "no value"
+      case 'if': return a.length !== 3 ? null : `iif(${a[0]}, ${modern && isEmptyText(n.args[1]) && isGuardTest(arg0) ? '{}' : a[1]}, ${a[2]})`;
       case 'round': return a.length === 1 || a.length === 2 ? `(${a[0]}).round(${a[1] ?? ''})` : null;
       case 'number': return a.length !== 1 ? null : modern ? toNum(arg0, a[0], true) : a[0];
       case 'string': return a.length === 1 ? orEmpty(`(${a[0]}).toString()`) : null;
@@ -437,7 +469,7 @@ export function resultType(ast, typeOf) {
         if (TEXT_CALLS.has(n.name)) return 'string';
         if (n.name === 'today' || n.name === 'date') return 'date';
         if (n.name === 'now') return 'dateTime';
-        if (n.name === 'if') return kind(n.args[1]);
+        if (n.name === 'if') return kind(n.args[n.args[1]?.k === 'str' && n.args[1].v === '' ? 2 : 1]); // '' is "no value", not a text
         if (n.name === 'coalesce' || n.name === 'once') return kind(n.args[0]);
         if (TEXT_RESULT.has(n.name)) return 'string';
         return NUM_CALLS.has(n.name) || ['true', 'false', 'not', 'selected', 'regex', 'starts-with', 'ends-with', 'contains'].includes(n.name) ? 'decimal' : null; // a function it does not know may return text

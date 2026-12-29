@@ -64,7 +64,7 @@ function literalOf(node) {
 const quoted = (s) => (!s.includes("'") ? `'${s}'` : !s.includes('"') ? `"${s}"` : null);
 
 /** `where(linkId='x')` → 'x' */
-function linkIdOf(s) {
+export function linkIdOf(s) {
   const eq = s?.name === 'where' && s.args?.length === 1 ? bare(s.args[0]) : null;
   if (eq?.type !== 'EqualityExpression' || eq.text !== '=' || word(kids(eq)[0]) !== 'linkId') return null;
   const l = literalOf(kids(eq)[1]);
@@ -72,7 +72,7 @@ function linkIdOf(s) {
 }
 
 /** `%resource…answer` → the linkId of the question, or null. */
-function question(node, ctx) {
+export function questionOf(node, ctx) {
   const last = step(node);
   if (last?.name !== 'answer' || last.args) return null;
   const where = step(last.base);
@@ -111,7 +111,7 @@ const VALUE_FIELDS = new Set(['value', 'valueString', 'valueUri', 'valueInteger'
 /** An answer of one question, with the wrappers the importers write around it → { id, field, code, first, trimmed, asNumber, asText } */
 function operand(node, ctx) {
   const n = bare(node);
-  const id = question(n, ctx);
+  const id = questionOf(n, ctx);
   if (id !== null) return { id };
   const s = step(n);
   if (!s) return null;

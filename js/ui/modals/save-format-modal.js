@@ -6,7 +6,7 @@ import { Modal } from './modal-base.js';
 //
 // data-testid: saveFormatModal, saveFormatModalTitle, saveFormatModalClose,
 //              saveFormatModalBody, saveFormatModalCancel, saveFormatModalApply,
-//              save-format-select
+//              save-format-select, save-option-<id>, save-legend-<id>
 
 import { createCustomSelect } from '../custom-select.js';
 import { buildFHIRObject } from '../../fhir/export.js';
@@ -65,11 +65,12 @@ class SaveFormatModal extends Modal {
     this._options = document.createElement('div');
     this.body.appendChild(row);
     this.body.appendChild(this._options);
-    this._checked = {}; // option id → ticked, for this opening of the dialog
+    this._checked = {}; // format id → option id → ticked, for this opening of the dialog
   }
 
   _renderOptions() {
     this._options.textContent = '';
+    const checked = (this._checked[this._format] ??= {}); // ODM and XLSForm share an option id, not its default
     for (const o of formatRegistry.get(this._format)?.options ?? []) {
       const label = document.createElement('label');
       label.className = 'lf-format-option';
@@ -78,10 +79,19 @@ class SaveFormatModal extends Modal {
       const box = document.createElement('input');
       box.type = 'checkbox';
       box.dataset.testid = `save-option-${o.id}`;
-      box.checked = !!this._checked[o.id];
-      box.onchange = () => { this._checked[o.id] = box.checked; };
+      checked[o.id] ??= !!o.checked;
+      box.checked = checked[o.id];
+      box.onchange = () => { checked[o.id] = box.checked; };
       label.append(box, document.createTextNode(` ${o.label}`));
       this._options.appendChild(label);
+      if (!o.legend) continue;
+      const legend = document.createElement('p');
+      legend.className = 'lf-format-legend';
+      legend.dataset.testid = `save-legend-${o.id}`;
+      legend.id = `save-legend-${this._format}-${o.id}`;
+      box.setAttribute('aria-describedby', legend.id);
+      legend.textContent = o.legend;
+      this._options.appendChild(legend);
     }
   }
 
@@ -141,7 +151,7 @@ class SaveFormatModal extends Modal {
   _exportWithFormat(fmt) {
     const { fileName, tree, values } = this._deps;
     const baseQ     = buildFHIRObject();
-    const opts      = { ...this._checked };
+    const opts      = { ...this._checked[fmt.id] };
     const reportQ   = fmt.isBuilderVersion ? fmt.build(baseQ) : baseQ; // the report judges the file as written, so it knows the version
     const suggested = (fileName || '').trim() || 'questionnaire';
 
