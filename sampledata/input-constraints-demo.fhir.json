@@ -68,7 +68,7 @@
         },
         {
           "url": "http://hl7.org/fhir/StructureDefinition/maxValue",
-          "valueDate": "2026-12-31"
+          "valueDate": "2099-12-31"
         }
       ]
     },
@@ -83,7 +83,7 @@
         },
         {
           "url": "http://hl7.org/fhir/StructureDefinition/maxValue",
-          "valueDateTime": "2026-12-31T18:00:00Z"
+          "valueDateTime": "2099-12-31T18:00:00Z"
         }
       ]
     },
@@ -100,6 +100,43 @@
           "url": "http://hl7.org/fhir/StructureDefinition/maxValue",
           "valueTime": "17:30:00"
         }
+      ]
+    },
+    {
+      "linkId": "triage",
+      "text": "Triage score",
+      "type": "group",
+      "item": [
+        {
+          "linkId": "pain",
+          "text": "Pain level",
+          "type": "choice",
+          "answerOption": [
+            { "valueCoding": { "code": "none", "display": "None" }, "extension": [{ "url": "http://hl7.org/fhir/StructureDefinition/itemWeight", "valueDecimal": 0 }] },
+            { "valueCoding": { "code": "severe", "display": "Severe" }, "extension": [{ "url": "http://hl7.org/fhir/StructureDefinition/itemWeight", "valueDecimal": 3 }] }
+          ]
+        },
+        {
+          "linkId": "triage-total",
+          "text": "Total score",
+          "type": "decimal",
+          "readOnly": true,
+          "extension": [
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression",
+              "valueExpression": { "language": "text/fhirpath", "expression": "%resource.repeat(item).where(linkId='pain').answer.value.weight()" }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "linkId": "clinic-record",
+      "text": "From the clinic record (read-only group)",
+      "type": "group",
+      "readOnly": true,
+      "item": [
+        { "linkId": "record-number", "text": "Record number", "type": "string", "initial": [{ "valueString": "MRN-00042" }] }
       ]
     },
     {

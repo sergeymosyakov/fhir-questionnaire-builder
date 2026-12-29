@@ -9,6 +9,7 @@ import { fhirModel } from './fhir-model.js';
 import { regexMatches } from './safe-regex.js';
 import { referenceTypesOf } from './reference-types.js';
 import { splitCodes } from './checklist-codec.js';
+import { TEMPORAL_BOUND_KEY } from './item-extensions/bound-extension.js';
 
 // Item types that have form-value validation logic in the preview.
 // CHECKABLE_TYPES: any validation exists (mandatory empty-check, format, or required-file).
@@ -83,8 +84,30 @@ export function parseRelativeRef(ref) {
   return m ? { type: m[1], id: m[2] } : null;
 }
 
+const ZONE = /(Z|[+-]\d{2}:\d{2})$/;
+const zoned = (s) => s.includes('T') && ZONE.test(s);
+// -1, 0 or 1: two moments with time zones as instants, else as written down to the precision both have.
+function temporalOrder(value, bound) {
+  if (zoned(value) && zoned(bound)) return Math.sign(Date.parse(value) - Date.parse(bound));
+  const [x, y] = [value.replace(ZONE, ''), bound.replace(ZONE, '')];
+  const n = Math.min(x.length, y.length);
+  const [a, b] = [x.slice(0, n), y.slice(0, n)];
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+/** 'Min: …' or 'Max: …' when a date, dateTime or time answer is outside its limits, else ''. */
+export function temporalLimitError(node, value) {
+  const key = TEMPORAL_BOUND_KEY[node.itemType];
+  if (typeof value !== 'string' || !value) return '';
+  const min = node._minValueRaw?.[key], max = node._maxValueRaw?.[key];
+  if (min && temporalOrder(value, min) < 0) return 'Min: ' + min;
+  if (max && temporalOrder(value, max) > 0) return 'Max: ' + max;
+  return '';
+}
+
 // Range, precision, length or pattern limits on the answer value.
 export const hasValueRule = (node) => node._minValue !== undefined || node._maxValue !== undefined ||
+  !!node._minValueRaw || !!node._maxValueRaw ||
   node._maxDecimalPlaces !== undefined || !!node._minLength || !!node._maxLength || !!node._regex;
 
 // A repeating question that asks for a number of answers.
@@ -177,6 +200,7 @@ function rowOk(node, store) {
     if (isMandatory(node)) return val !== undefined && val !== '' && val !== null;
     return true;
   }
+  if (temporalLimitError(node, store.get(node.id))) return false;
   // Format rules apply to any non-empty text, mandatory or not.
   if (node._minLength) {
     const val = store.get(node.id);

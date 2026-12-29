@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { loadFhirpath } from './helpers/fhirpath-node.js';
 import { collectInputs, buildScenarios } from '../js/fhir/check/generators.js';
 import { checkForm } from '../js/fhir/check/reachability.js';
+import { temporalLimitError } from '../js/fhir/form-checks.js';
 
 const fp = loadFhirpath();
 const opts = (...codes) => codes.map((c) => ({ valueCoding: { code: c, display: c === 'a' ? 'Severe' : c } }));
@@ -173,10 +174,45 @@ describe('checkForm', () => {
   it('tries a dateTime like a date, inside a date limit', async () => {
     const today = new Date();
     const iso = (y) => `${today.getFullYear() + y}-01-01`;
-    const [i] = collectInputs([{ id: 'dt', type: 'item', itemType: 'dateTime', _minValueRaw: iso(-2), _maxValueRaw: iso(2), children: [] }]);
+    const [i] = collectInputs([{ id: 'dt', type: 'item', itemType: 'dateTime', _minValueRaw: { valueDateTime: iso(-2) }, _maxValueRaw: { valueDateTime: iso(2) }, children: [] }]);
     expect(i.sampled).toBe(false);
     expect(i.values.length).toBeGreaterThan(1);
+    expect([i.lo, i.hi]).toEqual([`${iso(-2)}T12:00:00`, `${iso(2)}T12:00:00`]);
     expect(i.values.every((v) => v.endsWith('T12:00:00') && v.slice(0, 10) >= iso(-2) && v.slice(0, 10) <= iso(2))).toBe(true);
+  });
+
+  it('tries the limit itself where noon of that day is outside it', () => {
+    const [i] = collectInputs([{ id: 'dt', type: 'item', itemType: 'dateTime', _minValueRaw: { valueDateTime: '2020-01-01T15:00:00' }, _maxValueRaw: { valueDateTime: '2020-01-03T09:00:00' }, children: [] }]);
+    expect([i.lo, i.hi]).toEqual(['2020-01-01T15:00:00', '2020-01-03T09:00:00']);
+  });
+
+  it('tries both dateTime limits of one day', () => {
+    const [i] = collectInputs([{ id: 'dt', type: 'item', itemType: 'dateTime', _minValueRaw: { valueDateTime: '2020-01-01T13:00:00' }, _maxValueRaw: { valueDateTime: '2020-01-01T18:00:00' }, children: [] }]);
+    expect(i.values).toEqual(['2020-01-01T13:00:00', '2020-01-01T18:00:00']);
+  });
+
+  it.each([
+    ['2030', undefined, '2030-01-01', undefined],
+    ['2020-02', '2020-02', '2020-02-01', '2020-02-29'],
+  ])('keeps inside a limit given as a year or a month (%s..%s)', (min, max, first, last) => {
+    const node = { id: 'd', type: 'item', itemType: 'date', _minValueRaw: { valueDate: min }, _maxValueRaw: max && { valueDate: max }, children: [] };
+    const [i] = collectInputs([node]);
+    expect(i.values[0]).toBe(first);
+    if (last) expect(i.values.at(-1)).toBe(last);
+    expect(i.values.every((v) => !temporalLimitError(node, v))).toBe(true);
+  });
+
+  it('reports a question that no date inside both limits shows', async () => {
+    const d = { id: 'd', type: 'item', itemType: 'date', _minValueRaw: { valueDate: '2020-01-01' }, _maxValueRaw: { valueDate: '2020-12-31' }, children: [] };
+    const q = { id: 'q', type: 'item', itemType: 'text', enableWhen: [{ question: 'd', operator: '>', answerDate: '2030-01-01' }], children: [] };
+    const { unshown } = await run([d, q]);
+    expect(unshown.map((u) => u.id)).toEqual(['q']);
+  });
+
+  it('reaches a branch that only the upper date limit gives', async () => {
+    const d = { id: 'd', type: 'item', itemType: 'date', _minValueRaw: { valueDate: '2020-01-01' }, _maxValueRaw: { valueDate: '2020-12-31' }, children: [] };
+    const { calcs } = await run([d, calc('c', `iif(${ref('d', 'valueDate')} >= @2020-06-01, 'Late', 'Early')`)]);
+    expect(calcs[0].status).not.toBe('unreachable');
   });
 
   it('tries ages in calendar years, up to 100 years back', () => {

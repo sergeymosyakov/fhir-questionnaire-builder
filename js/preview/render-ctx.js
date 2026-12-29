@@ -45,7 +45,7 @@ export function createRenderCtx() {
     instanceCount:  null, // function(groupId, path) → number
     addInstance:    null, // function(groupId, path) → new count
     removeInstance: null, // function(groupId, idx, path)
-    evalChildren:   null, // function(children, path) → results[] — per-instance eval
+    evalChildren:   null, // function(children, path, locked) → results[] — per-instance eval
     occursOf:       null, // function(node, path) → { min, max } — the entries a repeating item may have now (a limit can be a FHIRPath)
 
     // Active translation language ('' = show original source language)

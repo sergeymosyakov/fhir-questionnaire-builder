@@ -118,12 +118,12 @@ export class QuestionnaireRenderer {
     if (response) this.setResponse(response);
     this._starting = false;
     if (config.language) this.setLanguage(config.language);
-    Promise.resolve().then(() => this._emitter.emit('ready'));
+    Promise.resolve().then(() => this._emitter?.emit('ready'));
   }
 
   _loadQuestionnaire(questionnaire) {
     if (importFHIR(questionnaire, { questDoc: this._session.questDoc, bus: this._session.bus }) === false) {
-      Promise.resolve().then(() => this._emitter.emit('error', 'The questionnaire could not be loaded.')); // after the host can subscribe
+      Promise.resolve().then(() => this._emitter?.emit('error', 'The questionnaire could not be loaded.')); // after the host can subscribe
       return;
     }
     this._expandValueSets();

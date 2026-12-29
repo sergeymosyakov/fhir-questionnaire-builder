@@ -81,7 +81,7 @@ add('calculation/variable', [q('a', 'integer'), calc('c', 'integer', '%doubled +
 add('calculation/sum over a repeating group', [group('g', [q('a', 'integer')], { repeats: true }), calc('c', 'integer', `${A('a')}.aggregate($this + $total, 0)`)], [...of('a', 'valueInteger', [3]), { g: { entries: [{ a: { valueInteger: 3 } }, { a: { valueInteger: 4 } }] } }]);
 add('calculation/count of chosen', [q('s', 'choice', { ...options('a', 'b', 'c'), repeats: true }), calc('c', 'integer', `${A('s')}.count()`)], [{}, { s: [{ valueCoding: coding('a') }, { valueCoding: coding('b') }] }]);
 const scored = { answerOption: [['a', 1], ['b', 5]].map(([c, w]) => ({ valueCoding: coding(c), extension: [ext('itemWeight', 'valueDecimal', w)] })) };
-add('calculation/score by option weights', [q('s', 'choice', scored), q('u', 'choice', scored), calc('c', 'decimal', `${A('s')}.weight() + ${A('u')}.weight()`)], [{}, { s: { valueCoding: coding('b') }, u: { valueCoding: coding('a') } }], {}, 'weight() is not computed: the builder does not pass %questionnaire to FHIRPath');
+add('calculation/score by option weights', [q('s', 'choice', scored), q('u', 'choice', scored), calc('c', 'decimal', `${A('s')}.weight() + ${A('u')}.weight()`)], [{}, { s: { valueCoding: coding('b') }, u: { valueCoding: coding('a') } }]);
 add('calculation/a date ten days later', [q('d', 'date'), calc('c', 'date', `${A('d')} + 10 days`)], of('d', 'valueDate', ['2020-01-01']));
 
 add('starting value/text', [q('s', 'string', { initial: [{ valueString: 'x' }] })]);
@@ -96,7 +96,7 @@ add('starting value/expression', [q('s', 'integer', { extension: [expr('initialE
 add('check/required', [q('s', 'string', { required: true })], of('s', 'valueString', ['x']));
 add('check/required while shown', [q('a', 'integer'), q('s', 'string', { required: true, ...when(over5('a')) })], [{}, { a: { valueInteger: 9 } }, { a: { valueInteger: 9 }, s: { valueString: 'x' } }]);
 add('check/minimum and maximum', [q('s', 'integer', { extension: [ext('minValue', 'valueInteger', 3), ext('maxValue', 'valueInteger', 7)] })], of('s', 'valueInteger', [1, 5, 9]));
-add('check/date range', [q('s', 'date', { extension: [ext('minValue', 'valueDate', '2020-01-01'), ext('maxValue', 'valueDate', '2020-12-31')] })], of('s', 'valueDate', ['2019-01-01', '2020-06-01', '2021-01-01']), {}, 'minValue and maxValue of a date are not judged: the builder checks them for numbers only');
+add('check/date range', [q('s', 'date', { extension: [ext('minValue', 'valueDate', '2020-01-01'), ext('maxValue', 'valueDate', '2020-12-31')] })], of('s', 'valueDate', ['2019-01-01', '2020-01-01', '2020-06-01', '2021-01-01']));
 add('check/maximum length', [q('s', 'string', { maxLength: 3 })], of('s', 'valueString', ['ab', 'abcd']));
 add('check/minimum length', [q('s', 'string', { extension: [ext('minLength', 'valueInteger', 3)] })], of('s', 'valueString', ['ab', 'abcd']));
 add('check/pattern', [q('s', 'string', { extension: [ext('regex', 'valueString', '^[0-9]{3}$')] })], of('s', 'valueString', ['123', 'ab']));
@@ -107,8 +107,7 @@ add('check/rule over two answers', [q('a', 'integer'), q('b', 'integer', { exten
 add('access/read only', [q('s', 'string', { readOnly: true, initial: [{ valueString: 'x' }] })]);
 add('access/read only yes-no', [q('s', 'boolean', { readOnly: true, initial: [{ valueBoolean: true }] })]);
 add('access/read only choice', [q('s', 'choice', { ...options('a', 'b'), readOnly: true, initial: [{ valueCoding: coding('b') }] })]);
-add('access/read only group', [group('g', [q('s', 'string')], { readOnly: true })], [{}], {},
-  'readOnly of a group does not reach its questions: the builder locks only the item that carries it');
+add('access/read only group', [group('g', [q('s', 'string')], { readOnly: true })]);
 add('access/hidden question', [q('s', 'string', { extension: [ext('questionnaire-hidden', 'valueBoolean', true)] }), target()]);
 add('access/hidden group', [group('g', [q('s', 'string')], { extension: [ext('questionnaire-hidden', 'valueBoolean', true)] }), target()]);
 

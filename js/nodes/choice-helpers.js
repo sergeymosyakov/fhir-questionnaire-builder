@@ -17,7 +17,7 @@ export function _evalAnswerOpts(node, fpCtx, qr = fpCtx?.qr) {
   return toggledOpts(node, sourceOpts(node, fpCtx), fpCtx, qr);
 }
 
-function sourceOpts(node, fpCtx) {
+export function sourceOpts(node, fpCtx) {
   const expr = node._answerExpression || node._candidateExpression;
   if (!expr) {
     if (node._answerValueSet && !node._answerValueSet.startsWith('#')) {

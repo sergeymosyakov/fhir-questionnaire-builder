@@ -13,7 +13,7 @@ export function buildResponse(base, questDoc, answerStore) {
   const enabled = settleEnablement(questDoc.tree, answerStore, {
     fp,
     response: (path) => entryQR(base, values, resolve, path),
-    variables: (qr) => withWhole(buildVarEnv(questDoc.variables, qr, fp), qr),
+    variables: (qr) => withWhole(buildVarEnv(questDoc.variables, qr, fp, base), qr),
   });
   return pruneDisabled(response, enabled);
 }

@@ -347,19 +347,24 @@ export function occursOf(node, ctx, path) {
   return { min: dynamic(node._minOccursExpr) ?? node._minOccurs, max: dynamic(node._maxOccursExpr) ?? node._maxOccurs };
 }
 
+/** Whether a question or group is locked now by its own readOnly or its read-only condition. */
+export const locksNow = (node, ctx, path) => !!node._readOnly || isReadOnlyNow(node, ctx, path);
+
 // evaluateNode handles external conditions (enableWhen / enableWhenExpression).
 // Form-value checks (calcFormOk) are applied separately in the preview renderer
 // so that typing in a control does NOT trigger a full DOM rebuild on each input event.
 // _insideHidden: true when a parent node carries questionnaire-hidden=true
-export function evaluateNode(node, ctx, results, _insideHidden = false, path = []) {
+export function evaluateNode(node, ctx, results, _insideHidden = false, path = [], locked = false) {
+  const lockedHere = locked || (node.type === 'group' && locksNow(node, ctx, path)); // a locked group locks all beneath it
   // questionnaire-hidden: node (and all its descendants) are marked hidden.
   // calculatedExpression still runs; they are excluded from PASS/FAIL validation.
   if (node._hidden || _insideHidden) {
     const isRoot = !!node._hidden && !_insideHidden;
-    const hiddenEntry = { node, visible: true, ok: true, hidden: true, hiddenRoot: isRoot };
+    const readOnly = lockedHere || (node.type === 'item' && isReadOnlyNow(node, ctx, path));
+    const hiddenEntry = { node, visible: true, ok: true, hidden: true, hiddenRoot: isRoot, locked: lockedHere, readOnly };
     results.push(hiddenEntry);
     if (node.children?.length) {
-      for (const ch of node.children) evaluateNode(ch, ctx, results, true, path);
+      for (const ch of node.children) evaluateNode(ch, ctx, results, true, path, lockedHere);
     }
     return { ok: true, visible: true, hidden: true };
   }
@@ -375,10 +380,10 @@ export function evaluateNode(node, ctx, results, _insideHidden = false, path = [
   }
 
   if (node.type === 'item') {
-    results.push({ node, visible: true, ok: true, readOnly: isReadOnlyNow(node, ctx, path) });
+    results.push({ node, visible: true, ok: true, locked, readOnly: locked || isReadOnlyNow(node, ctx, path) });
     if (isSubEntries(node)) results.at(-1).repeating = true; // its sub-items are evaluated per answer, like a repeating group's
     else if (node.children?.length) {
-      for (const ch of node.children) evaluateNode(ch, ctx, results, false, path);
+      for (const ch of node.children) evaluateNode(ch, ctx, results, false, path, locked); // a question's own readOnly stays with it
     }
     return { ok: true, visible: true };
   }
@@ -386,17 +391,17 @@ export function evaluateNode(node, ctx, results, _insideHidden = false, path = [
   // Repeating group: children are evaluated & rendered per instance by
   // GroupNode._renderInstances (with the instance path), not in this flat pass.
   if (node.repeats) {
-    results.push({ node, visible: true, ok: true, repeating: true });
+    results.push({ node, visible: true, ok: true, repeating: true, locked: lockedHere, readOnly: lockedHere });
     return { ok: true, visible: true };
   }
 
   // Group: push placeholder FIRST → group heading appears above children in preview
-  const entry = { node, visible: true, ok: true };
+  const entry = { node, visible: true, ok: true, locked: lockedHere, readOnly: lockedHere };
   results.push(entry);
 
   const visKids = [];
   for (const ch of node.children) {
-    const r = evaluateNode(ch, ctx, results, false, path);
+    const r = evaluateNode(ch, ctx, results, false, path, lockedHere);
     if (r.visible) visKids.push(r);
   }
 

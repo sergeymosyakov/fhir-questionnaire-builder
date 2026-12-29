@@ -1,5 +1,6 @@
 // Answer sets for "Check my form": the inputs a form has, and a small set of scenarios that walks every one of them to its limits.
 import { rawOptsToPairs } from '../../utils.js';
+import { temporalLimitError } from '../form-checks.js';
 
 const CHOICE = new Set(['select', 'radio', 'open-choice']);
 const NUMBER = new Set(['integer', 'decimal']);
@@ -36,11 +37,22 @@ function inputOf(n) {
       t.setFullYear(t.getFullYear() + y, t.getMonth() + m, t.getDate() + d);
       return [t.getFullYear(), t.getMonth() + 1, t.getDate()].map((x, i) => String(x).padStart(i ? 2 : 4, '0')).join('-'); // local, as the app's today()
     };
-    const dayOf = (v) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : null);
-    const [min, max] = [dayOf(n._minValueRaw), dayOf(n._maxValueRaw)];
-    let days = SHIFTS.map(day).filter((v) => (!min || v >= min) && (!max || v <= max));
-    if (!days.length) days = [min ?? max];
-    const values = days.map((v) => (n.itemType === 'date' ? v : `${v}T12:00:00`));
+    const dayOf = (raw, last) => { // a limit of a year or a month reaches its first or last day
+      const [, y, m, d] = /^(\d{4})(?:-(\d{2}))?(?:-(\d{2}))?/.exec(raw?.valueDate ?? raw?.valueDateTime ?? '') ?? [];
+      if (!y) return null;
+      const month = m ?? (last ? '12' : '01');
+      return `${y}-${month}-${d ?? (last ? new Date(Date.UTC(Number(y), Number(month), 0)).getUTCDate() : '01')}`;
+    };
+    const [min, max] = [dayOf(n._minValueRaw), dayOf(n._maxValueRaw, true)];
+    const inside = SHIFTS.map(day).filter((v) => (!min || v > min) && (!max || v < max));
+    const days = [...new Set([min, ...inside, max].filter(Boolean))]; // the limits themselves are always tried
+    const moment = (v) => { // noon, or the limit itself on a day where noon is outside it
+      const noon = `${v}T12:00:00`;
+      const out = temporalLimitError(n, noon);
+      return out ? (out.startsWith('Min') ? n._minValueRaw : n._maxValueRaw).valueDateTime : noon;
+    };
+    const exact = (raw) => (n.itemType === 'dateTime' && raw?.valueDateTime?.includes('T') ? [raw.valueDateTime] : []); // noon alone misses the hours at a limit
+    const values = n.itemType === 'date' ? days : [...new Set([...exact(n._minValueRaw), ...days.map(moment), ...exact(n._maxValueRaw)])];
     return { id: n.id, kind: 'date', values, lo: values[0], hi: values[values.length - 1], sampled: !(min && max) };
   }
   if (NUMBER.has(n.itemType)) { // without limits: positive numbers 1-100, a spread rather than a guess at a realistic range

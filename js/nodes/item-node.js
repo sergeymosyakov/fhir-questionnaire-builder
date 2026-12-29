@@ -9,7 +9,10 @@ import { uiStr } from '../preview/render-ctx.js';
 import { BaseNode, applyRenderStyle } from './base-node.js';
 import { parseOptions } from '../utils.js';
 import { createMedia } from './media-element.js';
-import { answerText } from '../fhir/open-choice-value.js';
+import { answerText, isCoded } from '../fhir/open-choice-value.js';
+import { sourceOpts, translateOpts, _getColDisplayLabel } from './choice-helpers.js';
+import { splitCodes } from '../fhir/checklist-codec.js';
+import { addLimitNote } from './limit-note.js';
 import { isSubEntries, entriesKey } from '../fhir/entries.js';
 import { pruneEntryIcons } from './group-icons.js';
 
@@ -60,7 +63,7 @@ export class ItemNode extends BaseNode {
     if (!this.children.length) return;
     if (isSubEntries(this)) {
       // a repeating question shows its sub-items under each answer; a locked one has no answer rows to put them under
-      if (this._lockedNow(res)) for (let i = 0; i <= (rc.getValue(this.id + '$$n') || 0); i++) this._appendEntry(target, rc, rc.instancePath || [], i);
+      if (this._lockedNow(res)) for (let i = 0; i <= (rc.getValue(this.id + '$$n') || 0); i++) this._appendEntry(target, rc, rc.instancePath || [], i, res.locked);
       return;
     }
     const nested = document.createElement('div');
@@ -70,7 +73,7 @@ export class ItemNode extends BaseNode {
     if (nested.childElementCount > 0) target.appendChild(nested);
   }
   // The sub-items of one answer, evaluated and rendered in that answer's scope.
-  _appendEntry(target, rc, parentPath, idx) {
+  _appendEntry(target, rc, parentPath, idx, locked) {
     const nested = document.createElement('div');
     nested.className = 'preview-nested rg-inst';
     nested.dataset.entryOf = this.id;
@@ -78,7 +81,7 @@ export class ItemNode extends BaseNode {
     const saved = { map: rc.resultMap, visible: rc.visible, path: rc.instancePath };
     try {
       rc.instancePath = path;
-      const results = rc.evalChildren(this.children, path);
+      const results = rc.evalChildren(this.children, path, locked);
       rc.resultMap = new Map(results.map(r => [r.node.id, r]));
       rc.visible   = results;
       this._appendChildRows(nested, rc);
@@ -121,6 +124,7 @@ export class ItemNode extends BaseNode {
     if (rc.cellMode) {
       this._buildControl(row, res, rc);
       this._buildReadOnlyValue(row, res, rc);
+      this._buildCalcBadge(row, res, rc);
       return;
     }
     const label = this._buildLabel(res, rc);
@@ -220,10 +224,12 @@ export class ItemNode extends BaseNode {
     rb.className = 'preview-meta-badge';
     rb.textContent = '\uD83D\uDD12 read-only';
     rb.dataset.tipTitle = 'Read-only field';
-    const byCondition = !this._readOnly && !!this._readOnlyExpr;
+    const byGroup = !this._readOnly && !!res.locked;
+    const byCondition = !this._readOnly && !res.locked && !!this._readOnlyExpr;
     rb.dataset.tipBody  = byCondition ? 'This field is read-only while its read-only condition holds: ' + this._readOnlyExpr : 'This field is marked readOnly in the FHIR Questionnaire. It cannot be edited by the user.';
+    if (byGroup) rb.dataset.tipBody = 'This field is read-only because a group it belongs to is read-only.';
     rb.dataset.tipFhir  = byCondition ? 'Questionnaire.item._readOnly.extension[cqf-expression]' : 'Questionnaire.item.readOnly';
-    rb.dataset.tipSpec  = byCondition ? 'SDC' : 'R4';
+    rb.dataset.tipSpec  = byCondition ? 'SDC' : byGroup ? 'R5' : 'R4';
     row.appendChild(rb);
   }
 
@@ -252,7 +258,13 @@ export class ItemNode extends BaseNode {
 
   // Build interactive control (or repeat controls).
   _buildControl(row, res, rc) {
-    if (this._lockedNow(res)) return;
+    if (!this._lockedNow(res)) this._buildEditable(row, res, rc);
+    if (rc.previewMode === 'patient' && this._previewEl) { // a locked answer can fail too
+      this._previewEl.classList.toggle('lform-item--invalid', !rc.calcFormOk(this));
+    }
+  }
+
+  _buildEditable(row, res, rc) {
     // Multi-select controls (checkbox / checklist) express repeats via their own
     // multiple selection — supportsRepeat() is false for them, so no "Add another".
     if (this.repeats && this.supportsRepeat()) {
@@ -261,9 +273,6 @@ export class ItemNode extends BaseNode {
       const el = rc.buildControl(this, res._iconEl, () => rc.updateGroupIcons());
       row.appendChild(el);
       if (this._calculatedExpr) this._wireCalcControlRefresh(el, rc);
-    }
-    if (rc.previewMode === 'patient' && this._previewEl) {
-      this._previewEl.classList.toggle('lform-item--invalid', !rc.calcFormOk(this));
     }
   }
 
@@ -282,12 +291,12 @@ export class ItemNode extends BaseNode {
   }
 
   // Each rendered copy of a calculated item (one per repeating-group entry) refreshes from its own entry's value.
-  _addCalcRefresher(el, rc, update) {
+  _addCalcRefresher(el, rc, update, value = () => rc.getValue(this.id)) {
     const path = (rc.instancePath || []).slice();
     const read = () => {
       const keep = rc.instancePath;
       rc.instancePath = path;
-      try { return rc.getValue(this.id); } finally { rc.instancePath = keep; }
+      try { return value(); } finally { rc.instancePath = keep; }
     };
     (this._calcRefreshers ||= []).push({ el, run: () => update(read()) });
     this._refreshCalcBadge = () => {
@@ -364,29 +373,73 @@ export class ItemNode extends BaseNode {
 
   _buildReadOnlyValue(row, res, rc) {
     if (!this._lockedNow(res) || this._calculatedExpr) return;
-    const val = rc.getValue(this.id);
+    const values = this._answers(rc);
     const vb = document.createElement('span');
     vb.className = 'preview-readonly-value';
     vb.dataset.testid = 'preview-readonly-value';
-    vb.textContent = answerText(val) || '\u2014';
+    vb.textContent = this._answersText(values, rc);
     row.appendChild(vb);
+    addLimitNote(this, row, () => values);
+  }
+
+  // Every answer of the question where it is being rendered, one per repeat row.
+  _answers(rc) {
+    const more = this.repeats ? Number(rc.getValue(this.id + '$$n')) || 0 : 0;
+    return Array.from({ length: more + 1 }, (_, i) => rc.getValue(i ? this.id + '$$' + i : this.id));
+  }
+
+  _answersText(values, rc) {
+    return values.map((v) => this._answerLabel(v, rc)).filter(Boolean).join(', ') || '\u2014';
+  }
+
+  // An answer shown as text, as the control would show it: an option by its label, a boolean as Yes / No.
+  _answerLabel(v, rc) {
+    if (typeof v === 'boolean') return v ? 'Yes' : 'No';
+    if (v?.identifier?.value && !v.reference) return v.display || 'identifier ' + v.identifier.value;
+    const coded = isCoded(v);
+    if (!coded && (typeof v !== 'string' || !v || this.itemType === 'open-choice')) return answerText(v); // free text stays as typed
+    if (coded) return this._optionLabel(String(v.code), rc, v);
+    const codes = this.itemType === 'checklist' ? splitCodes(v) : [v];
+    return codes.map((code) => this._optionLabel(code, rc)).join(', ');
+  }
+
+  // The label of one option as this item's control composes it; `stored` is a coded answer, with its own system and display.
+  _optionLabel(code, rc, stored) {
+    const qr = rc.ctx?.qr;
+    const option = sourceOpts(this, { fp: rc.ctx?.fp, qr, env: { ...rc.cEnv, resource: qr } }).find((o) => String(o.code) === code);
+    const codings = [...(this._rawAnswerOptions ?? []).map((o) => o.valueCoding), ...(this._vsCache ?? [])]
+      .filter((c) => c && String(c.code) === code);
+    const exact = codings.find((c) => c.system === stored?.system);
+    if (!exact && stored?.system && codings.some((c) => c.system)) return stored.display || code; // same code, another system
+    const translated = translateOpts(this, [{ code, display: '' }], rc)[0].display;
+    const known = translated || exact?.display || option?.display || stored?.display || this._lookupDisplayCache?.[code];
+    if (!known && !option) return code;
+    if (this.itemType === 'open-choice') return known || code; // its input shows the label alone
+    let label = this.itemType === 'select' ? _getColDisplayLabel(this, code, known || code) : known || code; // only the dropdown reads the display column
+    if (this._optionPrefixes?.[code] !== undefined) label = this._optionPrefixes[code] + '\u00A0' + label;
+    if (this._optionOrdinals?.[code] !== undefined) label += '\u00A0(' + this._optionOrdinals[code] + ')';
+    return label;
   }
 
   _buildCalcBadge(row, res, rc) {
-    if (!this._calculatedExpr || !this._readOnly) return;
-    const isPatient = rc.previewMode === 'patient';
+    if (!this._calculatedExpr || !(this._readOnly || res?.readOnly)) return;
+    const designBool = this.itemType === 'checkbox' && rc.previewMode !== 'patient'; // the patient sees a plain value
     const badge = document.createElement('span');
+    let current;
+    const paint = (values) => {
+      current = values;
+      if (designBool) {
+        badge.className = 'calc-badge ' + (values[0] ? 'calc-true' : 'calc-false') + (rc.showExplain ? ' calc-badge--explain' : '');
+        badge.textContent = values[0] ? '\u2713 true' : '\u2717 false';
+      } else {
+        badge.className = 'preview-calc-value' + (rc.showExplain ? ' preview-calc-value--explain' : '');
+        badge.textContent = this._answersText(values, rc);
+      }
+    };
     badge.dataset.calcId   = this.id;
     badge.dataset.calcType = this.itemType;
-    if (isPatient) {
-      const s = rc.getValue(this.id);
-      badge.className = 'preview-calc-value';
-      badge.textContent = answerText(s) || '\u2014';
-      this._attachCalcExplain(badge, rc);
-    } else if (this.itemType === 'checkbox') {
-      const calcVal = rc.getValue(this.id);
-      badge.className = 'calc-badge ' + (calcVal ? 'calc-true' : 'calc-false') + (rc.showExplain ? ' calc-badge--explain' : '');
-      badge.textContent = calcVal ? '\u2713 true' : '\u2717 false';
+    paint(this._answers(rc));
+    if (designBool) {
       badge.dataset.tipTitle = 'Calculated value';
       badge.dataset.tipBody  = 'FHIRPath: ' + this._calculatedExpr + (rc.showExplain ? '\n\nClick to explain.' : '');
       badge.dataset.tipFhir  = 'Questionnaire.item.extension[sdc-questionnaire-calculatedExpression].valueExpression';
@@ -397,23 +450,15 @@ export class ItemNode extends BaseNode {
         BaseNode.asButton(badge, () => this._explain(expr, rc, path));
       }
     } else {
-      const s = rc.getValue(this.id);
-      badge.className = 'preview-calc-value';
-      badge.textContent = answerText(s) || '\u2014';
       this._attachCalcExplain(badge, rc);
     }
-    // Called on REFRESH_CALC_BADGES without a full DOM rebuild. Must mirror the initial build's patient/design split:
-    // in patient view the value is always a plain preview-calc-value (never the design ✓/✗ calc-badge).
-    this._addCalcRefresher(badge, rc, (v) => {
-      if (this.itemType === 'checkbox' && rc.previewMode !== 'patient') {
-        badge.className = 'calc-badge ' + (v ? 'calc-true' : 'calc-false') + (rc.showExplain ? ' calc-badge--explain' : '');
-        badge.textContent = v ? '\u2713 true' : '\u2717 false';
-      } else {
-        badge.className = 'preview-calc-value' + (rc.showExplain && this._calculatedExpr ? ' preview-calc-value--explain' : '');
-        badge.textContent = answerText(v) || '\u2014';
-      }
-    });
     row.appendChild(badge);
+    const paintNote = this._readOnly ? null : addLimitNote(this, row, () => current); // its own readOnly is not judged
+    // Called on REFRESH_CALC_BADGES without a full DOM rebuild.
+    this._addCalcRefresher(badge, rc, (values) => {
+      paint(values);
+      paintNote?.();
+    }, () => this._answers(rc));
   }
 
   // Make a plain calc value (`.preview-calc-value`, e.g. a numeric BMI) clickable
