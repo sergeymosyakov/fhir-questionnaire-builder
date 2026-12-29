@@ -319,7 +319,9 @@ chosen for the others (an imported condition in another language, for example) i
 written.
 A FHIRPath rule that is not a range check is not written.</li>
 <li>Show conditions that compare dates and times are written as <strong>FHIRPath</strong> formulas too:
-this builder reads them back, another ODM system will not run them.</li>
+this builder reads them back, another ODM system will not run them.
+One that reads a question of a repeating group from outside it is written but not applied after
+import, and the report says so.</li>
 <li>Calculations and conditions made in the builder are written as <strong>FHIRPath</strong> formulas.
 This builder reads them back, but another ODM system will not run them.</li>
 <li>An imported calculation or range check is not written back once the type of its

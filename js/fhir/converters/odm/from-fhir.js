@@ -13,6 +13,7 @@ import { propertiesOf, isMetadataExtension } from '../metadata-properties.js';
 import { storable } from '../stored-original.js';
 import { isHelp } from '../help-item.js';
 import { aliasesOf, isWritableCode } from './codes.js';
+import { linkIdsIn } from '../xlsform/kept.js';
 
 const NS = APP_URL.odmNs;
 const ODM_NS = 'http://www.cdisc.org/ns/odm/v1.3';
@@ -230,7 +231,7 @@ function write(q, opts, file) {
       }
       const inXPath = parts.filter((x) => x.xpath);
       const inFhirPath = parts.filter((x) => x.shown);
-      const dated = has && item.enableWhen.some((w) => Object.keys(DATED).some((k) => w[k] !== undefined));
+      const dated = parts.some((x) => x.rules) && item.enableWhen.some((w) => Object.keys(DATED).some((k) => w[k] !== undefined));
       const keeps = (side) => side.some((x) => x.imported);
       const tie = inXPath.length === inFhirPath.length;
       const xpath = tie ? (keeps(inXPath) !== keeps(inFhirPath) ? keeps(inXPath) : !dated) : inXPath.length > inFhirPath.length;
@@ -255,10 +256,12 @@ function write(q, opts, file) {
   };
   // every question an expression reads has in the file the type it has here
   const kind = (type) => ({ text: 'string', url: 'string', 'open-choice': 'choice' }[type] ?? type); // the same value of an answer
-  const builderTypes = new Map(all(q.item).map((i) => [i.linkId, kind(i.type)]));
+  // the file codes every option of a choice, so an answer of its plain options is another value there
+  const plain = (i) => ['choice', 'open-choice'].includes(i.type) && (i.answerOption ?? []).some((a) => !a.valueCoding);
+  const builderTypes = new Map(all(q.item).map((i) => [i.linkId, plain(i) ? 'plain option' : kind(i.type)]));
   // only `linkId = '…'` names are checked, so any other use of linkId is not joined
   const keepsTypes = (fp) => !file.read || ([...fp.matchAll(/\blinkId\b(?!\s*=)/g)].length === 0
-    && [...fp.matchAll(/linkId\s*=\s*'([^']*)'/g)].every(([, name]) => kind(file.read.typeAt.get(oidOf.get(name))?.type) === builderTypes.get(name)));
+    && linkIdsIn(fp).every((name) => kind(file.read.typeAt.get(oidOf.get(name))?.type) === builderTypes.get(name)));
   // XPath text made of the rules as FHIRPath, by the reader's own translation; null when it has none
   const shownBy = (item, text) => {
     if (!file.read) return null;

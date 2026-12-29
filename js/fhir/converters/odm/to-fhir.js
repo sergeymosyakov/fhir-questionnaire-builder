@@ -57,7 +57,7 @@ export function typesOf(items) {
     for (const it of list || []) {
       chainAt.set(it.linkId, chain);
       if (it.type === 'group') { typeAt.set(it.linkId, { type: 'group', inRepeat: chain.length > 0, chain }); walk(it.item, it.repeats ? [...chain, it.linkId] : chain); }
-      else typeAt.set(it.linkId, { type: it.type, repeats: !!it.repeats, inRepeat: chain.length > 0, chain });
+      else typeAt.set(it.linkId, { type: it.type, uri: it.type === 'url', repeats: !!it.repeats, inRepeat: chain.length > 0, chain });
     }
   };
   walk(items, []);

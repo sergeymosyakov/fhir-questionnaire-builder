@@ -174,6 +174,8 @@ from a file that was not edited.
   A FHIRPath rule that is not a range check is not written.
 - Show conditions that compare dates and times are written as **FHIRPath** formulas too:
   this builder reads them back, another ODM system will not run them.
+  One that reads a question of a repeating group from outside it is written but not applied after
+  import, and the report says so.
 - Calculations and conditions made in the builder are written as **FHIRPath** formulas.
   This builder reads them back, but another ODM system will not run them.
 - An imported calculation or range check is not written back once the type of its

@@ -3,6 +3,7 @@
 import { describe, it, expect } from 'vitest';
 import { parseOdm, toFHIR, fromFHIR, validateOdm } from '../js/fhir/converters/odm/index.js';
 import { compareValue } from '../js/eval.js';
+import { parseExpr, toFhirPath } from '../js/fhir/converters/xlsform/expr.js';
 import { loadFhirpath } from './helpers/fhirpath-node.js';
 
 const fp = loadFhirpath();
@@ -261,5 +262,61 @@ describe('a rule ODM text cannot say', () => {
     const xml = fromFHIR(imported);
     expect(xml).toContain('<FormalExpression Context="XPath">not((I.d &gt; 5))</FormalExpression>');
     expect(xml).toContain('CollectionExceptionConditionOID');
+  });
+});
+
+describe('what the review found', () => {
+  const two = (items) => ({ resourceType: 'Questionnaire', status: 'draft', title: 'T', item: [{ linkId: 'g', type: 'group', text: 'G', item: items }] });
+  const messages = (q) => { const issues = []; fromFHIR(q, { issues }); return issues.map((i) => i.message).join(' '); };
+  const imported = (xpath) => toFHIR(parseOdm(fromFHIR(two([
+    { linkId: 'n', type: 'integer', text: 'N' }, { linkId: 'd', type: 'date', text: 'D' }, { linkId: 'q', type: 'quantity', text: 'Q' }, { linkId: 'a', type: 'string', text: 'A', enableWhen: [{ question: 'n', operator: '>', answerInteger: 0 }] },
+  ])).replace(/<FormalExpression Context="XPath">[^<]*</, `<FormalExpression Context="XPath">${xpath}<`)));
+
+  it.each([['=', [false, true, false]], ['!=', [true, false, true]]])('a yes/no "%s" rule holds after reading it back, alone and beside a date rule', (operator, expected) => {
+    expect(shown(form('boolean', [rule(operator, 'answerBoolean', true)]), 'valueBoolean', [undefined, true, false])).toEqual(expected);
+    const q = two([{ linkId: 'd', type: 'boolean', text: 'D' }, { linkId: 'e', type: 'date', text: 'E' }, { linkId: 'a', type: 'string', text: 'A', enableBehavior: 'all', enableWhen: [rule(operator, 'answerBoolean', true), { question: 'e', operator: 'exists', answerBoolean: true }, { question: 'e', operator: '>', answerDate: '2020-01-01' }] }]);
+    expect(messages(q)).not.toContain('cannot read them back');
+  });
+
+  it('compares two yes/no answers, and still not one with another word or a text', () => {
+    const typeOf = (n) => ({ a: { type: 'boolean' }, b: { type: 'boolean' }, t: { type: 'string' } })[n];
+    const path = (e) => toFhirPath(parseExpr(e), { typeOf, repeatChain: [] });
+    expect(path('${a} = ${b}')).toContain('valueBoolean = ');
+    expect(path('${a} != false()')).toContain('= false, false, true)');
+    expect(path("${a} = 'maybe'")).toBeNull();
+    expect(path('${a} = ${t}')).toBeNull();
+  });
+
+  it.each([['=', [false, true, false]], ['!=', [true, false, true]]])('a "%s" rule on a url reads the url answer', (operator, expected) => {
+    expect(shown(form('url', [rule(operator, 'answerString', 'http://a.example')]), 'valueUri', [undefined, 'http://a.example', 'http://b.example'])).toEqual(expected);
+  });
+
+  it('reads the url answer in selected() too', () => {
+    const typeOf = () => ({ type: 'url', uri: true });
+    expect(toFhirPath(parseExpr("selected(${u}, 'x')"), { typeOf, repeatChain: [] })).toContain('.valueUri.split(');
+  });
+
+  it.each([
+    ['plain options', 'c', { type: 'choice', answerOption: [{ valueString: 'x' }] }, "answer.valueString = 'x'"],
+    ['a quantity, under a name with an apostrophe', "it's", { type: 'quantity' }, 'answer.valueQuantity.value > 1'],
+  ])('does not join an expression that reads %s', (_, linkId, more, tail) => {
+    const expression = `%resource.repeat(item).where(linkId='${linkId.replace("'", "\\'")}').${tail}`;
+    const q = two([{ linkId, text: 'C', ...more }, { linkId: 'n', type: 'integer', text: 'N' },
+      { linkId: 'a', type: 'string', text: 'A', enableWhen: [{ question: 'n', operator: '>', answerInteger: 5 }], extension: [{ url: 'http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-enableWhenExpression', valueExpression: { language: 'text/fhirpath', expression } }] }]);
+    expect(messages(q)).toContain('cannot be joined');
+  });
+
+  it('joins an expression over an integer question that offers options', () => {
+    const q = two([{ linkId: 'c', type: 'integer', text: 'C', answerOption: [{ valueInteger: 1 }] }, { linkId: 'n', type: 'integer', text: 'N' },
+      { linkId: 'a', type: 'string', text: 'A', enableWhen: [{ question: 'n', operator: '>', answerInteger: 5 }], extension: [{ url: 'http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-enableWhenExpression', valueExpression: { language: 'text/fhirpath', expression: "%resource.repeat(item).where(linkId='c').answer.valueInteger > 0" } }] }]);
+    expect(messages(q)).not.toContain('cannot be joined');
+  });
+
+  it('keeps an imported condition in XPath when the date rules added to it cannot be written', () => {
+    const q = imported('I.n &gt; 5');
+    find(q.item, 'I.a').enableWhen = [{ question: 'I.d', operator: '>', answerDate: '2020-01-01' }, { question: 'I.q', operator: '>', answerQuantity: { value: 1 } }];
+    const xml = fromFHIR(q);
+    expect(xml).toContain('<FormalExpression Context="XPath">');
+    expect(xml).not.toContain('<FormalExpression Context="FHIRPath">');
   });
 });

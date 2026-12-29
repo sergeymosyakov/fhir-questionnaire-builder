@@ -173,7 +173,8 @@ const refPath = (name, q, ctx) => {
     if (refusesRepeat(q, ctx)) return null;
   }
   if (NUMBER_TYPES.includes(q.type)) return varRef(name);
-  if (VALUE_OF[q.type]) return `${answersOf(name)}.first().${VALUE_OF[q.type]}${ctx.legacy ? '' : AS_DATE[q.type] || ''}`;
+  const value = q.uri ? 'valueUri' : VALUE_OF[q.type]; // XLSForm keeps reading a url as text: it recognises its stored formulas by that
+  if (value) return `${answersOf(name)}.first().${value}${ctx.legacy ? '' : AS_DATE[q.type] || ''}`;
   if (q.type === 'choice') return `${answersOf(name)}.first().valueCoding.code`;
   return null;
 };
@@ -363,10 +364,11 @@ export function toFhirPath(ast, ctx) {
     const yesNo = modern && eq && [n.l, n.r].findIndex((m) => typeOfNode(m) === 'boolean' && !ctx.typeOf(selfName(m)).ack);
     if (yesNo === 0 || yesNo === 1) {
       const word = [n.r, n.l][yesNo];
-      const value = word.k === 'str' ? parseBool(word.v) : null;
-      if (value === null) return null;
+      const constant = word.k === 'call' && !word.args.length && (word.name === 'true' || word.name === 'false');
+      const value = constant ? word.name === 'true' : word.k === 'str' ? parseBool(word.v) : null;
       const answer = [l, r][yesNo];
-      return n.op === '=' ? `(${answer} = ${value})` : `iif(${answer} = ${value}, false, true)`;
+      if (value !== null) return n.op === '=' ? `(${answer} = ${value})` : `iif(${answer} = ${value}, false, true)`;
+      if (typeOfNode(word) !== 'boolean') return null; // two yes/no answers are compared below; anything else is never true
     }
     const dated = [n.l, n.r].some((m) => DATE_TYPES.includes(typeOfNode(m)) || isDateCall(m) || dayKind(m)); // dates are compared as dates
     if (modern && dated && COMPARE.includes(n.op)) {
@@ -397,7 +399,7 @@ export function toFhirPath(ast, ctx) {
       if (inRepeat(arg0.name) || (modern && q0.type !== 'choice' && !TEXT_TYPES.includes(q0.type))) return null;
       const v = modern && numberLiteral(n.args[1]) !== null ? quote(numberLiteral(n.args[1])) : go(n.args[1]);
       if (!v) return null;
-      return modern && q0.type !== 'choice' ? `(${v} in ${answersOf(arg0.name)}.first().valueString.split(' '))` : `(${v} in ${answersOf(arg0.name)}.valueCoding.code)`;
+      return modern && q0.type !== 'choice' ? `(${v} in ${answersOf(arg0.name)}.first().${q0.uri ? 'valueUri' : 'valueString'}.split(' '))` : `(${v} in ${answersOf(arg0.name)}.valueCoding.code)`;
     }
     if (n.name === 'count-selected' && n.args.length === 1 && q0) return inRepeat(arg0.name) || (modern && q0.type !== 'choice') ? null : `${answersOf(arg0.name)}.valueCoding.count()`;
     if (n.name === 'count' && n.args.length === 1 && q0) return modern && q0.repeats ? null :  q0.type === 'group' ? `${rowsOf(arg0.name)}.count()` : `${answersOf(arg0.name)}.count()`;
