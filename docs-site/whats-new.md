@@ -7,7 +7,7 @@ Notable new features and fixes, newest first. Small changes are not listed.
 - **Groups can be made read-only in the builder** (States → Read-only).
 - A locked value that breaks a limit, length or pattern, or is required and empty, now says so.
 - In an **any item** group, an optional question left empty no longer counts as the item that passes.
-- **"Check my form" is closer to what a person can answer**: a read-only question keeps its starting value, and the dates your Show When rules and calculations name are tried.
+- **"Check my form" is closer to what a person can answer**: a read-only question with one starting value keeps it, and the dates your Show When rules and calculations name are tried.
 - When a score cannot be computed because an option has no weight, the message now says so.
 - When only one of a date-time answer and its limit names a time zone, the other is read as your local time.
 

@@ -440,7 +440,7 @@ describe('a score that cannot be computed', () => {
     const scored = { linkId: 's', type: 'choice', answerOption: [weigh('a', 3), weigh('skip')] };
     const { load, row } = await mount(Q([scored, calc('t', 'decimal', "%resource.item.answer.value.ofType(Coding).weight().sum()")]));
     await load([answered('s', { valueCoding: { system: 'urn:s', code: 'skip' } })]);
-    expect(row('t').innerHTML).toContain('give that option a weight');
+    expect(row('t').innerHTML).toContain('give its option a weight');
   });
 });
 

@@ -109,8 +109,15 @@ export function buildScenarios(inputs, cap = Math.min(MAX_SCENARIOS, Math.max(MI
   }
   const kept = out.slice(0, cap);
   kept.truncated = out.length > cap; // a very large form: later combinations were left out
-  for (const input of free) { // the dates the form names come on top of the plan, so they push nothing out of it
-    for (const v of input.named ?? []) for (const side of ['lo', 'hi']) kept.push({ ...fill((i) => i[side]), ...fixed, [input.id]: v });
+  let extra = 0; // the dates the form names come on top of the plan, so they push nothing out of it
+  for (const input of free) {
+    for (const v of input.named ?? []) {
+      for (const side of ['lo', 'hi']) {
+        const set = { ...fill((i) => i[side]), ...fixed, [input.id]: v };
+        const key = JSON.stringify(set);
+        if (extra < MIN_SCENARIOS && !seen.has(key)) { seen.add(key); kept.push(set); extra++; }
+      }
+    }
   }
   if (withRandom) kept.push(...randomSets(free).map((set) => ({ ...set, ...fixed }))); // only when a calculation reads a number tried without its own limits
   return kept;
@@ -121,7 +128,10 @@ function randomSets(inputs) {
   let a = 0x9e3779b9;
   const rnd = () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   const pick = (i) => {
-    if (i.kind !== 'number') return i.values[Math.floor(rnd() * i.values.length)];
+    if (i.kind !== 'number') {
+      const pool = i.named?.length ? [...i.values, ...i.named] : i.values;
+      return pool[Math.floor(rnd() * pool.length)];
+    }
     const v = i.lo + rnd() * (i.hi - i.lo);
     return Math.min(i.hi, Math.max(i.lo, i.integer ? Math.round(v) : Math.round(v * 10) / 10));
   };

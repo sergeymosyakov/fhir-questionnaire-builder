@@ -9,7 +9,7 @@ import { joinCodes } from './checklist-codec.js';
 
 // FHIRPath words this one for programmers; a form author needs to know what to change.
 const why = (e) => (/asynchronous function "weight"/.test(e.message)
-  ? 'weight() cannot score a chosen answer that has a code system and no weight: give that option a weight (itemWeight)'
+  ? 'weight() / ordinal() found no score in this form for a chosen code: give its option a weight (itemWeight) or list the code in a contained code system'
   : e.message);
 
 // Pre-compute questionnaire-level SDC variables into an environment object.

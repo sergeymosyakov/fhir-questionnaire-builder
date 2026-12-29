@@ -116,7 +116,8 @@ export function planScenarios(tree, byId, calcs) {
   const inputIds = new Set(inputs.map((i) => i.id));
   const numberIds = new Set(inputs.filter((i) => i.sampled && i.kind === 'number').map((i) => i.id));
   const sampledIds = new Set(inputs.filter((i) => i.sampled).map((i) => i.id));
-  const scenarios = buildScenarios(inputs, undefined, calcs.some((c) => { const read = dependencies(c, byId).filter((d) => sampledIds.has(d.id)); return read.some((d) => numberIds.has(d.id)) || read.length > 1; }));
+  const open = new Set([...sampledIds, ...inputs.filter((i) => i.named?.length).map((i) => i.id)]); // answers that need matching pairs
+  const scenarios = buildScenarios(inputs, undefined, calcs.some((c) => { const read = dependencies(c, byId).filter((d) => open.has(d.id)); return read.some((d) => numberIds.has(d.id)) || read.length > 1; }));
   return { inputs, inputIds, sampledIds, scenarios };
 }
 

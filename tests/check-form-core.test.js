@@ -50,6 +50,20 @@ describe('dates the form names', () => {
     expect([unshown, truncated]).toEqual([[], false]);
   });
 
+  it.each([[undefined], [{ valueDate: '2020-01-01' }]])('are combined with each other (lower limit %o)', async (min) => {
+    const open = (id) => ({ id, type: 'item', itemType: 'date', _minValueRaw: min, _maxValueRaw: min && { valueDate: '2020-12-31' }, children: [] });
+    const within = (id, from, to) => `${ref(id, 'valueDate')} >= @${from} and ${ref(id, 'valueDate')} <= @${to}`;
+    const { calcs } = await run([open('a'), open('b'), calc('c', `iif(${within('a', '2020-03-01', '2020-03-31')} and ${within('b', '2020-04-01', '2020-04-30')}, 'Both', 'Other')`)]);
+    expect(calcs[0].status).toBe('ok');
+  });
+
+  it('add a bounded number of answer sets, none twice', () => {
+    const many = { id: 'd', kind: 'date', values: ['2020-01-01'], lo: '2020-01-01', hi: '2020-01-01', named: Array.from({ length: 400 }, (_, k) => `n${k}`) };
+    const sets = buildScenarios([many]);
+    expect(sets.length).toBeLessThanOrEqual(302);
+    expect(new Set(sets.map((s) => JSON.stringify(s))).size).toBe(sets.length);
+  });
+
   it('show a question whose rule names a day inside the limits', async () => {
     const q = { id: 'q', type: 'item', itemType: 'text', enableWhen: [{ question: 'd', operator: '=', answerDate: '2020-06-15' }], children: [] };
     expect((await run([{ ...d }, q])).unshown).toEqual([]);
