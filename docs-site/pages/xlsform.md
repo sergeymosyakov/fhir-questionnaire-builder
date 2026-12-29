@@ -190,8 +190,8 @@ their first question, and a yes/no question becomes a `yes_no` list.
 
 ## Keeping the original in the workbook
 
-The export dialog has a **Keep the original questionnaire in the file** box, off by
-default. With it ticked, the whole FHIR questionnaire is stored in the workbook on a
+The export dialog has a **Keep the original questionnaire in the file** box, on by
+default for XLSForm, so that loading the file here loses nothing. With it ticked, the whole FHIR questionnaire is stored in the workbook on a
 hidden sheet named `fhir_original`, together with a fingerprint of the other sheets.
 XLSForm tools do not read that sheet; **anyone who receives the file can read all of
 it**, design notes included.

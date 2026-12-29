@@ -10,7 +10,7 @@
 //   export-btn / export-quest-item        Save ▾ menu and its "Questionnaire as…" item
 //   saveFormatModal / saveFormatModalApply / save-format-select   export picker, Export, its select
 //   validateModal / validateModalTitle / validateModalBody / validateModalClose / validate-export-btn   report dialog
-//   save-option-embedOriginal   "Keep the original questionnaire in the file" box
+//   save-option-embedOriginal / save-legend-embedOriginal   "Keep the original questionnaire in the file" box and its explanation
 //   prompt-save            "Save" in the filename prompt
 //   notif-box-error / notif-body-error    error dialog and its text
 //   tree-container         builder tree
@@ -317,7 +317,8 @@ test.describe('XLSForm export', () => {
     await expect(page.locator('[data-preview-id="q"]')).toBeVisible({ timeout: 10_000 });
     await openDropdownItem(page, 'export-btn', 'export-quest-item');
     await pickCustomSelect(page, 'save-format-select', 'xlsform');
-    await page.getByTestId('save-option-embedOriginal').check();
+    await expect(page.getByTestId('save-option-embedOriginal')).toBeChecked(); // on by default, with what it is for
+    await expect(page.getByTestId('save-legend-embedOriginal')).toContainText('loses nothing');
     await page.getByTestId('saveFormatModalApply').click();
     const download = page.waitForEvent('download', { timeout: 15_000 });
     await page.getByTestId('validate-export-btn').click();
@@ -339,7 +340,6 @@ test.describe('XLSForm export', () => {
     await expect(page.locator('[data-preview-id="a"]')).toBeVisible({ timeout: 10_000 });
     await openDropdownItem(page, 'export-btn', 'export-quest-item');
     await pickCustomSelect(page, 'save-format-select', 'xlsform');
-    await page.getByTestId('save-option-embedOriginal').check();
     await page.getByTestId('saveFormatModalApply').click();
     const download = page.waitForEvent('download', { timeout: 15_000 });
     await page.getByTestId('validate-export-btn').click();

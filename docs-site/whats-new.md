@@ -5,7 +5,7 @@ Notable new features and fixes, newest first. Small changes are not listed.
 ## 29 December 2026
 
 - **More of your form works in ODK and KoboToolbox**: calculations, conditions, constraints, initial values, variables, hidden questions, exclusive and computed options.
-- **Editing an exported XLSForm no longer throws the rest away**: with the original kept in the file, what XLSForm cannot hold comes back wherever you edited nothing.
+- **Editing an exported XLSForm no longer throws the rest away**: the file now keeps the original questionnaire by default (untick it to share the form without it), and what XLSForm cannot hold comes back wherever you edited nothing.
 
 ## 25 December 2026
 

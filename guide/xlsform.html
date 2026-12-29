@@ -334,8 +334,8 @@ calculations, constraints, defaults and extra columns. Treat the round trip as
 <strong>high-fidelity but not byte-identical</strong>: lists you did not name are named after
 their first question, and a yes/no question becomes a <code>yes_no</code> list.</p>
 <h2 id="keeping-the-original-in-the-workbook">Keeping the original in the workbook</h2>
-<p>The export dialog has a <strong>Keep the original questionnaire in the file</strong> box, off by
-default. With it ticked, the whole FHIR questionnaire is stored in the workbook on a
+<p>The export dialog has a <strong>Keep the original questionnaire in the file</strong> box, on by
+default for XLSForm, so that loading the file here loses nothing. With it ticked, the whole FHIR questionnaire is stored in the workbook on a
 hidden sheet named <code>fhir_original</code>, together with a fingerprint of the other sheets.
 XLSForm tools do not read that sheet; <strong>anyone who receives the file can read all of
 it</strong>, design notes included.</p>
