@@ -4,6 +4,7 @@ import { describe, it, expect } from 'vitest';
 import { parseOdm, toFHIR, fromFHIR, validateOdm } from '../js/fhir/converters/odm/index.js';
 import { compareValue } from '../js/eval.js';
 import { parseExpr, toFhirPath } from '../js/fhir/converters/xlsform/expr.js';
+import { quotedId } from '../js/fhir/converters/xlsform/types.js';
 import { loadFhirpath } from './helpers/fhirpath-node.js';
 
 const fp = loadFhirpath();
@@ -300,7 +301,7 @@ describe('what the review found', () => {
     ['plain options', 'c', { type: 'choice', answerOption: [{ valueString: 'x' }] }, "answer.valueString = 'x'"],
     ['a quantity, under a name with an apostrophe', "it's", { type: 'quantity' }, 'answer.valueQuantity.value > 1'],
   ])('does not join an expression that reads %s', (_, linkId, more, tail) => {
-    const expression = `%resource.repeat(item).where(linkId='${linkId.replace("'", "\\'")}').${tail}`;
+    const expression = `%resource.repeat(item).where(linkId='${quotedId(linkId)}').${tail}`;
     const q = two([{ linkId, text: 'C', ...more }, { linkId: 'n', type: 'integer', text: 'N' },
       { linkId: 'a', type: 'string', text: 'A', enableWhen: [{ question: 'n', operator: '>', answerInteger: 5 }], extension: [{ url: 'http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-enableWhenExpression', valueExpression: { language: 'text/fhirpath', expression } }] }]);
     expect(messages(q)).toContain('cannot be joined');
