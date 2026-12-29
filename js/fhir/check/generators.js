@@ -80,7 +80,7 @@ function inputOf(n) {
 }
 
 // Extremes, a "ladder" (the first k questions at the top, the rest at the bottom), one question at a time, and unanswered ones.
-export function buildScenarios(inputs, cap = Math.min(MAX_SCENARIOS, Math.max(MIN_SCENARIOS, PER_INPUT * inputs.length + 3)), withRandom = false) {
+export function buildScenarios(inputs, cap = Math.min(MAX_SCENARIOS, Math.max(MIN_SCENARIOS, PER_INPUT * inputs.length + 3)), withRandom = false, paired = false) {
   const seen = new Set();
   const out = [];
   const fixed = Object.fromEntries(inputs.filter((i) => i.fixed).map((i) => [i.id, i.values[0]])); // never unanswered
@@ -109,27 +109,36 @@ export function buildScenarios(inputs, cap = Math.min(MAX_SCENARIOS, Math.max(MI
   }
   const kept = out.slice(0, cap);
   kept.truncated = out.length > cap; // a very large form: later combinations were left out
-  let extra = 0; // the dates the form names come on top of the plan, so they push nothing out of it
-  for (const input of free) {
-    for (const v of input.named ?? []) {
-      for (const side of ['lo', 'hi']) {
-        const set = { ...fill((i) => i[side]), ...fixed, [input.id]: v };
-        const key = JSON.stringify(set);
-        if (extra < MIN_SCENARIOS && !seen.has(key)) { seen.add(key); kept.push(set); extra++; }
-      }
-    }
-  }
   if (withRandom) kept.push(...randomSets(free).map((set) => ({ ...set, ...fixed }))); // only when a calculation reads a number tried without its own limits
+  // What follows only adds to the plan above, so it cannot take a result away.
+  kept.push(...namedSets(free, fill, seen).map((set) => ({ ...set, ...fixed })));
+  if (paired) kept.push(...randomSets(free, true).map((set) => ({ ...set, ...fixed })));
   return kept;
 }
 
+// The dates the form names, one question at a time with the rest at either end; the questions take turns.
+function namedSets(inputs, fill, seen) {
+  const sets = [];
+  const most = Math.max(0, ...inputs.map((i) => i.named?.length ?? 0));
+  for (let k = 0; k < most && sets.length < MIN_SCENARIOS; k++) {
+    for (const input of inputs.filter((i) => k < (i.named?.length ?? 0))) {
+      for (const side of ['lo', 'hi']) {
+        const set = { ...fill((i) => i[side]), [input.id]: input.named[k] };
+        const key = JSON.stringify(set);
+        if (sets.length < MIN_SCENARIOS && !seen.has(key)) { seen.add(key); sets.push(set); }
+      }
+    }
+  }
+  return sets;
+}
+
 // Seeded, so the same form always gives the same report.
-function randomSets(inputs) {
+function randomSets(inputs, withNamed = false) {
   let a = 0x9e3779b9;
   const rnd = () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   const pick = (i) => {
     if (i.kind !== 'number') {
-      const pool = i.named?.length ? [...i.values, ...i.named] : i.values;
+      const pool = withNamed && i.named?.length ? [...i.values, ...i.named] : i.values;
       return pool[Math.floor(rnd() * pool.length)];
     }
     const v = i.lo + rnd() * (i.hi - i.lo);

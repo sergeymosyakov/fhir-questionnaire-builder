@@ -57,11 +57,16 @@ describe('dates the form names', () => {
     expect(calcs[0].status).toBe('ok');
   });
 
-  it('add a bounded number of answer sets, none twice', () => {
-    const many = { id: 'd', kind: 'date', values: ['2020-01-01'], lo: '2020-01-01', hi: '2020-01-01', named: Array.from({ length: 400 }, (_, k) => `n${k}`) };
-    const sets = buildScenarios([many]);
-    expect(sets.length).toBeLessThanOrEqual(302);
-    expect(new Set(sets.map((s) => JSON.stringify(s))).size).toBe(sets.length);
+  it('only add answer sets to the plan, a bounded number of them, taking turns', () => {
+    const input = (id) => ({ id, kind: 'date', values: ['2020-01-01', '2020-06-01'], lo: '2020-01-01', hi: '2020-06-01', named: Array.from({ length: 400 }, (_, k) => `${id}-${k}`) });
+    const inputs = [input('a'), input('b')];
+    const plain = buildScenarios(inputs.map((i) => ({ ...i, named: [] })), undefined, true);
+    const more = buildScenarios(inputs, undefined, true);
+    expect(more.slice(0, plain.length)).toEqual([...plain]);
+    const added = more.slice(plain.length);
+    expect(added.length).toBe(300);
+    expect(added.some((s) => s.b.startsWith('b-'))).toBe(true); // the second question gets its turn
+    expect(new Set(added.map((s) => JSON.stringify(s))).size).toBe(300);
   });
 
   it('show a question whose rule names a day inside the limits', async () => {
