@@ -170,10 +170,10 @@ describe('XLSForm export', () => {
     const onlyExpression = run(unwritable, made);
     expect(onlyExpression.relevant).toBe('${n} > 5');
     expect(onlyExpression.said).toContain('Only the enableWhenExpression of this question is exported');
-    const onlyRules = run(writable, '%age > 5');
+    const onlyRules = run(writable, '%patient.age > 5');
     expect(onlyRules.relevant).toBe('${n} < 9');
     expect(onlyRules.said).toContain('only its enableWhen rules are exported');
-    const neither = run(unwritable, '%age > 5');
+    const neither = run(unwritable, '%patient.age > 5');
     expect(neither.relevant).toBe('');
     expect(neither.said).toContain('exported without a condition');
     expect(neither.said).not.toContain('only its enableWhen rules');

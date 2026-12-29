@@ -128,7 +128,7 @@ describe('relevantFromFhirPath', () => {
   });
 
   it.each([
-    '%age > 5', 'true', `${num('n')} + 1 > 5`, `${num('n')} > 5 xor ${A('b')}.value`, `${A('n')}.count() > 1`,
+    '%patient.age > 5', 'true', `${num('n')} + 1 > 5`, `${num('n')} > 5 xor ${A('b')}.value`, `${A('n')}.count() > 1`,
     `${A('gone')}.exists()`, `${A('g')}.exists()`, `${A('n')}.value = 'x'`, `${A('n')}.first().valueDecimal = 1`,
     `${A('s')}.value > 'a'`, `${A('s')}.value = ''`, `${A('m')}.value = 'a'`, `${A('m')}.first().valueCoding.code = 'a'`,
     `${A('c')}.value = 'a'`, `${A('o')}.first().valueCoding.code = 'a'`, `${A('t')}.value > @2020-01-01`,
@@ -169,12 +169,12 @@ describe('export of a hand-written enableWhenExpression', () => {
     expect(issues).toEqual([]);
   });
   it('writes the rules alone and says so when the expression beside them has no XLSForm form', () => {
-    const { row, issues } = run({ enableWhen: [rule], extension: [ewe('%age > 5')] });
+    const { row, issues } = run({ enableWhen: [rule], extension: [ewe('%patient.age > 5')] });
     expect(row.relevant).toBe('${n} < 9');
     expect(issues.map((i) => i.message).join()).toMatch(/only its enableWhen rules are exported/);
   });
   it('warns when it has no XLSForm form', () => {
-    const { row, issues } = run({ extension: [ewe('%age > 5')] });
+    const { row, issues } = run({ extension: [ewe('%patient.age > 5')] });
     expect(row.relevant).toBeFalsy();
     expect(issues.map((i) => i.message).join()).toMatch(/cannot express/);
   });

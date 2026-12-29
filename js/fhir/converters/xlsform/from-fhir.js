@@ -236,7 +236,7 @@ export function toSheets(q, opts = {}) {
 
   const newRow = (o) => Object.assign(Object.create(null), o); // a column may be called "constructor"
   const variables = variableRows(q, opts.fhirpath ?? getFhirpath(), { typeOf, questions });
-  for (const v of variables.rows) { rows.push(newRow(v)); extraCols.add(VARIABLE_COLUMN); extraCols.add(KEPT.calculation); if (v.fhir_type) extraCols.add('fhir_type'); }
+  for (const v of variables.rows) { rows.push(newRow(v)); extraCols.add(VARIABLE_COLUMN); extraCols.add(KEPT.calculation); if (v.fhir_type) extraCols.add('fhir_type'); if (v.type === 'select_one @yes_no') needsYesNo = true; }
   for (const name of variables.skipped) note('warning', '', `The variable "${name}" cannot be written in XLSForm; it is not exported.`);
   const emit = (item) => {
     if (typeof item.linkId !== 'string' || !item.linkId) { note('warning', '', 'An item without a linkId is not exported.'); return; }

@@ -6,6 +6,7 @@
 //   required_message, constraint_message, extra (JSON of columns the importer has no field for), unconverted (JSON list of the
 //   columns whose text could not become FHIR, so the exporter may write them back), settings and choices (on the Questionnaire)
 import { VARIABLE_COLUMN } from './variables.js';
+import { inputExpression, EXTERNAL } from './inputs.js';
 import { KEPT, keptFor, restoreNames, applyWeight, WEIGHT_COLUMN } from './kept.js';
 import { classifyType, isTrue, parseBool, calculatesText, KNOWN_COLUMNS, TODAY, WHOLE_NUMBER, MAX_FIXED_REPEAT } from './types.js';
 import { parseExpr, toEnableWhen, toFhirPath, isExpression, isBoolean, resultType, requiredWhenPath, requiredKey, constraintKey, choiceToggles } from './expr.js';
@@ -70,7 +71,7 @@ export function toFHIR(parsed, opts = {}) {
   const note = (severity, row, nodeId, message) => issues.push({ severity, nodeId: nodeId || '', message: `${row ? `Row ${row}: ` : ''}${message}` });
   const { choices, settings } = parsed;
   // `''` is what the export writes for a computed value without a formula: read back as none
-  const survey = { ...parsed.survey, rows: parsed.survey.rows.map((r) => (r.calculation === "''" && classifyType(r.type).scalar === 'calculate' ? { ...r, calculation: '' } : r)) };
+  const survey = { ...parsed.survey, rows: parsed.survey.rows.map((r) => (r.calculation === "''" && !r[VARIABLE_COLUMN] && classifyType(r.type).scalar === 'calculate' ? { ...r, calculation: '' } : r)) };
   const lang = (settings.default_language || '').toLowerCase(); // headers are read lower-cased, so the language is too
 
   const langs = new Set([...survey.header, ...choices.header].filter((c) => c.startsWith('label::')).map(langOf));
@@ -120,7 +121,8 @@ export function toFHIR(parsed, opts = {}) {
   const typeOf = (n) => types.get(n);
   // rows the export made of variables, and of yes/no questions
   const isVariable = (r) => r[VARIABLE_COLUMN] === 'yes' && classifyType(r.type).scalar === 'calculate';
-  for (const r of survey.rows) if (isVariable(r) && types.has(r.name)) types.get(r.name).variable = true;
+  const isInput = (r) => r[VARIABLE_COLUMN] === EXTERNAL;
+  for (const r of survey.rows) if ((isVariable(r) || isInput(r)) && types.has(r.name)) types.get(r.name).variable = true;
   const variables = [];
 
   const root = [];
@@ -137,6 +139,12 @@ export function toFHIR(parsed, opts = {}) {
     if (c.kind === 'end-group' || c.kind === 'end-repeat') { if (stack.length > 1) lastKey = 'end:' + stack.pop().name; continue; }
     if (c.kind === 'skip' || c.kind === 'unsupported') { skipped.push({ after: lastKey, row: asWritten(r) }); continue; }
     if (!r.name) continue;
+    if (isInput(r)) {
+      if (c.list) usedLists.add(c.list);
+      const expression = inputExpression(c.fhirType, r.fhir_type === 'boolean', r.default ?? '', keptFor(r[KEPT.calculation], r.default));
+      if (expression !== null) variables.push({ url: FHIR.variable, valueExpression: { name: r.name, language: 'text/fhirpath', expression } });
+      continue;
+    }
     if (isVariable(r)) {
       const expression = keptFor(r[KEPT.calculation], r.calculation)?.expression ?? toFhirPath(parseExpr(r.calculation), { typeOf, self: r.name, yesNo: types.get(r.name).madeBoolean });
       if (expression) { variables.push({ url: FHIR.variable, valueExpression: { name: r.name, language: 'text/fhirpath', expression } }); continue; }
