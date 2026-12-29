@@ -878,7 +878,7 @@ describe('eighth review round', () => {
     const msgs = (await v._run(q, [], {})).map((i) => `${i.nodeId}: ${i.message}`).join('\n');
     expect(msgs).toMatch(/radio-button/);
     expect(msgs).toMatch(/c: .*initial expression/);
-    expect(msgs).toMatch(/h: .*hidden question/);
+    expect(msgs).not.toMatch(/h: .*hidden question/); // it is written as a `hidden` row
   });
   it('a repeated selected default is written once; an item without a linkId and a repeated name are said', () => {
     const q = { resourceType: 'Questionnaire', status: 'draft', item: [

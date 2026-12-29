@@ -8,6 +8,7 @@ import { classifyType, xlsTypeFor, COLUMNS, TODAY, MAX_NAME, fixedRepeatCount } 
 import { relevantFromFhirPath } from './relevant.js';
 import { formulaFromFhirPath } from './formula.js';
 import { variableRows, VARIABLE_COLUMN } from './variables.js';
+import { constraintCell, keptRules, initialCell, hasLimits } from './behaviour.js';
 import { KEPT, keptText, weightCell, WEIGHT_COLUMN } from './kept.js';
 import { getFhirpath } from '../../../core/fhirpath.js';
 import { writeWorkbook, readWorkbook, readProperties } from './xlsx.js';
@@ -361,6 +362,7 @@ export function toSheets(q, opts = {}) {
       for (const [col, what] of [['constraint', 'constraint'], ['calculation', 'calculation']]) if (unconv.has(col)) note('warning', item.linkId, `The ${what} text kept from the XLSForm import on "${item.linkId}" has no place on a group and is not exported.`);
       if (item.initial?.length) note('warning', item.linkId, `The initial value on the group "${item.linkId}" has no XLSForm form and is not exported.`);
       if (xlExt(item, 'default')) note('warning', item.linkId, `The default kept from the XLSForm import on "${item.linkId}" has no place on a group and is not exported.`);
+      if (isHidden(item)) { row.fhir_type = 'hidden-group'; extraCols.add('fhir_type'); } // XLSForm shows it; the mark hides it again on import
       if (isHidden(item)) note('warning', item.linkId, `The group "${item.linkId}" is hidden; XLSForm cannot hide a group, so it is exported as a visible one.`);
       if (item.readOnly) note('warning', item.linkId, `The group "${item.linkId}" is read-only; that is not exported.`);
       common();
@@ -402,6 +404,9 @@ export function toSheets(q, opts = {}) {
       row.type = xlsTypeFor(item) || 'text';
     }
     if (calc && isHidden(item) && !/^select_|^range$/.test(row.type) && oc?.scalar !== 'hidden') row.type = 'calculate';
+    if (isHidden(item) && !/^(calculate|hidden|range|select_multiple )|^select_one (?!@yes_no)/.test(row.type)) { // a `hidden` row holds any single value
+      row.type = 'hidden'; row.fhir_type = item.type; extraCols.add('fhir_type');
+    }
     if (isHidden(item) && row.type !== 'calculate' && row.type !== 'hidden') note('warning', item.linkId, 'A hidden question has no XLSForm form and is exported as a visible one.');
 
     row.appearance = appearanceFor(item, row.type);
@@ -441,12 +446,16 @@ export function toSheets(q, opts = {}) {
       const severityOf = (c) => c.extension?.find((e) => e.url === 'severity')?.valueCode;
       const mine = cons.find((c) => fps.some((fp) => exprOf(c) === `%resource.repeat(item).where(linkId='${item.linkId}').answer.empty() or ${fp}`) && (!severityOf(c) || severityOf(c) === 'error')); // XLSForm has no warning level
       if (mine) { row.constraint = origCons; row.constraint_message = mine.extension.find((e) => e.url === 'human')?.valueString || ''; used = 1; }
-      if (cons.length > used) note('warning', item.linkId, 'A FHIRPath constraint has no XLSForm form and is not exported.');
     }
+    const others = cons.length && !used ? constraintCell(item, cons, opts.fhirpath ?? getFhirpath(), { typeOf, questions, repeatChain: typeOf(item.linkId)?.chain ?? [], variables: variables.types }) : null;
+    if (others?.text) { row.constraint = others.text; row.constraint_message = others.message; }
+    const lost = others ? others.unwritten : cons.length - used;
+    if (lost) note('warning', item.linkId, 'A FHIRPath constraint has no XLSForm form and is not exported.');
     // a constraint added in the builder does not replace the one FHIR never held
     if (!row.constraint && origCons && unconv.has('constraint')) { row.constraint = origCons; row.constraint_message = xlExt(item, 'constraint_message') || ''; }
     const limits = row.type === 'range' ? '' : limitsConstraint(item); // a range keeps its limits in parameters
     if (limits) row.constraint = row.constraint ? `(${row.constraint}) and ${limits}` : limits;
+    if (!used && row.type !== 'range' && (cons.length || limits || hasLimits(item))) { row[KEPT.constraint] = keptRules(item, cons, row.constraint || ''); extraCols.add(KEPT.constraint); }
 
     // ── default ──
     if (CHOICE_TYPES.has(item.type)) {
@@ -468,7 +477,15 @@ export function toSheets(q, opts = {}) {
       const origDef = xlExt(item, 'default');
       if (sameFhirPath(origDef, initial, { typeOf, self: item.linkId, noRepeatRefs: true })) row.default = origDef;
     }
-    const initExpr = fhirExt(item, FHIR.initialExpression)?.valueExpression?.expression;
+    const initial = fhirExt(item, FHIR.initialExpression)?.valueExpression;
+    const initExpr = initial?.expression;
+    let made = null; // the initial expression translated into a cell
+    if (initExpr && initExpr !== TODAY && !row.default && !item.initial?.length && !row.calculation && !CHOICE_TYPES.has(item.type)) {
+      made = initialCell(item, initial, opts.fhirpath ?? getFhirpath(), { typeOf, questions, repeatChain: typeOf(item.linkId)?.chain ?? [], variables: variables.types });
+      if (made.text) row[made.at] = made.text;
+      if (made.boolean) { row.fhir_type = 'boolean'; extraCols.add('fhir_type'); }
+      row[KEPT.initial] = made.kept; extraCols.add(KEPT.initial);
+    }
     // a text that never became FHIR is written back only while the item has no initial value of its own
     const noInitialOfItsOwn = !item.initial?.length && !initExpr && !(item.answerOption || []).some((o) => o.initialSelected);
     if (!row.default && (unconv.has('default') || !headers.v) && noInitialOfItsOwn) row.default = xlExt(item, 'default') || '';
@@ -490,11 +507,11 @@ export function toSheets(q, opts = {}) {
 
     if (item.repeats && !CHOICE_TYPES.has(item.type)) note('warning', item.linkId, 'A repeating question that is not a group cannot be written as a repeat; it is exported as a single question.');
     if ((item.initial || []).length > 1 && !CHOICE_TYPES.has(item.type)) note('warning', item.linkId, 'Only the first initial value is exported as the default.');
-    const written = row.default && (initExpr === TODAY ? row.default === TODAY : sameFhirPath(row.default, initExpr, { typeOf, self: item.linkId, noRepeatRefs: true }));
+    const written = made?.text || (row.default && (initExpr === TODAY ? row.default === TODAY : sameFhirPath(row.default, initExpr, { typeOf, self: item.linkId, noRepeatRefs: true })));
     if (initExpr && !written) note('warning', item.linkId, 'This initial expression has no XLSForm form and is not exported.');
     // nor one with a calculate row that calculates nothing: its default is written as the formula (which keeps
     // the type on the way back), else an empty text
-    if (row.type === 'calculate' && !row.calculation && row.default) {
+    if (row.type === 'calculate' && !row.calculation && row.default && !made) {
       // a kept XLSForm formula goes as it is; a value of the questionnaire is written as a literal
       const d = row.default;
       const formula = !CHOICE_TYPES.has(item.type) && !item.initial?.length && (d.includes('${') || isExpression(parseExpr(d)));

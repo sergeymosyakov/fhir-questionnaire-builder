@@ -1,7 +1,7 @@
 // ── The FHIRPath a cell was written from, beside the cell: the import takes it back while the cell is unchanged ──
 import { FHIR } from '../../urls/fhir.js';
 
-export const KEPT = { calculation: 'fhir_calculation', relevant: 'fhir_relevant', name: 'fhir_linkid' };
+export const KEPT = { calculation: 'fhir_calculation', relevant: 'fhir_relevant', name: 'fhir_linkid', constraint: 'fhir_constraint', initial: 'fhir_initial' };
 
 export const keptText = (cell, source) => JSON.stringify({ cell, ...source });
 
