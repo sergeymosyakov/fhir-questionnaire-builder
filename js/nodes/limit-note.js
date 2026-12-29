@@ -1,16 +1,19 @@
-// The Min / Max message of a date, dateTime or time, under its control or its read-only value.
-import { temporalLimitError } from '../fhir/form-checks.js';
+// Why a value shown as text (locked or calculated, or a date under its control) fails: a broken limit, or nothing where one is required.
+import { limitError, hasValueRule, isMandatory } from '../fhir/form-checks.js';
 
-/** Appends the message for the answers `read()` gives; returns what repaints it. */
-export function addLimitNote(node, parent, read) {
-  if (!/^(date|dateTime|time)$/.test(node.itemType) || (!node._minValueRaw && !node._maxValueRaw)) return () => {};
+/** Appends the message for the answers `read()` gives; returns what repaints it. `required` also reports a missing value. */
+export function addLimitNote(node, parent, read, { required = false } = {}) {
+  const missing = required && isMandatory(node);
+  if (!hasValueRule(node) && !missing && node.itemType !== 'url') return () => {};
   const msg = document.createElement('span');
   msg.className = 'ctrl-err ctrl-err--ml';
-  msg.dataset.testid = 'temporal-err';
+  msg.dataset.testid = /^(date|dateTime|time)$/.test(node.itemType) ? 'temporal-err' : 'limit-err';
   msg.setAttribute('role', 'alert'); // as under a control
   msg.setAttribute('aria-live', 'assertive');
   const paint = () => {
-    const text = read().map((v) => temporalLimitError(node, v)).find(Boolean) ?? '';
+    const values = read();
+    const empty = values.every((v) => v === undefined || v === null || v === '');
+    const text = (missing && empty ? 'Required, but no value' : values.map((v) => limitError(node, v)).find(Boolean)) ?? '';
     msg.textContent = text;
     msg.style.display = text ? 'inline' : 'none';
   };

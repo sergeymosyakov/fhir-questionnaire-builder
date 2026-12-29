@@ -2,6 +2,15 @@
 
 Notable new features and fixes, newest first. Small changes are not listed.
 
+## 30 December 2026
+
+- **Groups can be made read-only in the builder** (States → Read-only).
+- **A locked value says why it fails**: a broken limit, length or pattern, or a required answer that is missing.
+- In an **any item** group, an optional question left empty no longer counts as the item that passes.
+- **"Check my form" is closer to what a person can answer**: a read-only question keeps its starting value, and the dates your rules and formulas name are tried.
+- A score no longer fails when an option has no weight, in a question that weighs its other options.
+- A date and time limit with a time zone is compared with your answer as your local time.
+
 ## 29 December 2026
 
 - **More of your form works in ODK and KoboToolbox**: calculations, scores, conditions, constraints, initial values, variables, hidden questions, exclusive and computed options, and CQL that counts from the patient's birth date.

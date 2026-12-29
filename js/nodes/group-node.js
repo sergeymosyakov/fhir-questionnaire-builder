@@ -47,10 +47,14 @@ export class GroupNode extends BaseNode {
     const { ctx, cEnv } = rc;
     const itemOk = k => k.ok && rc.calcFormOk(k.node, k.path) &&
       (!k.node.constraint?.length || rc.evalConstraints(k.node, ctx.fp, rc.qrAt(k.path), cEnv));
-    const displayOk = this.logicWithParent === 'OR'
-      ? relevantItems.some(itemOk)
-      : relevantItems.every(itemOk);
-    return { hasCondition: true, displayOk };
+    return { hasCondition: true, displayOk: this._verdict(rc, relevantItems, itemOk) };
+  }
+
+  // "All items" or "any item"; in the second, only the questions that say something compete.
+  _verdict(rc, relevant, itemOk) {
+    if (this.logicWithParent !== 'OR') return relevant.every(itemOk);
+    const said = relevant.filter((k) => rc.saysSomething(k.node, k.path));
+    return !said.length || said.some(itemOk);
   }
 
   // The answerable questions under this group among evaluation results.
@@ -93,9 +97,7 @@ export class GroupNode extends BaseNode {
     }
     const itemOk = k => k.ok && rc.calcFormOk(k.node, k.path) &&
       (!k.node.constraint?.length || rc.evalConstraints(k.node, ctx.fp, rc.qrAt(k.path), ctx.envVars || {}));
-    const ok = this.logicWithParent === 'OR'
-      ? relevant.some(itemOk)
-      : relevant.every(itemOk);
+    const ok = this._verdict(rc, relevant, itemOk);
     icon.className   = ok ? 'icon-ok' : 'icon-fail';
     icon.textContent = ok ? '\u2713' : '\u2717';
   }

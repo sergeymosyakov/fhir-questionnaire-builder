@@ -16,6 +16,37 @@ const baseOf = (tree) => ({
 });
 const run = (tree, f = fp) => checkForm({ tree, base: baseOf(tree), fp: f });
 
+describe('a read-only question in "Check my form"', () => {
+  const locked = (more) => ({ id: 'r', type: 'item', itemType: 'integer', _minValue: 0, _maxValue: 10, _readOnly: true, children: [], ...more });
+
+  it('keeps its starting value: nobody can give another', () => {
+    const [own] = collectInputs([locked({ _initialValue: 4 })]);
+    const [inGroup] = collectInputs([{ id: 'g', type: 'group', _readOnly: true, children: [locked({ _readOnly: false, _initialValue: 4 })] }]);
+    expect([own.values, inGroup.values]).toEqual([[4], [4]]);
+    expect(buildScenarios([own]).every((s) => s.r === 4)).toBe(true);
+  });
+
+  it('is varied when the system fills it', () => {
+    for (const node of [locked(), locked({ _initialValue: 4, _initialExpression: '1 + 1' })]) {
+      expect(collectInputs([node])[0].values.length).toBeGreaterThan(1);
+    }
+  });
+});
+
+describe('dates the form names', () => {
+  const d = { id: 'd', type: 'item', itemType: 'date', _minValueRaw: { valueDate: '2020-01-01' }, _maxValueRaw: { valueDate: '2020-12-31' }, children: [] };
+
+  it('are tried with the days beside them', async () => {
+    const { calcs } = await run([{ ...d }, calc('c', `iif(${ref('d', 'valueDate')} >= @2020-03-01 and ${ref('d', 'valueDate')} <= @2020-03-02, 'Spring', 'Other')`)]);
+    expect(calcs[0].status).toBe('ok');
+  });
+
+  it('show a question whose rule names a day inside the limits', async () => {
+    const q = { id: 'q', type: 'item', itemType: 'text', enableWhen: [{ question: 'd', operator: '=', answerDate: '2020-06-15' }], children: [] };
+    expect((await run([{ ...d }, q])).unshown).toEqual([]);
+  });
+});
+
 describe('collectInputs', () => {
   it('takes choice, yes/no and bounded numbers; skips calculated, unbounded and repeating-group questions', () => {
     const tree = [
@@ -167,7 +198,7 @@ describe('checkForm', () => {
 
   it('reports a date band that needs a date far from today as possibly missed', async () => {
     const d = { id: 'd', type: 'item', itemType: 'date', children: [] };
-    const { calcs } = await run([d, calc('c', `iif(${ref('d', 'valueDate')} < @1900-01-01, 'Ancient', 'Modern')`)]);
+    const { calcs } = await run([d, calc('c', `iif(${ref('d', 'valueDate')} < today() - 200 years, 'Ancient', 'Modern')`)]);
     expect(calcs[0]).toMatchObject({ status: 'unreachable', missed: ['Ancient'] });
   });
 

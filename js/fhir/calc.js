@@ -1,6 +1,7 @@
 // ── FHIRPath calculatedExpression evaluation ──────────────────────────────────
 // Evaluates all readOnly calc nodes in the tree and writes results to values[].
 
+import { withOwnScores } from './own-scores.js';
 import { hasEntries, entriesKey, subOwner, answerRow, isGroupEntries, subKey, isSubEntries } from './entries.js';
 import { buildDepGraph, topoOrder } from './dep-graph.js';
 import { buildAnswer, buildQR } from './qr-builder.js';
@@ -10,7 +11,7 @@ import { joinCodes } from './checklist-codec.js';
 // Pre-compute questionnaire-level SDC variables into an environment object.
 // Variables are evaluated in order; later ones may reference earlier ones via %name.
 export function buildVarEnv(variables, qr, fp, questionnaire) {
-  const env = questionnaire ? { questionnaire } : {}; // %questionnaire: weight() and ordinal() look the scores up in it
+  const env = questionnaire ? { questionnaire: withOwnScores(questionnaire) } : {}; // %questionnaire: weight() and ordinal() look the scores up in it
   for (const v of variables) {
     if (!v.name || !v.expression) continue;
     try {

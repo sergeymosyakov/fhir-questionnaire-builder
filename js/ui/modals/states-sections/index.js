@@ -13,6 +13,6 @@ export function renderStatesSections(container, pending) {
   container.innerHTML = '';
   const node = pending.node;
   for (const s of STATES_SECTIONS) {
-    if (s.isVisible(node)) container.appendChild(s.build(pending));
+    if (s.isVisible(node)) container.appendChild(s.build(pending, node));
   }
 }

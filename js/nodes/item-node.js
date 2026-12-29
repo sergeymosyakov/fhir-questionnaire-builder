@@ -379,7 +379,7 @@ export class ItemNode extends BaseNode {
     vb.dataset.testid = 'preview-readonly-value';
     vb.textContent = this._answersText(values, rc);
     row.appendChild(vb);
-    addLimitNote(this, row, () => values);
+    addLimitNote(this, row, () => values, { required: true });
   }
 
   // Every answer of the question where it is being rendered, one per repeat row.

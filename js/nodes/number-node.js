@@ -4,7 +4,7 @@
 import { ItemNode } from './item-node.js';
 import { NODE_REGISTRY } from './registry.js';
 import { BaseNode, createWrap } from './base-node.js';
-import { decimalPlaces } from '../fhir/form-checks.js';
+import { limitError } from '../fhir/form-checks.js';
 
 export class NumberNode extends ItemNode {
   constructor(data = {}) {
@@ -59,22 +59,9 @@ export class NumberNode extends ItemNode {
     errMsg.style.display = 'none';
 
     const validate = v => {
-      if (v === undefined || v === '' || v === null) { errMsg.style.display = 'none'; return; }
-      const num = Number(v);
-      if (node._minValue !== undefined && num < node._minValue) {
-        errMsg.textContent = 'Min: ' + node._minValue; errMsg.style.display = 'inline';
-      } else if (node._maxValue !== undefined && num > node._maxValue) {
-        errMsg.textContent = 'Max: ' + node._maxValue; errMsg.style.display = 'inline';
-      } else if (node._maxDecimalPlaces !== undefined) {
-        if (decimalPlaces(v) > node._maxDecimalPlaces) {
-          errMsg.textContent = 'Max ' + node._maxDecimalPlaces + ' decimal place' + (node._maxDecimalPlaces !== 1 ? 's' : '');
-          errMsg.style.display = 'inline';
-        } else {
-          errMsg.style.display = 'none';
-        }
-      } else {
-        errMsg.style.display = 'none';
-      }
+      const text = limitError(node, v);
+      errMsg.textContent = text;
+      errMsg.style.display = text ? 'inline' : 'none';
     };
 
     el.oninput  = () => { const v = el.value === '' ? undefined : (node.itemType === 'integer' ? parseInt(el.value, 10) : parseFloat(el.value)); setValue(node.id, v); validate(v); _reCalc(); onChange(); };

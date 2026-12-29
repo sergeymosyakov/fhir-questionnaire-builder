@@ -29,6 +29,7 @@ Split out of `docs/CONTEXT.md` (see that file for the rest of the architecture d
 - **disabledDisplay** — `item.disabledDisplay` (R4B native field, also R4 backport extension) imported into `_disabledDisplay`; `'hidden'` removes the item row entirely from the DOM when condition is not met (vs `'protected'` default which grays it out); exported back; editable in Show When modal — dropdown `When not visible: Show grayed (protected) / Remove from view (hidden)`
 - **Calculated number of entries** — Repeatable dialog → **Min / Max (calculated)** (FHIRPath, `cqf-expression` on `minOccurs` / `maxOccurs`): a repeating group or question gets at least / at most as many entries as the expression says (0–100), re-evaluated as answers change; the XLSForm import turns a calculated `repeat_count` into it.
 - **Read-only condition** — States modal → **Read-only when** (FHIRPath, `cqf-expression` on `readOnly`): the item is rendered read-only (its value, no control) while the condition is true, re-evaluated as answers change and per entry inside repeats; the XLSForm import turns a `read_only` condition into it.
+- **Read-only on a group** — States modal → Read-only (or **Read-only when**) locks everything beneath the group.
 - **Read-only badge** — grey 🔒 `read-only` pill when `_readOnly === true` and no `_calculatedExpr`
 - **Default badge** — purple ↺ `default` pill when `_initialValue` is defined
 - **Real-time calc badge** — `refreshCalcBadges()` patches calc-badge in-place via `data-calc-id` — no DOM rebuild on answer change

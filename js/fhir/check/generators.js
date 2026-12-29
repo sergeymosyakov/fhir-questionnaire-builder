@@ -1,6 +1,7 @@
 // Answer sets for "Check my form": the inputs a form has, and a small set of scenarios that walks every one of them to its limits.
 import { rawOptsToPairs } from '../../utils.js';
 import { temporalLimitError } from '../form-checks.js';
+import { initialAnswerValue } from '../open-choice-value.js';
 
 const CHOICE = new Set(['select', 'radio', 'open-choice']);
 const NUMBER = new Set(['integer', 'decimal']);
@@ -12,16 +13,24 @@ const RANDOM_SETS = 300; // formulas of several unbounded numbers need matching 
 const PER_INPUT = 11; // ladder (2), values and unanswered (up to 9) each question needs
 
 // Every question the generator can answer, in form order. Questions inside a repeating group and calculated ones are not inputs.
-export function collectInputs(nodes, inGroup = false, out = []) {
+export function collectInputs(nodes, inGroup = false, out = [], locked = false) {
   for (const n of nodes || []) {
     const repeating = inGroup || (n.type === 'group' && n.repeats);
     if (n.type === 'item' && !n._calculatedExpr && !repeating) {
       const input = inputOf(n);
-      if (input) out.push(input);
+      if (input) out.push(locked || n._readOnly ? pinned(n, input) : input);
     }
-    if (n.children?.length) collectInputs(n.children, repeating, out);
+    if (n.children?.length) collectInputs(n.children, repeating, out, locked || (n.type === 'group' && !!n._readOnly));
   }
   return out;
+}
+
+// A read-only question with a fixed starting value only ever has that one; without it the system fills it, with anything.
+function pinned(n, input) {
+  const start = n._initialValue ?? n._initialValues?.[0];
+  if (start === undefined || n._initialExpression) return input;
+  const value = initialAnswerValue(n, start);
+  return { ...input, values: [value], lo: value, hi: value, sampled: false, fixed: true };
 }
 
 // Lowest and highest answer of a question, or null when it has no known limits (none for a question the generator cannot answer).
@@ -53,7 +62,8 @@ function inputOf(n) {
     };
     const exact = (raw) => (n.itemType === 'dateTime' && raw?.valueDateTime?.includes('T') ? [raw.valueDateTime] : []); // noon alone misses the hours at a limit
     const values = n.itemType === 'date' ? days : [...new Set([...exact(n._minValueRaw), ...days.map(moment), ...exact(n._maxValueRaw)])];
-    return { id: n.id, kind: 'date', values, lo: values[0], hi: values[values.length - 1], sampled: !(min && max) };
+    const allows = (value) => !temporalLimitError(n, value);
+    return { id: n.id, kind: 'date', values, lo: values[0], hi: values[values.length - 1], sampled: !(min && max), timed: n.itemType === 'dateTime', allows };
   }
   if (NUMBER.has(n.itemType)) { // without limits: positive numbers 1-100, a spread rather than a guess at a realistic range
     const given = (v) => Number.isFinite(v);
@@ -73,17 +83,20 @@ function inputOf(n) {
 export function buildScenarios(inputs, cap = Math.min(MAX_SCENARIOS, Math.max(MIN_SCENARIOS, PER_INPUT * inputs.length + 3)), withRandom = false) {
   const seen = new Set();
   const out = [];
-  const add = (values) => {
+  const fixed = Object.fromEntries(inputs.filter((i) => i.fixed).map((i) => [i.id, i.values[0]])); // never unanswered
+  const free = inputs.filter((i) => !i.fixed);
+  const add = (answers) => {
+    const values = { ...answers, ...fixed };
     const key = JSON.stringify(values);
     if (!seen.has(key)) { seen.add(key); out.push(values); }
   };
-  const fill = (pick) => Object.fromEntries(inputs.map((i) => [i.id, pick(i)]).filter(([, v]) => v !== undefined));
+  const fill = (pick) => Object.fromEntries(free.map((i) => [i.id, pick(i)]).filter(([, v]) => v !== undefined));
   add({});
   add(fill((i) => i.lo));
   add(fill((i) => i.hi));
   // Interleaved per question, so a cap cuts the last questions evenly instead of dropping one whole kind of combination.
-  const pos = new Map(inputs.map((input, k) => [input, k]));
-  for (const [k, input] of inputs.entries()) {
+  const pos = new Map(free.map((input, k) => [input, k]));
+  for (const [k, input] of free.entries()) {
     if (out.length > cap) break; // no point building what the cap drops
     add(fill((i) => (pos.get(i) <= k ? i.hi : i.lo)));
     add(fill((i) => (pos.get(i) <= k ? i.lo : i.hi)));
@@ -96,7 +109,7 @@ export function buildScenarios(inputs, cap = Math.min(MAX_SCENARIOS, Math.max(MI
   }
   const kept = out.slice(0, cap);
   kept.truncated = out.length > cap; // a very large form: later combinations were left out
-  if (withRandom) kept.push(...randomSets(inputs)); // only when a calculation reads a number tried without its own limits
+  if (withRandom) kept.push(...randomSets(free).map((set) => ({ ...set, ...fixed }))); // only when a calculation reads a number tried without its own limits
   return kept;
 }
 

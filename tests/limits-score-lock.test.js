@@ -1,14 +1,16 @@
 // @vitest-environment jsdom
 // The embedded form: date limits, scores from option weights, and read-only groups.
 import { readFileSync } from 'node:fs';
+import process from 'node:process';
 import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
 
-let Renderer, temporalLimitError;
+let Renderer, temporalLimitError, ITLH_KEY_GROUP_OR;
 beforeAll(async () => {
   for (const lib of ['fhirpath.min.js', 'fhirpath.r4.min.js']) (0, eval)(readFileSync('lib/' + lib, 'utf8'));
   globalThis.CSS ||= { escape: (s) => String(s) };
   ({ QuestionnaireRenderer: Renderer } = await import('../js/renderer/index.js'));
   ({ temporalLimitError } = await import('../js/fhir/form-checks.js'));
+  ({ ITLH_KEY_GROUP_OR } = await import('../js/utils.js'));
 });
 
 const widgets = [];
@@ -57,10 +59,22 @@ describe('minValue and maxValue of a date, dateTime or time', () => {
     ['time', '09:00:00', '17:00:00', '18:00:00', 'Max: 17:00:00'],
     ['date', '2020-01-01', undefined, '', ''],
     ['date', '2020-01-01', undefined, 5, ''], // not a date at all
-    ['dateTime', '2020-01-01T10:00:00', undefined, '2020-01-01T12:00:00+14:00', ''], // a limit without a zone: as written
-    ['dateTime', '2020-01-01T10:00:00Z', undefined, '2020-01-01T10:00:00.500', ''],
+    ['dateTime', '2020-01-01T10:00:00', undefined, '2020-01-05T12:00:00+14:00', ''],
+    ['dateTime', '2020-01-01T10:00:00Z', undefined, '2020-01-05T10:00:00.500', ''],
+    ['dateTime', '2020-01-01T10:00:00Z', undefined, '2019-12-28T10:00:00.500', 'Min: 2020-01-01T10:00:00Z'],
   ])('%s %s..%s: %s', (type, min, max, value, told) => {
     expect(temporalLimitError(node(type, min, max), value)).toBe(told);
+  });
+
+  it('reads a value without a zone as local time when the limit names one', () => {
+    const zone = process.env.TZ;
+    process.env.TZ = 'Asia/Tokyo'; // UTC+9, so local and written times differ on any machine
+    try {
+      const bound = node('dateTime', '2020-06-01T10:00:00Z');
+      expect([temporalLimitError(bound, '2020-06-01T18:59:00'), temporalLimitError(bound, '2020-06-01T19:01:00')]).toEqual(['Min: 2020-06-01T10:00:00Z', '']);
+    } finally {
+      if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone;
+    }
   });
 
   it('marks the answer outside the limits, and only that one', async () => {
@@ -378,5 +392,69 @@ describe('read-only of a group', () => {
     const hidden = { url: HL7 + 'questionnaire-hidden', valueBoolean: true };
     const { row } = await mount(Q([text('q', { readOnly: true, item: [text('sub')] }), text('h', { readOnly: true, extension: [hidden], item: [text('under')] })]));
     expect([fields(row('sub')), fields(row('under'))].every((n) => n > 0)).toBe(true);
+  });
+});
+
+describe('why a value shown as text fails', () => {
+  const rule = (url, key, value) => ({ url: HL7 + url, [key]: value });
+  const items = [
+    { linkId: 'n', type: 'integer', extension: [rule('maxValue', 'valueInteger', 5)] },
+    { linkId: 'd', type: 'decimal', extension: [rule('maxDecimalPlaces', 'valueInteger', 1)] },
+    { linkId: 's', type: 'string', extension: [rule('minLength', 'valueInteger', 3)] },
+    { linkId: 'r', type: 'string', extension: [rule('regex', 'valueString', '[0-9]+')] },
+    { linkId: 'u', type: 'url' },
+    { linkId: 'q', type: 'string', required: true },
+    { linkId: 'o', type: 'string' },
+  ];
+
+  it('names the broken limit, or the missing required value', async () => {
+    const { load, row } = await mount(Q([group('g', items, { readOnly: true })]));
+    await load([{ linkId: 'g', item: [
+      answered('n', { valueInteger: 9 }), answered('d', { valueDecimal: 1.25 }), answered('s', { valueString: 'ab' }),
+      answered('r', { valueString: 'ab' }), answered('u', { valueUri: 'not a url' }),
+    ] }]);
+    const note = (id) => row(id).querySelector('[data-testid="limit-err"]')?.textContent ?? '';
+    expect(items.map((i) => note(i.linkId))).toEqual(['Max: 5', 'Max 1 decimal place', 'Min length: 3', 'Does not match the required format', 'Not a valid URL', 'Required, but no value', '']);
+    expect(row('q').querySelector('.icon-fail')).not.toBeNull();
+  });
+});
+
+describe('an "any item" group', () => {
+  const anyOf = () => ({ url: HL7 + 'questionnaire-constraint', extension: [{ url: 'key', valueId: ITLH_KEY_GROUP_OR }] });
+  const limit = (linkId) => ({ linkId, type: 'date', extension: [{ url: HL7 + 'maxValue', valueDate: '2020-12-31' }] });
+  const failed = (row) => !!row('g').querySelector(':scope .icon-fail');
+
+  it('is not passed by an optional question left empty', async () => {
+    const { load, row } = await mount(Q([group('g', [limit('a'), limit('b')], { extension: [anyOf()] })]));
+    expect(failed(row)).toBe(false); // nothing said, nothing to judge
+    await load([{ linkId: 'g', item: [answered('a', { valueDate: '2030-01-01' })] }]);
+    expect(failed(row)).toBe(true);
+    await load([{ linkId: 'g', item: [answered('a', { valueDate: '2030-01-01' }), answered('b', { valueDate: '2020-05-05' })] }]);
+    expect(failed(row)).toBe(false);
+  });
+});
+
+describe('scores without a stated weight', () => {
+  const weigh = (code, value) => ({ valueCoding: { system: 'urn:s', code }, ...(value === undefined ? {} : { extension: [{ url: HL7 + 'itemWeight', valueDecimal: value }] }) });
+  const scored = { linkId: 's', type: 'choice', answerOption: [weigh('a', 3), weigh('skip')] };
+  const sum = calc('t', 'decimal', "%resource.item.answer.value.ofType(Coding).weight().sum()");
+
+  it('counts an option without a weight as none, where the question weighs its own options', async () => {
+    const { load, answer } = await mount(Q([scored, { ...scored, linkId: 's2' }, sum]));
+    const pick = (code) => ({ valueCoding: { system: 'urn:s', code } });
+    await load([answered('s', pick('a')), answered('s2', pick('skip'))]);
+    expect(answer('t')?.valueDecimal).toBe(3);
+  });
+
+  it('adds nothing for a form whose weights may live on a server', async () => {
+    const { withOwnScores } = await import('../js/fhir/own-scores.js');
+    const options = [weigh('a', 3)];
+    expect(withOwnScores(Q([{ ...scored, answerOption: options }])).contained.map((r) => r.url)).toEqual(['urn:s']);
+    const elsewhere = { linkId: 'x', type: 'choice', answerValueSet: 'http://example.org/vs' };
+    const plain = { linkId: 'y', type: 'choice', answerOption: [{ valueCoding: { system: 'urn:s', code: 'z' } }] };
+    for (const other of [elsewhere, plain]) {
+      const q = Q([{ ...scored, answerOption: options }, other]);
+      expect(withOwnScores(q)).toBe(q);
+    }
   });
 });

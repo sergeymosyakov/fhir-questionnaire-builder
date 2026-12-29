@@ -75,6 +75,27 @@ function bandsOf(calc, byId, answerTexts) {
 const KIND = { checklist: 'a multiple-choice list' };
 const describeInput = (d) => `${d.title || d.id} (${KIND[d.itemType] ?? 'a question that cannot be tried automatically'})`;
 
+// Dates the form names, with the days beside them: a range of dates cannot be walked, and this is where a rule or a calculation changes.
+function addNamedDates(tree, inputs) {
+  const dates = inputs.filter((i) => i.kind === 'date' && !i.fixed);
+  if (!dates.length) return;
+  const named = [];
+  walk(tree, (n) => {
+    for (const ew of n.enableWhen || []) named.push([ew.question, ew.answerDate ?? ew.answerDateTime]);
+    for (const [, day] of `${n._calculatedExpr ?? ''} ${n.enableWhenExpression ?? ''}`.matchAll(/@(\d{4}-\d{2}-\d{2})/g)) named.push([undefined, day]);
+  });
+  for (const input of dates) {
+    for (const [question, text] of named) {
+      if ((question && question !== input.id) || !/^\d{4}-\d{2}-\d{2}/.test(text ?? '')) continue;
+      for (const shift of [-1, 0, 1]) {
+        const day = new Date(Date.parse(text.slice(0, 10)) + shift * 86_400_000).toISOString().slice(0, 10);
+        const value = input.timed ? `${day}T12:00:00` : day;
+        if (input.allows(value) && !input.values.includes(value)) input.values.push(value);
+      }
+    }
+  }
+}
+
 /**
  * The answer sets worth trying on a form, and the inputs behind them.
  * @returns {{ inputs: object[], inputIds: Set<string>, sampledIds: Set<string>, scenarios: object[] & { truncated?: boolean } }}
@@ -89,6 +110,7 @@ export function planScenarios(tree, byId, calcs) {
       if (x >= input.lo && x <= input.hi && !input.values.includes(x)) input.values.push(x);
     }
   }));
+  addNamedDates(tree, inputs);
   const inputIds = new Set(inputs.map((i) => i.id));
   const numberIds = new Set(inputs.filter((i) => i.sampled && i.kind === 'number').map((i) => i.id));
   const sampledIds = new Set(inputs.filter((i) => i.sampled).map((i) => i.id));
