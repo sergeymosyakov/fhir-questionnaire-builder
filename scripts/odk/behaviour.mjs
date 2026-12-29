@@ -79,7 +79,7 @@ function prepare(q) {
 }
 
 // ── answers ──
-const literal = (type, v) => (v === '' ? null : type === 'boolean' ? String(v === true || v === 'yes') : type === 'string' || type === 'choice' ? `'${String(v).replace(/'/g, "\\'")}'` : type === 'date' ? `@${v}` : String(v));
+const literal = (type, v) => (v === '' ? null : type === 'boolean' ? String(v === true || v === 'yes') : type === 'string' || type === 'choice' ? `'${String(v).replace(/[\\']/g, '\\$&')}'` : type === 'date' ? `@${v}` : String(v));
 const POOL = { gender: ['male', 'female', 'other'], proc: ['43644', 'x'], comorb: ['', 'diabetes, hypertension'], age: [10, 17, 18, 45, 65, 66], bmi: [16, 30, 35, 40] };
 
 function makeCases(form) {
