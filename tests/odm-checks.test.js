@@ -150,7 +150,7 @@ describe('a check of another program', () => {
     expect(limitsOf(q)).toEqual([pattern('a')]);
     expect(['a', 'ab'].map((v) => passes(ruleOf(q)[0].expression, { z: { valueString: v } }, 'I.'))).toEqual([false, true]);
   });
-  it.each([['len(value) > 3'.replace('>', '&gt;'), 'Python', /Python/], ['I.z + 1', 'XPath', /true\/false/], ['I.unknown &gt; 1', 'XPath', /outside/]])('%s (%s) is kept, reported and written back', (text, context, reason) => {
+  it.each([['len(value) &gt; 3', 'Python', /Python/], ['I.z + 1', 'XPath', /true\/false/], ['I.unknown &gt; 1', 'XPath', /outside/]])('%s (%s) is kept, reported and written back', (text, context, reason) => {
     const { q, issues } = back(formula(text, context));
     expect(ruleOf(q)).toEqual([]);
     expect(issues.find((i) => i.nodeId === 'I.z' && i.severity === 'warning').message).toMatch(reason);
