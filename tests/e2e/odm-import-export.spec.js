@@ -227,7 +227,7 @@ test.describe('ODM export', () => {
     await commitInputAndRender(page);
     await expect(w.locator('.preview-constraint-badge').first()).not.toHaveClass(/preview-constraint-badge--fail/);
     const code = page.locator('[data-preview-id="I.c"]');
-    await code.locator('input').first().fill('a1');
+    await code.locator('textarea').first().fill('a1');
     await commitInputAndRender(page);
     await expect(code.getByTestId('regex-err')).toBeVisible();
   });
