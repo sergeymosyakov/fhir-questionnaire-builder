@@ -335,6 +335,47 @@ describe('what a review found', () => {
     expect(formals(write(q), 'ConditionDef')).toEqual([['XPath', 'true()']]);
     expect(write(q).match(/CD\.HIDDEN"/g)).toEqual(xml.match(/CD\.HIDDEN"/g));
   });
+  it('a value set beside a calculation of another language is kept when XPath cannot say it', () => {
+    const q = trip(quest(x('string', { readOnly: true, initial: [{ valueString: 'v' }] })), (xml) => xml.replace(/Context="XPath">'v'/, 'Context="SAS">x = 1;'));
+    Object.assign(find(q.item, 'I.x'), { readOnly: true, initial: [{ valueString: 'both \' and "' }] });
+    const back = find(trip(q).item, 'I.x');
+    expect(back).toMatchObject({ readOnly: true, initial: [{ valueString: 'both \' and "' }] });
+    expect(formals(write(q), 'MethodDef')).toEqual([['SAS', 'x = 1;']]);
+  });
+  it('a starting expression whose calculation was taken out of the file is still there; one that was changed is said to be gone', () => {
+    const xml = write(quest(x('integer', { readOnly: true, extension: [expr(FHIR.initialExpression, '1 + 2')] })));
+    for (const cut of [/ MethodOID="[^"]*"/, /<MethodDef[^]*<\/MethodDef>/]) {
+      const back = find(load(xml.replace(cut, '')).item, 'I.x');
+      expect([back.readOnly, formula(back, FHIR.initialExpression)]).toEqual([true, '1 + 2']);
+    }
+    for (const text of ['5', 'foo(1)', '1 + 3']) {
+      const issues = [];
+      load(xml.replace(/Context="XPath">[^<]*</, `Context="XPath">${text}<`), issues);
+      expect(issues.map((i) => i.message)).toContain('The calculation of "I.x" was changed in the file, so the expression it started with is left out.');
+    }
+    const issues = [];
+    load(xml.replace(/(Context="fhir.calculatedInitialExpression" Name=")[^"]*/, '$1garbage'), issues);
+    expect(issues.some((i) => i.severity === 'warning' && i.message.includes('fhir.calculatedInitialExpression'))).toBe(true);
+  });
+  it('a read-only expression that grows too long is not written as a calculation either', () => {
+    const variable = { url: FHIR.variable, valueExpression: { name: 'v', language: 'text/fhirpath', expression: `'${'a'.repeat(3000)}'` } };
+    const q = quest(x('string', { readOnly: true, extension: [variable, expr(FHIR.initialExpression, '%v & %v & %v & %v')] }));
+    expect(messages(q)).toContain('the initial value');
+    expect(write(q)).not.toContain('MethodDef');
+  });
+  it('a read-only condition of the outer group that cannot be joined is said, and other extensions do not stop it', () => {
+    const cql = { extension: [{ url: FHIR.cqfExpression, valueExpression: { language: 'text/cql', expression: 'X' } }] };
+    const nested = (_readOnly) => quest(group('g', [group('n', [x('string')], { _readOnly })], { _readOnly: cqf('1 = 1') }));
+    expect(messages(nested(cql))).toContain('The read-only condition of the group around "n" cannot be joined to its own');
+    expect(condition(find(trip(nested({ extension: [{ url: 'http://e', valueString: 'e' }] })).item, 'IG.n'))).toBe('1 = 1');
+  });
+  it('a hidden group with a fixed value XPath of another program can say is not under the condition', () => {
+    const q = trip(quest(group('g', [x('date', { readOnly: true, initial: [{ valueDate: '2020-01-01' }] })])), (xml) => xml.replace("date('2020-01-01')", "date('2020')"));
+    find(q.item, 'IG.g').extension.push(hidden);
+    const xml = write(q);
+    expect(xml).not.toContain('ConditionDef');
+    expect(formals(xml, 'MethodDef')).toEqual([['XPath', "date('2020')"]]);
+  });
   it('a calculation given to a question a file never collects is not under that condition', () => {
     const q = trip(quest(x('integer', { extension: [hidden] })));
     Object.assign(find(q.item, 'I.x'), { readOnly: true });

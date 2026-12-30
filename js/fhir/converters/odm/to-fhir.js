@@ -177,6 +177,7 @@ export function toFHIR(odm, opts = {}) {
     for (const c of checks) if (!c.fp && !c.limit) keepInputs(c.formal ?? []);
   }
   const constants = [];
+  const outdated = ({ linkId }) => note('warning', linkId, `The calculation of "${linkId}" was changed in the file, so the expression it started with is left out.`);
   const aliasesOf = (item) => set.find((s) => s.item === item)?.aliases ?? [];
   for (const p of pending) {
     let def = (p.kind === 'method' ? odm.methods : odm.conditions).get(p.oid);
@@ -185,6 +186,7 @@ export function toFHIR(odm, opts = {}) {
     const start = p.kind === 'method' ? startFromFormula(def, p.item) : null;
     if (start) {
       constants.push([p.item, start]);
+      if (startExpressionIn(aliasesOf(p.item))) outdated(p.item);
       p.item.readOnly = true;
       p.item.extension.push(odmExt('method', { def, start }));
       note('info', p.item.linkId, `The calculation "${def.oid}" of "${p.item.linkId}" is a fixed value: the question starts with it and is read-only.`);
@@ -203,7 +205,10 @@ export function toFHIR(odm, opts = {}) {
     p.item.extension.push(odmExt(p.kind, { def, fp: r.fp ?? null, ...(never ? { whole: never.whole } : {}) }));
     const what = p.kind === 'method' ? `calculation "${def.oid}"` : `collection condition "${def.oid}"`;
     const starts = p.kind === 'method' ? startExpressionIn(aliasesOf(p.item)) : null;
-    if (starts) p.item.readOnly = true;
+    if (starts) {
+      p.item.readOnly = true;
+      if (!r.fp || !isSameFormula(r.fp, starts.expression)) outdated(p.item);
+    }
     if (!r.fp) { keepInputs(def.formal); note('warning', p.item.linkId, `The ${what} of "${p.item.linkId}" is kept but not applied: ${r.reason}.`); continue; }
     // the calculation of a question that only starts with it; an edited one is a calculation
     if (starts && isSameFormula(r.fp, starts.expression)) {
@@ -214,6 +219,12 @@ export function toFHIR(odm, opts = {}) {
     if (p.kind === 'method') { p.item.extension.push({ url: FHIR.calculatedExpression, valueExpression: { language: 'text/fhirpath', expression: r.fp } }); p.item.readOnly = true; }
     else p.item.extension.push({ url: FHIR.enableWhenExpression, valueExpression: { language: 'text/fhirpath', expression: r.fp } });
     if (!never) note('info', p.item.linkId, `The ${what} of "${p.item.linkId}" is applied${p.kind === 'condition' ? ': the question is shown unless the condition holds' : ''}.`);
+  }
+  // the calculation of a starting expression was taken out of the file: the expression is still known
+  const calculated = new Set(pending.filter((p) => p.kind === 'method' && odm.methods.has(p.oid)).map((p) => p.item));
+  for (const { item, aliases } of set) {
+    const starts = item.type !== 'group' && !calculated.has(item) && startExpressionIn(aliases);
+    if (starts) { item.readOnly = true; item.extension.push({ url: FHIR.initialExpression, valueExpression: starts }); }
   }
   for (const { item, aliases } of set) applySettings(item, aliases, (a) => note('warning', item.linkId, `The alias "${a.context}" of "${item.linkId}" (${settingName(a)}) does not fit it, or is there twice, and is left out.`));
   // a question that is hidden only because its group is says nothing of its own

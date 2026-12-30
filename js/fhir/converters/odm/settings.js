@@ -29,7 +29,13 @@ const VALUES = {
   dateTime: ['valueDateTime', like(String.raw`\d{4}(-\d\d(-\d\d(T${CLOCK}(Z|[+-]\d\d:\d\d)?)?)?)?`)],
   time: ['valueTime', like(CLOCK)],
 };
-const isWritable = (e, inFile = (fp) => fp) => typeof e?.expression === 'string' && !!e.expression.trim() && storable({ ...e, expression: inFile(e.expression) }).length <= LONGEST;
+const asIs = (fp) => fp;
+/** `spelled`: the expression without variables the file does not have */
+const isWritable = (e, spelled = asIs) => {
+  if (typeof e?.expression !== 'string' || !e.expression.trim()) return false;
+  const expression = isFhirPathExpression(e) ? spelled(e.expression) : e.expression;
+  return expression !== TOO_LONG && storable({ ...e, expression }).length <= LONGEST;
+};
 const isFhirPathExpression = (e) => !e.language || e.language === 'text/fhirpath';
 const UNWRITABLE = /(?![\t\n\r])[\p{Cc}\p{Cs}\uFFFE\uFFFF]/u; // XML text cannot hold them; JSON escapes them
 const isChoice = (item) => item.type === 'choice' || item.type === 'open-choice';
@@ -77,14 +83,14 @@ const startExpressionOf = (item) => (item.extension || []).find((e) => e?.url ==
 /** Nobody can change what the question starts with, so to another program it is a calculation. `within`: it is in a hidden group. */
 const isFixed = (item, within) => !calculationOf(item) && !readOnlyIf(item) && !!(item.readOnly || within || isHidden(item));
 /** The FHIRPath such a question starts with, or undefined. */
-export function computedStart(item, within = false) {
+export function computedStart(item, within = false, spelled = asIs) {
   const e = startExpressionOf(item);
-  return e && isFixed(item, within) && isFhirPathExpression(e) && isWritable(e) ? e.expression : undefined;
+  return e && isFixed(item, within) && isFhirPathExpression(e) && isWritable(e, spelled) && !UNWRITABLE.test(e.expression) ? e.expression : undefined;
 }
 /** The expression an alias says the calculation of the question stands for. */
 export const startExpressionIn = (aliases) => expressionIn(aliases.find((a) => a.context === CONTEXT.computed)?.name);
 /** Is the formula read from a file this expression? The file has no white space around it. */
-export const isSameFormula = (fp, expression) => typeof fp === 'string' && fp.trim() === expression.replace(new RegExp(UNWRITABLE, 'gu'), '').trim();
+export const isSameFormula = (fp, expression) => fp.trim() === expression.trim();
 
 /** The one value a question can have, or null; its XPath, or null. */
 export const fixedStart = (item, within = false) => (isFixed(item, within) && !startExpressionOf(item) ? startOf(item) : null);
@@ -116,14 +122,13 @@ export function startFromFormula(def, item) {
 /** { aliases: the settings to write as aliases (`text()` is made when every question has its OID), lost: what cannot be written, in words }
  *  with: { computed: what it starts with is written as a calculation, hidden: it is said by a condition,
  *  spelled(fhirpath): without variables the file does not have, inFile(fhirpath): that, with the questions named as in the file } */
-export function settingsOf(node, { computed = false, hidden = false, group = false, spelled = (fp) => fp, inFile = spelled } = {}) {
+export function settingsOf(node, { computed = false, hidden = false, group = false, spelled = asIs, inFile = spelled } = {}) {
   const aliases = [];
   const lost = [];
   const add = (context, text) => aliases.push({ context, text, computed: context === CONTEXT.computed });
   const expression = (context, value, what) => {
-    const own = isFhirPathExpression(value ?? {});
-    if (!isWritable(value, own ? spelled : undefined) || (own && spelled(value.expression) === TOO_LONG)) { lost.push(what); return; }
-    add(context, () => storable(own ? { ...value, expression: inFile(value.expression) } : value));
+    if (!isWritable(value, spelled)) { lost.push(what); return; }
+    add(context, () => storable(isFhirPathExpression(value) ? { ...value, expression: inFile(value.expression) } : value));
   };
   const calculated = !group && !!calculationOf(node);
   if (!group) {
@@ -176,7 +181,7 @@ export function applySettings(node, aliases, bad) {
     read(CONTEXT.initial, (text) => { const start = parsed(text); return start && startOf({ type: node.type, answerValueSet: node.answerValueSet, answerOption: node.answerOption?.map(({ initialSelected, ...o }) => o), initial: [start] }); }, (start) => putStart(node, start)); // eslint-disable-line no-unused-vars
     read(CONTEXT.initialExpression, expressionIn, (e) => { (node.extension ??= []).push({ url: FHIR.initialExpression, valueExpression: e }); });
   }
-  // `computed` is read with the calculation it belongs to
+  read(CONTEXT.computed, expressionIn, () => {}); // used with the calculation it belongs to
   read(CONTEXT.readOnly, (text) => YES_NO.get(text), (yes) => { if (yes) node.readOnly = true; else delete node.readOnly; });
   read(CONTEXT.readOnlyExpression, expressionIn, (e) => { node._readOnly = { extension: [{ url: FHIR.cqfExpression, valueExpression: e }] }; });
   read(CONTEXT.hidden, (text) => YES_NO.get(text), (yes) => { if (yes && !isHidden(node)) (node.extension ??= []).push({ url: FHIR.hidden, valueBoolean: true }); });
