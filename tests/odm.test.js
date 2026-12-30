@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import fhirpath from 'fhirpath';
 import { parseOdm, validateOdm, toFHIR, fromFHIR } from '../js/fhir/converters/odm/index.js';
 import { APP_URL } from '../js/fhir/urls/app.js';
-import { rangeCheckPath } from '../js/fhir/converters/odm/to-fhir.js';
+import { rangeCheckPath } from '../js/fhir/converters/odm/checks.js';
 import { FHIR } from '../js/fhir/urls/fhir.js';
 
 const SAMPLE = readFileSync('sampledata/odm-demographics.xml', 'utf8');
@@ -181,14 +181,15 @@ describe('toOdm: edits in the builder', () => {
     const s = summary(back(q));
     expect(s.items.find((i) => i[0] === 'I.AGE')[7]).toEqual([['GE', 'Hard', ['18'], ['en:Adults only.', ]]]);
   });
-  it('a rule changed in the builder is not a range check any more, and the export says so', () => {
+  it('a rule changed in the builder is written as the formula it is now', () => {
     const q = fresh();
     const rule0 = constraint(find(q.item, 'I.AGE'), 0);
     sub(rule0, 'expression').valueString = 'true';
     const issues = [];
     const s = summary(back(q, issues));
-    expect(s.items.find((i) => i[0] === 'I.AGE')[7].map((c) => c[0])).toEqual(['LE']);
-    expect(issues.some((i) => i.nodeId === 'I.AGE' && /FHIRPath constraint .* no ODM form/.test(i.message))).toBe(true);
+    expect(s.items.find((i) => i[0] === 'I.AGE')[7].map((c) => c[0])).toEqual(['LE', '']);
+    expect(parseOdm(back(q)).items.get('I.AGE').rangeChecks[1].formal[0]).toEqual({ context: 'FHIRPath', text: 'true' });
+    expect(issues.filter((i) => i.nodeId === 'I.AGE')).toEqual([]);
   });
   it('limits set in the builder are range checks', () => {
     const q = fresh();

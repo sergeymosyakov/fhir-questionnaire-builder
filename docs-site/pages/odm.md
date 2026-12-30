@@ -60,8 +60,12 @@ pick your file. The converter maps ODM concepts to FHIR:
 - **Range checks** — each check (`GE`, `GT`, `LE`, `LT`, `EQ`, `NE`, `IN`, `NOTIN`)
   becomes a rule on the answer, with the error message of the check. A **hard** check is
   an error that fails the form; a **soft** check is a warning. An empty answer passes.
+  A check written as a formula (in XPath or FHIRPath) becomes a rule in the same way, for
+  example `I.END >= I.START`; a hard one that only tests the length of the text or its
+  pattern becomes the minimum length or the pattern of the question. A formula in another
+  language is kept, reported and written back.
 - **Languages** — the texts of the first language are shown; the texts of other languages
-  (questions, help texts, group descriptions, decoded answers) become translations, so the preview's
+  (questions, help texts, group descriptions, decoded answers, error messages) become translations, so the preview's
   language menu can switch to them.
 - **What is kept** — study, form, group and item attributes the builder has no field for,
   aliases (such as SDTM names) and the study events are stored with the form so an
@@ -85,8 +89,13 @@ lists what ODM cannot hold; you can export anyway.
   flag; a choice question gets a code list (identical lists are written once), with the
   score of an option as its `Rank`. Limits set
   in the builder (minimum and maximum) become hard range checks. A rule from an imported
-  range check is written back as that check while it still says what it said; a rule you
-  added yourself has no ODM form and is reported.
+  range check is written back as that check while it still says what it said.
+- **Rules, patterns and minimum lengths** — a validation rule becomes a range check with a
+  formula that is true for a valid answer, written like a calculation (see below): hard for
+  an error, soft for a warning, with the message in every language it has. A minimum length
+  and a pattern are checks too. A pattern needs the function `matches`, which XPath has since
+  version 2.0, so the file names that version; a pattern XPath cannot say (one that looks
+  ahead, for example) is written in FHIRPath only. A rule on a group is not written.
 - **Help texts and codes** — the help text of a question is written as its
   description, and each code of a question as an `Alias` (the code system as `Context`,
   the code as `Name`). The display name of a code is not written, and a code without a

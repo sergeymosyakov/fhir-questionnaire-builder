@@ -193,6 +193,45 @@ test.describe('ODM export', () => {
     await expect(page.locator('[data-preview-id="I.x"]')).toContainText('15');
   });
 
+  test('a rule and a pattern made in the builder are range checks, and judge answers when the file is loaded', async ({ page }) => {
+    await start(page);
+    const answer = (id) => `%resource.repeat(item).where(linkId='${id}').answer`;
+    await loadFixtureFile(page, { name: 'q.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({
+      resourceType: 'Questionnaire', status: 'draft',
+      item: [
+        { linkId: 'w', type: 'integer', text: 'W', extension: [{ url: 'http://hl7.org/fhir/StructureDefinition/questionnaire-constraint', extension: [
+          { url: 'key', valueId: 'k' }, { url: 'severity', valueCode: 'error' }, { url: 'expression', valueString: `${answer('w')}.empty() or ${answer('w')}.first().valueInteger > 5` }, { url: 'human', valueString: 'Above five.' }] }] },
+        { linkId: 'c', type: 'string', text: 'Code', extension: [{ url: 'http://hl7.org/fhir/StructureDefinition/regex', valueString: '^[A-Z]{2}$' }] },
+      ],
+    })) });
+    await expect(page.locator('[data-preview-id="w"]')).toBeVisible({ timeout: 10_000 });
+    await openDropdownItem(page, 'export-btn', 'export-quest-item');
+    await pickCustomSelect(page, 'save-format-select', 'odm');
+    await page.getByTestId('saveFormatModalApply').click();
+    const download = page.waitForEvent('download', { timeout: 15_000 });
+    await expect(page.getByTestId('prompt-save')).toBeVisible({ timeout: 10_000 });
+    await page.getByTestId('prompt-save').click();
+    const xml = readFileSync(await (await download).path(), 'utf8');
+    expect(xml).toContain("matches(I.c, '^[A-Z]{2}$')");
+    const above = 'I.w &gt; 5';
+    expect(xml).toContain(above);
+
+    await start(page);
+    await loadOdm(page, { name: 'edited.xml', mimeType: 'application/xml', buffer: Buffer.from(xml.replace(above, 'I.w &gt; 7')) });
+    const w = page.locator('[data-preview-id="I.w"]');
+    await expect(w).toBeVisible({ timeout: 15_000 });
+    await w.locator('input').first().fill('6');
+    await commitInputAndRender(page);
+    await expect(w.locator('.preview-constraint-badge').first()).toHaveClass(/preview-constraint-badge--fail/);
+    await w.locator('input').first().fill('8');
+    await commitInputAndRender(page);
+    await expect(w.locator('.preview-constraint-badge').first()).not.toHaveClass(/preview-constraint-badge--fail/);
+    const code = page.locator('[data-preview-id="I.c"]');
+    await code.locator('input').first().fill('a1');
+    await commitInputAndRender(page);
+    await expect(code.getByTestId('regex-err')).toBeVisible();
+  });
+
   test('exporting something ODM cannot hold shows the compatibility report', async ({ page }) => {
     await start(page);
     await loadFixtureFile(page, { name: 'q.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({

@@ -1,8 +1,10 @@
 // ODM FormalExpression (an XPath subset naming items by OID) → FHIRPath, through the shared expression tree; null when it cannot be told.
 import { parseExpr } from '../formula/parse-xpath.js';
 import { toFhirPath, isBoolean, resultType } from '../formula/to-fhirpath.js';
-import { untied } from './xpath.js';
-import { codeOf } from '../formula/text.js';
+import { linkIdsOf, renameLinkIds, untied } from './xpath.js';
+import { codeOf, quotedId } from '../formula/text.js';
+import { bin, call, unquote } from '../formula/ast.js';
+import { FHIR } from '../../urls/fhir.js';
 
 const SCAN = /('(?:[^']|'')*'|"(?:[^"]|"")*"|\$\{[^}]*\})|([A-Za-z_][\w.-]*)(\s*\()?/g;
 const XPATH = /^(xpath(\s*\d+(\.\d+)?)?)?$/i; // no Context is read as XPath; Python, SAS and the like are kept as text
@@ -16,6 +18,13 @@ const FHIRPATH = /^fhirpath$/i;
 /** The first formal expression written in XPath, or undefined. */
 export const xpathOf = (def) => (def?.formal || []).find((f) => XPATH.test(f.context));
 
+// `matches` is what XPath 2.0 calls the `regex` of ODK
+const asRead = (n) => {
+  if (n?.k === 'bin') return bin(n.op, asRead(n.l), asRead(n.r));
+  if (n?.k === 'neg') return { ...n, e: asRead(n.e) };
+  return n?.k === 'call' ? call(n.name === 'matches' ? 'regex' : n.name, ...n.args.map(asRead)) : n;
+};
+
 // ctx: { linkIdOf(oid), typeOf(linkId), repeatChain, self? (the item a calculation is for) }
 function parsed(def, ctx) {
   const f = xpathOf(def);
@@ -23,7 +32,7 @@ function parsed(def, ctx) {
   const twin = own && untied(own.text, f?.text); // beside an XPath, the FHIRPath of this builder counts while that XPath is as it was written
   if (own && (!f || twin.holds)) return { fhirpath: twin.text };
   if (!f) return { reason: def?.formal?.length ? `it is written in ${def.formal[0].context || 'an unknown language'}, not XPath or FHIRPath` : 'it has no formal expression' };
-  const ast = parseExpr(bindOids(f.text, ctx.linkIdOf));
+  const ast = asRead(parseExpr(bindOids(f.text, ctx.linkIdOf)));
   const spare = own && !twin.marked ? own.text : undefined; // another program's pair
   return { ast, spare, reason: 'the expression is outside what can be translated' };
 }
@@ -63,4 +72,46 @@ export function conditionPath(def, ctx) {
   const fp = p.ast && isBoolean(p.ast) && toFhirPath(p.ast, { typeOf: ctx.typeOf, repeatChain: ctx.repeatChain });
   if (fp || p.spare !== undefined) return holding(fp || p.spare);
   return { reason: p.ast && !isBoolean(p.ast) ? 'it is not a true/false condition' : p.reason };
+}
+
+/** The answers of the question `linkId`. */
+export const rows = (linkId) => `%resource.repeat(item).where(linkId='${quotedId(linkId)}').answer`;
+
+/** Questions whose text a pattern or a minimum length is about, and where their answer is. */
+export const LIMITED = new Map([['string', 'valueString'], ['text', 'valueString'], ['url', 'valueUri']]);
+/** A limit { url, value } as the rule it is; an empty answer passes. */
+export const limitPath = (linkId, type, { url, value }) => `${rows(linkId)}.empty() or ${rows(linkId)}.first().${LIMITED.get(type)}.${url === FHIR.regex ? `matches('${quotedId(value)}')` : `length() >= ${value}`}`;
+
+const isBlank = (n) => n.k === 'str' && n.v === '';
+const isSelf = (n, self) => n.k === 'self' || (n.k === 'ref' && n.name === self);
+/** `x = '' or test` about the question itself → test, else null. */
+const pastBlank = (n, self) => (n.k === 'bin' && n.op === 'or' && n.l.k === 'bin' && n.l.op === '=' && isSelf(n.l.l, self) && isBlank(n.l.r) ? n.r : null);
+
+function limitOfTree(tree, { self, type }) {
+  if (!LIMITED.has(type)) return undefined;
+  const test = pastBlank(tree, self) ?? tree;
+  if (test.k === 'call' && test.name === 'regex' && test.args.length === 2 && isSelf(test.args[0], self) && test.args[1].k === 'str' && test.args[1].v) return { url: FHIR.regex, value: test.args[1].v };
+  const atLeast = test.k === 'bin' && test.op === '>=' && test.l.k === 'call' && test.l.name === 'string-length' && test.l.args.length === 1 && isSelf(test.l.args[0], self);
+  return atLeast && test.r.k === 'num' && /^[1-9]\d{0,8}$/.test(test.r.v) ? { url: FHIR.minLength, value: Number(test.r.v) } : undefined;
+}
+function limitOfPath(fp, { self, type }) {
+  if (!LIMITED.has(type)) return undefined;
+  const [, length, pattern] = /(?:\.length\(\) >= ([1-9]\d{0,8})|\.matches\(('(?:[^'\\]|\\[^])*')\))$/.exec(fp) ?? [];
+  const limit = length ? { url: FHIR.minLength, value: Number(length) } : pattern && { url: FHIR.regex, value: unquote(pattern) };
+  return limit && limitPath(self, type, limit) === fp ? limit : undefined;
+}
+
+/** A check of the item `ctx.self`: { fp: true for a valid answer (an empty one is not judged), limit?: the pattern or minimum length it is }.
+ *  ctx.own(linkId): the question a FHIRPath of the file means by the item itself, or null. */
+export function checkPath(def, ctx) {
+  const p = parsed(def, { ...ctx, linkIdOf: (oid) => ctx.own?.(oid) ?? ctx.linkIdOf(oid) });
+  if (p.fhirpath) {
+    const fp = ctx.own && linkIdsOf(p.fhirpath)?.some((id) => ctx.own(id) !== null) ? renameLinkIds(p.fhirpath, ctx.own) : p.fhirpath;
+    return { fp, limit: limitOfPath(fp, ctx) };
+  }
+  if (!p.ast) return orSpare(p, { reason: p.reason });
+  if (!isBoolean(p.ast)) return orSpare(p, { reason: 'it is not a true/false condition' });
+  const fp = toFhirPath(p.ast, { typeOf: ctx.typeOf, self: ctx.self, repeatChain: ctx.repeatChain });
+  if (!fp) return orSpare(p, { reason: 'the expression is outside what can be translated' });
+  return { fp: pastBlank(p.ast, ctx.self) ? fp : `${rows(ctx.self)}.empty() or ${fp}`, limit: limitOfTree(p.ast, ctx) };
 }

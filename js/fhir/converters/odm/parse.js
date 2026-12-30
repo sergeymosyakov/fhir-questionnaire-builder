@@ -38,10 +38,11 @@ function namespacesOf(el, out = {}) {
   return out;
 }
 
-// a MethodDef or ConditionDef: its description and its formal expressions (each in the language named by Context)
+// formal expressions, each in the language named by Context
+const formalOf = (el) => kids(el, 'FormalExpression').map((f) => ({ context: (attr(f, 'Context') || '').trim(), text: (f.textContent || '').trim() })).filter((f) => f.text);
 const definitionOf = (el) => ({
   oid: attr(el, 'OID'), name: attr(el, 'Name') || attr(el, 'OID'), type: attr(el, 'Type') || '', description: textsOf(kid(el, 'Description')),
-  formal: kids(el, 'FormalExpression').map((f) => ({ context: (attr(f, 'Context') || '').trim(), text: (f.textContent || '').trim() })).filter((f) => f.text),
+  formal: formalOf(el),
 });
 const externalOf = (el) => (el ? { dictionary: attr(el, 'Dictionary'), version: attr(el, 'Version'), ref: attr(el, 'ref'), href: attr(el, 'href') } : null);
 
@@ -71,7 +72,7 @@ export function parseOdm(text, opts = {}) {
       codeListOid: attr(kid(el, 'CodeListRef'), 'CodeListOID'),
       rangeChecks: kids(el, 'RangeCheck').map((r) => ({
         comparator: (attr(r, 'Comparator') || '').trim().toUpperCase(), softHard: (attr(r, 'SoftHard') || 'Soft').trim(),
-        values: kids(r, 'CheckValue').map((v) => (v.textContent || '').trim()), messages: textsOf(kid(r, 'ErrorMessage')),
+        values: kids(r, 'CheckValue').map((v) => (v.textContent || '').trim()), formal: formalOf(r), messages: textsOf(kid(r, 'ErrorMessage')),
       })),
       aliases: kids(el, 'Alias').map((a) => ({ context: attr(a, 'Context') || '', name: attr(a, 'Name') || '' })),
       units: kids(el, 'MeasurementUnitRef').map((u) => attr(u, 'MeasurementUnitOID')).filter(Boolean),

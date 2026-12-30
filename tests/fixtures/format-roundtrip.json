@@ -337,12 +337,12 @@
   "check/minimum length": {
     "redcap": "same",
     "xlsform": "same",
-    "odm": "differs, reported"
+    "odm": "same"
   },
   "check/pattern": {
     "redcap": "differs, reported",
     "xlsform": "same",
-    "odm": "differs, reported"
+    "odm": "same"
   },
   "check/decimal places": {
     "redcap": "same",
@@ -352,12 +352,12 @@
   "check/rule by expression": {
     "redcap": "same",
     "xlsform": "same",
-    "odm": "differs, reported"
+    "odm": "same"
   },
   "check/rule over two answers": {
     "redcap": "same",
     "xlsform": "same",
-    "odm": "differs, reported"
+    "odm": "same"
   },
   "access/read only": {
     "redcap": "same",

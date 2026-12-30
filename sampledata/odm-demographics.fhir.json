@@ -393,6 +393,14 @@
             {
               "url": "http://fhir-qb.app/odm/item",
               "valueString": "{\"oid\":\"I.AETERM\",\"name\":\"AETERM\",\"dataType\":\"text\",\"length\":\"200\",\"attrs\":{},\"aliases\":[],\"units\":[],\"hasQuestion\":true}"
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/minLength",
+              "valueInteger": 3
+            },
+            {
+              "url": "http://fhir-qb.app/odm/rangechecks",
+              "valueString": "[{\"comparator\":\"\",\"softHard\":\"Hard\",\"values\":[],\"messages\":[],\"formal\":[{\"context\":\"XPath\",\"text\":\"string-length(I.AETERM) >= 3\"}],\"limit\":{\"url\":\"http://hl7.org/fhir/StructureDefinition/minLength\",\"value\":3}}]"
             }
           ]
         },
@@ -440,6 +448,31 @@
             {
               "url": "http://fhir-qb.app/odm/item",
               "valueString": "{\"oid\":\"I.AESTDTC\",\"name\":\"AESTDTC\",\"dataType\":\"date\",\"attrs\":{},\"aliases\":[],\"units\":[],\"hasQuestion\":true}"
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-constraint",
+              "extension": [
+                {
+                  "url": "key",
+                  "valueId": "odm-rc-1-I.AESTDTC"
+                },
+                {
+                  "url": "severity",
+                  "valueCode": "error"
+                },
+                {
+                  "url": "expression",
+                  "valueString": "%resource.repeat(item).where(linkId='I.AESTDTC').answer.empty() or (%resource.repeat(item).where(linkId='I.AESTDTC').answer.first().valueDate.toDate() <= today())"
+                },
+                {
+                  "url": "human",
+                  "valueString": "The event cannot start in the future."
+                }
+              ]
+            },
+            {
+              "url": "http://fhir-qb.app/odm/rangechecks",
+              "valueString": "[{\"comparator\":\"\",\"softHard\":\"Hard\",\"values\":[],\"messages\":[{\"lang\":\"en\",\"text\":\"The event cannot start in the future.\"}],\"formal\":[{\"context\":\"XPath\",\"text\":\"I.AESTDTC <= today()\"}],\"key\":\"odm-rc-1-I.AESTDTC\",\"fp\":\"%resource.repeat(item).where(linkId='I.AESTDTC').answer.empty() or (%resource.repeat(item).where(linkId='I.AESTDTC').answer.first().valueDate.toDate() <= today())\"}]"
             }
           ]
         },
