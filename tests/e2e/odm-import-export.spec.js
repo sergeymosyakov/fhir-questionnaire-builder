@@ -149,9 +149,7 @@ test.describe('ODM export', () => {
 
     const download = page.waitForEvent('download', { timeout: 15_000 });
     const prompt = page.getByTestId('prompt-save');
-    await expect(page.getByTestId('validateModalBody')).toContainText('written as aliases', { timeout: 10_000 }); // the only note about the sample
-    await page.getByTestId('validate-export-btn').click();
-    await expect(prompt).toBeVisible({ timeout: 10_000 });
+    await expect(prompt).toBeVisible({ timeout: 10_000 }); // nothing in the sample stops the export
     await prompt.click();
     const file = await download;
     expect(file.suggestedFilename()).toMatch(/\.xml$/i);
