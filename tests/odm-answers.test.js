@@ -26,7 +26,8 @@ const labels = (item) => item.answerOption.map((o) => o.valueCoding.display);
 const ids = (items) => items.map((i) => i.linkId);
 const refs = (xml, group) => parseOdm(xml).itemGroups.get(group).itemRefs.map((r) => r.oid);
 const warnings = (issues) => issues.filter((i) => i.severity !== 'info').map((i) => i.message);
-const itemDef = (xml, oid) => new RegExp(` *<ItemDef OID="${oid.replace(/\./g, '\\.')}"[^]*?</ItemDef>\n`).exec(xml)[0];
+const literal = (text) => text.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&');
+const itemDef = (xml, oid) => new RegExp(` *<ItemDef OID="${literal(oid)}"[^]*?</ItemDef>\n`).exec(xml)[0];
 const formal = (xml, tag) => [...xml.matchAll(new RegExp(`<${tag} [^]*?</${tag}>`, 'g'))].flatMap(([d]) => [...d.matchAll(/<FormalExpression Context="([^"]*)">([^<]*)</g)].map((m) => [m[1], m[2]]));
 
 /** Writes, loads and writes again: nothing may be lost or renamed on the second trip. */
@@ -97,7 +98,7 @@ describe('several answers of a choice', () => {
   describe('edited in another program', () => {
     const xml = write(quest(many({ extension: [] }), { linkId: 't', type: 'string', text: 'T', enableWhen: [{ question: 'x', operator: '=', answerCoding: { code: 'a' } }] }));
     const after = (edit, issues = []) => load(edit(xml), issues);
-    const dropRef = (oid) => (s) => s.replace(new RegExp(` *<ItemRef ItemOID="${oid.replace(/\./g, '\\.')}"[^>]*/>\n`), '');
+    const dropRef = (oid) => (s) => s.replace(new RegExp(` *<ItemRef ItemOID="${literal(oid)}"[^>]*/>\n`), '');
     it('an option gets a new label', () => {
       const q = find(after((s) => s.replace('>X: B<', '>X: Bee<')).item, 'I.x');
       expect([q.text, labels(q)]).toEqual(['X', ['A', 'Bee']]);
@@ -160,7 +161,7 @@ describe('a free answer beside the options', () => {
   it.each([
     ['its condition is another one', (s) => s.replace("not(I.x = 'other')", "not(I.x = 'a')"), /changed, moved or copied/],
     ['its option is taken out', (s) => s.replace(/ *<CodeListItem CodedValue="other">[^]*?<\/CodeListItem>\n/, ''), /option for it is not beside it/],
-    ['a formula asks for its option', (s) => s.replace("not((I.x = 'a'))", "not(I.x = 'other')").replace('CD.t"', 'CD.t"'), /A formula asks/],
+    ['a formula asks for its option', (s) => s.replace("not((I.x = 'a'))", "not(I.x = 'other')"), /A formula asks/],
   ])('stays a question when %s', (_, edit, why) => {
     const issues = [];
     const back = load(edit(write(quest(open(), { linkId: 't', type: 'string', text: 'T', enableWhen: [{ question: 'x', operator: '=', answerCoding: { code: 'a' } }] }))), issues);
@@ -320,8 +321,8 @@ describe('an edit of the parts in another program', () => {
   const T = { linkId: 't', type: 'string', text: 'T' };
   const inDef = (oid, edit) => (s) => { const d = itemDef(s, oid); const now = edit(d); if (now === d) throw new Error(`nothing edited in ${oid}`); return s.replace(d, now); };
   const swap = (from, to) => (s) => { const now = s.replace(from, to); if (now === s) throw new Error(`no ${from}`); return now; };
-  const dropRef = (oid) => swap(new RegExp(` *<ItemRef ItemOID="${oid.replace(/\./g, '\\.')}"[^>]*/>\n`), '');
-  const mandatory = (oid) => swap(new RegExp(`(ItemOID="${oid.replace(/\./g, '\\.')}"[^>]*Mandatory=)"No"`), '$1"Yes"');
+  const dropRef = (oid) => swap(new RegExp(` *<ItemRef ItemOID="${literal(oid)}"[^>]*/>\n`), '');
+  const mandatory = (oid) => swap(new RegExp(`(ItemOID="${literal(oid)}"[^>]*Mandatory=)"No"`), '$1"Yes"');
   const alias = (d) => d.replace('</ItemDef>', '<Alias Context="SDTM" Name="S"/></ItemDef>');
   const help = [{ linkId: 'h', type: 'display', text: 'Help', extension: [{ url: FHIR.itemControl, valueCodeableConcept: { coding: [{ code: 'help' }] } }] }];
   const of = (q, edit) => { const issues = []; const back = load(edit(write(q)), issues); return { back, issues, q: find(back.item, 'I.x'), said: issues.map((i) => i.message).join('\n') }; };
@@ -432,7 +433,7 @@ describe('an edit of the parts in another program', () => {
     expect(write(back)).toMatch(/OID="I\.x\.a" Name="COUGH"[^]*OID="I\.x\.otherText" Name="OTHTXT"/);
   });
   const G2 = (refs) => (s) => s.replace(/( *<ItemGroupRef [^>]*\/>\n)/, '$1<ItemGroupRef ItemGroupOID="G2" OrderNumber="2" Mandatory="No"/>').replace(/( *<ItemDef )/, `<ItemGroupDef OID="G2" Name="G2" Repeating="No">${refs}</ItemGroupDef>$1`);
-  const refOf = (s, oid) => new RegExp(` *<ItemRef ItemOID="${oid.replace(/\./g, '\\.')}"[^>]*/>\n`).exec(s)[0];
+  const refOf = (s, oid) => new RegExp(` *<ItemRef ItemOID="${literal(oid)}"[^>]*/>\n`).exec(s)[0];
   it.each([
     ['an option used twice', many(), (s) => G2(refOf(s, 'I.x.b'))(s), ['I.x.a', 'I.x.b', 'I.t']],
     ['an option moved to another group', many(), (s) => { const b = refOf(s, 'I.x.b'); return G2(b)(s.replace(b, '')); }, ['I.x.a', 'I.t']],
