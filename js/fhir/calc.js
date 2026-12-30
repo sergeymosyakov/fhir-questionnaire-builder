@@ -1,10 +1,10 @@
 // ── FHIRPath calculatedExpression evaluation ──────────────────────────────────
 // Evaluates all readOnly calc nodes in the tree and writes results to values[].
 
-import { hasEntries, entriesKey, subOwner, answerRow, isGroupEntries, subKey, isSubEntries, realignEntries, rowsKey } from './entries.js';
+import { hasEntries, entriesKey, subOwner, answerRow, isGroupEntries, subKey, isSubEntries, continuedRows, setBaseline, rowsKey } from './entries.js';
 import { initialRows } from './open-choice-value.js';
-import { buildDepGraph, topoOrder } from './dep-graph.js';
-import { buildAnswer, buildQR } from './qr-builder.js';
+import { buildDepGraph, detectCycles, topoOrder } from './dep-graph.js';
+import { buildAnswer, buildQR, buildSubItems } from './qr-builder.js';
 import { fhirModel } from './fhir-model.js';
 import { joinCodes } from './checklist-codec.js';
 
@@ -149,24 +149,35 @@ function qrItemAt(qr, path, id) {
   return findQrItem(items, id);
 }
 
-// Writes a computed value (one, or one per row) into a QR item, keeping the nested child answers of a parent item.
-function writeAnswer(qrItem, fhirItem, value) {
-  const answers = [value].flat().map(v => buildAnswer(fhirItem, v)).filter(Boolean);
-  answers.forEach((a, i) => { const prevItem = qrItem.answer?.[i]?.item; if (prevItem) a.item = prevItem; });
+// Writes a computed value (one, or one per row) into a QR item. `from`: the earlier row whose nested answers each row keeps (default: the same).
+// Returns whether a new row got sub-items: switched-off ones among them have to be pruned.
+function writeAnswer(qrItem, fhirItem, value, from) {
+  const earlier = new Map((qrItem.answer || []).map((a, i) => [answerRow.get(a) ?? i, a.item]));
+  let grew = false;
+  const answers = [value].flat().flatMap((v, i) => {
+    const answer = buildAnswer(fhirItem, v);
+    if (!answer) return [];
+    // a new row gets its sub-items unanswered: a calculation of the same pass may answer them
+    const kept = earlier.get(from ? from[i] : i);
+    const item = kept ?? buildSubItems(fhirItem, { itemText: true });
+    if (item.length) answer.item = item;
+    if (!kept && item.length) grew = true;
+    answerRow.set(answer, i);
+    return [answer];
+  });
   if (answers.length) qrItem.answer = answers;
   else delete qrItem.answer;
+  return grew;
 }
 
-// Rows that are gone take their sub-answers with them.
-function trimSubEntries(node, map, value) {
+// Other rows are about to be written: sub-answers stay with the value they were given for. Returns the earlier row of each.
+function realignSubEntries(node, map, value, computed = false) {
   const key = subKey(node.id);
-  if (isSubEntries(node) && map[key]) map[key] = map[key].slice(0, [value].flat().length);
-}
-
-// Pre-filling other rows: sub-answers stay with the value they were given for.
-function realignSubEntries(node, map, value) {
-  const key = subKey(node.id);
-  if (isSubEntries(node) && map[key]) map[key] = realignEntries([map[node.id]].flat(), [value].flat(), map[key]);
+  if (!isSubEntries(node) || !map[key]) return undefined;
+  const from = continuedRows([map[node.id]].flat(), [value].flat(), computed);
+  const maps = map[key];
+  map[key] = from.map((at) => maps[at] || {});
+  return from;
 }
 
 // A repeating question gets one row per result; anything else takes what coerceResult makes of them.
@@ -216,6 +227,21 @@ function coerceResult(node, result) {
   return node.itemType === 'checklist' ? joinCodes(scalars) : (scalars[0] ?? '');
 }
 
+// The rows of a calculated repeating question come before the calculations inside them, unless they are made from those or wait for a circle.
+function calcOrder(nodes, variables = []) {
+  const graph = buildDepGraph(nodes, variables);
+  const reads = (from, to, seen = new Set()) => [...(graph.edges.get(from) || [])].some((id) => id === to || (!seen.has(id) && reads(id, to, seen.add(id))));
+  const all = [...indexNodes(nodes).values()];
+  const circles = [...new Set(detectCycles(graph).flat())];
+  const waits = (id) => circles.some((c) => c === id || reads(id, c));
+  for (const row of all.filter((n) => n._calculatedExpr && isSubEntries(n) && !waits(n.id))) {
+    for (const { id, _calculatedExpr } of indexNodes(row.children).values()) {
+      if (_calculatedExpr && !reads(row.id, id)) graph.edges.get(id).add(row.id);
+    }
+  }
+  return topoOrder(graph).order;
+}
+
 // Evaluate all readOnly calculatedExpression nodes and write results to values[].
 //
 // Nodes are evaluated in topological dependency order so that calc chains
@@ -231,7 +257,7 @@ function coerceResult(node, result) {
 export function buildCalcCache(nodes, variables = [], { subEntries = true } = {}) {
   return {
     nodeMap: indexNodes(nodes),
-    order:   topoOrder(buildDepGraph(nodes, variables)).order,
+    order:   calcOrder(nodes, variables),
     repeatAnc: repeatAncestors(nodes, subEntries ? hasEntries : isGroupEntries),
   };
 }
@@ -239,7 +265,7 @@ export function buildCalcCache(nodes, variables = [], { subEntries = true } = {}
 export function evalCalcNodes(nodes, qr, fp, values, envVars = {}, base = null, cachedCtx = null, resolve = undefined, errors = null, prune = (q) => q) {
   const env = { resource: qr, ...envVars };
   const nodeMap = cachedCtx?.nodeMap || indexNodes(nodes);
-  const order   = cachedCtx?.order   || topoOrder(buildDepGraph(nodes, [])).order;
+  const order   = cachedCtx?.order   || calcOrder(nodes);
   const repeatAnc = cachedCtx?.repeatAnc || repeatAncestors(nodes, hasEntries);
 
   // Maps used to write computed values back into the live QR (only when base known).
@@ -259,11 +285,12 @@ export function evalCalcNodes(nodes, qr, fp, values, envVars = {}, base = null, 
         try {
           const own = entryQR(base, values, resolve, path, prune); // rebuilt each time so it holds every value written so far
           const value = rowsResult(node, fp.evaluate(own, node._calculatedExpr, { ...env, resource: own }, fhirModel()));
+          const from = realignSubEntries(node, scope, value, true);
           scope[id] = [value].flat();
-          trimSubEntries(node, scope, value);
+          setBaseline(scope, id, scope[id]);
           if (fhirItem) {
             const mainItem = qrItemAt(qr, path, id);
-            if (mainItem) writeAnswer(mainItem, fhirItem, value);
+            if (mainItem && writeAnswer(mainItem, fhirItem, value, from)) prune(qr);
           }
         } catch (e) {
           errors?.set(id, why(e)); // the value stays as it was; the form shows why
@@ -274,13 +301,13 @@ export function evalCalcNodes(nodes, qr, fp, values, envVars = {}, base = null, 
     try {
       const result = fp.evaluate(qr, node._calculatedExpr, env, fhirModel());
       const value = rowsResult(node, result);
+      const from = realignSubEntries(node, values, value, true);
       values[node.id] = value;
-      trimSubEntries(node, values, value);
       // Propagate into the live QR so downstream calc nodes see the new value.
       if (qrMap && fhirMap) {
         const qrItem = qrMap.get(node.id);
         const fhirItem = fhirMap.get(node.id);
-        if (qrItem && fhirItem) writeAnswer(qrItem, fhirItem, value);
+        if (qrItem && fhirItem && writeAnswer(qrItem, fhirItem, value, from)) prune(qr);
       }
     } catch (e) {
       errors?.set(id, why(e));
@@ -310,6 +337,7 @@ export function evalInitialExprNodes(nodes, qr, fp, values, envVars = {}, cqlVal
     if (isSubEntries(node) && rowsKey(value) === '[]' && rowsKey(values[node.id]) === '[]') return;
     realignSubEntries(node, values, value);
     values[node.id] = entry && !Array.isArray(value) ? [value] : value; // an entry map holds rows
+    if (entry) setBaseline(values, node.id, value);
   };
   const env = { resource: qr, ...envVars };
   for (const node of nodes) {

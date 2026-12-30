@@ -20,7 +20,7 @@
 import { AppEvents } from './events.js';
 import { defaultBus } from './core/events/bus.js';
 import { makeCodingResolver } from './fhir/coding-resolver.js';
-import { subKey } from './fhir/entries.js';
+import { keepBaseline, subKey } from './fhir/entries.js';
 
 // linkIds are untrusted object keys: read own props only, never assign '__proto__'.
 const own = (obj, k) => (Object.hasOwn(obj, k) ? obj[k] : undefined);
@@ -98,6 +98,7 @@ export class AnswerStore {
     const scope = this._scopeOrCreate(path);
     const p = AnswerStore._parse(key);
     if (!scope || p.base === '__proto__') return;
+    if (path?.length && p.kind === 'row') keepBaseline(scope, p.base);
     const arr = own(scope, p.base) || (scope[p.base] = []);
     if (p.kind === 'count') {
       const len = v + 1;

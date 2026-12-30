@@ -7,6 +7,7 @@
 //   action-vis / showWhenModal / enablewhen-build-btn / enablewhen-expr-input   the Show When modal, its Build… button and text box
 //   eb-leaf-value-input / eb-preview-str   value box of a condition row, the FHIRPath preview
 //   eb-edit-as-text / eb-raw-input / eb-leaf-to-text / eb-leaf-text   the whole expression, or one row, as text
+//   eb-leaf-apply                    applies the text of one row
 //   eb-pipe-cmp-value                the value of a filter
 //   notif-ok                                                   closes the warning
 //   notif-box-warn / notif-body-warn the warning dialog
@@ -113,4 +114,14 @@ test('a filter whose value was cleared is not dropped in silence', async ({ page
   await page.getByTestId('expressionBuilderModalApply').click();
   await expect(modal(page)).toBeHidden();
   await expect(text).toHaveValue(expr.replace('5', '7'));
+});
+
+test('"Apply" of a condition inside NOT keeps the other conditions', async ({ page }) => {
+  const text = await showWhen(page, `${LIMIT} and not(${TICKED})`);
+  await modal(page).getByTestId('eb-leaf-to-text').nth(1).click();
+  await modal(page).getByTestId('eb-leaf-text').fill(TICKED.replace('true', 'false'));
+  await modal(page).getByTestId('eb-leaf-apply').click();
+  await page.getByTestId('expressionBuilderModalApply').click();
+  await expect(modal(page)).toBeHidden();
+  await expect(text).toHaveValue(`${LIMIT} and not(${TICKED.replace('true', 'false')})`);
 });
