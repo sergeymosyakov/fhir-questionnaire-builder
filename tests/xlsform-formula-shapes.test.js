@@ -372,3 +372,16 @@ describe('an exported formula read back from a workbook without the kept FHIRPat
     expect(answers.map((a) => value(response(a), back))).toEqual(['no', 'no', 'no', 'no', 'yes', 'no']);
   });
 });
+
+describe('what the imports of the builder write is written back', () => {
+  it.each([
+    [`(${A('s')}).combine('').first() & '!'`, "concat(${s}, '!')"],
+    [`((${A('s')}).combine('').first()).length()`, 'string-length(${s})'],
+    [`iif((${A('n')} > 5) ~ true, 1, 0)`, 'if(${n} > 5, 1, 0)'],
+    [`iif(((${A('n')} > 5) ~ true).not(), 1, 0)`, 'if(not(${n} > 5), 1, 0)'],
+  ])('%s', (expression, cell) => expect(written(expression).cell).toBe(cell));
+
+  it('a calculation is not read as a text that may be missing', () => {
+    expect(written(`(${A('n')} + 1).combine('').first()`).cell).toBe('');
+  });
+});

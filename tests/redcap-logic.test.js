@@ -41,6 +41,7 @@ describe('a condition written as branching logic', () => {
     `'1' in ${A('k', 'valueCoding.code')}`, `('1' in ${A('k', 'valueCoding.code')}).not()`, `${A('k')}.count() > 1`, `${A('k')}.exists()`, `${A('k')}.empty()`,
     `${A('d')} < @2020-01-11`, `${A('d')} = @2020-02-29`, `${A('d')} < ${A('e')}`, `${A('d')} + 10 days = ${A('e')}`, `${A('d')} <= today()`, `${A('d')} > today() - 7 days`,
     `iif(${A('y')}, ${A('a')} > 5, ${A('a')} < 5)`,
+    `(${A('s')}).combine('').first() = (${A('u')}).combine('').first()`, `((${A('s')}).combine('').first()).length() < 3`, `(${A('a')} > 5 or ${A('y')}) ~ true`, `((${A('r', 'valueCoding.code')}).combine('').first() = 'm' ~ true).not()`,
   ])('%s', (expression) => {
     const csv = fromFHIR(form({ type: 'string', extension: ext(FHIR.enableWhenExpression, expression) }));
     const logic = row(csv).branchingLogic;

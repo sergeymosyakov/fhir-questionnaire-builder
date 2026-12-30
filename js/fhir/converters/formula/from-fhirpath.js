@@ -115,6 +115,10 @@ function read(node, ctx) {
       if (n.text === '+' && (textual(l, ctx) || textual(r, ctx))) return { ...call('concat', l, r), strict: true };
       return bin(OPS[n.text], l, r); }
     case 'MultiplicativeExpression': case 'InequalityExpression': case 'EqualityExpression': case 'AndExpression': case 'OrExpression': {
+      if (n.text === '~') { // `condition ~ true`, as the ODM import writes one: never empty
+        const [test, constant] = kids(n);
+        return literal(constant) === true ? total(isTrue(truth(read(test, ctx), ctx))) : no();
+      }
       if (!OPS[n.text]) no();
       let [l, r] = two();
       if (n.type === 'InequalityExpression' && !ordered(l, r, ctx)) no();
@@ -202,6 +206,17 @@ const whole = (x, ctx) => typeOfRef(x, ctx) === 'integer' || (x.k === 'call' && 
   || (x.k === 'bin' && x.op !== 'div' && whole(x.l, ctx) && whole(x.r, ctx));
 const toInteger = (x, ctx) => (whole(x, ctx) ? call('int', x) : call('if', bin('=', call('int', x), x), call('int', x), EMPTY));
 
+// a text that is '' to XPath where the answer is missing: a question, or a part or the case of one
+const BLANK_TEXT = new Set(['string', 'substr', 'translate', 'format-date']);
+const blankText = (x, ctx) => (x.k === 'ref' && textual(x, ctx)) || (x.k === 'call' && BLANK_TEXT.has(x.name) && (blankText(x.args[0], ctx) || (x.name !== 'translate' && x.args[0].k === 'ref')));
+/** `(text).combine('').first()`: the text, or '' when there is none, as the import of XPath writes a text. */
+function textOr(node, ctx) {
+  const s = step(node);
+  if (s?.name !== 'combine' || s.args?.length !== 1 || literal(s.args[0]) !== '') return null;
+  const x = read(s.base, ctx);
+  return blankText(x, ctx) || x.total ? total({ ...x, textual: true }) : no();
+}
+
 /** `(list | literal).first()`: the first of the list, else the literal. */
 function firstOr(node, ctx) {
   const n = bare(node);
@@ -216,7 +231,7 @@ function firstOr(node, ctx) {
 function fn(base, { name, args }, ctx) {
   const rest = () => args.map((a) => read(a, ctx));
   if (base) {
-    if (name === 'first' && !args.length) { const x = firstOr(base, ctx); if (x) return x; }
+    if (name === 'first' && !args.length) { const x = textOr(base, ctx) ?? firstOr(base, ctx); if (x) return x; }
     const questions = questionsOf(base, ctx);
     if (questions && (name === 'count' || name === 'exists' || name === 'empty')) return FOLDS[name](questions.map((e) => ({ when: e.when, value: EMPTY })));
     const list = listOf(base, ctx);
