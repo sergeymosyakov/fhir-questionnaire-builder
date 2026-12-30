@@ -46,8 +46,12 @@ export function step(node) {
   return inv.type === 'FunctionInvocation' ? { base, ...functionOf(inv) } : { base, name: nameOf(inv), args: null };
 }
 
-/** One text for one expression, however it is bracketed. */
-export function signature(node) { const n = bare(node); return `${n?.type}:${n?.text ?? ''}(${kids(n).map(signature).join()})`; }
+/** One text for one expression, however it is bracketed. A step may carry its whole source as text: only operators and leaves count. */
+export function signature(node) {
+  const n = bare(node);
+  const own = !kids(n).length || /^(Additive|Multiplicative|Inequality|Equality|And|Or|Implies|Polarity|Membership|Type)Expression$/.test(n.type);
+  return `${n?.type}:${own ? n?.text ?? '' : ''}(${kids(n).map(signature).join()})`;
+}
 
 /** The value of a literal, else undefined. */
 export function literal(node) {

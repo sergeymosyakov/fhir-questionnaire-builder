@@ -221,12 +221,14 @@ export function contextOf(questJson) {
   const byId = new Map();
   const codes = new Map();
   const types = new Map();
+  const inDictionary = (list) => (list || []).some((it) => it.extension?.some((e) => e?.url?.startsWith(RC)) || inDictionary(it.item));
+  const piping = inDictionary(questions); // only a form that came from REDCap pipes [name] into its texts; elsewhere brackets are just text
   // a repeating group becomes one set of fields, so every question is read as one
   const walk = (list, parents) => {
     for (const it of list || []) {
       byId.set(it.linkId, it);
       const boxed = fhirTypeToRedcap(it) === 'checkbox';
-      codes.set(it.linkId, writtenCodes(it.answerOption, boxed));
+      codes.set(it.linkId, writtenCodes(it.answerOption, boxed && !piping)); // imported logic that could not be read names the codes as they were
       types.set(it.linkId, { type: it.type, repeats: boxed, inRepeat: false, chain: [], parents, codes: (it.answerOption || []).map(choiceOf).filter(Boolean).map((c) => c.code), format: fhirTypeToValidation(it) === 'date_ymd' ? 'ymd' : 'other', textOptions: !!it.answerOption?.length && it.answerOption.every((o) => o.valueString !== undefined) });
       walk(it.item, [...parents, it.linkId]);
     }
@@ -234,8 +236,6 @@ export function contextOf(questJson) {
   walk(items, []);
   for (const v of inputs) types.get(v.linkId).variable = v.linkId;
   const names = variableNamesOf(items);
-  // only a form that came from REDCap pipes [name] into its texts; elsewhere brackets are just text
-  const piping = [...byId.values()].some((it) => !inputs.includes(it) && it.extension?.some((e) => e?.url?.startsWith(RC)));
   const ctx = {
     items, byId, names, codes, piping, checkboxIds: checkboxIdsOf(items),
     nameOf: (id) => names.get(id) ?? id,
@@ -348,20 +348,22 @@ export function calcOf(item, ctx) {
   const tag = stored === undefined ? calcTag(annotation) : undefined;
   const applied = appliedOf(item);
   const written = tag && annotation.slice(tag.start, tag.stop);
+  const beside = stored !== undefined && calcTag(annotation); // on a calc field it does nothing, but it stays
+  const calcOfField = (text) => ({ field: 'calc', text, ...(beside ? { tag: annotation.slice(beside.start, beside.stop) } : {}) });
   const never = stored !== undefined ? neverCalculated(applied, stored) : !!tag && !applied.has('CALC');
   const oneLine = scanTags(annotation).some((t) => t.name === TYPE_TAG);
   const field = item.type === 'text' && tag && !oneLine ? 'notes' : 'text';
   if (!now) {
     if (!never) return null;
     if (tag) return { kept: true, tag: written };
-    return item.type === 'decimal' ? { field: 'calc', text: stored } : { kept: true, dropped: stored };
+    return item.type === 'decimal' ? calcOfField(stored) : { kept: true, dropped: stored };
   }
-  if (stored !== undefined && formulasOf(stored, undefined, ctx.fieldOf, item.type).includes(now)) return { field: 'calc', text: stored };
+  if (stored !== undefined && formulasOf(stored, undefined, ctx.fieldOf, item.type).includes(now)) return calcOfField(stored);
   if (tag && formulasOf(tag.args, tag.name, ctx.fieldOf).includes(now)) return { field, tag: written };
   const made = ctx.calculation(now, item.type, item.linkId);
   const replaced = never ? { replaced: stored ?? written } : {};
   if (!made) return { lost: now, ...replaced };
-  return { ...(made.calc ? { field: 'calc', text: made.calc } : { field, tag: made.tag }), ...replaced };
+  return { ...(made.calc ? calcOfField(made.calc) : { field, tag: made.tag }), ...replaced };
 }
 
 /** What the action tags have to know of a calculation: false, true, or the type of the field that holds it. */

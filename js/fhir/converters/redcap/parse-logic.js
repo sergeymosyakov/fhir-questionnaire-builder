@@ -72,7 +72,8 @@ export function parseLogic(text, typeOf) {
         return turned ? bin(op, day, to2) : bin(op, to2, day);
       }
     }
-    const made = bin(op, dated(asValue(l), r), dated(asValue(r), l));
+    const worded = (x, other) => (x.k === 'ref' && typed(x) === 'date' && ['string', 'text'].includes(typed(other)) ? call('format-date', x, str('%Y-%m-%d')) : dated(asValue(x), other)); // a date and a text compare as texts
+    const made = bin(op, worded(l, r), worded(r, l));
     // two blank fields are the same to REDCap; the builder reads a missing text as '' too, but not a number or a date
     return made.l.k === 'ref' && made.r.k === 'ref' && (op === '=' || op === '!=') && [l, r].some((x) => reads(x, [...NUMBER_TYPES, ...DATE_TYPES, 'boolean'])) ? { ...made, twoFields: true } : made;
   }

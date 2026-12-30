@@ -233,7 +233,7 @@ function applyLogic(rows, byId, issues, variables) {
   const formulas = new Map(rows.map((row) => {
     const tag = calcTag(row.annotation);
     const text = row.fieldType === 'calc' ? row.choices : TAGGED.has(row.fieldType) ? tag?.args : '';
-    return [row, { tag: row.fieldType === 'calc' ? undefined : tag, text, type: scanTags(row.annotation).find((t) => t.name === TYPE_TAG)?.value }];
+    return [row, { tag, text, type: scanTags(row.annotation).find((t) => t.name === TYPE_TAG)?.value }];
   }));
   // whole and yes/no results first, since other formulas and conditions read them; a formula rewritten in REDCap may hold any number
   const typed = rows.filter((row) => row.fieldType === 'calc' && ['integer', 'boolean'].includes(formulas.get(row).type));
@@ -244,8 +244,9 @@ function applyLogic(rows, byId, issues, variables) {
   }
   for (const row of rows) {
     const item = byId.get(row.variable);
-    const { tag, text: formula, type } = formulas.get(row);
-    if (tag && !TAGGED.has(row.fieldType)) warn(row.variable, `"${row.variable}": @${tag.name} on a field of the type "${row.fieldType}" does nothing here. It is kept for REDCap export.`);
+    const { tag: written, text: formula, type } = formulas.get(row);
+    const tag = TAGGED.has(row.fieldType) ? written : undefined;
+    if (written && !TAGGED.has(row.fieldType)) warn(row.variable, `"${row.variable}": @${written.name} on a field of the type "${row.fieldType}" does nothing here. It is kept for REDCap export.`);
     if (formula?.trim()) {
       const whole = !tag && item.type !== 'decimal';
       const fhirpath = formulaOf(formula, tag?.name, typeOf, whole ? item.type : undefined);
@@ -274,10 +275,10 @@ function applyLogic(rows, byId, issues, variables) {
 }
 
 /** The value of a variable: its @DEFAULT, else what the export wrote beside it; undefined when it has none. */
-function valueOf(tags) {
+function valueOf(tags, type) {
   const value = (name) => tags.find((t) => t.name === name)?.value;
   const text = value('DEFAULT');
-  if (text) return text.replace(/^\s*(-?)\.(?=\d+\s*$)/, '$10.'); // .5
+  if (text) return type === 'string' ? text : text.replace(/^\s*(-?)\.(?=\d+\s*$)/, '$10.'); // .5
   const encoded = value(VALUE_TAG);
   try { return typeof encoded === 'string' ? decodeURIComponent(encoded) : undefined; } catch { return encoded; }
 }
@@ -296,10 +297,11 @@ function takeVariables(rows, issues) {
     const declared = tag.name === VARIABLE_TAG.declared;
     variables.set(row.variable, { type, variable: tag.value });
     const label = row.fieldLabel && row.fieldLabel !== tag.value ? row.fieldLabel : '';
-    const lost = [['label', !declared && label], ['section header', row.sectionHeader.trim()], ['branching logic', row.branchingLogic.trim()], ['field note', row.fieldNote.trim()], ['required flag', row.required === 'y' || row.required === '1']].filter(([, there]) => there).map(([name]) => name);
+    const lost = [['label', !declared && label], ['section header', row.sectionHeader.trim()], ['branching logic', row.branchingLogic.trim()], ['field note', row.fieldNote.trim()], ['required flag', row.required === 'y' || row.required === '1'],
+      ['choices or formula', row.choices.trim()], ['calculation', calcTag(row.annotation)], ['default', !declared && tags.some((t) => t.name === 'DEFAULT')]].filter(([, there]) => there).map(([name]) => name);
     if (lost.length) warn(row, `the field stands for the variable "${tag.value}", which is not a question here, so this is not kept: ${lost.join(', ')}.`);
     if (!declared) return false;
-    const value = valueOf(tags);
+    const value = valueOf(tags, type);
     const read = value === undefined ? null : value === '' && type === 'string' ? "''" : inputExpression(type, type === 'boolean', value);
     if (value && !read) warn(row, `"${value}" cannot be read as the value of the variable "${tag.value}", so it has none.`);
     extension.push({ url: FHIR.variable, valueExpression: { ...(label ? { description: label } : {}), name: tag.value, language: 'text/fhirpath', expression: read ?? '{}' } });

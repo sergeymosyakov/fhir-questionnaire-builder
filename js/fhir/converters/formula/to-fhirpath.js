@@ -75,11 +75,10 @@ const CARRY_EMPTY = new Set([...CARRY_LAST, 'abs', 'sqrt', 'floor', 'ceiling', '
 const CARRIED_BEFORE = new Set([...CARRY_LAST, 'string', 'substr', 'string-length']);
 // `join('', ${a})`, which is '' when no entry of a repeat has an answer → the name `a`, else null
 const entriesOf = (n) => (n.k === 'call' && n.name === 'join' && n.args.length === 2 && isEmptyText(n.args[0]) && n.args[1].k === 'ref' ? n.args[1].name : null);
-// `x < 0` of sqrt(x), `x <= 0` of a logarithm: no value either
-const OUTSIDE = { '<': ['sqrt'], '<=': ['log', 'log10'] };
-const pastEnd = (t) => t.k === 'bin' && t.op === '<=' && t.l.k === 'call' && t.l.name === 'string-length' && t.r.k === 'num';
+// `x = '' or string-length(x) <= 2`: the export's guard of a part after the end of a text
+const pastEnd = (t, tests) => t.k === 'bin' && t.op === '<=' && t.l.k === 'call' && t.l.name === 'string-length' && t.r.k === 'num' && tests.some((o) => o.k === 'bin' && o.op === '=' && isEmptyText(o.r) && same(o.l, t.l.args[0]));
 // `${a} = '' or d = 0`: the shape of the guard the export writes
-const isGuardTest = (test) => flat(test, 'or').every((t) => pastEnd(t) || (t.k === 'bin' && t.op === '=' && ((isEmptyText(t.r) && (t.l.k === 'ref' || entriesOf(t.l))) || (t.r.k === 'num' && t.r.v === '0'))));
+const isGuardTest = (test) => flat(test, 'or').every((t, _, tests) => pastEnd(t, tests) || (t.k === 'bin' && t.op === '=' && ((isEmptyText(t.r) && (t.l.k === 'ref' || entriesOf(t.l))) || (t.r.k === 'num' && t.r.v === '0'))));
 /** `${a} = '' or d = 0` around a formula that divides by d and reads a, and would be empty then anyway. `answers(y)`: the FHIRPath of y is never empty. */
 function isGuard(test, body, yesNo, carriers = CARRY_EMPTY, answers = () => false) {
   const carries = (leaf, y) => !answers(y) && (leaf(y)
@@ -89,7 +88,8 @@ function isGuard(test, body, yesNo, carriers = CARRY_EMPTY, answers = () => fals
     // `iif` takes its else branch on an empty condition: both branches have to be empty, or the yes/no wrapper comes off
     || (y.k === 'call' && y.name === 'if' && (yesNo && y.args[1]?.v === 'yes' && y.args[2]?.v === 'no' ? carries(leaf, y.args[0]) : y.args.slice(1).every((z) => carries(leaf, z)))));
   const divides = (d) => (y) => y.k === 'bin' && (y.op === 'div' || y.op === 'mod') && same(y.r, d);
-  const beyond = (t) => t.k === 'bin' && Object.hasOwn(OUTSIDE, t.op) && t.r.v === '0' && carriers !== CARRY_LAST && carriers !== CARRIED_BEFORE && carries((y) => y.k === 'call' && OUTSIDE[t.op].includes(y.name) && same(y.args[0], t.l), body);
+  // the root of a negative number is empty; a logarithm is NaN there, so its guard stays
+  const beyond = (t) => t.k === 'bin' && t.op === '<' && t.r.v === '0' && carriers === CARRY_EMPTY && carries((y) => y.k === 'call' && y.name === 'sqrt' && same(y.args[0], t.l), body);
   return flat(test, 'or').every((t) => beyond(t) || (t.k === 'bin' && t.op === '=' && ((isEmptyText(t.r) && t.l.k === 'ref' && carries((y) => same(y, t.l), body)) || (t.r.k === 'num' && t.r.v === '0' && carries(divides(t.l), body)))));
 }
 

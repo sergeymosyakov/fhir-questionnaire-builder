@@ -29,7 +29,7 @@ const MATH = { abs: 'abs', sqrt: 'sqrt', exp: 'exponential', log: 'log', 'sum-of
 
 export function logicPrinter({ nameOf, codeOf, typeOf }) {
   const field = (x) => `[${nameOf(x.name)}]`;
-  const box = (x, code) => `[${nameOf(x.name)}(${codeOf(x.name, code)})]`;
+  const box = (x, code) => (/[()[\]]/.test(codeOf(x.name, code)) ? no() : `[${nameOf(x.name)}(${codeOf(x.name, code)})]`);
   const boxes = (x) => { const { codes } = typeOf(x.name); return codes.length ? `sum(0, ${codes.map((c) => box(x, c)).join(', ')})` : no(); };
   const typed = (x) => (x.k === 'ref' ? typeOf(x.name) ?? no() : null);
 

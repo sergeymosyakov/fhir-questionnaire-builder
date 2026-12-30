@@ -1,5 +1,5 @@
 // ── Functions of REDCap that the shared expression tree does not know: as FHIRPath, and read back from it ──
-import { ref, num, bin, call, bare, kids, step, literal, signature, NUMBER_TYPES } from '../formula/ast.js';
+import { ref, num, bin, call, bare, kids, step, functionOf, literal, signature, NUMBER_TYPES } from '../formula/ast.js';
 import { needs, guarded, total } from '../formula/truth.js';
 import { varRef } from '../formula/text.js';
 
@@ -19,7 +19,7 @@ export const FUNCTIONS = {
   rounddown: toDigits('floor'),
   'log-of': ([x, base]) => `(${x}).log(${base})`,
   trimmed: ([x]) => `(${x}).trim()`,
-  last: ([x, n]) => `iif((${x}).length() >= ${n}, (${x}).substring((${x}).length() - ${n}), {})`,
+  last: ([x, n]) => `iif((${x}).length() >= ${n}, (${x}).substring((${x}).length() - ${n}), ${x})`,
   'replace-text': ([x, from, to]) => `(${x}).replace(${from}, ${to})`,
   year: part(0, 4), month: part(5, 2), day: part(8, 2),
   'sum-of': (args) => `${list(args)}.aggregate(${ADDED}, 0)`,
@@ -48,6 +48,17 @@ export function readFunction(node, read, { parse, typeOf }) {
     const [sum, count] = [sumOf(kids(n)[0]), step(kids(n)[1])];
     return sum && count?.name === 'count' && count.args && signature(count.base) === signature(sum) ? fold('mean-of', sum) : null;
   }
+  if (n?.type === 'FunctionInvocation') { // a text shorter than n is all of right(x, n)
+    const f = functionOf(n);
+    const [test, long, short] = f.name === 'iif' ? f.args : [];
+    const [part, size] = [short && step(long), bare(test)];
+    if (part?.name !== 'substring' || size?.type !== 'InequalityExpression' || size.text !== '>=' || signature(part.base) !== signature(short)) return null;
+    const count = literal(kids(size)[1]);
+    const from = bare(part.args?.[0]);
+    const lengths = [kids(size)[0], kids(from)[0]].map(step);
+    return from?.text === '-' && count > 0 && literal(kids(from)[1]) === count && lengths.every((l) => l?.name === 'length' && signature(l.base) === signature(short))
+      ? { ...call('last', read(short), num(count)), textual: true, strict: true } : null;
+  }
   const s = step(n);
   if (!s?.args) return null;
   if (sumOf(n)) return fold('sum-of', s.base);
@@ -56,9 +67,11 @@ export function readFunction(node, read, { parse, typeOf }) {
   }
   if (s.name === 'log' && s.args.length === 1 && literal(s.args[0]) !== 10) return call('log-of', read(s.base), read(s.args[0]));
   if (s.name === 'toDecimal' && !s.args.length) { // the number a code or text stands for
-    const trimmed = step(s.base);
-    const x = read(trimmed?.name === 'trim' ? trimmed.base : s.base);
-    return x.k === 'ref' && !NUMBER_TYPES.has(typeOf(x.name)?.type) ? call('number', ref(x.name)) : null;
+    let base = s.base;
+    for (const name of ['trim', 'toString']) { const inner = step(base); if (inner?.name === name) base = inner.base; }
+    const x = read(base);
+    const isNumber = (y) => y.k === 'num' || y.k === 'neg' || (y.k === 'call' && y.name === 'if' && y.args.slice(1).every(isNumber)); // a ticked option counts 1 or 0
+    return isNumber(x) ? x : x.k === 'ref' && !NUMBER_TYPES.has(typeOf(x.name)?.type) ? call('number', ref(x.name)) : null;
   }
   if (s.name === 'trim' && !s.args.length) return { ...call('trimmed', read(s.base)), textual: true, strict: true };
   if (s.name === 'replace' && s.args.length === 2) return { ...call('replace-text', read(s.base), ...s.args.map(read)), textual: true, strict: true };

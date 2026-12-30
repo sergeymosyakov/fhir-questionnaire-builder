@@ -130,7 +130,7 @@ export class REDCapCompatValidator extends Validator {
       const choices = (item.answerOption || []).map(choiceOf);
       if (choices.includes(null)) issues.push({ severity: 'warning', nodeId: id, message: `"${item.text || id}": answer options that are references cannot be written to REDCap.` });
       if (choices.some((c) => c && (isRewritten(c.code, false) || c.label.includes('|')))) issues.push({ severity: 'warning', nodeId: id, message: `"${item.text || id}": REDCap separates choices with "|" and a code from its label with ",": in codes both are written as "_", in labels "|" as "/".` });
-      if (ctx.checkboxIds.has(item.linkId) && choices.some((c) => c && /[()[\]]/.test(c.code))) issues.push({ severity: 'warning', nodeId: id, message: `"${item.text || id}": REDCap names a checkbox option as [field(code)], so brackets in its codes are written as "_".` });
+      if (ctx.checkboxIds.has(item.linkId) && choices.some((c) => c && /[()[\]]/.test(ctx.codes.get(item.linkId).has(c.code) ? c.code : ''))) issues.push({ severity: 'warning', nodeId: id, message: `"${item.text || id}": REDCap names a checkbox option as [field(code)], so brackets in its codes are written as "_".` });
       if (item.enableWhen?.some((w) => /'[^]*"|"[^]*'/.test(w.answerString ?? w.answerCoding?.code ?? ''))) issues.push({ severity: 'warning', nodeId: id, message: `"${item.text || id}": the show-when condition compares with a text holding both kinds of quotes, which branching logic cannot say.` });
 
       // ── item.code ─────────────────────────────────────────────────────
@@ -173,7 +173,7 @@ export class REDCapCompatValidator extends Validator {
 
       // ── formulas and branching logic written from the builder ─────────
       if (calc?.replaced) {
-        issues.push({ severity: 'warning', nodeId: id, message: `"${item.text || id}": the imported formula, which was never calculated here, is replaced by the calculation made in the builder: ${calc.replaced}` });
+        issues.push({ severity: 'warning', nodeId: id, message: `"${item.text || id}": the imported formula, which was never calculated here, is ${calc.lost ? 'not written any more, since the question has a calculation of the builder' : 'replaced by the calculation made in the builder'}: ${calc.replaced}` });
       }
       if (calc?.dropped) {
         issues.push({ severity: 'warning', nodeId: id, message: `"${item.text || id}": the imported formula is not written, because the question is not a decimal number any more.` });

@@ -6,6 +6,7 @@ const ARITHMETIC = new Set(['+', '-', '*', 'div', 'mod']);
 const COMPARE = new Set(['=', '!=', '<', '>', '<=', '>=']);
 // functions that have no value when an argument has none
 const THROUGH = new Set(['round', 'pow', 'int', 'string', 'substr', 'string-length', 'number', 'abs', 'sqrt', 'floor', 'ceiling', 'exp', 'log', 'log10', 'log-of']);
+const TEXT_PART = new Set(['substr', 'translate', 'string', 'trimmed', 'replace-text']); // of a missing text: '' too
 const LOGS = new Set(['log', 'log10', 'log-of']);
 const TESTS = new Set(['starts-with', 'contains']);
 
@@ -130,19 +131,19 @@ function guardedBy(test, body) {
   const divisors = [];
   const sums = [];
   const outsides = [];
-  const walk = (x, joined = false) => { // joined: a part of a text that is empty when any of its parts is
+  const walk = (x, joined = false) => { // joined: read by something that has a value for '' as well
     if (x.present) sums.push(x.present);
     else if (x.total) return;
     else if (x.k === 'ref') refs.add(x.name);
-    else if (x.k === 'neg') walk(x.e);
+    else if (x.k === 'neg') walk(x.e, true);
     else if (blankGuard(x)) { walk(x.args[0].l); walk(x.args[2]); }
     else if (through(x)) {
-      x.args.forEach((a) => walk(a, joined || x.name === 'concat'));
+      x.args.forEach((a) => walk(a, joined || !TEXT_PART.has(x.name)));
       const out = outside(x);
       if (out && (joined || x.name !== 'substr')) outsides.push(out);
     }
     else if (x.k === 'bin' && (ARITHMETIC.has(x.op) || compares(x))) {
-      walk(x.l); walk(x.r);
+      walk(x.l, true); walk(x.r, true);
       if (divides(x)) divisors.push(x.r);
     } else sums.push(...needs(x)); // a choice of values, or a condition read as a value
   };

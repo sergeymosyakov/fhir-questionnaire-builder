@@ -5,6 +5,7 @@ import { fhirModel } from '../js/core/fhirpath.js';
 import { toSheets } from '../js/fhir/converters/xlsform/from-fhir.js';
 import { toFhirPath } from '../js/fhir/converters/formula/to-fhirpath.js';
 import { parseExpr } from '../js/fhir/converters/formula/parse-xpath.js';
+import { dayNumber } from '../js/fhir/expr-builder/gallery/date-math.js';
 import { TO_UPPER, TO_LOWER, caseChange } from '../js/fhir/converters/formula/case-map.js';
 
 const fp = loadFhirpath();
@@ -383,5 +384,29 @@ describe('what the imports of the builder write is written back', () => {
 
   it('a calculation is not read as a text that may be missing', () => {
     expect(written(`(${A('n')} + 1).combine('').first()`).cell).toBe('');
+  });
+});
+
+describe('mathematics and days between dates', () => {
+  it.each([
+    [`${A('n')}.abs()`, "if(${n} = '', '', abs(${n}))"],
+    [`${A('n')}.sqrt()`, "if(${n} = '' or ${n} < 0, '', sqrt(${n}))"],
+    [`${A('n')}.ln()`, "if(${n} = '' or ${n} <= 0, '', log(${n}))"],
+    [`${A('n')}.floor()`, "if(${n} = '', '', if(${n} < int(${n}), int(${n}) - 1, int(${n})))"],
+    [`${A('n')} div 7`, "if(${n} = '', '', int(${n} div 7))"],
+    [`${dayNumber('today()')} - ${dayNumber(A('d'))}`, "if(${d} = '', '', today() - ${d})"],
+  ])('%s', (expression, cell) => expect(written(expression).cell).toBe(cell));
+
+  const typeOf = (name) => ({ type: name === 's' ? 'string' : 'decimal' });
+  const read = (xpath) => toFhirPath(parseExpr(xpath), { typeOf });
+  it('floor and ceiling are read back as such, and the guard of a root comes off', () => {
+    expect(read('if(${n} < int(${n}), int(${n}) - 1, int(${n}))')).toMatch(/\.floor\(\)$/);
+    expect(read('if(${n} > int(${n}), int(${n}) + 1, int(${n}))')).toMatch(/\.ceiling\(\)$/);
+    expect(read("if(${n} = '' or ${n} < 0, '', sqrt(${n}))")).not.toContain('iif');
+  });
+  it('the guard of a logarithm stays: FHIRPath has NaN there', () => expect(read("if(${n} <= 0, '', log(${n}))")).toMatch(/^iif\(/));
+  it('only the guard the export writes becomes "no value"', () => {
+    expect(read("if(string-length(${s}) <= 2, '', ${s})")).toContain(", '',");
+    expect(read("if(${s} = '' or string-length(${s}) <= 2, '', concat(${s}, substr(${s}, 2)))")).toContain(', {},');
   });
 });
