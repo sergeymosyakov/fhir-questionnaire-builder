@@ -1,6 +1,9 @@
 // REDCap export after edits in the builder: what was changed is written, not what was imported.
 import { describe, it, expect } from 'vitest';
 
+import { loadFhirpath } from './helpers/fhirpath-node.js';
+
+loadFhirpath();
 globalThis.document = globalThis.document || { addEventListener: () => {} };
 
 import { parseCSV } from '../js/fhir/converters/redcap/parse-csv.js';
@@ -45,11 +48,13 @@ describe('REDCap export of an edited import', () => {
     expect(out(q).c.branchingLogic).toBe('[a] > 5');
     expect((await issues(q)).join()).toMatch(/c: .*replaced/);
   });
-  it('writes a changed formula as FHIRPath, and says so; a removed one is no calc', async () => {
+  it('writes a changed formula, names one REDCap cannot say, and a removed one is no calc', async () => {
     const q = load();
     calc(q, 'd').valueExpression.expression = '1 + 1';
     expect(out(q).d.choices).toBe('1 + 1');
-    expect((await issues(q)).join()).toMatch(/d: .*FHIRPath/);
+    calc(q, 'd').valueExpression.expression = '%patient.age';
+    expect([out(q).d.fieldType, out(q).d.choices]).toEqual(['text', '']);
+    expect((await issues(q)).join()).toMatch(/d: .*filled in by hand: %patient\.age/);
     find(q.item, 'd').extension = find(q.item, 'd').extension.filter((e) => e.url !== FHIR.calculatedExpression);
     expect(out(q).d.fieldType).toBe('text');
   });
@@ -120,7 +125,8 @@ describe('REDCap export of an edited import', () => {
     expect(all).toMatch(/a: .*the maximum length/); // a number has no @CHARLIMIT
     expect(all).not.toMatch(/a: .*(hidden flag|read-only|initial value)/);
     expect(out(q).a.annotation).toBe('@HIDDEN @READONLY @DEFAULT="1"');
-    expect(all).toMatch(/intake: .*show-when condition of the group/);
+    expect(all).not.toMatch(/intake: /);
+    expect(out(q).a.branchingLogic).toBe('[a] > 1');
     expect(all).toMatch(/publisher/);
   });
 });

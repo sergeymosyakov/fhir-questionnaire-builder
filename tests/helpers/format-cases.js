@@ -52,8 +52,8 @@ const PAIRS = [pair(), pair(1), pair(undefined, 1), pair(1, 1), pair(9, 1), pair
 const over5 = (id) => rule(id, '>', 'answerInteger', 5);
 add('show/two rules, all', [...two, target(when(over5('a'), over5('b')))], PAIRS);
 add('show/two rules, any', [...two, target({ enableWhen: [over5('a'), over5('b')], enableBehavior: 'any' })], PAIRS);
-add('show/on a group', [q('a', 'integer'), group('g', [target()], when(over5('a')))], of('a', 'valueInteger', [1, 9]));
-add('show/on a group and on its child', [...two, group('g', [target(when(over5('b')))], when(over5('a')))], PAIRS);
+add('show/on a group', [q('a', 'integer'), group('g', [target(), q('u', 'string')], when(over5('a')))], of('a', 'valueInteger', [1, 9]));
+add('show/on a group and on its child', [...two, group('g', [target(when(over5('b'))), q('u', 'string')], when(over5('a')))], PAIRS);
 add('show/a chain of three', [q('a', 'integer'), q('b', 'integer', when(over5('a'))), target(when(rule('b', '>', 'answerInteger', 1)))], PAIRS);
 add('show/inside a repeating group', [group('g', [q('a', 'integer'), target(when(over5('a')))], { repeats: true })], [...of('a', 'valueInteger', [1, 9]), { g: { entries: [{ a: { valueInteger: 1 } }, { a: { valueInteger: 9 } }] } }]);
 
@@ -109,7 +109,7 @@ add('access/read only yes-no', [q('s', 'boolean', { readOnly: true, initial: [{ 
 add('access/read only choice', [q('s', 'choice', { ...options('a', 'b'), readOnly: true, initial: [{ valueCoding: coding('b') }] })]);
 add('access/read only group', [group('g', [q('s', 'string')], { readOnly: true })]);
 add('access/hidden question', [q('s', 'string', { extension: [ext('questionnaire-hidden', 'valueBoolean', true)] }), target()]);
-add('access/hidden group', [group('g', [q('s', 'string')], { extension: [ext('questionnaire-hidden', 'valueBoolean', true)] }), target()]);
+add('access/hidden group', [group('g', [q('s', 'string'), q('u', 'string')], { extension: [ext('questionnaire-hidden', 'valueBoolean', true)] }), target()]);
 
 add('answers/several choices', [q('s', 'choice', { ...options('a', 'b'), repeats: true })], [{}, { s: [{ valueCoding: coding('a') }, { valueCoding: coding('b') }] }]);
 add('answers/other as free text', [q('s', 'open-choice', options('a'))], of('s', 'valueString', ['other words']));

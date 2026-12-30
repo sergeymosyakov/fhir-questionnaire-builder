@@ -2,7 +2,7 @@
 // toFhirPath(tree, ctx) → string | null · resultType(tree, typeOf) → FHIR type | null
 // ctx.typeOf(name) → { type, repeats } of an already-defined question, or undefined.
 import { caseChange } from './case-map.js';
-import { NUMBER_TYPES } from './ast.js';
+import { NUMBER_TYPES, floorOf } from './ast.js';
 import { DAY_ZERO } from './calendar.js';
 import { refusesRepeat } from './questions.js';
 import { parseBool, quotedId, TODAY, WHOLE_NUMBER, varRef } from './text.js';
@@ -10,7 +10,7 @@ import { dayNumber } from '../../expr-builder/gallery/date-math.js';
 
 // ctx: { typeOf, self?, yesNo? (the result is a yes/no answer written as 'yes' / 'no'), noRepeatRefs? (refuse a question inside a repeat: a default is not evaluated per entry),
 //        repeatChain? (the repeats around the row this is for: it may read a question of those repeats, not of another one),
-//        legacy? (the first release's output, to recognise text stored by it) }
+//        functions? (name → (args as FHIRPath, args as nodes) → FHIRPath: functions of one format only), legacy? (the first release's output, to recognise text stored by it) }
 const TEXT_TYPES = ['string', 'text', 'url', 'choice'];
 export const DATE_TYPES = ['date', 'dateTime', 'time'];
 const rowsOf = (name) => `%resource.repeat(item).where(linkId='${quotedId(name)}')`;
@@ -19,7 +19,7 @@ const VALUE_OF = { string: 'valueString', text: 'valueString', url: 'valueString
 const AS_DATE = { date: '.toDate()', dateTime: '.toDateTime()', time: '.toTime()' };
 const refPath = (name, q, ctx) => {
   if (!q) return null;
-  if (q.variable) return `%${name}`;
+  if (q.variable) return `%${typeof q.variable === 'string' ? q.variable : name}`; // a text: its name in the questionnaire
   if (!ctx.legacy) {
     if (q.ack || q.repeats) return null; // an acknowledge holds "OK", a select_multiple several codes
     if (refusesRepeat(q, ctx)) return null;
@@ -69,13 +69,16 @@ export function dateLiteral(kind, v) {
 const flat = (n, op) => (n.k === 'bin' && n.op === op ? [...flat(n.l, op), ...flat(n.r, op)] : [n]);
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 // functions whose FHIRPath is empty when an argument is (not the ones that read a missing text as '')
-const CARRY_EMPTY = new Set(['round', 'pow', 'int', 'number', 'format-date', 'decimal-date-time', 'date', 'translate']);
+const CARRY_LAST = new Set(['round', 'pow', 'int', 'number', 'format-date', 'decimal-date-time', 'date', 'translate']);
+const CARRY_EMPTY = new Set([...CARRY_LAST, 'abs', 'sqrt', 'floor', 'ceiling', 'exp', 'log', 'log10']);
 // what earlier releases took the guard off too: the FHIRPath they stored is still recognised
-const CARRIED_BEFORE = new Set([...CARRY_EMPTY, 'string', 'substr', 'string-length']);
+const CARRIED_BEFORE = new Set([...CARRY_LAST, 'string', 'substr', 'string-length']);
 // `join('', ${a})`, which is '' when no entry of a repeat has an answer → the name `a`, else null
 const entriesOf = (n) => (n.k === 'call' && n.name === 'join' && n.args.length === 2 && isEmptyText(n.args[0]) && n.args[1].k === 'ref' ? n.args[1].name : null);
+// `x = '' or string-length(x) <= 2`: the export's guard of a part after the end of a text
+const pastEnd = (t, tests) => t.k === 'bin' && t.op === '<=' && t.l.k === 'call' && t.l.name === 'string-length' && t.r.k === 'num' && tests.some((o) => o.k === 'bin' && o.op === '=' && isEmptyText(o.r) && same(o.l, t.l.args[0]));
 // `${a} = '' or d = 0`: the shape of the guard the export writes
-const isGuardTest = (test) => flat(test, 'or').every((t) => t.k === 'bin' && t.op === '=' && ((isEmptyText(t.r) && (t.l.k === 'ref' || entriesOf(t.l))) || (t.r.k === 'num' && t.r.v === '0')));
+const isGuardTest = (test) => flat(test, 'or').every((t, _, tests) => pastEnd(t, tests) || (t.k === 'bin' && t.op === '=' && ((isEmptyText(t.r) && (t.l.k === 'ref' || entriesOf(t.l))) || (t.r.k === 'num' && t.r.v === '0'))));
 /** `${a} = '' or d = 0` around a formula that divides by d and reads a, and would be empty then anyway. `answers(y)`: the FHIRPath of y is never empty. */
 function isGuard(test, body, yesNo, carriers = CARRY_EMPTY, answers = () => false) {
   const carries = (leaf, y) => !answers(y) && (leaf(y)
@@ -85,7 +88,9 @@ function isGuard(test, body, yesNo, carriers = CARRY_EMPTY, answers = () => fals
     // `iif` takes its else branch on an empty condition: both branches have to be empty, or the yes/no wrapper comes off
     || (y.k === 'call' && y.name === 'if' && (yesNo && y.args[1]?.v === 'yes' && y.args[2]?.v === 'no' ? carries(leaf, y.args[0]) : y.args.slice(1).every((z) => carries(leaf, z)))));
   const divides = (d) => (y) => y.k === 'bin' && (y.op === 'div' || y.op === 'mod') && same(y.r, d);
-  return flat(test, 'or').every((t) => t.k === 'bin' && t.op === '=' && ((isEmptyText(t.r) && t.l.k === 'ref' && carries((y) => same(y, t.l), body)) || (t.r.k === 'num' && t.r.v === '0' && carries(divides(t.l), body))));
+  // the root of a negative number is empty; a logarithm is NaN there, so its guard stays
+  const beyond = (t) => t.k === 'bin' && t.op === '<' && t.r.v === '0' && carriers === CARRY_EMPTY && carries((y) => y.k === 'call' && y.name === 'sqrt' && same(y.args[0], t.l), body);
+  return flat(test, 'or').every((t) => beyond(t) || (t.k === 'bin' && t.op === '=' && ((isEmptyText(t.r) && t.l.k === 'ref' && carries((y) => same(y, t.l), body)) || (t.r.k === 'num' && t.r.v === '0' && carries(divides(t.l), body)))));
 }
 
 // `if(x = '', '', body)`
@@ -95,7 +100,7 @@ const dayCount = (n) => (n?.k === 'call' && n.name === 'decimal-date-time' && n.
 const isDayZero = (n) => n?.k === 'call' && n.name === 'date' && n.args[0]?.v === DAY_ZERO;
 // `date(round(decimal-date-time(x) - decimal-date-time(date('1970-01-01'))) ± n)`, blank where the first date is: the export's `x ± n days`.
 // Returns that addition, else null.
-function shiftOf(n) {
+export function shiftOf(n) {
   if (n.k !== 'call') return null;
   const test = blankTest(n);
   if (test?.k === 'bin' && test.op === '=' && isEmptyText(test.r)) {
@@ -167,6 +172,7 @@ export function toFhirPath(ast, ctx) {
     if (modern && eq && (isEmptyText(n.l) || isEmptyText(n.r))) {
       const name = selfName(isEmptyText(n.l) ? n.r : n.l);
       const test = n.op === '=' ? 'empty()' : 'exists()';
+      if (name && ctx.typeOf(name)?.variable) return `(${go({ k: 'ref', name })}).${test}`;
       if (name && ctx.typeOf(name)) return inRepeat(name) ? null : `${answerPath(name)}.${test}`;
       const other = isEmptyText(n.l) ? n.r : n.l;
       const entries = entriesOf(other);
@@ -221,8 +227,10 @@ export function toFhirPath(ast, ctx) {
     return n.op === '!=' && modern ? `iif(${l} = ${r}, false, true)` : `(${l} ${BIN[n.op]} ${r})`;
   };
   const call = (n) => {
+    const floor = modern && !ctx.before && floorOf(n);
+    if (floor) return call(floor);
     const arg0 = n.args[0];
-    if (modern && n.name === 'if' && n.args.length === 3 && isEmptyText(n.args[1]) && isGuard(arg0, n.args[2], ctx.yesNo, ...(ctx.before ? [CARRIED_BEFORE] : [CARRY_EMPTY, neverEmpty]))) return go(n.args[2]);
+    if (modern && n.name === 'if' && n.args.length === 3 && isEmptyText(n.args[1]) && isGuard(arg0, n.args[2], ctx.yesNo, ...(ctx.before === 'last' ? [CARRY_LAST, neverEmpty] : ctx.before ? [CARRIED_BEFORE] : [CARRY_EMPTY, neverEmpty]))) return go(n.args[2]);
     if (ctx.yesNo && n.name === 'if' && n.args[1]?.v === 'yes' && n.args[2]?.v === 'no' && isBoolean(arg0)) return go(arg0);
     const q0 = arg0?.k === 'ref' ? ctx.typeOf(arg0.name) : undefined;
     // these read the answers of a question (or all rows of a repeat), not one value
@@ -297,7 +305,7 @@ export function toFhirPath(ast, ctx) {
       default:
         if (Object.hasOwn(STR2, n.name)) return a.length === 2 ? `(${a[0]}).${STR2[n.name]}(${a[1]})` : null;
         if (Object.hasOwn(MATH1, n.name)) return a.length === 1 ? `(${a[0]}).${MATH1[n.name]}` : null;
-        return null;
+        return ctx.functions && Object.hasOwn(ctx.functions, n.name) ? ctx.functions[n.name](a, n.args) : null;
     }
   };
   return ast ? go(modern ? unshift(ast) : ast) : null;

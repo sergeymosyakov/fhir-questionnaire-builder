@@ -1,15 +1,18 @@
 // ── FHIRPath → the expression tree: { k: 'ref' | 'str' | 'num' | 'neg' | 'call' | 'bin', … } ──
 // The function names of the tree are those of XPath; parse-xpath.js reads the same tree back from text.
-// ctx: { typeOf, repeatChain, variables: Map(name → type), questions(), own: the computed question }
+// ctx: { typeOf, repeatChain, variables: Map(name → type), questions(), own: the computed question,
+//        definitions?: Map(name → FHIRPath) of variables to be spelled out in place, blankCompares?: a comparison with a missing value may hold (see leaks() in truth.js),
+//        more?(node, read): the tree of what only one format has a function for, or null }
 import { questionOf, refusesRepeat } from './questions.js';
 import { isBoolean } from './to-fhirpath.js';
-import { ref, str, num, bin, call, EMPTY, VALUE, CODED, NUMBER_TYPES, bare, kids, nameOf, functionOf, step, literal, no } from './ast.js';
+import { ref, str, num, bin, call, EMPTY, VALUE, CODED, NUMBER_TYPES, bare, kids, nameOf, functionOf, step, literal, unquote, no } from './ast.js';
 import { FOLDS, YES, answersOf, answersAmong, questionsOf, scoredAnswers, narrow, weights, oneNumberOf } from './collections.js';
-import { shiftMonths, shiftDays } from './calendar.js';
+import { shiftMonths, shiftDays, daysBetween } from './calendar.js';
 import { TO_UPPER, TO_LOWER } from './case-map.js';
 import { total, needs, isTrue, guarded } from './truth.js';
 import { FHIR } from '../../urls/fhir.js';
 
+const MATH = { abs: 'abs', sqrt: 'sqrt', ceiling: 'ceiling', floor: 'floor', truncate: 'int', exp: 'exp', ln: 'log' };
 const OPS = { '+': '+', '-': '-', '*': '*', '/': 'div', mod: 'mod', '=': '=', '!=': '!=', '<': '<', '>': '>', '<=': '<=', '>=': '>=', and: 'and', or: 'or' };
 
 /** `$this.item.where(linkId='x').answer` inside `answer.select(…)` → 'x' */
@@ -85,6 +88,8 @@ function answerOf(node, ctx) {
 function read(node, ctx) {
   const n = bare(node);
   if (n?.type === 'ThisInvocation') return ctx.thisValue ?? no();
+  const more = ctx.more?.(n, (x) => read(x, ctx));
+  if (more) return more;
   const list = listOf(n, ctx);
   if (list) {
     if (list.length === 1) return list[0].when === YES ? list[0].value : call('if', list[0].when, list[0].value, EMPTY);
@@ -99,14 +104,14 @@ function read(node, ctx) {
   const two = () => kids(n).map((c) => read(c, ctx));
   switch (n?.type) {
     case 'NumberLiteral': return num(n.text);
-    case 'StringLiteral': return str(n.text.slice(1, -1).replace(/\\(.)/g, '$1'));
+    case 'StringLiteral': return str(unquote(n.text));
     case 'BooleanLiteral': return call(n.text);
     case 'NullLiteral': return EMPTY;
     case 'DateLiteral': return /^@\d{4}-\d{2}-\d{2}$/.test(n.text) ? call('date', str(n.text.slice(1))) : no();
     case 'PolarityExpression': return n.text === '-' ? { k: 'neg', e: read(kids(n)[0], ctx) } : read(kids(n)[0], ctx);
     case 'AdditiveExpression': {
       const value = (x) => read(x, ctx);
-      const shifted = shiftMonths(n, value, (x) => hasTime(x, ctx)) ?? shiftDays(n, value, (x) => isDate(x, ctx));
+      const shifted = shiftMonths(n, value, (x) => hasTime(x, ctx)) ?? shiftDays(n, value, (x) => isDate(x, ctx)) ?? daysBetween(n, value, (x) => isDate(x, ctx), ctx.parse);
       if (shifted) return shifted;
       const [l, r] = two();
       if (n.text === '&') return call('concat', asText(l, ctx), asText(r, ctx));
@@ -114,12 +119,17 @@ function read(node, ctx) {
       if (n.text === '+' && (textual(l, ctx) || textual(r, ctx))) return { ...call('concat', l, r), strict: true };
       return bin(OPS[n.text], l, r); }
     case 'MultiplicativeExpression': case 'InequalityExpression': case 'EqualityExpression': case 'AndExpression': case 'OrExpression': {
+      if (n.text === '~') { // `condition ~ true`, as the ODM import writes one: never empty
+        const [test, constant] = kids(n);
+        return literal(constant) === true ? total(isTrue(truth(read(test, ctx), ctx))) : no();
+      }
+      if (n.text === 'div') return call('int', bin('div', ...two()));
       if (!OPS[n.text]) no();
       let [l, r] = two();
       if (n.type === 'InequalityExpression' && !ordered(l, r, ctx)) no();
       [l, r] = [yesNo(l, r, ctx), yesNo(r, l, ctx)];
       if (n.text === 'and' || n.text === 'or') return bin(OPS[n.text], truth(l, ctx), truth(r, ctx));
-      return bin(OPS[n.text], l, r);
+      return ctx.blankCompares ? { ...bin(OPS[n.text], l, r), explicit: true } : bin(OPS[n.text], l, r);
     }
     case 'MembershipExpression': {
       const [item, list] = kids(n);
@@ -138,7 +148,12 @@ function read(node, ctx) {
   }
 }
 
-const variable = (name, ctx) => (ctx.variables?.has(name) ? ref(name) : no());
+function variable(name, ctx) {
+  if (ctx.variables?.has(name)) return ref(name);
+  const definition = ctx.definitions?.get(name);
+  if (!definition || ctx.within?.includes(name)) return no();
+  return read(ctx.parse(definition), { ...ctx, thisValue: undefined, self: undefined, within: [...(ctx.within ?? []), name] });
+}
 
 const typeOfRef = (a, ctx) => (a.k === 'ref' ? ctx.variables?.get(a.name) ?? ctx.typeOf(a.name)?.type : null);
 // XLSForm keeps a yes/no answer as 'yes' / 'no'
@@ -151,6 +166,7 @@ const isDate = (x, ctx) => typeOfRef(x, ctx) === 'date' || (x.k === 'call' && (x
 const hasTime = (x, ctx) => ['dateTime', 'time'].includes(typeOfRef(x, ctx)) || (x.k === 'call' && (x.name === 'now' || (x.name === 'if' && branches(x).some((a) => hasTime(a, ctx)))));
 // JavaRosa adds a time to a date inside a text in some time zones
 const dateText = (x) => ({ ...call('format-date', x, str('%Y-%m-%d')), strict: true });
+const datedText = (x, ctx) => x.k === 'call' && (x.name === 'format-date' || (x.name === 'string' && (isDate(x.args[0], ctx) || hasTime(x.args[0], ctx)))); // always 10 characters or more
 /** An operand of `&`, which reads a missing value as '': XPath alone would show NaN or a score of 0. */
 function asText(x, ctx) {
   if (x.k === 'call' && x.name === 'if' && !x.guard && !x.total && !x.present) return call('if', x.args[0], ...x.args.slice(1).map((a) => asText(a, ctx)));
@@ -196,6 +212,18 @@ const whole = (x, ctx) => typeOfRef(x, ctx) === 'integer' || (x.k === 'call' && 
   || (x.k === 'bin' && x.op !== 'div' && whole(x.l, ctx) && whole(x.r, ctx));
 const toInteger = (x, ctx) => (whole(x, ctx) ? call('int', x) : call('if', bin('=', call('int', x), x), call('int', x), EMPTY));
 
+// a text that is '' to XPath where the answer is missing: a question, or a part or the case of one
+const BLANK_TEXT = new Set(['string', 'substr', 'translate', 'format-date', 'trimmed', 'replace-text', 'last']);
+const blankText = (x, ctx) => (x.k === 'ref' && textual(x, ctx)) || (x.k === 'call' && BLANK_TEXT.has(x.name) && (blankText(x.args[0], ctx) || (x.name !== 'translate' && x.args[0].k === 'ref')))
+  || (x.k === 'call' && x.name === 'if' && x.args.slice(1).every((a) => a === EMPTY || blankText(a, ctx)));
+/** `(text).combine('').first()`: the text, or '' when there is none, as the import of XPath writes a text. */
+function textOr(node, ctx) {
+  const s = step(node);
+  if (s?.name !== 'combine' || s.args?.length !== 1 || literal(s.args[0]) !== '') return null;
+  const x = read(s.base, ctx);
+  return blankText(x, ctx) || x.total ? total({ ...x, textual: true }) : no();
+}
+
 /** `(list | literal).first()`: the first of the list, else the literal. */
 function firstOr(node, ctx) {
   const n = bare(node);
@@ -210,7 +238,7 @@ function firstOr(node, ctx) {
 function fn(base, { name, args }, ctx) {
   const rest = () => args.map((a) => read(a, ctx));
   if (base) {
-    if (name === 'first' && !args.length) { const x = firstOr(base, ctx); if (x) return x; }
+    if (name === 'first' && !args.length) { const x = textOr(base, ctx) ?? firstOr(base, ctx); if (x) return x; }
     const questions = questionsOf(base, ctx);
     if (questions && (name === 'count' || name === 'exists' || name === 'empty')) return FOLDS[name](questions.map((e) => ({ when: e.when, value: EMPTY })));
     const list = listOf(base, ctx);
@@ -225,7 +253,7 @@ function fn(base, { name, args }, ctx) {
   if (!base) {
     if (name === 'iif' && (args.length === 2 || args.length === 3)) {
       const [c, a, b] = rest();
-      return call('if', isTrue(truth(c, ctx)), truth(a, ctx), b ? truth(b, ctx) : EMPTY);
+      return call('if', total(isTrue(truth(c, ctx))), truth(a, ctx), b ? truth(b, ctx) : EMPTY);
     }
     if ((name === 'today' || name === 'now') && !args.length) return call(name);
     return no();
@@ -258,7 +286,7 @@ function fn(base, { name, args }, ctx) {
   }
   if (name === 'substring' && (args.length === 1 || args.length === 2)) {
     const [from, length] = args.map(literal);
-    return Number.isInteger(from) && (length === undefined || Number.isInteger(length)) ? call('substr', x, num(from), ...(length === undefined ? [] : [num(from + length)])) : no();
+    return Number.isInteger(from) && (args.length === 1 || Number.isInteger(length)) ? { ...call('substr', x, num(from), ...(length === undefined ? [] : [num(from + length)])), ...(from > 0 && !datedText(x, ctx) ? { mayEnd: true } : {}) } : no();
   }
   if ((name === 'upper' || name === 'lower') && !args.length) {
     if (!textual(x, ctx)) no();
@@ -272,6 +300,8 @@ function fn(base, { name, args }, ctx) {
     return total(name === 'exists' ? there : call('not', there));
   }
   if (name === 'round' && args.length <= 1) return call('round', x, ...(args.length ? rest() : [num(0)]));
+  if (Object.hasOwn(MATH, name) && !args.length) return textual(x, ctx) ? no() : call(MATH[name], x);
+  if (name === 'log' && args.length === 1) return literal(args[0]) === 10 && !textual(x, ctx) ? call('log10', x) : no();
   if (name === 'power' && args.length === 1) return call('pow', x, ...rest());
   if (name === 'toString' && !args.length) return isDate(x, ctx) ? dateText(x) : call('string', x);
   if (name === 'toInteger' && !args.length) return toInteger(x, ctx);
@@ -286,7 +316,8 @@ const logical = (x) => isBoolean(x) || (x.k === 'call' && x.name === 'if' && x.a
 
 /** { tree, boolean (it yields true or false), textual }; throws Refused for what the tree cannot say. */
 export function treeFromFhirPath(expression, fp, ctx) {
-  const tree = read(fp.parse(expression.replace(/^\s*item\./, '%resource.item.')), ctx); // a form variable may start at the response
+  const parse = (text) => fp.parse(text.replace(/^\s*item\./, '%resource.item.')); // a form variable may start at the response
+  const tree = read(parse(expression), { ...ctx, parse });
   return { tree, boolean: logical(tree), textual: textual(tree, ctx) };
 }
 

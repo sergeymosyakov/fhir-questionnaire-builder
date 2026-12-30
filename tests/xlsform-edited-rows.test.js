@@ -6,7 +6,7 @@ import { toSheets } from '../js/fhir/converters/xlsform/from-fhir.js';
 import { toFHIR } from '../js/fhir/converters/xlsform/to-fhir.js';
 import { parseXlsform } from '../js/fhir/converters/xlsform/parse.js';
 import { writeWorkbook } from '../js/fhir/converters/xlsform/xlsx.js';
-import { inputVariables, inputExpression } from '../js/fhir/converters/xlsform/inputs.js';
+import { inputVariables, inputExpression } from '../js/fhir/converters/formula/inputs.js';
 import { XLSFormCompatValidator } from '../js/fhir/validators/xlsform-compat.js';
 import { FHIR } from '../js/fhir/urls/fhir.js';
 

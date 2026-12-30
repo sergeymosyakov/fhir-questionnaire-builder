@@ -65,7 +65,7 @@ function parseClause(clause) {
   }
 
   // [field(3)] addresses one checkbox option: only "ticked" has an enableWhen equivalent
-  const box = variable.match(/^(\w+)\((-?[\w.]+)\)$/);
+  const box = variable.match(/^(\w+)\(([^()[\]]+)\)$/);
   if (box) {
     const ticked = (operator === '=' && String(value) === '1') || (operator === '!=' && String(value) === '0');
     return ticked ? { question: box[1], operator: '=', value: box[2], isString: true } : null;

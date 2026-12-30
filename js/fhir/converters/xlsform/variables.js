@@ -2,7 +2,8 @@
 import { FHIR } from '../../urls/fhir.js';
 import { formulaFromFhirPath } from './formula.js';
 import { KEPT, keptText } from './kept.js';
-import { inputVariables, inputType, EXTERNAL } from './inputs.js';
+import { inputVariables } from '../formula/inputs.js';
+import { inputType, EXTERNAL } from './inputs.js';
 
 export const VARIABLE_COLUMN = 'fhir_variable';
 

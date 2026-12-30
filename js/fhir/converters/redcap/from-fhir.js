@@ -12,8 +12,13 @@
 //   - Groups nested deeper than 2 levels → flattened with a warning comment in fieldLabel
 
 import { enableWhenToBranching, branchingToEnableWhen, typeConditions } from './branching-logic.js';
-import { writeAnnotation, isHelp, APPLIED_EXT } from './action-tags.js';
-import { transpileCalc, legacyTranspileCalc, canTranspile } from './calc-transpiler.js';
+import { writeAnnotation, tagsOf, isHelp, isHiddenExt, calcTag, scanTags, appliedOf, TYPE_TAG, VALUE_TAG, VARIABLE_TAG } from './action-tags.js';
+import { canTranspile } from './calc-transpiler.js';
+import { conditionToFhirPath, formulasOf } from './parse-logic.js';
+import { conditionFromFhirPath, calculationFromFhirPath } from './logic.js';
+import { conditionsOf, expressionOf } from './shared-conditions.js';
+import { listQuestions } from '../formula/questions.js';
+import { inputVariables } from '../formula/inputs.js';
 import { FHIR } from '../../urls/fhir.js';
 import { APP_URL } from '../../urls/app.js';
 import { textValidationToFhirType, validationForFhirType } from './validation-types.js';
@@ -93,9 +98,6 @@ function fhirTypeToRedcap(item) {
   if (ctrlCode === 'drop-down') return 'dropdown';
   if (ctrlCode === 'slider')    return 'slider';
 
-  // Check calc expression
-  if (getExt(item.extension, CALC_EXPR)) return 'calc';
-
   switch (item.type) {
     case 'string':     return 'text';
     case 'text':       return 'notes';
@@ -126,14 +128,18 @@ function choicesToRedcap(answerOption) {
   return answerOption.map(choiceOf).filter(Boolean).map((c) => `${c.code}, ${c.label.replace(/\|/g, '/')}`).join(' | ');
 }
 
+const SEPARATORS = /[,|]/;
+const IN_BOX = /[,|()[\]]/; // [field(code)] of a checkbox
+/** Has a code to be written another way? */
+export const isRewritten = (code, boxed) => (boxed ? IN_BOX : SEPARATORS).test(code);
 // code → the code as written: REDCap's separators replaced, and no two options on one code
-function writtenCodes(answerOption) {
+function writtenCodes(answerOption, boxed) {
   const codes = (answerOption || []).map(choiceOf).filter(Boolean).map((c) => c.code);
-  const used = new Set(codes.filter((c) => !/[,|]/.test(c)));
+  const used = new Set(codes.filter((c) => !isRewritten(c, boxed)));
   const out = new Map();
   for (const code of codes) {
-    if (!/[,|]/.test(code)) continue;
-    const base = code.replace(/[,|]/g, '_');
+    if (!isRewritten(code, boxed)) continue;
+    const base = code.replace(new RegExp(boxed ? IN_BOX : SEPARATORS, 'g'), '_');
     let next = base;
     for (let n = 2; used.has(next); n++) next = `${base}_${n}`;
     used.add(next);
@@ -189,16 +195,66 @@ export function variableNamesOf(items) {
   return names;
 }
 
+const INITIAL = { boolean: (v) => ({ valueBoolean: v === 'yes' }), decimal: (v) => ({ valueDecimal: Number(v) }), date: (v) => ({ valueDate: v }), string: (v) => ({ valueString: v }) };
+/** The variables a person has to give, as questions of a form of their own; it is the last one, since the first field of a dictionary names the record. */
+function variablesForm(questJson, items) {
+  const ids = new Set();
+  const walk = (list) => { for (const it of list || []) { ids.add(it.linkId); walk(it.item); } };
+  walk(items);
+  const described = (name) => questJson.extension?.find((e) => e?.url === FHIR.variable && e.valueExpression?.name === name)?.valueExpression.description;
+  const fields = inputVariables(questJson, (name) => ids.has(name)).map((v) => {
+    const field = { linkId: v.name, text: described(v.name) || v.name, type: v.kind, ...(v.value === '' ? {} : { initial: [INITIAL[v.kind](v.value)] }) };
+    const encoded = tagsOf(field, false).unwritten.length || (v.kind === 'string' && v.value === '' && v.source !== undefined && v.source.trim() !== '{}');
+    if (encoded) delete field.initial;
+    const annotation = `@${v.source === undefined ? VARIABLE_TAG.named : VARIABLE_TAG.declared}="${v.name}"${encoded ? ` @${VALUE_TAG}="${encodeURIComponent(v.value)}"` : ''}`;
+    return { ...field, extension: [{ url: RC + 'annotation', valueString: annotation }] };
+  });
+  return fields.length ? [{ linkId: '__variables__', text: 'Variables', type: 'group', item: fields }] : [];
+}
+
 /** What branching logic and formulas need to know about the other questions. */
-export function contextOf(items) {
+export function contextOf(questJson) {
+  const questions = questJson.item || [];
+  const variables = variablesForm(questJson, questions);
+  const inputs = variables.flatMap((form) => form.item);
+  const items = [...questions, ...variables];
   const byId = new Map();
   const codes = new Map();
-  const walk = (list) => { for (const it of list || []) { byId.set(it.linkId, it); codes.set(it.linkId, writtenCodes(it.answerOption)); walk(it.item); } };
-  walk(items);
+  const types = new Map();
+  const inDictionary = (list) => (list || []).some((it) => it.extension?.some((e) => e?.url?.startsWith(RC)) || inDictionary(it.item));
+  const piping = inDictionary(questions); // only a form that came from REDCap pipes [name] into its texts; elsewhere brackets are just text
+  // a repeating group becomes one set of fields, so every question is read as one
+  const walk = (list, parents) => {
+    for (const it of list || []) {
+      byId.set(it.linkId, it);
+      const boxed = fhirTypeToRedcap(it) === 'checkbox';
+      codes.set(it.linkId, writtenCodes(it.answerOption, boxed && !piping)); // imported logic that could not be read names the codes as they were
+      types.set(it.linkId, { type: it.type, repeats: boxed, inRepeat: false, chain: [], parents, codes: (it.answerOption || []).map(choiceOf).filter(Boolean).map((c) => c.code), format: fhirTypeToValidation(it) === 'date_ymd' ? 'ymd' : 'other', textOptions: !!it.answerOption?.length && it.answerOption.every((o) => o.valueString !== undefined) });
+      walk(it.item, [...parents, it.linkId]);
+    }
+  };
+  walk(items, []);
+  for (const v of inputs) types.get(v.linkId).variable = v.linkId;
   const names = variableNamesOf(items);
-  // only a form that came from REDCap pipes [name] into its texts; elsewhere brackets are just text
-  const piping = [...byId.values()].some((it) => it.extension?.some((e) => e?.url?.startsWith(RC)));
-  return { byId, names, codes, piping, checkboxIds: checkboxIdsOf(items), nameOf: (id) => names.get(id) ?? id, codeOf: (id, code) => codes.get(id)?.get(code) ?? code, typeOf: (id) => byId.get(id)?.type };
+  const ctx = {
+    items, byId, names, codes, piping, checkboxIds: checkboxIdsOf(items),
+    nameOf: (id) => names.get(id) ?? id,
+    codeOf: (id, code) => codes.get(id)?.get(code) ?? code,
+    typeOf: (id) => types.get(id),
+    fieldOf: (name) => types.get(inputs.find((v) => names.get(v.linkId) === name)?.linkId ?? name), // of stored REDCap text, which names a variable by its field
+    repeatChain: [],
+    questions: () => listQuestions(questions).map((q) => ({ ...q, repeats: types.get(q.linkId).repeats })),
+    variables: new Map(inputs.map((v) => [v.linkId, v.type])),
+    definitions: new Map((questJson.extension || []).filter((e) => e?.url === FHIR.variable && (e.valueExpression?.language ?? 'text/fhirpath') === 'text/fhirpath').map((e) => [e.valueExpression?.name, e.valueExpression?.expression])),
+  };
+  const said = new Map(); // a group's condition is asked for by each of its fields
+  ctx.condition = (expression, own) => {
+    const key = `${own}\n${expression}`;
+    if (!said.has(key)) said.set(key, conditionFromFhirPath(expression, ctx, own));
+    return said.get(key);
+  };
+  ctx.calculation = (expression, type, own) => calculationFromFhirPath(expression, type, ctx, own);
+  return ctx;
 }
 
 /** Get numeric extension value (minValue / maxValue). */
@@ -221,11 +277,41 @@ export function checkboxIdsOf(items, out = new Set()) {
 export const unwritableCondition = (item) => !!item.enableWhen?.some((w) => w.operator !== 'exists'
   && ['answerDecimal', 'answerInteger', 'answerBoolean', 'answerCoding', 'answerString', 'answerDate', 'answerDateTime', 'answerTime'].every((k) => w[k] === undefined));
 
-/** Branching logic of an item: the imported text while enableWhen still says it, else what enableWhen says now. */
-export function branchingOf(item, { byId, checkboxIds, nameOf, codeOf }) {
+/** The show-when expression of an item as branching logic: the imported text while that still says it. */
+function expressionText(item, ctx, own = item.linkId) {
+  const expression = expressionOf(item);
+  const stored = rcExt(item.extension, 'branching-logic');
+  return stored && conditionToFhirPath(stored, ctx.fieldOf) === expression ? stored : ctx.condition(expression, own);
+}
+
+/** The item without a condition that branching logic cannot say. */
+function sayable(item, ctx) {
+  const rules = item.enableWhen?.length && !unwritableCondition(item); // a part left out would change the meaning: nothing is written
+  const expression = expressionOf(item);
+  const lost = expression && expressionText(item, ctx) === null;
+  return { ...item, enableWhen: rules ? item.enableWhen : undefined, ...(lost ? { extension: item.extension.filter((e) => e?.url !== FHIR.enableWhenExpression) } : {}) };
+}
+
+/** Which conditions of an item or group, or of the groups `above` for this field, are lost, in words. */
+export function lostConditions(item, ctx, above = []) {
+  const now = sayable(item, ctx);
+  const ofGroups = item.type === 'group' ? [] : above.map((g) => sayable(g, ctx)).filter((g) => expressionOf(g) && expressionText(g, ctx, item.linkId) === null);
+  return [
+    unwritableCondition(item) && 'the current show-when condition (it compares a quantity or a reference)',
+    expressionOf(item) && !expressionOf(now) && `the show-when expression, which branching logic cannot say: ${expressionOf(item)}`,
+    ...ofGroups.map((g) => `the show-when expression of "${g.text || g.linkId}", which reads this question itself: ${expressionOf(g)}`),
+  ].filter(Boolean);
+}
+
+/** Branching logic of an item in the groups `above`: the imported text while the conditions still say it, else what they say now. */
+export function branchingOf(item, ctx, above = []) {
+  const { byId, checkboxIds, nameOf, codeOf } = ctx;
   const stored = rcExt(item.extension, 'branching-logic') || '';
-  const writable = item.enableWhen?.length && !unwritableCondition(item); // a part left out would change the meaning: nothing is written
-  const now = writable ? enableWhenToBranching(item.enableWhen, item.enableBehavior || 'all', checkboxIds, nameOf, codeOf) : '';
+  const groups = above.map((g) => sayable(g, ctx));
+  const parts = conditionsOf(sayable(item, ctx), groups);
+  const textsOf = (list) => list.map((p) => (p.expression ? expressionText(p.of, ctx, item.linkId) : enableWhenToBranching(p.enableWhen, p.enableBehavior || 'all', checkboxIds, nameOf, codeOf)));
+  const join = (texts) => (texts.length > 1 ? texts.map((t) => `(${t})`).join(' and ') : texts[0] ?? '');
+  const now = join(textsOf(parts).filter((t) => t !== null));
   if (!stored) return { text: now, replaced: false };
   // an earlier version turned a comparison of two fields into a comparison with the text "[field]"
   if (item.enableWhen?.some((w) => String(w.answerCoding?.code).startsWith('['))) {
@@ -233,28 +319,60 @@ export function branchingOf(item, { byId, checkboxIds, nameOf, codeOf }) {
     const restored = now.replace(/(['"])((?:\[[\w()-]+\])+)\1/g, '$2'); // [event][field] too
     return { text: bare(restored) === bare(stored) ? stored : restored, replaced: false };
   }
+  if (parts.length === 1 && parts[0].expression && conditionToFhirPath(stored, ctx.fieldOf) === parts[0].expression) return { text: stored, replaced: false };
   const was = branchingToEnableWhen(stored);
   const typed = was && typeConditions(was.enableWhen, byId);
-  if (!was || (rcExt(item.extension, 'branching-kept') && !item.enableWhen?.length)) return { text: now || stored, replaced: !!now }; // never applied: kept until conditions are made in the builder
-  if (unwritableCondition(item)) return { text: '', replaced: false };
+  const never = (!was && !appliedOf(item).has('LOGIC')) || rcExt(item.extension, 'branching-kept');
+  if (never && !(was && item.enableWhen?.length)) { // never applied: kept until conditions are made for the question in the builder
+    const own = !!item.enableWhen?.length || !!expressionOf(item);
+    return own ? { text: now || stored, replaced: !!now } : { text: join([...textsOf(conditionsOf({}, groups)).filter((t) => t !== null), stored]), replaced: false };
+  }
+  if (!was || unwritableCondition(item)) return { text: now, replaced: false };
   // what the stored text said, addressing the options it addressed: a question that changed between radio and checkbox no longer matches
-  const boxes = new Set([...stored.matchAll(/\[(\w+)\(\w+\)\]/g)].map((m) => m[1]));
+  const boxes = new Set([...stored.matchAll(/\[(\w+)\([^()[\]]+\)\]/g)].map((m) => m[1]));
   const unquoted = (t) => t.replace(/(['"])([\w.-]*)\1/g, '$2');
   const then = [typed, was.enableWhen].filter(Boolean).map((ew) => unquoted(enableWhenToBranching(ew, was.enableBehavior, boxes, nameOf, codeOf)));
   return { text: then.includes(unquoted(now)) ? stored : now, replaced: false };
 }
 
-/** Calculation of an item: { text, fhirpath } - the imported formula while unchanged, else the FHIRPath of the builder; null when none. */
-export function calcOf(item, { typeOf = () => undefined } = {}) {
-  const stored = rcExt(item.extension, 'calc-expression');
+// an imported formula that was never calculated here; without a note, one that earlier versions could not read either
+const neverCalculated = (applied, formula) => applied.has('CALC-KEPT') || (!applied.has('CALC') && !canTranspile(formula));
+
+/** Calculation of an item: the imported formula while unchanged, else what the builder's says in REDCap; null when none.
+ *  { field: 'calc', text } | { field: 'text' | 'notes', tag: '@CALCTEXT(…)' } | { kept: true, tag } of a tag that does nothing here | { lost: the FHIRPath REDCap cannot say }
+ *  replaced: the imported formula it takes the place of, which was never calculated here; dropped: one that no field can hold any more */
+export function calcOf(item, ctx) {
   const now = getExt(item.extension, CALC_EXPR)?.valueExpression?.expression;
-  if (stored !== undefined) {
-    // a formula that never became FHIRPath goes with its question only while that is still the number it was imported as
-    const same = !!now && [legacyTranspileCalc(stored), transpileCalc(stored), transpileCalc(stored, typeOf)].includes(now);
-    const unchanged = canTranspile(stored) ? same : (!now || same) && item.type === 'decimal';
-    if (unchanged) return { text: stored, fhirpath: false };
+  const stored = rcExt(item.extension, 'calc-expression');
+  const annotation = rcExt(item.extension, 'annotation');
+  const tag = stored === undefined ? calcTag(annotation) : undefined;
+  const applied = appliedOf(item);
+  const written = tag && annotation.slice(tag.start, tag.stop);
+  const beside = stored !== undefined && calcTag(annotation); // on a calc field it does nothing, but it stays
+  const calcOfField = (text) => ({ field: 'calc', text, ...(beside ? { tag: annotation.slice(beside.start, beside.stop) } : {}) });
+  const never = stored !== undefined ? neverCalculated(applied, stored) : !!tag && !applied.has('CALC');
+  const oneLine = scanTags(annotation).some((t) => t.name === TYPE_TAG);
+  const field = item.type === 'text' && tag && !oneLine ? 'notes' : 'text';
+  if (!now) {
+    if (!never) return null;
+    if (tag) return { kept: true, tag: written };
+    return item.type === 'decimal' ? calcOfField(stored) : { kept: true, dropped: stored };
   }
-  return now ? { text: now, fhirpath: true } : null;
+  if (stored !== undefined && formulasOf(stored, undefined, ctx.fieldOf, item.type).includes(now)) return calcOfField(stored);
+  if (tag && formulasOf(tag.args, tag.name, ctx.fieldOf).includes(now)) return { field, tag: written };
+  const made = ctx.calculation(now, item.type, item.linkId);
+  const replaced = never ? { replaced: stored ?? written } : {};
+  if (!made) return { lost: now, ...replaced };
+  return { ...(made.calc ? calcOfField(made.calc) : { field, tag: made.tag }), ...replaced };
+}
+
+/** What the action tags have to know of a calculation: false, true, or the type of the field that holds it. */
+export const calcField = (calc) => (calc && !calc.kept ? calc.field ?? true : false);
+
+/** The item with what its groups say for their fields: hidden, read-only. */
+export function withGroupFlags(item, above) {
+  const hidden = above.flatMap((g) => g.extension ?? []).find(isHiddenExt);
+  return { ...item, ...(above.some((g) => g.type === 'group' && g.readOnly) ? { readOnly: true } : {}), ...(hidden ? { extension: [...(item.extension ?? []), hidden] } : {}) };
 }
 
 /**
@@ -265,8 +383,9 @@ export function calcOf(item, { typeOf = () => undefined } = {}) {
  * @param {string} sectionHdr  Current section header.
  * @param {Array}  out         Accumulator.
  * @param {number} depth       Nesting depth (0 = root call).
+ * @param {Array}  above       The groups and questions these items lie in.
  */
-function flattenItems(items, formName, sectionHdr, out, ctx, depth = 0) {
+function flattenItems(items, formName, sectionHdr, out, ctx, depth = 0, above = []) {
   let hdr = sectionHdr; // REDCap puts a section header on the first field of the section only
   for (const item of items || []) {
     if (item.type === 'group') {
@@ -278,14 +397,14 @@ function flattenItems(items, formName, sectionHdr, out, ctx, depth = 0) {
       const rcSectionHdr = rcExt(item.extension, 'section-header') ? item.text || rcExt(item.extension, 'section-header') : '';
 
       if (depth === 0) {
-        flattenItems(item.item, rcFormName, '', out, ctx, depth + 1);
+        flattenItems(item.item, rcFormName, '', out, ctx, depth + 1, [...above, item]);
       } else if (depth === 1) {
         const newSection = rcSectionHdr || (rcFormName !== formName ? item.text : '');
-        flattenItems(item.item, formName, newSection, out, ctx, depth + 1);
+        flattenItems(item.item, formName, newSection, out, ctx, depth + 1, [...above, item]);
       } else {
         // Deep nesting — flatten without creating a new form/section
         const before = out.length;
-        flattenItems(item.item, formName, hdr, out, ctx, depth + 1);
+        flattenItems(item.item, formName, hdr, out, ctx, depth + 1, [...above, item]);
         if (out.length > before) hdr = '';
       }
       continue;
@@ -296,17 +415,17 @@ function flattenItems(items, formName, sectionHdr, out, ctx, depth = 0) {
 
     // ── Field type, choices / formula ──────────────────────────────────────
     let fieldType = fhirTypeToRedcap(item);
-    if (calc) fieldType = 'calc';
+    if (calc?.field) fieldType = calc.field;
     else if (sqlQuery !== undefined && item.type === 'choice' && !item.answerOption?.length) fieldType = 'sql';
     const sliderLabels = rcExt(item.extension, 'slider-labels');
     let choices;
-    if (calc) choices = calc.text;
+    if (calc?.field) choices = calc.text ?? '';
     else if (fieldType === 'sql') choices = sqlQuery;
     else if (fieldType === 'slider' && sliderLabels !== undefined) choices = sliderLabels;
     else choices = choicesToRedcap(recoded(item, ctx).answerOption);
 
     // ── Branching logic ────────────────────────────────────────────────────
-    const branchingLogic = branchingOf(item, ctx).text;
+    const branchingLogic = branchingOf(item, ctx, above).text;
 
     // ── Text validation ────────────────────────────────────────────────────
     // From the type even with REDCap extensions; text rows only (slider: "show number", calc: unused)
@@ -315,13 +434,13 @@ function flattenItems(items, formName, sectionHdr, out, ctx, depth = 0) {
     const validationMax  = numExt(item.extension, MAX_VAL);
 
     // ── Other RC fields ────────────────────────────────────────────────────
-    const annotation   = writeAnnotation(rcExt(item.extension, 'annotation'), recoded(item, ctx), !!calc);
+    const annotation   = writeAnnotation(rcExt(item.extension, 'annotation'), withGroupFlags(recoded(item, ctx), above), calcField(calc), calc?.tag);
     const matrixGroup  = rcExt(item.extension, 'matrix-group')      ?? '';
     const alignment    = rcExt(item.extension, 'alignment')         ?? '';
     const identFlag    = rcExt(item.extension, 'identifier')        ?? false;
     // the help text is the field note; one removed in the builder does not come back from the import
     const help         = item.type === 'display' ? undefined : item.item?.find(isHelp);
-    const noteApplied  = (item.extension?.find((e) => e?.url === APPLIED_EXT)?.valueString || '').split(',').includes('NOTE');
+    const noteApplied  = appliedOf(item).has('NOTE');
     const fieldNote    = help ? help.text || '' : noteApplied ? '' : rcExt(item.extension, 'field-note') ?? '';
     const qNum         = rcExt(item.extension, 'question-number')   ?? '';
     const matrixRanking = rcExt(item.extension, 'matrix-ranking')   ?? false;
@@ -348,12 +467,12 @@ function flattenItems(items, formName, sectionHdr, out, ctx, depth = 0) {
     };
     const piped = ['Branching Logic (Show field only if...)', 'Field Annotation'];
     if (ctx.piping) piped.push('Section Header', 'Field Label', 'Field Note');
-    if (ctx.piping && !calc?.fhirpath) piped.push('Choices, Calculations, OR Slider Labels');
+    if (ctx.piping) piped.push('Choices, Calculations, OR Slider Labels');
     for (const column of piped) row[column] = renameRefs(row[column] ?? '', ctx.nameOf);
     out.push(row);
     hdr = '';
     const nested = (item.item || []).filter((c) => c !== help);
-    if (nested.length) flattenItems(nested, formName, '', out, ctx, depth + 1);
+    if (nested.length) flattenItems(nested, formName, '', out, ctx, depth + 1, [...above, item]);
   }
 }
 
@@ -365,7 +484,8 @@ function flattenItems(items, formName, sectionHdr, out, ctx, depth = 0) {
  */
 export function fromFHIR(questJson) {
   const rows = [];
-  flattenItems(questJson.item || [], 'my_form', '', rows, contextOf(questJson.item));
+  const ctx = contextOf(questJson);
+  flattenItems(ctx.items, 'my_form', '', rows, ctx);
 
   const lines = [HEADERS.map(csvCell).join(',')];
   for (const row of rows) lines.push(rowToLine(row));

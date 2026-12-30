@@ -33,6 +33,7 @@ import path from 'path';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'url';
 import { clickAddRootGroup } from './helpers/builder.js';
+import { commitInput } from './helpers/preview.js';
 import { parseCSV } from '../../js/fhir/converters/redcap/parse-csv.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -287,7 +288,7 @@ test.describe('REDCap import report', () => {
   test('reads a Windows-1252 file and names the logic it cannot apply', async ({ page }, testInfo) => {
     const file = testInfo.outputPath('windows-1252.csv');
     const head = 'Variable / Field Name,Form Name,Field Type,Field Label,Branching Logic (Show field only if...)';
-    writeFileSync(file, Buffer.from(`${head}\na,f,text,Température,\nb,f,text,Second,[a] = [c]\n`, 'latin1'));
+    writeFileSync(file, Buffer.from(`${head}\na,f,text,Température,\nb,f,text,Second,[a] = [record-name]\n`, 'latin1'));
     await freshStart(page);
     await loadREDCapCSV(page, file);
     const report = page.getByTestId('validateModalBody');
@@ -295,5 +296,45 @@ test.describe('REDCap import report', () => {
     await expect(report).toContainText('cannot be converted');
     await page.getByTestId('validateModalClose').click();
     await expect(page.locator('#lform')).toContainText('Température');
+  });
+});
+
+test.describe('REDCap logic', () => {
+  const HEAD = 'Variable / Field Name,Form Name,Field Type,Field Label,"Choices, Calculations, OR Slider Labels",Text Validation Type OR Show Slider Number,Branching Logic (Show field only if...),Field Annotation';
+
+  test('mixed AND/OR logic and @CALCTEXT work in the form', async ({ page }, testInfo) => {
+    const file = testInfo.outputPath('logic.csv');
+    writeFileSync(file, [HEAD, 'a,f,text,First,,integer,,', 'b,f,text,Second,,integer,,', `c,f,text,Shown,,,"[a] > 5 and ([b] = 1 or [b] = 2)",`, `d,f,text,Band,,,,"@CALCTEXT(if([a] > 5, 'high', 'low'))"`].join('\n'));
+    await freshStart(page);
+    await loadREDCapCSV(page, file);
+    const field = (id) => page.locator(`#lform [data-preview-id="${id}"]`);
+    await field('a').locator('input').fill('9');
+    await commitInput(page);
+    await expect(field('d')).toContainText('high');
+    await expect(field('c').locator('textarea')).toHaveCount(0);
+    await field('b').locator('input').fill('2');
+    await commitInput(page);
+    await expect(field('c').locator('textarea')).toBeEnabled();
+  });
+
+  test('a condition and a calculation of the builder are written in REDCap logic', async ({ page }, testInfo) => {
+    const answer = (id) => `%resource.repeat(item).where(linkId='${id}').answer.value`;
+    const formula = (url, expression) => [{ url: `http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-${url}`, valueExpression: { language: 'text/fhirpath', expression } }];
+    const file = testInfo.outputPath('logic.json');
+    writeFileSync(file, JSON.stringify({ resourceType: 'Questionnaire', status: 'draft', item: [
+      { linkId: 'a', text: 'First', type: 'integer' }, { linkId: 'b', text: 'Second', type: 'integer' },
+      { linkId: 'c', text: 'Sum', type: 'integer', readOnly: true, extension: formula('calculatedExpression', `${answer('a')} + ${answer('b')}`) },
+      { linkId: 'd', text: 'Shown', type: 'string', extension: formula('enableWhenExpression', `${answer('a')} > ${answer('b')}`) },
+    ] }));
+    await freshStart(page);
+    await loadFHIRJSON(page, file);
+    await expect(page.locator('[data-node-id]').first()).toBeVisible({ timeout: 15_000 });
+    await openDropdownItem(page, 'export-btn', 'export-quest-item');
+    await pickCustomSelect(page, 'save-format-select', 'redcap');
+    await page.getByTestId('saveFormatModalApply').click();
+    const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('prompt-save').click()]);
+    const rows = Object.fromEntries(parseCSV(readFileSync(await download.path(), 'utf8')).map((r) => [r.variable, r]));
+    expect([rows.c.fieldType, rows.c.choices]).toEqual(['calc', "if([a] = '' or [b] = '', '', [a] + [b])"]);
+    expect(rows.d.branchingLogic).toBe("[a] <> '' and [b] <> '' and [a] > [b]");
   });
 });

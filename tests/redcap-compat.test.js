@@ -94,16 +94,16 @@ describe('REDCapCompatValidator', () => {
     expect(issues).toContainEqual(expect.objectContaining({ nodeId: 'q1', severity: 'warning' }));
   });
 
-  it('warns on enableWhenExpression (FHIRPath branching)', async () => {
+  it('names a show-when expression that branching logic cannot say', async () => {
     const q = makeQ([
       group('f', 'F', [
         item('q2', 'Q2', 'string', {
-          extension: [{ url: FHIR.enableWhenExpression, valueExpression: { language: 'text/fhirpath', expression: "%resource.item.where(linkId='q1').answer.value = true" } }],
+          extension: [{ url: FHIR.enableWhenExpression, valueExpression: { language: 'text/fhirpath', expression: '%patient.active' } }],
         }),
       ]),
     ]);
     const issues = await validator._run(q, [], {});
-    expect(issues).toContainEqual(expect.objectContaining({ nodeId: 'q2', message: expect.stringContaining('FHIRPath') }));
+    expect(issues).toContainEqual(expect.objectContaining({ nodeId: 'q2', message: expect.stringContaining('%patient.active') }));
   });
 
   it('warns on answerExpression extension', async () => {

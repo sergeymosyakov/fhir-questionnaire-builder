@@ -35,8 +35,10 @@
 //   sql         → choice  (stored as redcap/sql-query; options empty)
 
 import { branchingToEnableWhen, typeConditions } from './branching-logic.js';
-import { applyTags } from './action-tags.js';
-import { transpileCalc, canTranspile } from './calc-transpiler.js';
+import { applyTags, calcTag, scanTags, TYPE_TAG, VALUE_TAG, VARIABLE_TAG } from './action-tags.js';
+import { formulaOf, conditionToFhirPath, holdsType } from './parse-logic.js';
+import { inputExpression } from '../formula/inputs.js';
+import { liftShared } from './shared-conditions.js';
 import { FHIR } from '../../urls/fhir.js';
 import { APP_URL } from '../../urls/app.js';
 import { textValidationToFhirType, validationForFhirType, TEXT_VALIDATION_EXT } from './validation-types.js';
@@ -77,7 +79,7 @@ function parseChoices(choices) {
 }
 
 /** Build a FHIR item from a single REDCap row. */
-function buildItem(row, typeOf) {
+function buildItem(row) {
   const extensions = [];
 
   // ── Determine FHIR type ──────────────────────────────────────────────────
@@ -129,20 +131,7 @@ function buildItem(row, typeOf) {
       fhirType = 'decimal';
       // Always store original formula for lossless round-trip
       if (row.choices.trim()) {
-        extensions.push(ext(RC + 'calc-expression', 'String', row.choices));
-        // Attempt to transpile REDCap formula to FHIRPath
-        if (canTranspile(row.choices)) {
-          const fhirpath = transpileCalc(row.choices, typeOf);
-          if (fhirpath) {
-            extensions.push({
-              url: CALC_EXPR_URL,
-              valueExpression: {
-                language: 'text/fhirpath',
-                expression: fhirpath,
-              },
-            });
-          }
-        }
+        extensions.push(ext(RC + 'calc-expression', 'String', row.choices)); // what it calculates here is added by applyLogic
       }
       break;
     }
@@ -228,19 +217,99 @@ function buildItem(row, typeOf) {
   return item;
 }
 
-// branching logic as enableWhen once every question has its type; what cannot be applied is reported (the text stays for export)
-function applyLogic(rows, byId, issues) {
+/** What earlier versions only kept is noted as applied: without it, a formula or condition that is gone was never there. */
+function mark(item, what) {
+  const noted = item.extension.find((e) => e.url === RC + 'applied');
+  if (noted) noted.valueString += `,${what}`; else item.extension.push(ext(RC + 'applied', 'String', what));
+}
+
+const TAGGED = new Set(['text', 'notes']); // the fields that @CALCTEXT and @CALCDATE calculate
+const expression = (url, text) => ({ url, valueExpression: { language: 'text/fhirpath', expression: text } });
+
+// formulas, and branching logic as enableWhen or as an expression, once every question has its type; what cannot be applied is reported (the text stays for export)
+function applyLogic(rows, byId, issues, variables) {
+  const typeOf = (name) => variables.get(name) ?? byId.get(name);
   const warn = (nodeId, message) => issues.push({ severity: 'warning', nodeId, message });
+  const formulas = new Map(rows.map((row) => {
+    const tag = calcTag(row.annotation);
+    const text = row.fieldType === 'calc' ? row.choices : TAGGED.has(row.fieldType) ? tag?.args : '';
+    return [row, { tag, text, type: scanTags(row.annotation).find((t) => t.name === TYPE_TAG)?.value }];
+  }));
+  // whole and yes/no results first, since other formulas and conditions read them; a formula rewritten in REDCap may hold any number
+  const typed = rows.filter((row) => row.fieldType === 'calc' && ['integer', 'boolean'].includes(formulas.get(row).type));
+  for (const row of typed) byId.get(row.variable).type = formulas.get(row).type;
+  for (let wrong = typed; wrong.length;) {
+    wrong = typed.filter((row) => byId.get(row.variable).type !== 'decimal' && !holdsType(formulas.get(row).text, formulas.get(row).type, typeOf));
+    for (const row of wrong) byId.get(row.variable).type = 'decimal';
+  }
   for (const row of rows) {
     const item = byId.get(row.variable);
-    if (row.fieldType === 'calc' && row.choices.trim() && !canTranspile(row.choices)) warn(row.variable, `"${row.variable}": the formula "${row.choices}" cannot be converted, so nothing is calculated. It is kept for REDCap export.`);
+    const { tag: written, text: formula, type } = formulas.get(row);
+    const tag = TAGGED.has(row.fieldType) ? written : undefined;
+    if (written && !TAGGED.has(row.fieldType)) warn(row.variable, `"${row.variable}": @${written.name} on a field of the type "${row.fieldType}" does nothing here. It is kept for REDCap export.`);
+    if (formula?.trim()) {
+      const whole = !tag && item.type !== 'decimal';
+      const fhirpath = formulaOf(formula, tag?.name, typeOf, whole ? item.type : undefined);
+      if (fhirpath) {
+        (item.extension ??= []).push(expression(CALC_EXPR_URL, fhirpath));
+        item.readOnly = true; // REDCap does not let anybody type into it
+        mark(item, 'CALC');
+        const lines = tag?.name === 'CALCTEXT' && type === 'text' && item.type === 'string'; // a text of several lines, which a text field calculates
+        if (lines) item.type = 'text';
+        if (whole || lines) mark(item, TYPE_TAG);
+      } else {
+        if (whole) item.type = 'decimal';
+        mark(item, 'CALC-KEPT');
+        warn(row.variable, `"${row.variable}": the formula "${formula}" cannot be converted, so nothing is calculated. It is kept for REDCap export.`);
+      }
+    }
     if (!row.branchingLogic.trim()) continue;
     const parsed = branchingToEnableWhen(row.branchingLogic);
     const enableWhen = parsed && typeConditions(parsed.enableWhen, byId);
     if (enableWhen) { Object.assign(item, { enableWhen, enableBehavior: parsed.enableBehavior }); continue; }
+    const fhirpath = conditionToFhirPath(row.branchingLogic, typeOf);
+    if (fhirpath) { (item.extension ??= []).push(expression(FHIR.enableWhenExpression, fhirpath)); mark(item, 'LOGIC'); continue; }
     (item.extension ??= []).push(ext(RC + 'branching-kept', 'Boolean', true)); // never applied: an empty enableWhen does not mean "removed"
     warn(row.variable, `"${row.variable}": the branching logic "${row.branchingLogic}" cannot be converted, so the question is always shown. It is kept for REDCap export.`);
   }
+}
+
+/** The value of a variable: its @DEFAULT, else what the export wrote beside it; undefined when it has none. */
+function valueOf(tags, type) {
+  const value = (name) => tags.find((t) => t.name === name)?.value;
+  const text = value('DEFAULT');
+  if (text) return type === 'string' ? text : text.replace(/^\s*(-?)\.(?=\d+\s*$)/, '$10.'); // .5
+  const encoded = value(VALUE_TAG);
+  try { return typeof encoded === 'string' ? decodeURIComponent(encoded) : undefined; } catch { return encoded; }
+}
+
+/** The fields the export made of variables, taken out of the rows: name → { type, variable }, and the declarations. */
+function takeVariables(rows, issues) {
+  const variables = new Map();
+  const extension = [];
+  const found = [];
+  const warn = (row, message) => found.push({ severity: 'warning', nodeId: row.variable, message: `"${row.variable}": ${message}` });
+  const kept = rows.filter((row) => {
+    const tags = scanTags(row.annotation);
+    const tag = tags.find((t) => Object.values(VARIABLE_TAG).includes(t.name) && t.value);
+    if (!tag) return true;
+    const { type } = buildItem(row);
+    const declared = tag.name === VARIABLE_TAG.declared;
+    variables.set(row.variable, { type, variable: tag.value });
+    const label = row.fieldLabel && row.fieldLabel !== tag.value ? row.fieldLabel : '';
+    const lost = [['label', !declared && label], ['section header', row.sectionHeader.trim()], ['branching logic', row.branchingLogic.trim()], ['field note', row.fieldNote.trim()], ['required flag', row.required === 'y' || row.required === '1'],
+      ['choices or formula', row.choices.trim()], ['calculation', calcTag(row.annotation)], ['default', !declared && tags.some((t) => t.name === 'DEFAULT')]].filter(([, there]) => there).map(([name]) => name);
+    if (lost.length) warn(row, `the field stands for the variable "${tag.value}", which is not a question here, so this is not kept: ${lost.join(', ')}.`);
+    if (!declared) return false;
+    const value = valueOf(tags, type);
+    const read = value === undefined ? null : value === '' && type === 'string' ? "''" : inputExpression(type, type === 'boolean', value);
+    if (value && !read) warn(row, `"${value}" cannot be read as the value of the variable "${tag.value}", so it has none.`);
+    extension.push({ url: FHIR.variable, valueExpression: { ...(label ? { description: label } : {}), name: tag.value, language: 'text/fhirpath', expression: read ?? '{}' } });
+    return false;
+  });
+  if (!kept.length && rows.length) return { rows, variables: new Map(), extension: [] };
+  issues.push(...found);
+  return { rows: kept, variables, extension };
 }
 
 /**
@@ -250,7 +319,9 @@ function applyLogic(rows, byId, issues) {
  * @param {{ title?: string, status?: string, issues?: Array }} [opts]  what could not be applied is added to issues
  * @returns {object}  FHIR Questionnaire JSON.
  */
-export function toFHIR(rows, opts = {}) {
+export function toFHIR(allRows, opts = {}) {
+  const issues = opts.issues ?? [];
+  const { rows, variables, extension } = takeVariables(allRows, issues);
   const title  = opts.title  || 'REDCap Import';
   const status = opts.status || 'draft';
 
@@ -271,8 +342,6 @@ export function toFHIR(rows, opts = {}) {
   const rootItems = [];
   const usedIds = new Set(rows.map((r) => r.variable)); // a form or section id never takes a variable's linkId
   const byId = new Map(); // variable → item: conditions and formulas follow the type of what they read
-  const rowTypes = new Map(rows.map((r) => [r.variable, r.fieldType]));
-  const typeOf = (name) => (['radio', 'checkbox', 'dropdown'].includes(rowTypes.get(name)) ? 'choice' : ['yesno', 'truefalse'].includes(rowTypes.get(name)) ? 'boolean' : undefined);
 
   for (const formName of formOrder) {
     const { rows: formRows } = formMap.get(formName);
@@ -290,7 +359,7 @@ export function toFHIR(rows, opts = {}) {
 
     const formChildren = [];
     for (const { header, rows: sectionRows } of sections) {
-      const items = sectionRows.map((row) => { const item = buildItem(row, typeOf); byId.set(row.variable, item); return item; });
+      const items = sectionRows.map((row) => { const item = buildItem(row); byId.set(row.variable, item); return item; });
 
       if (header === NO_SECTION) {
         formChildren.push(...items);
@@ -318,12 +387,14 @@ export function toFHIR(rows, opts = {}) {
     rootItems.push(formGroup);
   }
 
-  applyLogic(rows, byId, opts.issues ?? []);
+  applyLogic(rows, byId, issues, variables);
+  liftShared(rootItems);
 
   return {
     resourceType: 'Questionnaire',
     title,
     status,
+    ...(extension.length ? { extension } : {}),
     item: rootItems,
   };
 }

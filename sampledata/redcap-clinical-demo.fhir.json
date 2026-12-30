@@ -123,14 +123,26 @@
                   "valueInteger": 120
                 },
                 {
+                  "url": "http://fhir-qb.app/redcap/annotation",
+                  "valueString": "@CALCTEXT(rounddown(datediff([dob], 'today', 'y'), 0))"
+                },
+                {
                   "url": "http://fhir-qb.app/redcap/field-note",
                   "valueString": "Calculated from DOB"
                 },
                 {
                   "url": "http://fhir-qb.app/redcap/applied",
-                  "valueString": "NOTE"
+                  "valueString": "NOTE,CALC"
+                },
+                {
+                  "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression",
+                  "valueExpression": {
+                    "language": "text/fhirpath",
+                    "expression": "(((((365 * ((today().toString().substring(0,4).toInteger()) - iif((today().toString().substring(5,2).toInteger()) <= 2, 1, 0)) + (((today().toString().substring(0,4).toInteger()) - iif((today().toString().substring(5,2).toInteger()) <= 2, 1, 0)) div 4) - (((today().toString().substring(0,4).toInteger()) - iif((today().toString().substring(5,2).toInteger()) <= 2, 1, 0)) div 100) + (((today().toString().substring(0,4).toInteger()) - iif((today().toString().substring(5,2).toInteger()) <= 2, 1, 0)) div 400) + ((153 * (((today().toString().substring(5,2).toInteger()) + 9) mod 12) + 2) div 5) + (today().toString().substring(8,2).toInteger())) - (365 * ((%resource.repeat(item).where(linkId='dob').answer.first().valueDate.toDate().toString().substring(0,4).toInteger()) - iif((%resource.repeat(item).where(linkId='dob').answer.first().valueDate.toDate().toString().substring(5,2).toInteger()) <= 2, 1, 0)) + (((%resource.repeat(item).where(linkId='dob').answer.first().valueDate.toDate().toString().substring(0,4).toInteger()) - iif((%resource.repeat(item).where(linkId='dob').answer.first().valueDate.toDate().toString().substring(5,2).toInteger()) <= 2, 1, 0)) div 4) - (((%resource.repeat(item).where(linkId='dob').answer.first().valueDate.toDate().toString().substring(0,4).toInteger()) - iif((%resource.repeat(item).where(linkId='dob').answer.first().valueDate.toDate().toString().substring(5,2).toInteger()) <= 2, 1, 0)) div 100) + (((%resource.repeat(item).where(linkId='dob').answer.first().valueDate.toDate().toString().substring(0,4).toInteger()) - iif((%resource.repeat(item).where(linkId='dob').answer.first().valueDate.toDate().toString().substring(5,2).toInteger()) <= 2, 1, 0)) div 400) + ((153 * (((%resource.repeat(item).where(linkId='dob').answer.first().valueDate.toDate().toString().substring(5,2).toInteger()) + 9) mod 12) + 2) div 5) + (%resource.repeat(item).where(linkId='dob').answer.first().valueDate.toDate().toString().substring(8,2).toInteger())))).abs() / 365.2425)).floor()"
+                  }
                 }
-              ]
+              ],
+              "readOnly": true
             },
             {
               "linkId": "gender",
@@ -290,16 +302,6 @@
                   }
                 }
               ],
-              "enableWhen": [
-                {
-                  "question": "consent",
-                  "operator": "=",
-                  "answerCoding": {
-                    "code": "1"
-                  }
-                }
-              ],
-              "enableBehavior": "all",
               "extension": [
                 {
                   "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl",
@@ -316,12 +318,26 @@
                   "url": "http://fhir-qb.app/redcap/branching-logic",
                   "valueString": "[consent] = '1'"
                 }
-              ]
+              ],
+              "enableWhen": [
+                {
+                  "question": "consent",
+                  "operator": "=",
+                  "answerBoolean": true
+                }
+              ],
+              "enableBehavior": "all"
             },
             {
               "linkId": "other_diagnosis",
               "text": "Specify other diagnosis",
               "type": "string",
+              "extension": [
+                {
+                  "url": "http://fhir-qb.app/redcap/branching-logic",
+                  "valueString": "[diagnosis] = '5'"
+                }
+              ],
               "enableWhen": [
                 {
                   "question": "diagnosis",
@@ -331,13 +347,7 @@
                   }
                 }
               ],
-              "enableBehavior": "all",
-              "extension": [
-                {
-                  "url": "http://fhir-qb.app/redcap/branching-logic",
-                  "valueString": "[diagnosis] = '5'"
-                }
-              ]
+              "enableBehavior": "all"
             }
           ],
           "extension": [
@@ -395,14 +405,6 @@
                   }
                 }
               ],
-              "enableWhen": [
-                {
-                  "question": "diagnosis",
-                  "operator": "exists",
-                  "answerBoolean": true
-                }
-              ],
-              "enableBehavior": "all",
               "extension": [
                 {
                   "url": "http://fhir-qb.app/redcap/branching-logic",
@@ -412,7 +414,15 @@
                   "url": "http://fhir-qb.app/redcap/annotation",
                   "valueString": "@HIDDEN-SURVEY"
                 }
-              ]
+              ],
+              "enableWhen": [
+                {
+                  "question": "diagnosis",
+                  "operator": "exists",
+                  "answerBoolean": true
+                }
+              ],
+              "enableBehavior": "all"
             }
           ],
           "extension": [
@@ -465,16 +475,6 @@
           "linkId": "pack_years",
           "text": "Pack Years",
           "type": "decimal",
-          "enableWhen": [
-            {
-              "question": "smoking_status",
-              "operator": "!=",
-              "answerCoding": {
-                "code": "0"
-              }
-            }
-          ],
-          "enableBehavior": "all",
           "item": [
             {
               "linkId": "pack_years-help",
@@ -516,7 +516,17 @@
               "url": "http://fhir-qb.app/redcap/applied",
               "valueString": "NOTE"
             }
-          ]
+          ],
+          "enableWhen": [
+            {
+              "question": "smoking_status",
+              "operator": "!=",
+              "answerCoding": {
+                "code": "0"
+              }
+            }
+          ],
+          "enableBehavior": "all"
         }
       ],
       "extension": [
@@ -633,13 +643,6 @@
                   "valueString": "round([weight_kg] / ([height_cm] / 100)^2, 1)"
                 },
                 {
-                  "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression",
-                  "valueExpression": {
-                    "language": "text/fhirpath",
-                    "expression": "(%resource.repeat(item).where(linkId='weight_kg').answer.first().select(valueDecimal | valueInteger) / (%resource.repeat(item).where(linkId='height_cm').answer.first().select(valueDecimal | valueInteger) / 100).power(2)).round(1)"
-                  }
-                },
-                {
                   "url": "http://fhir-qb.app/redcap/annotation",
                   "valueString": "@CALCTEXT @READONLY"
                 },
@@ -649,9 +652,39 @@
                 },
                 {
                   "url": "http://fhir-qb.app/redcap/applied",
-                  "valueString": "READONLY,NOTE"
+                  "valueString": "READONLY,NOTE,CALC"
+                },
+                {
+                  "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression",
+                  "valueExpression": {
+                    "language": "text/fhirpath",
+                    "expression": "((%resource.repeat(item).where(linkId='weight_kg').answer.first().select(valueDecimal | valueInteger) / ((%resource.repeat(item).where(linkId='height_cm').answer.first().select(valueDecimal | valueInteger) / 100)).power(2))).round(1)"
+                  }
                 }
               ]
+            },
+            {
+              "linkId": "bmi_group",
+              "text": "BMI group",
+              "type": "string",
+              "extension": [
+                {
+                  "url": "http://fhir-qb.app/redcap/annotation",
+                  "valueString": "@CALCTEXT(if([bmi] = '', '', if([bmi] < 18.5, 'underweight', if([bmi] < 25, 'normal', 'overweight'))))"
+                },
+                {
+                  "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression",
+                  "valueExpression": {
+                    "language": "text/fhirpath",
+                    "expression": "iif(%resource.repeat(item).where(linkId='bmi').answer.empty(), {}, iif((%resource.repeat(item).where(linkId='bmi').answer.first().select(valueDecimal | valueInteger) < 18.5), 'underweight', iif((%resource.repeat(item).where(linkId='bmi').answer.first().select(valueDecimal | valueInteger) < 25), 'normal', 'overweight')))"
+                  }
+                },
+                {
+                  "url": "http://fhir-qb.app/redcap/applied",
+                  "valueString": "CALC"
+                }
+              ],
+              "readOnly": true
             }
           ],
           "extension": [
@@ -808,6 +841,28 @@
               "valueString": "CHARLIMIT,NOTE"
             }
           ]
+        },
+        {
+          "linkId": "exam_plan",
+          "text": "Plan for urgent examination",
+          "type": "text",
+          "extension": [
+            {
+              "url": "http://fhir-qb.app/redcap/branching-logic",
+              "valueString": "([pain_scale] >= 7 or [fatigue] = '4') and [smoking_status] <> '0'"
+            },
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-enableWhenExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "(((%resource.repeat(item).where(linkId='pain_scale').answer.first().select(valueDecimal | valueInteger) >= 7) or ((%resource.repeat(item).where(linkId='fatigue').answer.first().valueCoding.code).combine('').first() = '4')) and iif((%resource.repeat(item).where(linkId='smoking_status').answer.first().valueCoding.code).combine('').first() = '0', false, true))"
+              }
+            },
+            {
+              "url": "http://fhir-qb.app/redcap/applied",
+              "valueString": "LOGIC"
+            }
+          ]
         }
       ],
       "extension": [
@@ -854,16 +909,6 @@
               "linkId": "hba1c",
               "text": "HbA1c (%)",
               "type": "decimal",
-              "enableWhen": [
-                {
-                  "question": "diagnosis",
-                  "operator": "=",
-                  "answerCoding": {
-                    "code": "1"
-                  }
-                }
-              ],
-              "enableBehavior": "all",
               "extension": [
                 {
                   "url": "http://hl7.org/fhir/StructureDefinition/minValue",
@@ -881,12 +926,7 @@
                   "url": "http://fhir-qb.app/redcap/branching-logic",
                   "valueString": "[diagnosis] = '1'"
                 }
-              ]
-            },
-            {
-              "linkId": "glucose_fasting",
-              "text": "Fasting Glucose (mmol/L)",
-              "type": "decimal",
+              ],
               "enableWhen": [
                 {
                   "question": "diagnosis",
@@ -896,7 +936,12 @@
                   }
                 }
               ],
-              "enableBehavior": "all",
+              "enableBehavior": "all"
+            },
+            {
+              "linkId": "glucose_fasting",
+              "text": "Fasting Glucose (mmol/L)",
+              "type": "decimal",
               "extension": [
                 {
                   "url": "http://hl7.org/fhir/StructureDefinition/minValue",
@@ -914,7 +959,17 @@
                   "url": "http://fhir-qb.app/redcap/branching-logic",
                   "valueString": "[diagnosis] = '1'"
                 }
-              ]
+              ],
+              "enableWhen": [
+                {
+                  "question": "diagnosis",
+                  "operator": "=",
+                  "answerCoding": {
+                    "code": "1"
+                  }
+                }
+              ],
+              "enableBehavior": "all"
             }
           ],
           "extension": [
@@ -1010,43 +1065,39 @@
           "linkId": "follow_up_date",
           "text": "Follow-up Date",
           "type": "date",
-          "enableWhen": [
-            {
-              "question": "follow_up_needed",
-              "operator": "=",
-              "answerCoding": {
-                "code": "1"
-              }
-            }
-          ],
-          "enableBehavior": "all",
           "extension": [
             {
               "url": "http://fhir-qb.app/redcap/branching-logic",
               "valueString": "[follow_up_needed] = '1'"
             }
-          ]
+          ],
+          "enableWhen": [
+            {
+              "question": "follow_up_needed",
+              "operator": "=",
+              "answerBoolean": true
+            }
+          ],
+          "enableBehavior": "all"
         },
         {
           "linkId": "follow_up_notes",
           "text": "Follow-up Instructions",
           "type": "text",
-          "enableWhen": [
-            {
-              "question": "follow_up_needed",
-              "operator": "=",
-              "answerCoding": {
-                "code": "1"
-              }
-            }
-          ],
-          "enableBehavior": "all",
           "extension": [
             {
               "url": "http://fhir-qb.app/redcap/branching-logic",
               "valueString": "[follow_up_needed] = '1'"
             }
-          ]
+          ],
+          "enableWhen": [
+            {
+              "question": "follow_up_needed",
+              "operator": "=",
+              "answerBoolean": true
+            }
+          ],
+          "enableBehavior": "all"
         }
       ],
       "extension": [
