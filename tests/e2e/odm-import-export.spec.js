@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url';
 import { test, expect } from '@playwright/test';
 import { openDropdownItem, pickCustomSelect } from './helpers/dropdown.js';
 import { loadFixtureFile } from './helpers/load-fixture.js';
-import { commitInputAndRender } from './helpers/preview.js';
+import { clickAndRender, commitInputAndRender } from './helpers/preview.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SAMPLE_XML = path.resolve(__dirname, '../../sampledata/odm-demographics.xml');
@@ -83,8 +83,7 @@ test.describe('ODM import', () => {
     const notes = page.locator('[data-preview-id="I.AENOTE"]').first();
     await expect(notes).not.toHaveClass(/lform-waiting/);
     await page.locator('[data-preview-id="I.AESEV"] .sc-trigger').first().click();
-    await page.locator('.oc-opt', { hasText: 'MILD' }).click();
-    await commitInputAndRender(page);
+    await clickAndRender(page, page.locator('.oc-opt', { hasText: 'MILD' }));
     await expect(notes).toHaveClass(/lform-waiting/); // the builder preview shows an excluded question dimmed
   });
 
@@ -112,8 +111,7 @@ test.describe('ODM import', () => {
     await expect(page.locator('[data-rg-group="IG.AE"] > .rg-inst')).toHaveCount(2);
     const second = page.locator('[data-rg-group="IG.AE"] > .rg-inst').nth(1);
     await second.locator('[data-preview-id="I.AESEV"] .sc-trigger').click();
-    await page.locator('.oc-opt', { hasText: 'MILD' }).click();
-    await commitInputAndRender(page);
+    await clickAndRender(page, page.locator('.oc-opt', { hasText: 'MILD' }));
     await expect(page.locator('[data-rg-group="IG.AE"] > .rg-inst').nth(1).locator('[data-preview-id="I.AENOTE"]')).toHaveClass(/lform-waiting/);
     await expect(page.locator('[data-rg-group="IG.AE"] > .rg-inst').nth(0).locator('[data-preview-id="I.AENOTE"]')).not.toHaveClass(/lform-waiting/);
   });

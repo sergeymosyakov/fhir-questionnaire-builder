@@ -394,9 +394,10 @@ function write(q, opts, file) {
     // the values of a check are of the type the question had; a formula may read others
     const outdated = sameKind ? [] : origChecks.filter((c) => c.values.length || !(c.key || c.limit));
     if (outdated.length) warn(item.linkId, `The type of "${item.linkId}" was changed, so its imported range check(s) are not exported.`);
+    for (const c of sameKind ? [] : origChecks) if ((c.key || c.limit) && c.formal) staleFormula(item.linkId, c, `The type of "${item.linkId}" was changed`);
     // a rule may read a question that is exported later
     const checks = () => writeChecks({ item, oid, kept: sameKind ? origChecks : [], outdated, isStale: (c, fp) => isStale(c, fp, item), formalOf: (fp) => ruleFormal(item, fp), defLang, warn, reported: {
-      otherLanguages: (c, why) => staleFormula(item.linkId, c, `A rule of "${item.linkId}" ${why}`),
+      otherLanguages: (c, why) => staleFormula(item.linkId, c, `A check of "${item.linkId}" ${why}`),
       missing: (fp) => oidsIn(fp, item.linkId),
     } }).map(rangeXml);
 
@@ -452,6 +453,7 @@ function write(q, opts, file) {
     if (node?.required) lost.push('the required flag'); // a FormRef's Mandatory comes from the study events
     if (lost.length) warn(node.linkId, nowhere(`the form "${node.linkId}"`, lost));
     const oid = unique('form', meta1?.oid ?? 'F.1', !!meta1?.oid);
+    if (node) groupOids.set(node.linkId, oid);
     const first = pushed.length;
     // questions outside a group go into one of their own where they stand, so the order stays
     const runs = [];

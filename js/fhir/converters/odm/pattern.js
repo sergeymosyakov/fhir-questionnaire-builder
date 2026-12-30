@@ -11,7 +11,7 @@ function escapeForXPath(c, inClass) {
   return /[^A-Za-z0-9]/.test(c) ? { text: c, end: 2 } : null; // \/ is / there
 }
 
-const WORD = '\\p{L}\\p{M}\\p{N}\\p{S}_';
+const WORD = '\\p{L}\\p{M}\\p{N}\\p{S}_'; // without the underscore in the standard, with it in most programs
 // for the `u` mode in which FHIRPath runs a pattern
 function escapeFromXPath(c, inClass, rest) {
   if ('dDsS'.includes(c)) return { ...kept(c), set: true };
@@ -20,7 +20,8 @@ function escapeFromXPath(c, inClass, rest) {
   const category = /^\\[pP]\{[A-Z][a-z]?\}/.exec(rest)?.[0];
   if (category) return { text: category, end: category.length, set: true, unicode: true };
   if (c === '-') return { text: inClass ? '\\-' : '-', end: 2 };
-  return 'nrt'.includes(c) || SYMBOLS.includes(c) || (!inClass && /[1-9]/.test(c)) ? kept(c) : null;
+  if ('nrt'.includes(c) || SYMBOLS.includes(c) || (!inClass && /[1-9b]/.test(c))) return kept(c);
+  return /[^A-Za-z0-9]/.test(c) ? { text: c, end: 2 } : null;
 }
 
 /** The [class] that starts at `at`: { text, end, unicode }, or null. */
@@ -75,8 +76,9 @@ function rewrite(pattern, escapeOf, strict) {
       out += quantifier;
       i += quantifier.length;
     } else if (c === '(' && pattern[i + 1] === '?') {
-      if (strict || pattern[i + 2] !== ':') return null;
-      out += c;
+      // read, other groups are taken as many programs mean them; XPath 2.0 itself has none
+      if (!(strict ? ':=!' : ':').includes(pattern[i + 2] ?? ' ')) return null;
+      out += strict ? pattern.slice(i, i + 3) : c;
       i += 3;
     } else {
       out += '{}]'.includes(c) ? `\\${c}` : c;

@@ -1,9 +1,9 @@
 // ODM FormalExpression (an XPath subset naming items by OID) → FHIRPath, through the shared expression tree; null when it cannot be told.
 import { parseExpr } from '../formula/parse-xpath.js';
 import { toFhirPath, isBoolean, resultType } from '../formula/to-fhirpath.js';
-import { linkIdsOf, renameLinkIds, untied } from './xpath.js';
+import { linkIdsOf, refText, renameLinkIds, tiedTo, untied } from './xpath.js';
 import { codeOf, quotedId } from '../formula/text.js';
-import { bin, call, str, unquote } from '../formula/ast.js';
+import { bin, call, no, str, unquote } from '../formula/ast.js';
 import { patternFromXPath } from './pattern.js';
 import { compileRegex } from '../../safe-regex.js';
 import { FHIR } from '../../urls/fhir.js';
@@ -17,6 +17,22 @@ const SAME_KIND = (itemType, result) => (NUMERIC.includes(itemType) ? NUMERIC.in
 export const bindOids = (text, linkIdOf) => text.replace(SCAN, (m, lit, id, call) => (lit ?? (!call && linkIdOf(id) ? `\${${linkIdOf(id)}}` : m)));
 
 const FHIRPATH = /^fhirpath$/i;
+/** Formal expressions about the item `from` for its copy `to`; those in other languages that name it are left out. */
+export function formalFor(formal, from, to) {
+  const ref = refText(to);
+  const inXPath = (text) => text.replace(SCAN, (m, lit, id, fn) => (lit === `\${${from}}` || (id === from && !fn) ? ref : m));
+  const names = (text) => text.includes(from);
+  const xpath = formal.find((f) => XPATH.test(f.context));
+  return formal.flatMap((f) => {
+    if (FHIRPATH.test(f.context)) {
+      const own = untied(f.text, xpath?.text);
+      const text = renameLinkIds(own.text, (id) => (id === from ? to : null));
+      return [{ ...f, text: !own.marked ? text : tiedTo(!xpath ? null : own.holds && ref ? inXPath(xpath.text) : '', text) }];
+    }
+    if (!names(f.text)) return [f];
+    return XPATH.test(f.context) && ref ? [{ ...f, text: inXPath(f.text) }] : [];
+  });
+}
 /** The first formal expression written in XPath, or undefined. */
 export const xpathOf = (def) => (def?.formal || []).find((f) => XPATH.test(f.context));
 
@@ -25,8 +41,14 @@ const asRead = (n) => {
   if (n?.k === 'bin') return bin(n.op, asRead(n.l), asRead(n.r));
   if (n?.k === 'neg') return { ...n, e: asRead(n.e) };
   if (n?.k !== 'call') return n;
-  const pattern = n.name === 'matches' && n.args.length === 2 && n.args[1].k === 'str' ? patternFromXPath(n.args[1].v) : null;
-  return pattern ? call('regex', asRead(n.args[0]), { ...str(pattern.text), raw: pattern.plain ? n.args[1].v : undefined }) : call(n.name, ...n.args.map(asRead));
+  const args = n.args.map(asRead);
+  const [, pattern] = args;
+  if (n.name === 'regex' && pattern?.k === 'str') return call('regex', args[0], { ...pattern, raw: pattern.v });
+  if (n.name !== 'matches') return call(n.name, ...args);
+  if (args.length !== 2) no(); // flags
+  if (pattern.k !== 'str') return call('regex', ...args);
+  const made = patternFromXPath(pattern.v) ?? no();
+  return call('regex', args[0], { ...str(made.text), raw: made.plain ? pattern.v : undefined });
 };
 
 // ctx: { linkIdOf(oid), typeOf(linkId), repeatChain, self? (the item a calculation is for) }
@@ -36,7 +58,8 @@ function parsed(def, ctx) {
   const twin = own && untied(own.text, f?.text); // beside an XPath, the FHIRPath of this builder counts while that XPath is as it was written
   if (own && (!f || twin.holds)) return { fhirpath: twin.text, marked: twin.marked };
   if (!f) return { reason: def?.formal?.length ? `it is written in ${def.formal[0].context || 'an unknown language'}, not XPath or FHIRPath` : 'it has no formal expression' };
-  const ast = asRead(parseExpr(bindOids(f.text, ctx.linkIdOf)));
+  let ast = null;
+  try { ast = asRead(parseExpr(bindOids(f.text, ctx.linkIdOf))); } catch { /* a pattern FHIRPath cannot say */ }
   const spare = own && !twin.marked ? own.text : undefined; // another program's pair
   return { ast, spare, reason: 'the expression is outside what can be translated' };
 }

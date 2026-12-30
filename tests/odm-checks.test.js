@@ -188,6 +188,32 @@ describe('a check of another program', () => {
     expect(issues.some((i) => i.nodeId === 'I.z' && /kept but not checked/.test(i.message))).toBe(true);
     expect(checksIn(write(q))).toHaveLength(1);
   });
+  it.each([["matches(., concat('^', I.a, '$'))", true], ["matches(., 'abc', 'i')", false], ["matches(., '[a-z-[aeiou]]')", false]])('%s is read: %s, and the reason is true', (text, readable) => {
+    const { q, issues } = back(formula(text, 'XPath 2.0'));
+    expect(ruleOf(q)).toHaveLength(readable ? 1 : 0);
+    if (!readable) expect(issues.find((i) => i.nodeId === 'I.z' && i.severity === 'warning').message).toMatch(/outside what can be translated/);
+  });
+  it('gets a translation of the sentence the import made up, beside that sentence', () => {
+    const q = read(file(`<Question><TranslatedText xml:lang="en">Q</TranslatedText></Question>${formula('I.z &gt; 5')}`, 'integer'));
+    question(q).extension.find((e) => e.url === FHIR.constraint).extension.find((x) => x.url === 'human')._valueString = { extension: [translation('fr', 'Trop petit')] };
+    expect(checksIn(write(q))[0].messages).toEqual([{ lang: 'en', text: 'The value does not pass a check of the form.' }, { lang: 'fr', text: 'Trop petit' }]);
+  });
+  it('on a copy names the copy in every language that can be told, and the report names the rest', () => {
+    const xpath = "matches(I.z, '^\\p{L}+$') and I.z != 'I.z'";
+    const twice = file(`<RangeCheck SoftHard="Hard"><FormalExpression Context="XPath 2.0">${xpath}</FormalExpression><FormalExpression Context="Python">len(value)</FormalExpression><FormalExpression Context="SAS">I.z ne ' '</FormalExpression></RangeCheck>`).replace('<ItemRef ItemOID="I.a" Mandatory="No"/>', '<ItemRef ItemOID="I.z" Mandatory="No"/>');
+    const issues = [];
+    const items = parseOdm(write(read(twice), issues)).items;
+    expect(items.get('I.z').rangeChecks[0].formal).toHaveLength(3);
+    expect(items.get('I.z_2').rangeChecks[0].formal).toEqual([{ context: 'XPath 2.0', text: "matches(I.z_2, '^\\p{L}+$') and I.z_2 != 'I.z'" }, { context: 'Python', text: 'len(value)' }]);
+    expect(issues.map((i) => i.message).filter((m) => /SAS/.test(m))).toEqual(['A check of "I.z_2" names the question it was made for, so what the file said of it in SAS is not exported.']);
+  });
+  it('made here keeps its FHIRPath on a copy', () => {
+    const expression = `${A('z')}.empty() or ${n('z')} > 5`;
+    const xml = write(form({ type: 'integer', extension: [rule(expression)] }));
+    const twice = xml.replace(/(<ItemRef ItemOID="I.z"[^>]*>)/, '$1$1');
+    const copy = read(write(read(twice))).item[0].item[1];
+    expect(copy.extension.find((e) => e.url === FHIR.constraint).extension.find((x) => x.url === 'expression').valueString).toBe(expression.replace(/'z'/g, "'I.z_2'"));
+  });
   it('with a pattern and a message judges what the pattern says', () => {
     const { q } = back(formula("matches(., '^\\d{3}\\-\\d{4}$')", 'XPath 2.0', 'Hard', '<ErrorMessage><TranslatedText>Bad</TranslatedText></ErrorMessage>'));
     expect(['555-1234', '5551234'].map((v) => passes(ruleOf(q)[0].expression, { z: { valueString: v } }, 'I.'))).toEqual([true, false]);
@@ -228,7 +254,7 @@ describe('a check of another program', () => {
     const [c] = checksIn(write(q, issues));
     expect(c.formal[0].text).toContain('I.z > 7');
     expect(c.messages).toEqual([]);
-    expect(issues.find((i) => i.nodeId === 'I.z').message).toBe('A rule of "I.z" was changed, so what the file said of it in SAS is not exported.');
+    expect(issues.find((i) => i.nodeId === 'I.z').message).toBe('A check of "I.z" was changed, so what the file said of it in SAS is not exported.');
   });
   it('that reads a question taken out of the form says so', () => {
     const q = read(file(formula('I.z &gt; I.a'), 'integer'));
@@ -269,9 +295,9 @@ describe('a pattern for XPath', () => {
     const there = new RegExp(xpathPattern(js), 'su'); // the strict mode refuses what XPath does
     for (const text of ['a-b', 'a,b', 'a.b', 'me@x-y.org', 'a_b', '5-z', '-', '/', '%', '`', 'a{,3}', 'aaa', 'x]', '555-1234', '(555) 1234', '']) expect(there.test(text), text).toBe(new RegExp(js).test(text));
   });
-  it.each([['^\\p{L}+$', ['Анна', 'Anna'], ['a1']], ['^\\w+$', ['é', 'a_1'], ['a-b']], ['^\\W$', ['-'], ['é']], ['^\\d{3}\\-\\d{4}$', ['555-1234'], ['5551234']], ['^[\\w.-]+$', ['a-é.'], ['a b']]])('%s of another program accepts what it means', (xpath, good, bad) => {
+  it.each([['^\\p{L}+$', ['Анна', 'Anna'], ['a1']], ['^\\w+$', ['é', 'a_1'], ['a-b']], ['^\\W$', ['-'], ['é']], ['^\\d{3}\\-\\d{4}$', ['555-1234'], ['5551234']], ['^[\\w.-]+$', ['a-é.'], ['a b']], ['^\\d{2}\\/\\d{4}\\_$', ['12/2026_'], ['12-2026_']], ['^(?:ab)+\\b(?!c)', ['abab'], ['abc']]])('%s of another program accepts what it means', (xpath, good, bad) => {
     const re = new RegExp(patternFromXPath(xpath).text, 'su');
     expect([...good, ...bad].map((t) => re.test(t))).toEqual([...good.map(() => true), ...bad.map(() => false)]);
   });
-  it.each(['^\\i\\c*$', '[a-z-[aeiou]]', '(?i)abc', '\\p{IsGreek}', '\\x41', '[\\W]', '(a'])('%s cannot be read', (xpath) => { expect(patternFromXPath(xpath)).toBeNull(); });
+  it.each(['^\\i\\c*$', '[a-z-[aeiou]]', '(?i)abc', '(?<a>b)', '\\p{IsGreek}', '\\x41', '[\\W]', '(a'])('%s cannot be read', (xpath) => { expect(patternFromXPath(xpath)).toBeNull(); });
 });

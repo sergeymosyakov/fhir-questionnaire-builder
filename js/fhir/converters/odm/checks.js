@@ -4,7 +4,7 @@ import { compileRegex } from '../../safe-regex.js';
 import { refText, tiedTo, variablesRead } from './xpath.js';
 import { xpathPattern } from './pattern.js';
 import { translationsIn } from './translations.js';
-import { checkPath, limitPath, rows, LIMITED } from './expression.js';
+import { checkPath, formalFor, limitPath, rows, LIMITED } from './expression.js';
 import { quotedId } from '../formula/text.js';
 
 const quote = (s) => `'${quotedId(s)}'`;
@@ -112,7 +112,13 @@ export function writeChecks({ item, oid, kept, outdated, isStale, formalOf, repo
   const out = [];
   const done = new Set();
   const was = new Map(); // a rule written anew → the check it was
-  const isOwn = (c) => !c.formal || c.about === oid; // a formula names the question it is about
+  // a formula names the question it is about: on a copy, the copy
+  const forThis = (c) => {
+    if (!c.formal || !c.about || c.about === oid) return c;
+    const formal = formalFor(c.formal, c.about, oid);
+    reported.otherLanguages({ formal: c.formal.filter((f) => !formal.some((x) => x.context === f.context)) }, 'names the question it was made for');
+    return { ...c, formal, about: oid };
+  };
   const messagesOf = (rule, c) => {
     const human = partOf(rule, 'human');
     const text = human?.valueString;
@@ -123,22 +129,24 @@ export function writeChecks({ item, oid, kept, outdated, isStale, formalOf, repo
     if (said && spoken(said) === spoken([{ lang: '', text }, ...others])) return c.messages; // as the import made it
     // a text the import could not tell as a translation is still there
     const untold = (c?.messages ?? []).filter((t) => t !== main && t.lang !== defLang && !said.slice(1).some((s) => s.text === t.text) && !others.some((o) => o.lang === t.lang));
-    return [...(text && !(c && text === defaultMessage(c)) ? [{ lang: defLang, text }] : []), ...others, ...untold];
+    const more = [...others, ...untold];
+    const stale = was.has(rule) && text === defaultMessage(c) && !more.length; // it told of the check before
+    return [...(text && !stale ? [{ lang: defLang, text }] : []), ...more];
   };
   const hardness = (rule) => (partOf(rule, 'severity')?.valueCode === 'error' ? 'Hard' : 'Soft');
   for (const c of kept) {
     if (c.limit) {
       const now = limits.find((l) => l.url === c.limit.url && l.value === c.limit.value);
-      if (now && isOwn(c)) { done.add(now); out.push(c); }
+      if (now) { done.add(now); out.push(forThis(c)); } else if (limits.some((l) => l.url === c.limit.url)) reported.otherLanguages(c, 'was changed');
     } else if (c.key) {
       const rule = rules.find((r) => !done.has(r) && partOf(r, 'key')?.valueId === c.key);
       if (!rule) continue; // removed in the builder
-      const why = partOf(rule, 'expression')?.valueString !== c.fp ? 'was changed' : c.formal && isStale(c, c.fp) ? 'reads a variable that was changed' : isOwn(c) ? '' : 'is on a copy of the question';
+      const why = partOf(rule, 'expression')?.valueString !== c.fp ? 'was changed' : c.formal && isStale(c, c.fp) ? 'reads a variable that was changed' : '';
       if (why) { was.set(rule, c); reported.otherLanguages(c, why); continue; }
       reported.missing(c.fp);
       done.add(rule);
-      out.push({ ...c, softHard: hardness(rule), messages: messagesOf(rule, c) });
-    } else out.push(c); // never a rule: written as it was
+      out.push({ ...forThis(c), softHard: hardness(rule), messages: messagesOf(rule, c) });
+    } else out.push(forThis(c)); // never a rule: written as it was
   }
   for (const rule of rules) {
     if (done.has(rule)) continue;
