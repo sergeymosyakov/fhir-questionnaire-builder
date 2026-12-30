@@ -232,8 +232,9 @@ both &quot;show when&quot; rules and an expression gets both, joined by <code>an
 XLSForm form, only the other is written and the report says so.</li>
 <li><strong>Calculations (<code>calculation</code>)</strong> — arithmetic over other numeric answers, <code>round</code>,
 <code>if</code>, <code>min</code>/<code>max</code>, <code>today()</code> (also <code>today() + 7</code> or <code>${visit} - 30</code>, a date plus or
-minus a whole number of days, and the days between two dates), text functions (<code>concat</code>, <code>substr</code>, <code>string-length</code>,
-<code>starts-with</code>, <code>ends-with</code>, <code>contains</code>, <code>normalize-space</code>, <code>coalesce</code>), and counts and
+minus a whole number of days, also written <code>date(${visit} + 30)</code>, and the days between two
+dates), text functions (<code>concat</code>, <code>substr</code>, <code>string-length</code>, <code>starts-with</code>, <code>ends-with</code>,
+<code>contains</code>, <code>normalize-space</code>, <code>coalesce</code>, and a <code>translate</code> that only changes the case), and counts and
 totals over answers (<code>count</code>, <code>sum</code>, <code>count-selected</code>) become a calculated expression. A
 calculation of type <code>calculate</code> is a hidden, read-only value. A calculation that
 cannot be converted is kept as text and reported.</li>
@@ -315,9 +316,12 @@ as an empty one.</li>
 <p>What you build here is written so that ODK behaves the same way where it can:</p>
 <ul>
 <li><strong>Calculations, show-when expressions, constraints and initial-value expressions</strong> written in
-FHIRPath become XLSForm formulas.</li>
+FHIRPath become XLSForm formulas. This includes a date plus or minus days or weeks, <code>upper()</code>
+and <code>lower()</code> (letter for letter, so <code>ß</code> stays as it is) and the total of a repeating group
+(<code>sum()</code>, or <code>aggregate($this + $total, 0)</code>).</li>
 <li><strong>Scores</strong> summed from the values of the chosen answers (<code>weight()</code>, <code>ordinal()</code> or the
-<code>ordinalValue</code> extension) become a sum in ODK, empty while nothing is answered.</li>
+<code>ordinalValue</code> extension) become a sum in ODK, empty while nothing is answered. The weights of
+several single-choice questions can be added one by one (<code>a.weight() + b.weight()</code>).</li>
 <li><strong>CQL</strong> of a library stored inside the form: ages counted from the birth date, comparisons,
 arithmetic and if/else become formulas. ODK has no patient record, so the form <strong>asks</strong> for
 the birth date (and gender) it needs.</li>

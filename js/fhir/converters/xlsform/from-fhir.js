@@ -7,6 +7,7 @@ import { cqfExpressionOf } from '../../cqf-expression.js';
 import { classifyType, xlsTypeFor, COLUMNS, TODAY, MAX_NAME, fixedRepeatCount, quotedId } from './types.js';
 import { relevantFromFhirPath } from './relevant.js';
 import { formulaFromFhirPath } from './formula.js';
+import { UPPER } from './case-map.js';
 import { variableRows, VARIABLE_COLUMN } from './variables.js';
 import { cqlReader, CQL, PATIENT } from './cql.js';
 import { optionExtras, withPrefix, exclusiveParts, computedChoices, keptAnswers, stampOption, OPTION_COLUMN, ANSWERS_COLUMN } from './options.js';
@@ -719,6 +720,11 @@ export function toSheets(q, opts = {}) {
   })];
   const written = stamped(named(survey), (row) => stampRow(row, [KEPT.calculation, KEPT.relevant, KEPT.constraint, KEPT.initial, ANSWERS_COLUMN, ITEM_COLUMN].filter((c) => c in row)));
   const listed = stamped(choices.map((r) => r.map((v) => (typeof v === 'string' ? rename(v) : v))), stampOption);
+  // translate() changes a letter for a letter: `ß` has no single capital
+  const nameAt = survey[0].indexOf('name');
+  written.forEach((r, i) => {
+    if (i && r.some((v) => typeof v === 'string' && v.includes(UPPER))) note('info', survey[i][nameAt], 'upper() and lower() are written as translate(), letter for letter: a letter with no single other case (such as ß) stays as it is.');
+  });
   return { survey: clip(written, 'survey'), choices: clip(listed, 'choices'), settings: clip([keys, keys.map((k) => rename(String(settings[k])))], 'settings') };
 }
 

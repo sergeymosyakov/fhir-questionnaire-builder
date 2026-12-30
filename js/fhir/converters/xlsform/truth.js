@@ -104,7 +104,7 @@ export function yesNoValue(x) {
 
 /** A calculated value, empty where the FHIRPath is. */
 export function guarded(a) {
-  if (a === EMPTY) return a;
+  if (a === EMPTY || a.total) return a; // a total value is never empty
   if (a.k === 'call' && a.name === 'if') return call('if', a.args[0], guarded(a.args[1]), guarded(a.args[2]));
   return guardedBy(a, a);
 }

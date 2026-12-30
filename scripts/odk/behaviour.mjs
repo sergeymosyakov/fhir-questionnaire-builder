@@ -124,7 +124,7 @@ function builderState(form, answers, variables = {}) {
   let qr, env, enabled = values;
   for (let pass = 0; pass < 8; pass++) {
     qr = buildQR(form.q, enabled, undefined, { itemText: true });
-    env = buildVarEnv(list, qr, fp);
+    env = buildVarEnv(list, qr, fp, form.q);
     for (const { item } of calculated) {
       let result;
       try { [result] = fp.evaluate(qr, computed(item).expression, { resource: qr, ...env }, fhirModel()); } catch { result = undefined; }

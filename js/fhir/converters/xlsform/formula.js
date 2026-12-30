@@ -4,8 +4,9 @@
 import { questionOf } from './relevant.js';
 import { refusesRepeat, isBoolean } from './expr.js';
 import { ref, str, num, bin, call, EMPTY, VALUE, CODED, bare, kids, nameOf, functionOf, step, literal, no } from './formula-ast.js';
-import { FOLDS, YES, answersOf, answersAmong, questionsOf, scoredAnswers, narrow, weights } from './collections.js';
-import { shiftMonths } from './calendar.js';
+import { FOLDS, YES, answersOf, answersAmong, questionsOf, scoredAnswers, narrow, weights, oneNumberOf } from './collections.js';
+import { shiftMonths, shiftDays } from './calendar.js';
+import { LOWER, UPPER } from './case-map.js';
 import { total, needs, isTrue, guarded, yesNoValue } from './truth.js';
 import { FHIR } from '../../urls/fhir.js';
 
@@ -83,7 +84,10 @@ function read(node, ctx) {
   const n = bare(node);
   if (n?.type === 'ThisInvocation') return ctx.thisValue ?? no();
   const list = listOf(n, ctx);
-  if (list) return list.length === 1 ? (list[0].when === YES ? list[0].value : call('if', list[0].when, list[0].value, EMPTY)) : no();
+  if (list) {
+    if (list.length === 1) return list[0].when === YES ? list[0].value : call('if', list[0].when, list[0].value, EMPTY);
+    return list.length && oneNumberOf(list) ? FOLDS.sum(list) : no(); // the weight of the one chosen option
+  }
   const answer = answerOf(n, ctx);
   if (answer) {
     if (!answer.q || refusesRepeat(answer.q, ctx) || answer.q.repeats || answer.id === ctx.own) no();
@@ -99,7 +103,7 @@ function read(node, ctx) {
     case 'DateLiteral': return /^@\d{4}-\d{2}-\d{2}$/.test(n.text) ? call('date', str(n.text.slice(1))) : no();
     case 'PolarityExpression': return n.text === '-' ? { k: 'neg', e: read(kids(n)[0], ctx) } : read(kids(n)[0], ctx);
     case 'AdditiveExpression': {
-      const shifted = shiftMonths(n, (x) => read(x, ctx));
+      const shifted = shiftMonths(n, (x) => read(x, ctx)) ?? shiftDays(n, (x) => read(x, ctx), (x) => isDate(x, ctx));
       if (shifted) return shifted;
       const [l, r] = two();
       if (n.text === '&') return call('concat', l, r);
@@ -137,10 +141,19 @@ const typeOfRef = (a, ctx) => (a.k === 'ref' ? ctx.variables?.get(a.name) ?? ctx
 const yesNo = (a, other, ctx) => (a.k === 'call' && (a.name === 'true' || a.name === 'false') && typeOfRef(other, ctx) === 'boolean' ? str(a.name === 'true' ? 'yes' : 'no') : a);
 const truth = (a, ctx) => (typeOfRef(a, ctx) === 'boolean' ? bin('=', a, str('yes')) : a);
 
+const isDate = (x, ctx) => typeOfRef(x, ctx) === 'date' || (x.k === 'call' && (x.name === 'today' || x.name === 'date' || (x.name === 'if' && x.args.slice(1).some((a) => a !== EMPTY && isDate(a, ctx)))));
+const NUMBERS = new Set(['integer', 'decimal']);
+// `.aggregate($this + $total, 0)`: a sum that is 0 for nothing
+const isSum = (args) => {
+  const plus = bare(args[0]);
+  return args.length === 2 && literal(args[1]) === 0 && plus?.type === 'AdditiveExpression' && plus.text === '+'
+    && kids(plus).map((k) => bare(k)?.type).sort().join() === 'ThisInvocation,TotalInvocation';
+};
+
 const TEXTUAL = new Set(['string', 'text', 'url']);
 // a choice adds up where its options hold numbers
 const textRef = (a, ctx) => { const type = typeOfRef(a, ctx); return CODED.has(type) ? !!ctx.typeOf(a.name)?.textOptions : TEXTUAL.has(type); };
-const textual = (x, ctx) => x.k === 'str' || !!x.textual || textRef(x, ctx) || (x.k === 'call' && (['concat', 'substr', 'string'].includes(x.name) || (x.name === 'if' && x.args.slice(1).some((a) => a !== EMPTY && textual(a, ctx)))));
+const textual = (x, ctx) => x.k === 'str' || !!x.textual || textRef(x, ctx) || (x.k === 'call' && (['concat', 'substr', 'string', 'translate'].includes(x.name) || (x.name === 'if' && x.args.slice(1).some((a) => a !== EMPTY && textual(a, ctx)))));
 // XPath int() cuts a fraction off; FHIRPath toInteger() of one is empty
 const whole = (x, ctx) => typeOfRef(x, ctx) === 'integer' || (x.k === 'call' && x.name === 'substr') || (x.k === 'num' && !x.v.includes('.')) || (x.k === 'neg' && whole(x.e, ctx))
   || (x.k === 'bin' && x.op !== 'div' && whole(x.l, ctx) && whole(x.r, ctx));
@@ -164,6 +177,10 @@ function fn(base, { name, args }, ctx) {
     const questions = questionsOf(base, ctx);
     if (questions && (name === 'count' || name === 'exists' || name === 'empty')) return FOLDS[name](questions.map((e) => ({ when: e.when, value: EMPTY })));
     const list = listOf(base, ctx);
+    if (list && name === 'aggregate') {
+      if (!isSum(args) || !list.every((e) => e.value.k === 'num' || e.value.k === 'neg' || NUMBERS.has(typeOfRef(e.value, ctx)))) no();
+      return FOLDS.added(list);
+    }
     if (list && name === 'join') return FOLDS.join(list, args.length ? literal(args[0]) : '');
     if (list && ['count', 'sum', 'exists', 'empty'].includes(name) && !args.length) return FOLDS[name](list);
     if (list && ['exclude', 'intersect', 'distinct'].includes(name)) no(); // a list of several values is no answer
@@ -177,7 +194,12 @@ function fn(base, { name, args }, ctx) {
     return no();
   }
   const answer = answerOf(base, ctx);
-  if (answer && name !== 'sum' && (refusesRepeat(answer.q, ctx) || answer.id === ctx.own)) no();
+  const adds = name === 'aggregate' && isSum(args);
+  if (answer && name !== 'sum' && !adds && (refusesRepeat(answer.q, ctx) || answer.id === ctx.own)) no();
+  if (answer && adds) {
+    if (answer.id === ctx.own || answer.q?.repeats || !NUMBERS.has(answer.q?.type)) no();
+    return total(answer.q.inRepeat ? call('sum', ref(answer.id)) : call('if', bin('=', ref(answer.id), EMPTY), num(0), ref(answer.id)));
+  }
   if (answer && answer.q?.repeats && name === 'count' && !args.length) return total(call('count-selected', ref(answer.id)));
   if (answer && name === 'exists' && !args.length) return total(bin('!=', ref(answer.id), EMPTY));
   if (answer && name === 'empty' && !args.length) return total(bin('=', ref(answer.id), EMPTY));
@@ -192,6 +214,11 @@ function fn(base, { name, args }, ctx) {
   if (name === 'substring' && (args.length === 1 || args.length === 2)) {
     const [from, length] = args.map(literal);
     return Number.isInteger(from) && (length === undefined || Number.isInteger(length)) ? call('substr', x, num(from), ...(length === undefined ? [] : [num(from + length)])) : no();
+  }
+  if ((name === 'upper' || name === 'lower') && !args.length) {
+    if (!textual(x, ctx)) no();
+    const [from, to] = name === 'upper' ? [LOWER, UPPER] : [UPPER, LOWER];
+    return { ...call('translate', x, str(from), str(to)), strict: true };
   }
   if (name === 'not' && !args.length) return call('not', truth(x, ctx));
   if ((name === 'exists' || name === 'empty') && !args.length) {

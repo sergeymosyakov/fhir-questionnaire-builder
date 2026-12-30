@@ -87,7 +87,7 @@
         "label": "Input Constraints & Authoring Metadata",
         "file": "input-constraints-demo.fhir.json",
         "type": "questionnaire",
-        "note": "entryFormat, attachment maxSize/mimeType, designNote, rendering-markdown, derivedFrom, effectivePeriod, date/dateTime/time min/max, read-only group, weight() score"
+        "note": "entryFormat, attachment maxSize/mimeType, designNote, rendering-markdown, derivedFrom, effectivePeriod, date/dateTime/time min/max, read-only group, weight() score, calculated date and upper-case text"
       },
       {
         "label": "Item Control Demo",

@@ -1,6 +1,7 @@
 // ── XLSForm (XPath subset) expressions → enableWhen / FHIRPath ──
 // parseExpr(text) → AST | null · toEnableWhen(ast, ctx) → { enableWhen, enableBehavior } | null · toFhirPath(ast, ctx) → string | null
 // ctx.typeOf(name) → { type, repeats } of an already-defined question, or undefined.
+import { LOWER, UPPER } from './case-map.js';
 import { varRef } from '../redcap/calc-transpiler.js';
 import { parseBool, quotedId, TODAY, WHOLE_NUMBER } from './types.js';
 import { dayNumber } from '../../expr-builder/gallery/date-math.js';
@@ -278,7 +279,7 @@ function dateLiteral(kind, v) {
 const flat = (n, op) => (n.k === 'bin' && n.op === op ? [...flat(n.l, op), ...flat(n.r, op)] : [n]);
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 // functions whose FHIRPath is empty when an argument is (not the ones that read a missing text as '')
-const CARRY_EMPTY = new Set(['round', 'pow', 'int', 'number', 'format-date', 'decimal-date-time', 'date']);
+const CARRY_EMPTY = new Set(['round', 'pow', 'int', 'number', 'format-date', 'decimal-date-time', 'date', 'translate']);
 // what earlier releases took the guard off too: the FHIRPath they stored is still recognised
 const CARRIED_BEFORE = new Set([...CARRY_EMPTY, 'string', 'substr', 'string-length']);
 // `${a} = '' or d = 0`: the shape of the guard the export writes
@@ -451,7 +452,16 @@ export function toFhirPath(ast, ctx) {
         const len = to === undefined ? '' : WHOLE_NUMBER.test(from) && WHOLE_NUMBER.test(to) ? `, ${Math.max(0, Number(to) - Number(from))}` : `, ${to} - ${from}`;
         return orEmpty(`(${s}).substring(${from}${len})`);
       }
-      case 'date': return a.length === 1 && n.args[0].k === 'str' && dateLiteral('date', n.args[0].v) ? `@${n.args[0].v.trim()}` : null;
+      case 'date':
+        if (a.length !== 1) return null;
+        if (n.args[0].k === 'str') return dateLiteral('date', n.args[0].v) ? `@${n.args[0].v.trim()}` : null;
+        return modern && n.args[0].k === 'bin' && dayKind(n.args[0]) === 'date' ? a[0] : null; // date(${d} + 10)
+      case 'translate': { // only a change of case is one FHIRPath can say
+        if (!modern || a.length !== 3) return null;
+        const [from, to] = [n.args[1].v, n.args[2].v];
+        const change = from === LOWER && to === UPPER ? 'upper' : from === UPPER && to === LOWER ? 'lower' : null;
+        return change && `(${a[0]}).${change}()`;
+      }
       default:
         if (Object.hasOwn(STR2, n.name)) return a.length === 2 ? `(${a[0]}).${STR2[n.name]}(${a[1]})` : null;
         if (Object.hasOwn(MATH1, n.name)) return a.length === 1 ? `(${a[0]}).${MATH1[n.name]}` : null;

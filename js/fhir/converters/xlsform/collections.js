@@ -14,6 +14,8 @@ export const FOLDS = {
   count: (list) => total(plus(list.map((e) => pick(e.when, num(1), num(0))))),
   // FHIRPath's sum of nothing is nothing, not 0: `present` says when there is one (see formula.js)
   sum: (list) => ({ ...plus(list.map((e) => pick(e.when, e.value, num(0)))), present: total(any(list.map((e) => e.when))) }),
+  // `.aggregate($this + $total, 0)`: unlike sum(), 0 for nothing
+  added: (list) => total(plus(list.map((e) => pick(e.when, e.value, num(0))))),
   exists: (list) => total(any(list.map((e) => e.when))),
   empty: (list) => total(call('not', any(list.map((e) => e.when)))),
   // like sum: the join of nothing is nothing, not ''
@@ -24,7 +26,7 @@ const isSelected = (q, code) => (q.repeats ? call('selected', ref(q.linkId), str
 
 /** The answers of one question. */
 export function answersOf(q) {
-  if (q.options?.length) return q.options.map((o) => ({ when: total(isSelected(q, o.code)), value: str(o.code), weight: o.weight, coded: true }));
+  if (q.options?.length) return q.options.map((o) => ({ when: total(isSelected(q, o.code)), value: str(o.code), weight: o.weight, coded: true, one: q.repeats ? undefined : q.linkId }));
   return [{ when: total(bin('!=', ref(q.linkId), EMPTY)), value: ref(q.linkId), coded: CODED.has(q.type) }];
 }
 
@@ -144,5 +146,7 @@ export function narrow(list, { name, args }) {
   return null;
 }
 
-export const weights = (list) => list.filter((e) => e.weight !== undefined).map((e) => ({ when: e.when, value: num(e.weight) }));
+export const weights = (list) => list.filter((e) => e.weight !== undefined).map((e) => ({ when: e.when, value: num(e.weight), one: e.one }));
+/** Numbers of which at most one is there: the options of one single-choice question. */
+export const oneNumberOf = (list) => list.every((e) => e.one && e.one === list[0].one && (e.value.k === 'num' || e.value.k === 'neg'));
 export { YES };

@@ -82,8 +82,9 @@ FHIR:
   XLSForm form, only the other is written and the report says so.
 - **Calculations (`calculation`)** — arithmetic over other numeric answers, `round`,
   `if`, `min`/`max`, `today()` (also `today() + 7` or `${visit} - 30`, a date plus or
-  minus a whole number of days, and the days between two dates), text functions (`concat`, `substr`, `string-length`,
-  `starts-with`, `ends-with`, `contains`, `normalize-space`, `coalesce`), and counts and
+  minus a whole number of days, also written `date(${visit} + 30)`, and the days between two
+  dates), text functions (`concat`, `substr`, `string-length`, `starts-with`, `ends-with`,
+  `contains`, `normalize-space`, `coalesce`, and a `translate` that only changes the case), and counts and
   totals over answers (`count`, `sum`, `count-selected`) become a calculated expression. A
   calculation of type `calculate` is a hidden, read-only value. A calculation that
   cannot be converted is kept as text and reported.
@@ -167,9 +168,12 @@ form or accept the loss. For example:
 What you build here is written so that ODK behaves the same way where it can:
 
 - **Calculations, show-when expressions, constraints and initial-value expressions** written in
-  FHIRPath become XLSForm formulas.
+  FHIRPath become XLSForm formulas. This includes a date plus or minus days or weeks, `upper()`
+  and `lower()` (letter for letter, so `ß` stays as it is) and the total of a repeating group
+  (`sum()`, or `aggregate($this + $total, 0)`).
 - **Scores** summed from the values of the chosen answers (`weight()`, `ordinal()` or the
-  `ordinalValue` extension) become a sum in ODK, empty while nothing is answered.
+  `ordinalValue` extension) become a sum in ODK, empty while nothing is answered. The weights of
+  several single-choice questions can be added one by one (`a.weight() + b.weight()`).
 - **CQL** of a library stored inside the form: ages counted from the birth date, comparisons,
   arithmetic and if/else become formulas. ODK has no patient record, so the form **asks** for
   the birth date (and gender) it needs.

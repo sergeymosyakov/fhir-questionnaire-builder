@@ -329,7 +329,7 @@ Split out of `docs/CONTEXT.md` (see that file for the rest of the architecture d
 | `js/fhir/converters/xlsform/types.js` | XLSForm row type ↔ FHIR item type classification |
 | `js/fhir/converters/metadata-properties.js` | `propertiesOf(q)` / `applyProperties(q, properties, issues)` — form metadata ↔ named texts `fhir.<field>`: XLSForm custom document properties, ODM protocol aliases |
 | `js/fhir/converters/xlsform/relevant.js` | `relevantFromFhirPath` — FHIRPath condition → XLSForm `relevant`, only where both show the question in the same cases |
-| `js/fhir/converters/xlsform/formula.js`, `formula-ast.js`, `collections.js`, `calendar.js`, `truth.js` | `formulaFromFhirPath` — a FHIRPath expression as an XLSForm formula; `truth.js` keeps FHIRPath's empty (unanswered) in XPath |
+| `js/fhir/converters/xlsform/formula.js`, `formula-ast.js`, `collections.js`, `calendar.js`, `case-map.js`, `truth.js` | `formulaFromFhirPath` — a FHIRPath expression as an XLSForm formula; `truth.js` keeps FHIRPath's empty (unanswered) in XPath |
 | `js/fhir/converters/xlsform/variables.js`, `inputs.js` | Questionnaire variables as `calculate` rows; fixed and undeclared ones as questions |
 | `js/fhir/converters/xlsform/behaviour.js` | Constraints, limits and initial expressions of a row, and their return |
 | `js/fhir/converters/xlsform/options.js` | Option prefixes, pictures, exclusivity and computed lists |

@@ -1,4 +1,4 @@
-// ── FHIRPath date ± years / months, spelled out: XPath counts dates in days only ──
+// ── FHIRPath date ± a quantity of time: XPath counts dates in days only, so months and years are spelled out ──
 import { str, num, bin, call, EMPTY, bare, kids } from './formula-ast.js';
 import { total } from './truth.js';
 
@@ -24,4 +24,17 @@ export function shiftMonths(node, read) {
   const day = call('if', bin('>', part(8, 10), length), length, part(8, 10));
   const two = (x) => call('if', bin('<', x, num(10)), call('concat', str('0'), x), x);
   return { ...call('if', total(bin('=', date, EMPTY)), EMPTY, call('date', call('concat', year, str('-'), two(month), str('-'), two(day)))), shifted: true };
+}
+
+const DAYS = /^(\d+)\s*'?(day|week)s?'?$/;
+
+/** `date ± n day|week` → date(date ± days), else null. */
+export function shiftDays(node, read, isDate) {
+  const [left, right] = kids(node);
+  const quantity = bare(right);
+  const found = quantity?.type === 'QuantityLiteral' && (node.text === '+' || node.text === '-') ? DAYS.exec(quantity.text) : null;
+  if (!found) return null;
+  const date = read(left);
+  if (!isDate(date)) return null; // a date-time would lose its time
+  return { ...call('date', bin(node.text, date, num(Number(found[1]) * (found[2] === 'week' ? 7 : 1)))), strict: true };
 }
