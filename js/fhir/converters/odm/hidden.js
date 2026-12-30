@@ -1,7 +1,7 @@
 // ── A hidden question in ODM: a collection exception that always holds, `true()`, or `true() or (…)` when it has a condition as well ──
 import { FHIR } from '../../urls/fhir.js';
 import { tiedTo, untied } from './xpath.js';
-import { isFhirPath, xpathOf } from './expression.js';
+import { isFhirPath, isXPath, xpathOf } from './expression.js';
 
 export const HIDDEN_URLS = [FHIR.hidden, FHIR.hiddenSdc];
 export const isHidden = (node) => (node.extension || []).some((e) => HIDDEN_URLS.includes(e?.url) && e.valueBoolean === true);
@@ -23,8 +23,8 @@ const fhirPathInside = (text) => inside(text, /^\s*true or \(([^]*)\)\s*$/, /'(?
 export function hiding(formal) {
   const xpath = xpathOf({ formal });
   const own = formal.find(isFhirPath);
-  const text = xpath ? `true() or (${xpath.text})` : ALWAYS;
-  const out = [{ context: xpath?.context || 'XPath', text }];
+  const out = xpath ? formal.filter(isXPath).map((f) => ({ ...f, text: `true() or (${f.text})` })) : [{ context: 'XPath', text: ALWAYS }];
+  const [{ text }] = out;
   if (!own) return out;
   const twin = untied(own.text, xpath?.text);
   const said = `true or (${twin.text}${lineEnd(twin.text)})`;

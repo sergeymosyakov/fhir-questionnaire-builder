@@ -104,7 +104,6 @@
       </ItemDef>
       <ItemDef OID="I.PROTVER" Name="PROTVER" DataType="text" Length="10">
         <Question><TranslatedText xml:lang="en">Protocol version</TranslatedText></Question>
-        <Alias Context="fhir.initial" Name="{&quot;valueString&quot;:&quot;2.0&quot;}"/>
       </ItemDef>
       <ItemDef OID="I.AETERM" Name="AETERM" DataType="text" Length="200">
         <Question><TranslatedText xml:lang="en">Adverse event (term)</TranslatedText></Question>
@@ -147,7 +146,7 @@
         <FormalExpression Context="XPath">I.AESEV = 'MILD'</FormalExpression>
       </ConditionDef>
       <ConditionDef OID="C.NEVER" Name="Never collected">
-        <Description><TranslatedText xml:lang="en">Set by the study team, not shown.</TranslatedText></Description>
+        <Description><TranslatedText xml:lang="en">Filled in by the study team, not asked.</TranslatedText></Description>
         <FormalExpression Context="XPath">true()</FormalExpression>
       </ConditionDef>
       <MethodDef OID="M.COUNTRY" Name="Country of the site" Type="Computation">

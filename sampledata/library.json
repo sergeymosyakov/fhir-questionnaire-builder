@@ -285,7 +285,7 @@
         "label": "Demographics and adverse events (ODM)",
         "file": "odm-demographics.xml",
         "type": "odm",
-        "note": "CDISC ODM 1.3.2 file: one form with a repeating adverse-event group, code lists with Decode texts in two languages, range checks (hard and soft), data types, mandatory items, a hidden item with a starting value, a read-only item with a fixed value, SDTM aliases and extra attributes. Import via Questionnaires ▾ → From file… → CDISC ODM."
+        "note": "CDISC ODM 1.3.2 file: one form with a repeating adverse-event group, code lists with Decode texts in two languages, range checks (hard and soft), data types, mandatory items, a hidden item, a read-only item with a fixed value, SDTM aliases and extra attributes. Import via Questionnaires ▾ → From file… → CDISC ODM."
       },
       {
         "label": "Demographics and adverse events (FHIR R4)",

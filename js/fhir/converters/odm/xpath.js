@@ -113,13 +113,15 @@ export function variablesRead(expression, definitions, found = {}) {
   return found;
 }
 
+/** What stands for an expression that grew too long: it runs nowhere. */
+export const TOO_LONG = '%tooLong';
 /** The FHIRPath with the variables of `definitions` written out. */
 export function spelledOut(expression, definitions, within = []) {
   const out = expression.replace(new RegExp(`'(?:[^'\\\\]|\\\\[^])*'|/\\*[^]*?\\*/|//[^\\n]*|${VARIABLE}`, 'g'), (all, plain, quoted) => {
     const name = plain ?? quoted;
     return !name || within.includes(name) || !definitions.has(name) ? all : `(${spelledOut(definitions.get(name), definitions, [...within, name])}\n)`;
   });
-  return out.length > MAX_LENGTH ? '%tooLong' : out;
+  return out.length > MAX_LENGTH ? TOO_LONG : out;
 }
 
 // `linkId = 'a'`, `linkId != 'a'`, `linkId = 'a' or 'b'`, `linkId in ('a' | 'b')`

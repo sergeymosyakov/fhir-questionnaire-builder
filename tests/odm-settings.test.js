@@ -68,7 +68,7 @@ describe('a starting value', () => {
     const issues = [];
     const back = load(write(quest(x('string', { initial: [{ valueString: 'a' }] }))).replace('DataType="text"', 'DataType="integer"'), issues);
     expect(find(back.item, 'I.x').initial).toBeUndefined();
-    expect(issues.find((i) => i.severity === 'warning').message).toBe('The alias "fhir.initial" of "I.x" (the initial value) does not fit the question and is left out.');
+    expect(issues.find((i) => i.severity === 'warning').message).toBe('The alias "fhir.initial" of "I.x" (the initial value) does not fit it, or is there twice, and is left out.');
   });
   it('whose option was removed in another program is left out', () => {
     const xml = write(quest(x('choice', { answerOption: [...options('a'), { ...options('b')[0], initialSelected: true }] }))).replace(/<CodeListItem CodedValue="b">[^]*?<\/CodeListItem>/, '');
@@ -240,6 +240,111 @@ describe('a hidden question', () => {
   });
 });
 
+describe('what a review found', () => {
+  const messages = (q) => { const issues = []; write(q, issues); return issues.map((i) => i.message).join('\n'); };
+  const cqf = (expression) => ({ extension: [{ url: FHIR.cqfExpression, valueExpression: { language: 'text/fhirpath', expression } }] });
+  const a = { linkId: 'a', type: 'integer', text: 'A' };
+  const group = (linkId, item, more = {}) => ({ linkId, type: 'group', text: linkId.toUpperCase(), item, ...more });
+  const asForm = (oid) => ({ url: 'http://fhir-qb.app/odm/formdef', valueString: JSON.stringify({ oid, name: oid }) });
+  const condition = (item) => item._readOnly?.extension[0].valueExpression.expression;
+
+  it('the read-only condition of a group names the questions as the file does, and reaches the groups inside', () => {
+    const inner = group('n', [x('string')], { _readOnly: cqf(`${answer('a')} = 2`) });
+    const back = trip(quest(a, group('g', [inner, group('p', [{ ...a, linkId: 'z' }])], { _readOnly: cqf(`${answer('a')} = 1`) })));
+    expect(condition(find(back.item, 'IG.g'))).toBe(`${answer('I.a')} = 1`);
+    expect(condition(find(back.item, 'IG.p'))).toBe(`${answer('I.a')} = 1`);
+    expect(condition(find(back.item, 'IG.n'))).toBe(`(${answer('I.a')} = 1\n) or (${answer('I.a')} = 2\n)`);
+  });
+  it('hidden, read-only and its condition of a form are said of its groups and loose questions', () => {
+    const forms = (more, extension = []) => quest(group('f', [group('g', [x('string')]), a], { ...more, extension: [asForm('F1'), ...extension] }), group('h', [group('i', [])], { extension: [asForm('F2')] }));
+    const groups = (q) => ['IG.g', 'IG.F1.main'].map((id) => find(q.item, id));
+    expect(groups(trip(forms({ readOnly: true }))).map((g) => g.readOnly)).toEqual([true, true]);
+    expect(groups(trip(forms({}, [hidden]))).map(isHidden)).toEqual([true, true]);
+    expect(groups(trip(forms({ _readOnly: cqf('true') }))).map(condition)).toEqual(['true', 'true']);
+    expect(find(trip(forms({ readOnly: true })).item, 'IG.i').readOnly).toBeUndefined();
+  });
+  it.each(['%age + 1 ', ' today()', 'today()\n', '1 + 1 // why\n'])('a starting expression %j stays one', (expression) => {
+    const back = find(trip(trip(quest(x('string', { readOnly: true, extension: [expr(FHIR.initialExpression, expression)] })))).item, 'I.x');
+    expect(formula(back, FHIR.initialExpression)).toBe(expression);
+    expect(formula(back, FHIR.calculatedExpression)).toBeUndefined();
+  });
+  it('a calculation that says the same as the starting expression is kept beside it', () => {
+    for (const readOnly of [true, false]) {
+      const back = find(trip(quest(x('integer', { readOnly, extension: [calculated('1 + 2'), expr(FHIR.initialExpression, '1 + 2')] }))).item, 'I.x');
+      expect([formula(back, FHIR.calculatedExpression), formula(back, FHIR.initialExpression)]).toEqual(['1 + 2', '1 + 2']);
+    }
+  });
+  it.each([['5', { initial: [{ valueInteger: 5 }] }], ['foo(1)', {}]])('a starting expression edited to %s in another program does not come back as it was', (text, more) => {
+    const xml = write(quest(x('integer', { readOnly: true, extension: [expr(FHIR.initialExpression, '1 + 2')] })));
+    const q = load(xml.replace(/<FormalExpression Context="XPath">[^]*<\/FormalExpression>/, `<FormalExpression Context="XPath">${text}</FormalExpression>`));
+    const back = find(q.item, 'I.x');
+    expect(back).toMatchObject({ readOnly: true, ...more });
+    expect(formula(back, FHIR.initialExpression)).toBeUndefined();
+    expect(formals(write(q), 'MethodDef')).toEqual([['XPath', text]]);
+  });
+  it('a hidden flag given by a formula is reported', () => {
+    for (const e of [{ url: FHIR.hidden, _valueBoolean: cqf('true') }, { url: FHIR.hiddenSdc, valueExpression: { expression: 'true' } }]) {
+      expect(messages(quest(x('string', { extension: [e] })))).toContain('the hidden flag');
+      expect(messages(quest(group('g', [x('string')], { extension: [e] })))).toContain('the hidden flag');
+    }
+    expect(messages(quest(x('string', { extension: [{ ...hidden, valueBoolean: false }] })))).toBe('');
+  });
+  it('an expression that grows too long, or says too much beside it, is reported and the file still loads', () => {
+    const variable = { url: FHIR.variable, valueExpression: { name: 'v', language: 'text/fhirpath', expression: `'${'a'.repeat(3000)}'` } };
+    const long = quest(x('string', { extension: [variable, expr(FHIR.initialExpression, Array(12).fill('%v').join(' & '))] }));
+    const wordy = quest(x('string', { extension: [{ url: FHIR.initialExpression, valueExpression: { language: 'text/fhirpath', expression: '1', description: 'd'.repeat(70000) } }] }));
+    for (const q of [long, wordy]) {
+      expect(messages(q)).toContain('the initial value');
+      expect(find(trip(q).item, 'I.x').extension.some((e) => e.url === FHIR.initialExpression)).toBe(false);
+    }
+  });
+  it('a starting value the file has no list for is reported', () => {
+    for (const answerValueSet of ['#yn', 'urn:oid:1.2.3']) expect(messages(quest(x('choice', { answerValueSet, initial: [{ valueCoding: { code: 'b' } }] })))).toMatch(/the initial value.*not exported/);
+  });
+  it('one of two options with the same code is chosen, or it is said', () => {
+    const two = (n) => quest(x('choice', { answerOption: ['s1', 's2'].map((system, i) => ({ valueCoding: { system, code: '1', display: system }, ...(i === n ? { initialSelected: true } : {}) })) }));
+    expect(find(trip(two(0)).item, 'I.x').answerOption.map((o) => !!o.initialSelected)).toEqual([true, false]);
+    expect(messages(two(1))).toMatch(/the initial value.*not exported/);
+  });
+  it('a value with a character XML cannot hold is an alias', () => {
+    const back = find(trip(quest(x('string', { readOnly: true, initial: [{ valueString: 'a\u0001b' }] }))).item, 'I.x');
+    expect(back).toMatchObject({ readOnly: true, initial: [{ valueString: 'a\u0001b' }] });
+  });
+  it('what stands beside a starting value of a choice is reported', () => {
+    expect(messages(quest(x('choice', { answerOption: options('a'), initial: [{ valueCoding: { code: 'a' }, extension: [{ url: 'http://e' }] }] })))).toContain('the initial value');
+  });
+  it('a long fixed text is written, not reported', () => {
+    const q = quest(x('text', { readOnly: true, initial: [{ valueString: 'a'.repeat(9000) }] }));
+    expect(messages(q)).toBe('');
+    expect(find(trip(q).item, 'I.x').initial[0].valueString).toHaveLength(9000);
+  });
+  it('a hidden question with a starting value has it in other programs too, and stays editable by formulas here', () => {
+    const xml = write(quest(x('integer', { extension: [hidden], initial: [{ valueInteger: 5 }] })));
+    expect(formals(xml, 'MethodDef')).toEqual([['XPath', '5']]);
+    expect(xml).not.toContain('ConditionDef');
+    const back = find(load(xml).item, 'I.x');
+    expect(back.initial).toEqual([{ valueInteger: 5 }]);
+    expect([isHidden(back), back.readOnly]).toEqual([true, undefined]);
+  });
+  it('in a hidden group with a calculation the other questions are not asked, and come back as they were', () => {
+    const c = { linkId: 'c', type: 'integer', text: 'C', readOnly: true, extension: [calculated()] };
+    const xml = write(quest(group('g', [c, x('string'), { linkId: 'y', type: 'string', text: 'Y', extension: [hidden] }], { extension: [hidden] })));
+    expect(['I.c', 'I.x', 'I.y'].map((id) => new RegExp(`ItemOID="${id}"[^>]*CD.HIDDEN`).test(xml))).toEqual([false, true, true]);
+    const q = load(xml);
+    expect(['IG.g', 'I.c', 'I.x', 'I.y'].map((id) => isHidden(find(q.item, id)))).toEqual([true, false, false, true]);
+    expect(formals(write(q), 'ConditionDef')).toEqual([['XPath', 'true()']]);
+    expect(write(q).match(/CD\.HIDDEN"/g)).toEqual(xml.match(/CD\.HIDDEN"/g));
+  });
+  it('a calculation given to a question a file never collects is not under that condition', () => {
+    const q = trip(quest(x('integer', { extension: [hidden] })));
+    Object.assign(find(q.item, 'I.x'), { readOnly: true });
+    find(q.item, 'I.x').extension.push(calculated());
+    const xml = write(q);
+    expect(xml).toContain('fhir.hidden');
+    expect(xml).not.toContain('ConditionDef');
+  });
+});
+
 describe('a file of another program', () => {
   const file = ({ condition = '', method = '', type = 'text', aliases = '' }) => `<ODM xmlns="http://www.cdisc.org/ns/odm/v1.3" ODMVersion="1.3.2" FileOID="F" FileType="Snapshot"><Study OID="S"><GlobalVariables><StudyName>T</StudyName></GlobalVariables><MetaDataVersion OID="M" Name="N"><FormDef OID="F" Name="F"><ItemGroupRef ItemGroupOID="G" OrderNumber="1"/></FormDef><ItemGroupDef OID="G" Name="G"><ItemRef ItemOID="I.x" OrderNumber="1"${condition ? ' CollectionExceptionConditionOID="C"' : ''}${method ? ' MethodOID="M"' : ''}/><Alias Context="fhir.readOnly" Name="true"/></ItemGroupDef><ItemDef OID="I.x" Name="X" DataType="${type}">${aliases}</ItemDef>${condition ? `<ConditionDef OID="C" Name="Never">${condition}</ConditionDef>` : ''}${method ? `<MethodDef OID="M" Name="Fixed" Type="Imputation">${method}</MethodDef>` : ''}</MetaDataVersion></Study></ODM>`;
   const formal = (context, text) => `<FormalExpression Context="${context}">${text}</FormalExpression>`;
@@ -258,7 +363,7 @@ describe('a file of another program', () => {
     find(q.item, 'I.x').extension.push(hidden);
     const issues = [];
     expect(formals(write(q, issues), 'ConditionDef')).toEqual([['XPath', 'true()']]);
-    expect(issues.map((i) => i.message)).toContain('"I.x" was hidden in the builder, so what the file said of it in SAS is not exported.');
+    expect(issues.map((i) => i.message)).toContain('The condition of "I.x" or whether it is hidden was changed, so what the file said of it in SAS is not exported.');
   });
   it('a formula that is one value is a read-only starting value, and goes back as it came', () => {
     const q = load(file({ method: formal('XPath', '"US"') + formal('SAS', "'US'") }));
@@ -269,13 +374,55 @@ describe('a file of another program', () => {
     find(q.item, 'I.x').initial = [{ valueString: 'CA' }];
     const issues = [];
     expect(formals(write(q, issues), 'MethodDef')).toEqual([['XPath', "'CA'"]]);
-    expect(issues.map((i) => i.message)).toContain('The value of "I.x" was changed, so what the file said of it in SAS is not exported.');
+    expect(issues.map((i) => i.message)).toContain('The fixed value of "I.x" or its type was changed, so what the file said of it in SAS is not exported.');
+  });
+  it.each([['date', "'2020-01'"], ['date', "date('2020')"], ['float', '0.0000001'], ['integer', '1000000000000000000000'], ['text', "'it''s &quot;x&quot;'"]])('a fixed %s %s goes back as it came', (type, text) => {
+    const xml = write(load(file({ type, method: formal('XPath', text) + formal('SAS', 'x') })));
+    expect(formals(xml, 'MethodDef')).toEqual([['XPath', text], ['SAS', 'x']]);
+    expect(xml).toContain('MethodOID="M"');
+  });
+  it('a fixed value made editable, and a calculation replaced by a value, say what is not written', () => {
+    const q = load(file({ method: formal('XPath', "'US'") + formal('SAS', 'x') }));
+    find(q.item, 'I.x').readOnly = false;
+    let issues = [];
+    expect(write(q, issues)).not.toContain('MethodDef');
+    expect(issues.map((i) => i.message).join()).toMatch(/said of it in SAS is not exported/);
+    const kept = load(file({ method: formal('XPath', 'instance(1)') + formal('SAS', 'x') }));
+    Object.assign(find(kept.item, 'I.x'), { readOnly: true, initial: [{ valueString: 'v' }] });
+    issues = [];
+    const xml = write(kept, issues);
+    expect(formals(xml, 'MethodDef')).toEqual([['XPath', "'v'"]]);
+    expect(xml).not.toContain('Name="Fixed"');
+    expect(issues.map((i) => i.message).join()).toMatch(/was replaced in the builder: the value set there is exported instead.*SAS/);
+  });
+  it('a condition that always holds with one beside it goes back whole, and an edit says what is not written', () => {
+    const condition = formal('XPath', 'true() or (I.x = 1)') + formal('XPath 2.0', 'I.x eq 1') + formal('FHIRPath', '$this.exists()') + formal('SAS', 'x');
+    const q = load(file({ condition }));
+    expect(formals(write(q), 'ConditionDef')).toHaveLength(4);
+    for (const c of [condition, formal('XPath', 'true()') + formal('SAS', 'x')]) {
+      const edited = load(file({ condition: c }));
+      find(edited.item, 'I.x').enableWhen = [{ question: 'I.x', operator: 'exists', answerBoolean: true }];
+      const issues = [];
+      write(edited, issues);
+      expect(issues.map((i) => i.message).join()).toMatch(/said of it in SAS is not exported/);
+    }
+  });
+  it.each(['true() or (I.x = 1) or (I.x = 2)', 'true() or (I.x = 1) and (I.x = 2)', "true() or (I.x = ')')"])('%s is read by its brackets', (text) => {
+    const back = find(load(file({ condition: formal('XPath', text) })).item, 'I.x');
+    expect(isHidden(back)).toBe(text.includes("')'"));
+  });
+  it('an alias given twice, or one a group has no use for, is said', () => {
+    const alias = (n) => `<Alias Context="fhir.initial" Name="{&quot;valueString&quot;:&quot;${n}&quot;}"/>`;
+    const issues = [];
+    const q = load(file({ aliases: alias('a') + alias('b') }).replace('Context="fhir.readOnly" Name="true"', 'Context="fhir.initial" Name="{}"'), issues);
+    expect(find(q.item, 'I.x').initial).toEqual([{ valueString: 'a' }]);
+    expect(issues.filter((i) => i.severity === 'warning').map((i) => i.nodeId)).toEqual(expect.arrayContaining(['I.x', 'G']));
   });
   it('a fixed value of the wrong type is kept, not applied', () => {
     const q = load(file({ type: 'integer', method: formal('XPath', '1.5') }));
     expect(find(q.item, 'I.x').initial).toBeUndefined();
   });
-  it.each([['fhir.initial', 'not json'], ['fhir.initial', '{"valueInteger":1}'], ['fhir.readOnly', 'maybe'], ['fhir.hidden', ''], ['fhir.initialExpression', '{}'], ['fhir.readOnlyExpression', '[]']])('an alias %s="%s" that cannot be read is said', (context, name) => {
+  it.each([['fhir.initial', 'not json'], ['fhir.initial', '{"valueInteger":1}'], ['fhir.readOnly', 'maybe'], ['fhir.readOnly', 'constructor'], ['fhir.hidden', ''], ['fhir.initialExpression', '{}'], ['fhir.readOnlyExpression', '[]']])('an alias %s="%s" that cannot be read is said', (context, name) => {
     const issues = [];
     const q = load(file({ aliases: `<Alias Context="${context}" Name="${name.replaceAll('"', '&quot;')}"/>` }), issues);
     expect(issues.some((i) => i.severity === 'warning' && i.message.includes(`"${context}"`))).toBe(true);

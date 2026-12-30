@@ -167,7 +167,7 @@ from a file that was not edited.
   form are kept: the latter as aliases of the protocol.)
 - **Kept for this builder only:** a starting value (or a starting expression) a person can
   change, a read-only setting without a value, a read-only condition, and that a
-  question with a calculation is hidden. They are written as aliases other software does not read.
+  question with a calculation or a value is hidden (other software shows it). They are written as aliases other software does not read.
 - Attachment, reference and quantity answers are written as text.
 - A group inside a group is written as a group of its own, and the conditions of the
   outer group do not apply to it. That the outer group is hidden or read-only does.

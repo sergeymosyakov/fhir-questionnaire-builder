@@ -367,12 +367,12 @@
               "valueString": "{\"def\":{\"oid\":\"M.COUNTRY\",\"name\":\"Country of the site\",\"type\":\"Computation\",\"description\":[{\"lang\":\"en\",\"text\":\"The study has one site.\"}],\"formal\":[{\"context\":\"XPath\",\"text\":\"'USA'\"}]},\"start\":{\"valueString\":\"USA\"}}"
             }
           ],
+          "readOnly": true,
           "initial": [
             {
               "valueString": "USA"
             }
-          ],
-          "readOnly": true
+          ]
         },
         {
           "linkId": "I.PROTVER",
@@ -390,12 +390,7 @@
             },
             {
               "url": "http://fhir-qb.app/odm/condition",
-              "valueString": "{\"never\":{\"oid\":\"C.NEVER\",\"name\":\"Never collected\",\"type\":\"\",\"description\":[{\"lang\":\"en\",\"text\":\"Set by the study team, not shown.\"}],\"formal\":[{\"context\":\"XPath\",\"text\":\"true()\"}]}}"
-            }
-          ],
-          "initial": [
-            {
-              "valueString": "2.0"
+              "valueString": "{\"whole\":{\"oid\":\"C.NEVER\",\"name\":\"Never collected\",\"type\":\"\",\"description\":[{\"lang\":\"en\",\"text\":\"Filled in by the study team, not asked.\"}],\"formal\":[{\"context\":\"XPath\",\"text\":\"true()\"}]}}"
             }
           ]
         }
