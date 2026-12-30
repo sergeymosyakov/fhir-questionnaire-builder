@@ -76,7 +76,7 @@ describe('a rule made in the builder', () => {
   });
   it('that neither language can say here is reported, and so is what a check has no place for', () => {
     const issues = [];
-    const xml = write(form({ extension: [rule(`${A('q')}.first().valueQuantity.unit = 'mg'`), rule('true', { more: [{ url: 'requirements', valueString: 'Because' }] })] }), issues);
+    const xml = write(form({ extension: [rule('foo()'), rule('true', { more: [{ url: 'requirements', valueString: 'Because' }] })] }), issues);
     expect(checksIn(xml)).toHaveLength(1);
     expect(issues.some((i) => i.nodeId === 'z' && /FHIRPath constraint/.test(i.message))).toBe(true);
     expect(issues.some((i) => i.nodeId === 'z' && /requirements/.test(i.message))).toBe(true);

@@ -38,7 +38,7 @@ describe('export', () => {
     const issues = exportIssues([
       { linkId: 'a', type: 'string', text: 'A', item: [{ linkId: 'h', type: 'display', text: 'Note' }] },
       { linkId: 'g', type: 'group', text: 'G', extension: [ext(FHIR.constraint)], item: q({ linkId: 'z' }) },
-      { linkId: 'c', type: 'choice', text: 'C', answerOption: [{ valueCoding: { system: 'http://loinc.org', code: '1' } }, { valueDate: '2020-01-01' }] },
+      { linkId: 'c', type: 'choice', text: 'C', answerOption: [{ valueCoding: { system: 'local', code: '1' } }, { valueDate: '2020-01-01' }] },
       { linkId: 'n', type: 'integer', text: 'N', extension: [ext(FHIR.minValue, { valueQuantity: { value: 1 } })] },
     ]);
     expect(said(issues, 'a', /nested under it/)).toBe(true);
@@ -73,7 +73,7 @@ describe('import', () => {
   });
   it('says which settings of references and code lists are not read, with how many', () => {
     const m = messages('<ItemGroupDef OID="G" Name="G"><ItemRef ItemOID="I" OrderNumber="1" Role="x" KeySequence="1" ImputationMethodOID="m"/></ItemGroupDef><ItemDef OID="I" Name="I" DataType="text"><Description><TranslatedText>d</TranslatedText></Description><CodeListRef CodeListOID="C"/></ItemDef><CodeList OID="C" Name="C" DataType="text"><CodeListItem CodedValue="1" Rank="1"><Decode><TranslatedText>a</TranslatedText></Decode><Alias Context="x" Name="y"/></CodeListItem></CodeList><StudyEventDef OID="E" Name="E" Repeating="No" Type="Common"><FormRef FormOID="F" Mandatory="Yes" CollectionExceptionConditionOID="c"/></StudyEventDef>');
-    for (const re of [/Role of a question in a group \(1\)/, /KeySequence/, /ImputationMethodOID/, /Alias of code-list entries/, /form or study event reference \(1\)/]) expect(m).toMatch(re);
+    for (const re of [/Role of a question in a group \(1\)/, /KeySequence/, /ImputationMethodOID/, /form or study event reference \(1\)/]) expect(m).toMatch(re);
   });
   it('is quiet about a file that holds only what is read, including the sample', () => {
     expect(messages(BASE)).toBe('');

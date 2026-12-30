@@ -183,7 +183,8 @@ function realignSubEntries(node, map, value, options) {
 }
 
 // A repeating question gets one row per result; anything else takes what coerceResult makes of them.
-function rowsResult(node, result) {
+function rowsResult(node, found) {
+  const result = !Array.isArray(found) ? found : found.filter((v) => typeof v !== 'number' || Number.isFinite(v)); // the logarithm of 0 is no answer
   const many = node.repeats && node.itemType !== 'checklist' && node.itemType !== 'checkbox' && result.length > 1;
   return many ? result.map(v => resultScalar(node, v)) : coerceResult(node, result);
 }

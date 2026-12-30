@@ -46,6 +46,10 @@ for (const [type, t] of Object.entries(TYPES)) {
   }
 }
 
+const picked = (...codes) => ({ s: codes.map((c) => ({ valueCoding: coding(c) })) });
+for (const operator of ['=', '!=']) add(`show/one of several choices ${operator}`, [q('s', 'choice', { ...options('a', 'b'), repeats: true }), target(when(rule('s', operator, 'answerCoding', coding('a'))))], [{}, picked('a'), picked('b'), picked('a', 'b')]);
+add('show/a free answer =', [q('s', 'open-choice', options('a')), target(when(rule('s', '=', 'answerString', 'x')))], [{}, picked('a'), { s: { valueString: 'x' } }, { s: { valueString: 'y' } }]);
+add('show/one of repeated texts =', [q('s', 'string', { repeats: true }), target(when(rule('s', '=', 'answerString', 'x')))], [{}, { s: [{ valueString: 'x' }] }, { s: [{ valueString: 'y' }, { valueString: 'x' }] }]);
 const two = [q('a', 'integer'), q('b', 'integer')];
 const pair = (a, b) => ({ ...(a === undefined ? {} : { a: { valueInteger: a } }), ...(b === undefined ? {} : { b: { valueInteger: b } }) });
 const PAIRS = [pair(), pair(1), pair(undefined, 1), pair(1, 1), pair(9, 1), pair(1, 9), pair(9, 9)];

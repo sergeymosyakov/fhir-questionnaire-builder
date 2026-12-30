@@ -33,10 +33,19 @@ pick your file. The converter maps ODM concepts to FHIR:
 - **Code lists** — a question that refers to a code list becomes a choice question with
   one option per entry; the decoded text is the label, the coded value the code and the
   `Rank`, when there is one, the score of the option. A
+  code system named by an alias of the entry (a web address with the same code) becomes the code system of the option. A
   list kept in an external dictionary that gives a web address (`href`) becomes a
   choice question that takes its answers from the value set at that address. An
   external list with only a dictionary name and no address has no options here: the
   question is a plain text, reported; the dictionary is written back on export.
+- **Units** — a number with one measurement unit is a number with that unit; one with several
+  units becomes a quantity, where the person picks the unit. An alias of the unit that names a code
+  system (UCUM, for example) gives its code; without one the symbol is the code.
+- **Answers in parts** — when this builder wrote one question as several items (see
+  "Answers ODM has no single item for" below), they are one question again. What was edited in another program counts: a label (in the item or in the code
+  list), an option added to the code list or taken out of the form, the order, a check. When a part says something the
+  one question has no place for (it was copied, moved, given another type, a condition, a description or an
+  alias of its own), the parts stay questions of their own and the report says so.
 - **Versions** — when the study has several versions of its definitions
   (`MetaDataVersion`), you are asked which one to import. Only that one is imported and
   written back; the others are left out, and the report says so.
@@ -73,8 +82,7 @@ pick your file. The converter maps ODM concepts to FHIR:
 - **What is kept** — study, form, group and item attributes the builder has no field for,
   aliases (such as SDTM names) and the study events are stored with the form so an
   export writes them back.
-- **What is not converted** — measurement-unit definitions are stored for the export
-  but do nothing in the builder, and a `MethodDef` or `ConditionDef` no question uses is
+- **What is not converted** — a `MethodDef` or `ConditionDef` no question uses is
   dropped (the report names it). The full list is on
   [XLSForm & ODM: what is not supported](xlsform-odm-limits.md).
 
@@ -118,8 +126,9 @@ lists what ODM cannot hold; you can export anyway.
   way, with its FHIRPath beside it, as calculations are (see below); so are conditions
   that compare a date. Which of two times or date-times is earlier is written in
   FHIRPath only: XPath cannot put them in order. A yes/no answer is compared with the
-  text ODM keeps, `'true'` or `'false'`. A structured
-  condition that compares a quantity, a reference, an incomplete date or time (a year and
+  text ODM keeps, `'true'` or `'false'`, a quantity by its number: unless the question has exactly one
+  unit, "equal to 5 kg" is written in FHIRPath only, because the number alone does not say it. A structured
+  condition that compares an incomplete date or time (a year and
   month, a time without seconds), a choice without a code or a text holding both kinds of
   quotes, is
   reported and not written. Several conditions on one question (imported, built as rules,
@@ -138,7 +147,7 @@ lists what ODM cannot hold; you can export anyway.
   that says which XPath it belongs to: loaded here, you get your own formula back, and
   if the XPath was edited in another program, the edited XPath is used. (The FHIRPath is
   left out when it could not work on the file, because a question it reads has another
-  type there, such as a quantity; then the XPath is what you get back. The expression a
+  type there; then the XPath is what you get back. The expression a
   question starts with always keeps it.) A formula XPath
   cannot say is written in FHIRPath only (`Context="FHIRPath"`), which this builder reads
   back. A question the formula reads that is not exported is reported.
@@ -166,8 +175,22 @@ lists what ODM cannot hold; you can export anyway.
   form: a person fills it in there. Loaded back here, it is a variable again.
 - **Value sets** — a choice question that takes its answers from a value set on a
   server (a web address) is written with an external code list pointing there.
-- **Not exported** — notes (ODM has no static text) and attachment, reference and
-  quantity answers (written as text) are reported.
+- **Not exported** — notes (ODM has no static text) are reported, and so are attachments,
+  which are written as text.
+- **Answers ODM has no single item for** — they are written as items any ODM software can
+  fill in, with aliases that make them one question again here:
+    - *several answers of a choice* — a yes/no item for each option, named "Question: Option".
+      Conditions and calculations read those items. "Required" and the smallest and largest number
+      of answers are range checks on the first of them. When the answers are calculated, or nobody can change
+      them, each item has its own calculation (is this option chosen?);
+    - *a free answer beside the options* — an option "Other" in the list and a text item that
+      is asked for once "Other" is chosen. Beside options from a value set on a server there is only the text item;
+    - *a question that can be answered again and again* — a repeating item group with that one
+      question. The same goes for several answers from a value set on a server, or from a list with one code twice;
+    - *a quantity* — a number with its measurement units and their codes. When the question
+      lists no units, other software records the number only;
+    - *a reference* — a text such as `Patient/123`;
+    - *the code system of an option* — an alias of the code-list entry.
 - **Names** — the identifiers of the file (OIDs) are the ones it came from; a question
   made in the builder gets an identifier made from its link id.
 

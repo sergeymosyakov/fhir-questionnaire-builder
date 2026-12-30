@@ -277,9 +277,9 @@ identifier of a form, group, question or list) is defined twice, the last defini
 wins.</li>
 <li><strong>Kept:</strong> attributes the builder has no field for, <code>Alias</code> elements of questions that
 are not codes (an alternative name, such as an SDTM variable, a standard name used in
-clinical-trial submissions), measurement-unit definitions and the
+clinical-trial submissions) and of code-list entries, and the
 study events; they are written back on export but do nothing in the builder.</li>
-<li><strong>Dropped:</strong> the <code>Alias</code> and rank of code-list entries, the <code>Alias</code> of forms, groups,
+<li><strong>Dropped:</strong> the <code>Alias</code> of forms, groups,
 code lists and study events, the descriptions of code lists, the archive
 layout of forms; the <code>Role</code>,
 <code>KeySequence</code> and <code>ImputationMethodOID</code> of a question in a group (what the question
@@ -298,13 +298,10 @@ condition that no question uses is <strong>dropped</strong> (reported as informa
 what is listed here still does not reach other software, but this builder gets it back
 from a file that was not edited.</p>
 <ul>
-<li><strong>Dropped:</strong> notes (ODM has no static text), the free answer of an open choice (a choice that also accepts the person&#39;s own answer) (only
-the listed options are written), the possibility of several answers, the repetition
-of a repeating question, a calculated number of entries, and
+<li><strong>Dropped:</strong> notes (ODM has no static text), a calculated number of entries, and
 a narrative written by hand. These are reported.</li>
-<li><strong>Dropped:</strong> item controls, several starting values of one question and the starting value
-of a quantity, the prefix and definition of a question, the code of a group, the
-display name of a question&#39;s code and a code without a code system, the requirements, location and message formatting of a rule, the extra settings and the code system of answer options, items nested under a
+<li><strong>Dropped:</strong> item controls, the prefix and definition of a question, the code of a group, the
+display name of a question&#39;s code and a code without a code system, the requirements, location and message formatting of a rule, the extra settings of answer options, a code system that is not a web address, items nested under a
 question other than its first help text, the help text of a group, a condition on a
 help text, constraints on a group, text formatting, the limits on
 the number of entries, the questionnaire&#39;s contained
@@ -314,16 +311,24 @@ form are kept: the latter as aliases of the protocol.)</li>
 <li><strong>Kept for this builder only:</strong> a starting value (or a starting expression) a person can
 change, a read-only setting without a value, a read-only condition, and that a
 question with a calculation or a value is hidden (other software shows it). They are written as aliases other software does not read.</li>
-<li>Attachment, reference and quantity answers are written as text.</li>
+<li>Attachments are written as text.</li>
+<li>A question with several answers <strong>inside a repeating group</strong> is one answer for
+other software, because ODM groups do not nest: this builder gets the repetition back, and the
+report says so. (A choice whose options are listed in the form does not have this limit: it is a yes/no item per option.)</li>
+<li>A quantity without a list of units is a number for other software, and units that come from a
+value set are not written. The smallest and largest number of answers are written only for a choice whose options are listed in the form.</li>
+<li>Answer options that are plain texts or numbers come back as options with a code.</li>
+<li>A calculation of several options that XPath cannot say, and starting values from a value set, are kept for this builder only.</li>
 <li>A group inside a group is written as a group of its own, and the conditions of the
 outer group do not apply to it. That the outer group is hidden or read-only does.</li>
-<li>A show condition that compares a quantity, a reference, an incomplete date or time (a
+<li>A show condition that compares an incomplete date or time (a
 year and month, a time without seconds), a choice without a code or a text holding both
 kinds of quotes, is not
 written. Conditions on one question are joined; one that cannot be said in the language
 chosen for the others (an imported condition in another language, for example) is not
 written.</li>
-<li>A formula XPath cannot say (which of two times is earlier, a pattern that looks ahead)
+<li>A formula XPath cannot say (which of two times is earlier, a pattern that looks ahead, whether a
+quantity equals 5 kg when it can be given in other units too)
 is written in <strong>FHIRPath</strong> only: this builder reads it back, another ODM system will
 most likely not run it. A show condition that reads a question of a repeating group from outside it is written but not applied after
 import, and the report says so.</li>

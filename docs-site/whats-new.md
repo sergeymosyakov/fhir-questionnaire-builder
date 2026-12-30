@@ -9,6 +9,8 @@ Notable new features and fixes, newest first. Small changes are not listed.
 - **Pre-filling says more about what it replaced**: a sub-answer that finds no value any more is named in the message, one typed before its question stays, and an answer that cannot be read leaves yours as it is.
 - **NOT conditions edited in the Expression Builder work**: they are now written as `(…).not()`. The older `not(…)` around a condition, which FHIRPath does not know, is still read, and corrected when the tree is applied.
 - The Expression Builder keeps comments in a condition, and warns about a half-filled row also when it is shown as text.
+- **Several answers, "Other", repeated questions and quantities work in ODM**: other clinical systems see yes/no items, a text field for "Other", a repeating group and a number with its units, and conditions and calculations read them. Loaded here again, each is one question, with what was edited elsewhere. Code systems of answer options and references are kept too.
+- A calculation with the logarithm of zero or of a negative number gives no answer, instead of `-Infinity` or `NaN`.
 
 ## 30 December 2026
 

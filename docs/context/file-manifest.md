@@ -372,6 +372,9 @@ Split out of `docs/CONTEXT.md` (see that file for the rest of the architecture d
 | `js/fhir/converters/odm/translations.js` | `translationsIn(element)` — the translation extensions of a FHIR text as `[{ lang, text }]` |
 | `js/fhir/converters/odm/settings.js` | `settingsOf` / `applySettings` — starting value, read-only and hidden ⇄ `fhir.*` aliases of an item or item group; `constantOf` / `startFromFormula` — a read-only starting value ⇄ a `MethodDef` that is one value |
 | `js/fhir/converters/odm/hidden.js` | `hiding` / `unhidden` — a hidden question ⇄ a `ConditionDef` that always holds (`true()`, `true() or (…)`) |
+| `js/fhir/converters/odm/answers.js` | How answers one ODM item cannot hold are written: `shapeOf` (an item per option, or a repeating group), names of the parts, `describeAnswers` / `askBoxes` for formulas, units, code systems, the `fhir.*` aliases |
+| `js/fhir/converters/odm/fold.js` | `foldAnswers(model, note)` — those parts of a parsed ODM model joined into one question again; parts that no longer fit together stay as they are |
+| `js/fhir/converters/odm/rules.js` | `ruleParts` — the `enableWhen` rules of an item as XPath, with FHIRPath where XPath has no word for one |
 | `js/fhir/converters/odm/codes.js` | ODM `Alias` whose `Context` is a code-system address ↔ `item.code` (`aliasesOf`, `isCodeAlias`) |
 | `js/fhir/converters/stored-original.js` | `ORIGINAL_OPTION`, `storable`, `fingerprintOfValue`, `restoreOriginal` — the original a converted file may carry, used only while the file is untouched |
 | `js/fhir/converters/merge-original.js` | `mergeOriginal(original, baseline, current)` — a field of the original comes back while the file says the same about it |
@@ -793,6 +796,7 @@ Split out of `docs/CONTEXT.md` (see that file for the rest of the architecture d
 | `tests/answer-options-toggle.test.js` | Unit tests — the answerOptionsToggleExpression item extension and the options the preview offers |
 | `tests/item-media-roundtrip.test.js` | Unit tests — itemMedia kept on questions, notes and groups |
 | `tests/odm-xpath.test.js` | Unit tests — builder formulas in ODM as XPath: same results as the FHIRPath, edited XPath wins, variables |
+| `tests/odm-answers.test.js` | Unit tests — several answers, free answers, repeated questions, units, references and code systems in ODM, edits of them in another program, and rules that read them |
 | `tests/odm-settings.test.js` | Unit tests — starting values, read-only and hidden in ODM, and what an edit in another program does to them |
 | `tests/odm-show-when.test.js` | Unit tests — Show When rules in ODM: dates and times, "not equal" as in the builder, rules ODM cannot say |
 | `tests/odm-xml.test.js` | Unit tests — the XML reader (attributes, entities, CDATA, namespaces, refused input, DOCTYPE) |
