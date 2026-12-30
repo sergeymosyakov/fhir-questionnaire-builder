@@ -1,3 +1,6 @@
+import { initialRows } from './open-choice-value.js';
+import { matchAnswers } from './same-answer.js';
+
 // ── Entries of repeating items ──
 // A repeating group keeps one answer map per entry under its linkId. A repeating question with sub-items keeps its
 // values there and the sub-items' answers in maps of the same kind under a key beside it, one per value.
@@ -20,5 +23,22 @@ export function countEntries(key, store, path) {
 }
 export const entryCount = (node, store, path) => countEntries(entriesKey(node), store, path);
 
-/** The answer-store row an answer of a built response came from: empty answers are left out, so positions shift. */
+/** The answer-store row an answer or a repeating group's item of a built response came from: empty ones are left out, so positions shift. */
 export const answerRow = new WeakMap();
+
+export const isBlank = (v) => v === undefined || v === null || v === '';
+/** The answered rows as one comparable text ('[]' when there is none). */
+export const rowsKey = (v) => JSON.stringify([v].flat().filter(x => !isBlank(x)));
+
+/** The sub-answer maps for the rows `after`: each stays with the answer it was given for, not with its position. */
+export function realignEntries(before, after, maps) {
+  const found = matchAnswers(before, after);
+  return found.map((at, i) => maps[at < 0 && isBlank(before[i]) && !found.includes(i) ? i : at] || {});
+}
+
+/** Whether somebody answered one of `nodes` in this answer map: defaults and computed values do not count. */
+export const answeredByHand = (nodes, map) => (nodes || []).some((n) => {
+  const rows = n.type === 'group' ? [] : [map[n.id]].flat();
+  if (!n._calculatedExpr && !n._initialExpr && !rows.every(isBlank) && rowsKey(rows) !== rowsKey(initialRows(n))) return true;
+  return hasEntries(n) ? (map[entriesKey(n)] || []).some(m => m && answeredByHand(n.children, m)) : answeredByHand(n.children, map);
+});

@@ -71,7 +71,7 @@ export class CopyPaste {
     const { remapped, idMap } = remapSubtree(fhirItem, collectNodeIds(this._questDoc.tree), 'copy');
     const node = fhirItemToNode(remapped, new Map(), this._questDoc.contained || []);
     this._resetHelpIds(node);
-    restoreTranslations(node, this._extras, this._questDoc);
+    restoreTranslations(node, this._extras, this._questDoc, idMap);
     if (position === 'before') this._insertBefore(node, anchorId);
     else                       this._insertAfter(node, anchorId);
 

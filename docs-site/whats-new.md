@@ -16,6 +16,12 @@ Notable new features and fixes, newest first. Small changes are not listed.
 - **"Check my form" is closer to what a person can answer**: a read-only question with one starting value keeps it, and the dates your Show When rules and calculations name are tried.
 - When a score cannot be computed because an option has no weight, the message now says so.
 - When only one of a date-time answer and its limit names a time zone, the other is read as your local time.
+- **Pre-filling from a server keeps your other answers**: the answer to a sub-question stays with the value it was given for, and ticked boxes and repeating entries the server says nothing about stay as they were.
+- **Answers no longer get lost in repeating entries**: an entry left empty does not hide the answers of the next one, and a repeating radio question shown as an answer table exports every row.
+- A Show When condition on the option `No` is no longer met by an option such as `No, never`.
+- An empty row added to an answered required question is no longer an error.
+- The Expression Builder warns when a condition is unfinished instead of leaving it out.
+- A copied question keeps each translation with its own text.
 
 ## 29 December 2026
 

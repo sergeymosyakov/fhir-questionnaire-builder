@@ -25,6 +25,11 @@ Open **Answers ▾ → ↧ Fill from FHIR Server…**:
 3. The returned `QuestionnaireResponse` is loaded into the preview as the current
    answers, with all logic re-run on top.
 
+Questions the server says nothing about keep the answers they had. In a
+repeating question, the answers to its sub-questions stay with the value they
+were given for and go when that value is no longer in the response. A repeating
+group the server answers is replaced as a whole.
+
 From there you can review and adjust the answers just as if you had typed them,
 and export the response from the **Save** menu.
 

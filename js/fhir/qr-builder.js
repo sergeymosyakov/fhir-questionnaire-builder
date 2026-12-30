@@ -96,7 +96,12 @@ function buildQRItems(fhirItem, values, resolve, opts) {
   const inst = Object.hasOwn(values, fhirItem.linkId) ? values[fhirItem.linkId] : undefined;
   if (fhirItem.type === 'group' && fhirItem.repeats && Array.isArray(inst) && inst.length
       && inst.every(i => i && typeof i === 'object' && !Array.isArray(i))) {
-    return inst.map(map => buildQRItem(fhirItem, map, resolve, opts));
+    // an entry nobody touched is a hole in the array and gives no item
+    return inst.flatMap((map, i) => {
+      const item = buildQRItem(fhirItem, map, resolve, opts);
+      answerRow.set(item, i);
+      return [item];
+    });
   }
   return [buildQRItem(fhirItem, values, resolve, opts)];
 }
@@ -105,14 +110,24 @@ const LIST_CONTROLS = new Set(['radio-button', 'check-box', 'atable']);
 const hasListControl = fhirItem => (fhirItem.extension || []).some(e => e.url === FHIR.itemControl
   && LIST_CONTROLS.has(e.valueCodeableConcept?.coding?.[0]?.code));
 
-// A checklist stores all its selections in one encoded string: check-box, or atable when repeating (otherwise atable is a radio)
-const isChecklistItem = fhirItem => (fhirItem.extension || []).some(e => {
+// A repeating atable is a checklist or a repeating radio, and FHIR says no more: only the radio has several rows, entries or an unescaped code with a comma.
+const storesRows = (fhirItem, values) => {
+  const rows = Object.hasOwn(values, fhirItem.linkId) ? values[fhirItem.linkId] : undefined;
+  if (rows?.length > 1 || values[subKey(fhirItem.linkId)]) return true;
+  if (!String(rows?.[0]).includes(',')) return false;
+  const codes = new Set((fhirItem.answerOption || []).map(o => o.valueCoding?.code ?? o.valueCoding?.display ?? o.valueString));
+  return codes.has(rows[0]) && !splitCodes(rows[0]).every(c => codes.has(c));
+};
+
+// A checklist stores all its selections in one encoded string
+const isChecklistItem = (fhirItem, values) => (fhirItem.extension || []).some(e => {
   if (e.url !== FHIR.itemControl) return false;
   const code = e.valueCodeableConcept?.coding?.[0]?.code;
-  return code === 'check-box' || (code === 'atable' && !!fhirItem.repeats);
+  return code === 'check-box' || (code === 'atable' && !!fhirItem.repeats && !storesRows(fhirItem, values));
 });
 
-export const carriesAnswer = (it) => !!it.answer?.length || !!it.item?.some(carriesAnswer);
+export const hasValue = (answer) => Object.keys(answer).some(k => k.startsWith('value'));
+export const carriesAnswer = (it) => !!it.answer?.some(a => hasValue(a) || a.item?.some(carriesAnswer)) || !!it.item?.some(carriesAnswer);
 
 function buildQRItem(fhirItem, values, resolve, opts) {
   const qrItem = { linkId: fhirItem.linkId };
@@ -121,6 +136,7 @@ function buildQRItem(fhirItem, values, resolve, opts) {
   const t = fhirItem.type || 'string';
   const rows = Object.hasOwn(values, fhirItem.linkId) ? values[fhirItem.linkId] : undefined;
   const val  = rows ? rows[0] : undefined;
+  const isList = isChecklistItem(fhirItem, values);
 
   // Collect all defined answer rows (repeat rows are plain array elements).
   function allVals() {
@@ -133,7 +149,7 @@ function buildQRItem(fhirItem, values, resolve, opts) {
     if (children.length > 0) {
       qrItem.item = children.flatMap(child => buildQRItems(child, values, resolve, opts));
     }
-  } else if (children.length > 0 && fhirItem.repeats && t !== 'boolean' && t !== 'display' && !isChecklistItem(fhirItem)) {
+  } else if (children.length > 0 && fhirItem.repeats && t !== 'boolean' && t !== 'display' && !isList) {
     // each answer of a repeating question has its own sub-items; a flat answer map (no entries) holds those of the first
     const maps = values[subKey(fhirItem.linkId)] || [values];
     const answers = Array.from({ length: Math.max(rows?.length || 0, maps.length) }, (_, i) => {
@@ -141,19 +157,19 @@ function buildQRItem(fhirItem, values, resolve, opts) {
       answer.item = children.flatMap(child => buildQRItems(child, maps[i] || {}, resolve, opts));
       answerRow.set(answer, i);
       return answer;
-    }).filter(a => Object.keys(a).some(k => k.startsWith('value')) || a.item.some(carriesAnswer));
+    }).filter(a => hasValue(a) || a.item.some(carriesAnswer));
     if (answers.length) qrItem.answer = answers;
   } else if (children.length > 0) {
-    const codes = isChecklistItem(fhirItem) && typeof val === 'string' ? splitCodes(val) : null;
+    const codes = isList && typeof val === 'string' ? splitCodes(val) : null;
     const [first, ...others] = codes ? codes.map(makeAnswer).filter(Boolean) : [val !== undefined && makeAnswer(val)];
     const answerObj = first || {};
     answerObj.item = children.flatMap(child => buildQRItems(child, values, resolve, opts));
     // a question with no value whose children hold nothing (a hint, a note) is unanswered, not an answer without a value
-    if (Object.keys(answerObj).some(k => k.startsWith('value')) || answerObj.item.some(carriesAnswer)) qrItem.answer = [answerObj, ...others];
+    if (hasValue(answerObj) || answerObj.item.some(carriesAnswer)) qrItem.answer = [answerObj, ...others];
   } else {
     const vs = allVals();
     // Checklist (check-box itemControl): value is encoded comma-separated codes → split into individual answers
-    if ((t === 'choice' || t === 'open-choice') && isChecklistItem(fhirItem) && vs.length === 1 && typeof vs[0] === 'string') {
+    if ((t === 'choice' || t === 'open-choice') && isList && vs.length === 1 && typeof vs[0] === 'string') {
       qrItem.answer = splitCodes(vs[0]).map(makeAnswer);
     } else if (vs.length > 0) {
       qrItem.answer = vs.map(makeAnswer);

@@ -457,12 +457,14 @@ describe('an empty optional question with a rule of its own', () => {
 });
 
 describe('the note under a locked value', () => {
-  it('is for a missing row too, and not for a hidden question', async () => {
+  it('is for a question with no answer, not for an empty row beside an answered one, nor for a hidden question', async () => {
     const hidden = { url: HL7 + 'questionnaire-hidden', valueBoolean: true };
     const items = [{ linkId: 'r', type: 'string', required: true, repeats: true }, { linkId: 'h', type: 'string', required: true, extension: [hidden] }];
     const { load, row } = await mount(Q([group('g', items, { readOnly: true })]));
-    await load([{ linkId: 'g', item: [answered('r', { valueString: '' }, { valueString: 'y' })] }]);
     const note = (id) => row(id).querySelector('[data-testid="limit-err"]')?.textContent ?? '';
+    await load([{ linkId: 'g', item: [answered('r', { valueString: '' }, { valueString: 'y' })] }]);
+    expect(note('r')).toBe('');
+    await load([{ linkId: 'g', item: [answered('r', { valueString: '' }, { valueString: '' })] }]);
     expect([note('r'), note('h')]).toEqual(['Required, but no value', '']);
   });
 });

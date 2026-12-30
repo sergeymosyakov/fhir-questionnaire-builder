@@ -51,3 +51,10 @@ export function collectResponseCodings(items, out = Object.create(null)) {
   }
   return out;
 }
+
+/** Remembered codings plus those of a pre-fill: answers the response does not mention keep their system and display. */
+export function mergeCodings(remembered, brought) {
+  const out = Object.assign(Object.create(null), remembered);
+  for (const [linkId, codes] of Object.entries(brought)) out[linkId] = Object.assign(Object.create(null), out[linkId], codes);
+  return out;
+}

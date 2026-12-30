@@ -221,7 +221,7 @@ describe('evaluateNode — enableWhen single condition', () => {
       enableBehavior: 'all', enableWhenExpression: '',
     };
     _values['q0'] = 'cough\u001Fdry'; // stored form of the single code "cough,dry"
-    expect(evaluateNode(node, { answerStore: _mockAnswerStore }, []).visible).toBe(true);
+    expect(evaluateNode(node, { answerStore: _mockAnswerStore, lists: new Set(['q0']) }, []).visible).toBe(true);
   });
 
   it('= on a checklist with several selections matches when any selected code equals', () => {
@@ -231,9 +231,9 @@ describe('evaluateNode — enableWhen single condition', () => {
       enableBehavior: 'all', enableWhenExpression: '',
     };
     _values['q0'] = 'cough,fever';
-    expect(evaluateNode(node, { answerStore: _mockAnswerStore }, []).visible).toBe(true);
+    expect(evaluateNode(node, { answerStore: _mockAnswerStore, lists: new Set(['q0']) }, []).visible).toBe(true);
     _values['q0'] = 'fever,rash';
-    expect(evaluateNode(node, { answerStore: _mockAnswerStore }, []).visible).toBe(false);
+    expect(evaluateNode(node, { answerStore: _mockAnswerStore, lists: new Set(['q0']) }, []).visible).toBe(false);
   });
 
   it('!= and ordering operators on a checklist also use the any-selection rule', () => {
@@ -242,7 +242,7 @@ describe('evaluateNode — enableWhen single condition', () => {
       enableWhen: [{ question: 'q0', operator, answerCoding: { code } }],
       enableBehavior: 'all', enableWhenExpression: '',
     });
-    const vis = n => evaluateNode(n, { answerStore: _mockAnswerStore }, []).visible;
+    const vis = n => evaluateNode(n, { answerStore: _mockAnswerStore, lists: new Set(['q0']) }, []).visible;
     _values['q0'] = 'cough,fever';
     expect(vis(mk('!=', 'cough'))).toBe(true);
     _values['q0'] = 'cough';
@@ -250,6 +250,19 @@ describe('evaluateNode — enableWhen single condition', () => {
     _values['q0'] = '1,5';
     expect(vis(mk('>', '3'))).toBe(true);
     expect(vis(mk('>', '9'))).toBe(false);
+  });
+
+  it('a single-choice code with a comma does not match a condition on a part of it', () => {
+    const node = {
+      id: 'q1', type: 'item', mandatory: false,
+      enableWhen: [{ question: 'q0', operator: '=', answerCoding: { code: 'No' } }],
+      enableBehavior: 'all', enableWhenExpression: '',
+    };
+    const visible = () => evaluateNode(node, { answerStore: _mockAnswerStore }, []).visible;
+    _values['q0'] = 'No,never';
+    expect(visible()).toBe(false);
+    _values['q0'] = 'No';
+    expect(visible()).toBe(true);
   });
 
   it('a raw single-select code containing a comma still matches exactly', () => {

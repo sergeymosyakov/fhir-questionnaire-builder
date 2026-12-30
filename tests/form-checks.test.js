@@ -341,9 +341,10 @@ describe('calcFormOk — repeating item', () => {
   it('fails when a later row breaks a rule', () => {
     expect(calcFormOk(rep, store({ q: 5, q$$n: 2, q$$1: 3, q$$2: 99 }))).toBe(false);
   });
-  it('fails when a later required row is empty', () => {
+  it('a required question needs one answer: an empty row beside it is fine, no answer at all is not', () => {
     const req = node({ itemType: 'text', repeats: true, mandatory: true });
-    expect(calcFormOk(req, store({ q: 'a', q$$n: 1 }))).toBe(false);
+    expect(calcFormOk(req, store({ q: 'a', q$$n: 1 }))).toBe(true);
+    expect(calcFormOk(req, store({ q$$n: 1 }))).toBe(false);
   });
   it('passes when every row is valid', () => {
     expect(calcFormOk(rep, store({ q: 5, q$$n: 2, q$$1: 3, q$$2: 10 }))).toBe(true);

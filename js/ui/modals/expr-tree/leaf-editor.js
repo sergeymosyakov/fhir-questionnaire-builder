@@ -85,6 +85,8 @@ export class QuestionLeafEditor extends LeafEditorBase {
   rowAvailable() { return this.items.length > 0; }
   blankRow() { return { item: null, mode: 'compare', op: '=', value: '', existsValue: 'answered' }; }
 
+  rowStarted(row) { return row instanceof LeafKind || !!row.item; }
+
   // A row of a library kind (several questions, …) draws itself.
   renderCustomRow() {
     const { row } = this;

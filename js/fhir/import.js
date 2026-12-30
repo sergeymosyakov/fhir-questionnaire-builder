@@ -21,8 +21,7 @@ import {
 } from './import-helpers.js';
 import { fhirItemToNode } from './import-item.js';
 import { BUILDER_VERSION_EXTENSION_URL } from './format-registry.js';
-import { joinCodes } from './checklist-codec.js';
-import { initialAnswerValue } from './open-choice-value.js';
+import { initialRows } from './open-choice-value.js';
 
 // Re-export helpers — consumed by answer-type-modal.js and unit tests.
 export {
@@ -39,19 +38,9 @@ export {
 function applyInitialValues(nodes, bus, path) {
   const set = (id, value) => bus.dispatch(AppEvents.ANSWER_SET, { id, value, path });
   for (const node of nodes) {
-    if (node.itemType === 'checklist') {
-      // A checklist keeps all selections in one encoded row
-      const vals = node._initialValues?.length ? node._initialValues : node._initialValue !== undefined ? [node._initialValue] : [];
-      if (vals.length) set(node.id, joinCodes(vals));
-    } else if (node.repeats && node._initialValues && node._initialValues.length > 1) {
-      set(node.id, initialAnswerValue(node, node._initialValues[0]));
-      for (let i = 1; i < node._initialValues.length; i++) {
-        set(node.id + '$$' + i, initialAnswerValue(node, node._initialValues[i]));
-      }
-      set(node.id + '$$n', node._initialValues.length - 1);
-    } else if (node._initialValue !== undefined) {
-      set(node.id, initialAnswerValue(node, node._initialValue));
-    }
+    const rows = initialRows(node);
+    rows.forEach((v, i) => set(i ? node.id + '$$' + i : node.id, v));
+    if (rows.length > 1) set(node.id + '$$n', rows.length - 1);
     // sub-items of a repeat start in its first entry
     if (node.children?.length) applyInitialValues(node.children, bus, hasEntries(node) ? [...(path || []), { id: entriesKey(node), idx: 0 }] : path);
   }

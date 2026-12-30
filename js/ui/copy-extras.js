@@ -2,9 +2,10 @@
 
 import { keyOwner, collectTextKeys } from '../fhir/linkid-remap.js';
 
-const nodeKeys = (node, out = []) => {
-  out.push([node.id, node.helpKey]);
-  for (const c of node.children ?? []) nodeKeys(c, out);
+// [id, help id, id of the parent] of a node and everything under it
+const nodeKeys = (node, parent = null, out = []) => {
+  out.push([node.id, node.helpKey, parent]);
+  for (const c of node.children ?? []) nodeKeys(c, node.id, out);
   return out;
 };
 
@@ -24,7 +25,7 @@ const rewriteRefs = (value, ids) => {
 
 export function carriedBy(node, fhirItem, questDoc) {
   const keys = nodeKeys(node);
-  const ids = new Set(keys.flat());
+  const ids = new Set(keys.flatMap(([id, help]) => [id, help]));
   const known = new Set([...collectTextKeys(questDoc.tree ?? []), ...ids]);
   const translations = [];
   for (const [lang, tables] of Object.entries(questDoc.translations ?? {})) {
@@ -69,10 +70,16 @@ export function restoreContained(fhirItem, carried, questDoc) {
   return list.length > before;
 }
 
-export function restoreTranslations(node, carried, questDoc) {
-  const fresh = nodeKeys(node);
+/** Puts the carried translations under the ids of the copy; idMap = linkId → linkId in the copy (remapSubtree). */
+export function restoreTranslations(node, carried, questDoc, idMap) {
+  const helpOf = new Map(nodeKeys(node)); // id → help id, in the copy
   const ids = new Map();
-  carried.keys.forEach(([id, help], i) => { ids.set(id, fresh[i]?.[0]); ids.set(help, fresh[i]?.[1]); });
+  for (const [id, help, parent] of carried.keys) {
+    const to = idMap.get(id);
+    // a display child with the Help control is no node in the copy: it became the help text of its parent
+    ids.set(id, helpOf.has(to) ? to : helpOf.get(idMap.get(parent)));
+    ids.set(help, helpOf.has(idMap.get(help)) ? idMap.get(help) : helpOf.get(to));
+  }
   const all = (questDoc.translations ??= {});
   for (const { lang, table, id, rest, text } of carried.translations) {
     if (!ids.get(id)) continue;
