@@ -246,6 +246,32 @@ describe('builder modal Apply', () => {
       });
     });
 
+    describe('"Apply" of one row inside NOT', () => {
+      const expr = `${LIMIT} and not(${COND})`;
+      const applyRow = (text) => {
+        const onInsert = open(expr);
+        click('eb-leaf-to-text', 1);
+        setText('eb-leaf-text', text);
+        click('eb-leaf-apply');
+        return onInsert;
+      };
+
+      it.each([
+        ['another value', COND.replace('true', 'false'), COND.replace('true', 'false')],
+        ['a group', `${COND} or ${LIMIT}`, `${COND} or ${LIMIT}`],
+      ])('changes that row only: %s', (_name, text, inside) => {
+        const onInsert = applyRow(text);
+        expressionBuilderModal._apply();
+        expect(onInsert).toHaveBeenCalledWith(`${LIMIT} and not(${inside})`);
+      });
+
+      it('with its text emptied leaves the others and warns', () => {
+        const onInsert = applyRow('');
+        expect(expressionBuilderModal.body.querySelector('[data-testid=eb-leaf-value-input]').value).toBe('5');
+        expectWarned(onInsert);
+      });
+    });
+
     it('text with "or" typed into one condition keeps its parentheses without "Apply changes"', () => {
       const onInsert = open(`${LIMIT} and ${COND}`);
       click('eb-leaf-to-text', 1);

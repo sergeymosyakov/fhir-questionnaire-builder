@@ -82,10 +82,8 @@ export function createExprTreeEditor({ initialExpr, items, fp, onChange, createC
     applyAllBtn.dataset.testid = 'eb-apply-all';
     applyAllBtn.style.display = 'none';
     applyAllBtn.addEventListener('click', () => {
-      // Only the edited leaves are read again: the others keep what they know about being unfinished.
       const edited = new Set(leafEditors.filter((e) => e.isDirty()).map((e) => e.node));
-      root = normalizeRoot(mapLeaves(root, (leaf) => (edited.has(leaf) ? reparsed(leaf) : leaf)));
-      rebuild();
+      reparse((leaf) => edited.has(leaf));
     });
     el.appendChild(applyAllBtn);
     el.appendChild(renderNode(root, null));
@@ -177,7 +175,7 @@ export function createExprTreeEditor({ initialExpr, items, fp, onChange, createC
       createTree: createExprTreeEditor, // lets a leaf kind nest a tree of its own (a condition about the elements of the response)
       initialRow: node.expr.trim() ? null : node._row,
       onChange: () => { sync(); offerRemove(); onLeafChange(); },
-      onApply: () => reparseLeaf(node, parentChildren),
+      onApply: () => reparse((leaf) => leaf === node),
       onDirtyChange: updateApplyAll,
     });
     leafEditors.push({ node, isDirty: () => editor.isDirty() });
@@ -191,13 +189,9 @@ export function createExprTreeEditor({ initialExpr, items, fp, onChange, createC
   // An emptied leaf stays the same node, so it still counts as a condition that has to be finished or removed.
   const reparsed = (node) => (node.expr?.trim() ? expandTree(parseExprTree(node.expr.trim()), fp) : node);
 
-  // Re-parse an edited leaf so new and/or/sets restructure the tree in place.
-  function reparseLeaf(node, parentChildren) {
-    const parsed = reparsed(node);
-    if (!parentChildren) { root = normalizeRoot(parsed); rebuild(); return; }
-    const i = parentChildren.indexOf(node);
-    if (i < 0) return;
-    parentChildren.splice(i, 1, parsed);
+  // Re-parse edited leaves so new and/or/sets restructure the tree in place; the others keep what they know about being unfinished.
+  function reparse(isEdited) {
+    root = normalizeRoot(mapLeaves(root, (leaf) => (isEdited(leaf) ? reparsed(leaf) : leaf)));
     rebuild();
   }
 

@@ -23,6 +23,10 @@ Notable new features and fixes, newest first. Small changes are not listed.
 - An empty row added to an answered required question is no longer an error.
 - **Pre-filling joins repeating entries that match**: your other answers in such an entry stay, and when the entries cannot be matched, the message names the group that was replaced.
 - The Expression Builder warns when a condition or a filter is unfinished instead of leaving it out, also when you switch to text.
+- "Apply" on a condition inside NOT changes that condition only. It used to delete all the others.
+- In a calculated repeating question, the answer to a sub-question stays with its value when another value goes.
+- In a required repeating question, a row without a value fails the check when you typed over the computed answer to its sub-question.
+- In an answer table over a value set, a code with a comma stays one answer.
 - A condition with `or`, `xor` or `implies` inside a larger one keeps its parentheses in the Expression Builder.
 - A copied question keeps each translation with its own text.
 

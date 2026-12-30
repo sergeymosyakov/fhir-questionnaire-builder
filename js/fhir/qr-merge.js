@@ -1,5 +1,5 @@
 // Fits the answers of a response to the ones already in the form: what the response does not mention stays.
-import { answeredByHand, hasEntries, isBlank, isGroupEntries, isSubEntries, realignEntries, rowsKey, subKey } from './entries.js';
+import { answeredByHand, hasEntries, isBlank, isGroupEntries, isSubEntries, realignEntries, rebase, rowsKey, subKey } from './entries.js';
 import { initialRows } from './open-choice-value.js';
 import { matchAnswers } from './same-answer.js';
 import { splitCodes } from './checklist-codec.js';
@@ -103,7 +103,7 @@ function keepRows(n, brought, stored, replaced) {
 
 function merged(brought, stored, nodes, replaced) {
   keepUnmentioned(brought, stored, nodes, replaced);
-  return { ...stored, ...brought };
+  return rebase({ ...stored, ...brought }, brought);
 }
 
 /** Adds to the maps read from a response what it does not mention; `replaced` collects the repeating groups whose typed entries go. */

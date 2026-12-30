@@ -4,13 +4,15 @@ import { fhirItemToNode } from '../js/fhir/import-item.js';
 import { nodeToFHIRItem } from '../js/fhir/export.js';
 import { importQRAnswers } from '../js/fhir/qr-import.js';
 import { buildResponse } from '../js/fhir/enabled-response.js';
-import { evalCalcNodes, evalInitialExprNodes } from '../js/fhir/calc.js';
+import { entryQR, evalCalcNodes, evalInitialExprNodes } from '../js/fhir/calc.js';
+import { pruneDisabled, settleEnablement } from '../js/eval.js';
 import { buildQR } from '../js/fhir/qr-builder.js';
 import { calcFormOk, judgedRows } from '../js/fhir/form-checks.js';
 import { mergeCodings } from '../js/fhir/coding-resolver.js';
 import { subKey } from '../js/fhir/entries.js';
 import { matchAnswers } from '../js/fhir/same-answer.js';
 import { AnswerStore } from '../js/answer-store.js';
+import { _unchanged } from '../js/ui/undo-redo.js';
 import { loadFhirpath } from './helpers/fhirpath-node.js';
 
 const SDC = 'http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-';
@@ -304,6 +306,14 @@ describe('the same answer', () => {
     expect(matchAnswers([2.5, '2.5'], ['2.5', 2.5])).toEqual([1, 0]);
   });
 
+  it('pairs equal answers in order when the other side has as many', () => {
+    const typed = { value: 5, unit: 'mg' };
+    const full = { ...typed, code: 'mg', system: 'http://unitsofmeasure.org' };
+    expect(matchAnswers([typed, { ...typed }], [full, { ...full }])).toEqual([0, 1]);
+    expect(matchAnswers([typed, { ...typed }], [full])).toEqual([-1]);
+    expect(matchAnswers([{ code: '1' }, { code: '1' }], [{ code: '1', system: 'A' }, { code: '1', system: 'B' }])).toEqual([-1, -1]);
+  });
+
   it('does not guess between two systems when none is given', () => {
     expect(matchAnswers([{ code: '1', system: 'A' }, { code: '1', system: 'B' }], [{ code: '1' }])).toEqual([-1]);
     expect(matchAnswers([{ code: '1' }], [{ code: '1', system: 'A' }, { code: '1', system: 'B' }])).toEqual([-1, -1]);
@@ -332,6 +342,17 @@ describe('a repeating question shown as an answer table', () => {
   it('a radio with one row keeps a text option that holds a comma', () => {
     const texts = { ...question('radio-button'), answerOption: [{ valueString: 'No' }, { valueString: 'No, never' }] };
     expect(respond(texts, { r: ['No, never'] })).toEqual([{ valueString: 'No, never' }]);
+  });
+
+  describe('over a value set', () => {
+    const fromSet = (row, codes) => {
+      const node = toTree([{ linkId: 'r', type: 'choice', repeats: true, extension: control('atable'), answerValueSet: 'http://x/vs' }])[0];
+      node._vsCache = codes.map((code) => ({ code, display: code, system: 'urn:s' }));
+      const base = { resourceType: 'Questionnaire', item: [nodeToFHIRItem(node)] };
+      return buildResponse(base, { tree: [node], variables: [] }, storeOf({ r: [row] })).item[0].answer.map((a) => a.valueCoding.code);
+    };
+    it('keeps a code that holds a comma', () => { expect(fromSet('No, never', ['No', 'No, never'])).toEqual(['No, never']); });
+    it('still splits ticked codes', () => { expect(fromSet('a,b', ['a', 'b'])).toEqual(['a', 'b']); });
   });
 
   it('a checklist whose ticked codes together spell another code answers with both', () => {
@@ -373,9 +394,128 @@ describe('an empty row of a mandatory repeating question', () => {
     expect(ok(withDefault, { q: ['a', undefined], [subKey('q')]: [{}, { s: ['std'] }] })).toBe(true);
     expect(ok(computed, { q: ['a', undefined], [subKey('q')]: [{}, { s: ['x'] }] })).toBe(true);
   });
+  describe('whose sub-question has an expression', () => {
+    const initial = [{ linkId: 's', type: 'string', extension: [{ url: SDC + 'initialExpression', valueExpression: { language: 'text/fhirpath', expression: "'10 mg'" } }] }];
+    const at = [{ id: subKey('q'), idx: 1 }];
+    // The form as filled by the expressions, then `edit`ed in the second row.
+    const check = (item, edit, data = { q: ['aspirin', undefined] }) => {
+      const tree = toTree([{ linkId: 'q', type: 'string', repeats: true, required: true, item }]);
+      const store = storeOf(data);
+      const base = { resourceType: 'Questionnaire', item: tree.map((n) => nodeToFHIRItem(n)) };
+      const run = (evaluate) => { const values = store.toValueMap(); evaluate(values, buildQR(base, values)); store.merge(values); };
+      if (data.q && !data[subKey('q')]) run((values, qr) => evalInitialExprNodes(tree, qr, fp, values));
+      run((values, qr) => evalCalcNodes(tree, qr, fp, values, {}, base));
+      edit?.(store);
+      return calcFormOk(tree[0], store);
+    };
+
+    it.each([['initial', initial], ['calculated', computed]])('is begun when somebody typed over the %s value', (_name, item) => {
+      expect(check(item)).toBe(true);
+      expect(check(item, (s) => s.set('s', '500 mg', at))).toBe(false);
+    });
+    it('is not begun when the computed value was typed back, or the answer cleared', () => {
+      expect(check(initial, (s) => { s.set('s', '500 mg', at); s.set('s', '10 mg', at); })).toBe(true);
+      expect(check(initial, (s) => s.set('s', '', at))).toBe(true);
+    });
+    it.each([['integer', '10', 12, 10], ['decimal', '2.5', 3, 2.5]])('nor when a computed %s was', (type, expression, other, same) => {
+      const item = [{ linkId: 's', type, extension: [{ url: SDC + 'initialExpression', valueExpression: { language: 'text/fhirpath', expression } }] }];
+      expect(check(item, (s) => s.set('s', other, at))).toBe(false);
+      expect(check(item, (s) => { s.set('s', other, at); s.set('s', same, at); })).toBe(true);
+    });
+    it('is still begun after an undo of a change to the form', () => {
+      expect(check(initial, (s) => { s.set('s', '500 mg', at); s.replaceAll(_unchanged(s.toValueMap(), new Map(), new Map())); })).toBe(false);
+    });
+    it('is not begun by an answer a pre-fill brings', () => {
+      const answer = [{ valueString: 'aspirin' }, { item: [strings('s', '20 mg')] }];
+      const tree = toTree([{ linkId: 'q', type: 'string', repeats: true, item: initial }]);
+      expect(check(initial, (s) => { const values = s.toValueMap(); importQRAnswers(QR({ linkId: 'q', answer }), values, tree); s.replaceAll(values); })).toBe(true);
+    });
+    it('is begun by the first answer in a row the expression has not filled', () => {
+      expect(check(initial, (s) => s.set('s', '5 mg', at), { q: ['aspirin', undefined], [subKey('q')]: [{ s: ['10 mg'] }] })).toBe(false);
+    });
+    it('is not begun by loaded answers, which do not say who gave them', () => {
+      expect(check(initial, null, { q: ['aspirin', undefined], [subKey('q')]: [{ s: ['10 mg'] }, { s: ['20 mg'] }] })).toBe(true);
+    });
+  });
   it('still counts towards the minimum number of answers', () => {
     const [node] = toTree([{ linkId: 'q', type: 'string', repeats: true, required: true }]);
     expect(calcFormOk(node, storeOf({ q: ['a', undefined] }), undefined, 2)).toBe(false);
+  });
+});
+
+describe('a calculated repeating question', () => {
+  const copy = { linkId: 'q', type: 'string', repeats: true, extension: [{ url: SDC + 'calculatedExpression', valueExpression: { language: 'text/fhirpath', expression: "%resource.repeat(item).where(linkId='src').answer.value" } }], item: [{ linkId: 'dose', type: 'string' }] };
+  const src = { linkId: 'src', type: 'string', repeats: true };
+  const doses = (rows, items = [src, copy], wrap = (map) => map, unwrap = (values) => values) => {
+    const base = { resourceType: 'Questionnaire', item: items };
+    const values = wrap({ src: rows, q: ['aspirin', 'ibuprofen'], [subKey('q')]: [{ dose: ['of aspirin'] }, { dose: ['of ibuprofen'] }] });
+    evalCalcNodes(toTree(items), buildQR(base, values), fp, values, {}, base);
+    return unwrap(values)[subKey('q')].map((m) => m.dose?.[0]);
+  };
+
+  it('keeps a sub-answer with its value when another value goes, comes or moves', () => {
+    expect(doses(['ibuprofen'])).toEqual(['of ibuprofen']);
+    expect(doses(['ibuprofen', 'aspirin'])).toEqual(['of ibuprofen', 'of aspirin']);
+    expect(doses(['warfarin', 'aspirin', 'ibuprofen'])).toEqual([undefined, 'of aspirin', 'of ibuprofen']);
+  });
+  it('also inside a repeating group', () => {
+    expect(doses(['ibuprofen'], [{ linkId: 'g', type: 'group', repeats: true, item: [src, copy] }], (map) => ({ g: [map] }), (values) => values.g[0])).toEqual(['of ibuprofen']);
+  });
+  it('a calculation that reads the sub-answers finds them with their value in the same pass', () => {
+    const dose = { linkId: 'dose', type: 'string' };
+    const total = { linkId: 'total', type: 'string', extension: [{ url: SDC + 'calculatedExpression', valueExpression: { language: 'text/fhirpath', expression: "%resource.repeat(item).where(linkId='q').answer.where(value='ibuprofen').item.answer.value" } }] };
+    const items = [src, { ...copy, item: [dose] }, total];
+    const base = { resourceType: 'Questionnaire', item: items };
+    const values = { src: ['ibuprofen'], q: ['aspirin', 'ibuprofen'], [subKey('q')]: [{ dose: ['1'] }, { dose: ['400'] }] };
+    evalCalcNodes(toTree(items), buildQR(base, values), fp, values, {}, base);
+    expect(values.total).toBe('400');
+  });
+  it.each([
+    ['a constant', "'n'", 'n+n'],
+    ['the number of rows', "'n' + %resource.repeat(item).where(linkId='src').answer.count().toString()", 'n2+n2'],
+    ['the value of its row', "%resource.repeat(item).where(linkId='q').answer.value", 'ibuprofen+warfarin'],
+  ])('fills a calculated sub-question of a new row in the same pass: %s', (_name, expression, joined) => {
+    const calc = (linkId, e) => ({ linkId, type: 'string', extension: [{ url: SDC + 'calculatedExpression', valueExpression: { language: 'text/fhirpath', expression: e } }] });
+    const items = [src, { ...copy, item: [calc('dose', expression)] }, calc('total', "%resource.repeat(item).where(linkId='q').answer.item.where(linkId='dose').answer.value.join('+')")];
+    const base = { resourceType: 'Questionnaire', item: items };
+    const values = { src: ['ibuprofen', 'warfarin'], q: ['aspirin', 'ibuprofen'], [subKey('q')]: [{ dose: ['old'] }, { dose: ['old'] }] };
+    evalCalcNodes(toTree(items), buildQR(base, values), fp, values, {}, base);
+    expect(values[subKey('q')].map((m) => m.dose[0]).join('+')).toBe(joined);
+    expect(values.total).toBe(joined);
+  });
+  it('that waits for a circular pair does not hold back what is calculated inside it', () => {
+    const read = (id) => `%resource.item.where(linkId='${id}').answer.value`;
+    const calc = (linkId, e, more) => ({ linkId, type: 'string', extension: [{ url: SDC + 'calculatedExpression', valueExpression: { language: 'text/fhirpath', expression: e } }], ...more });
+    const items = [src, calc('total', "%resource.repeat(item).where(linkId='q').answer.item.where(linkId='dose').answer.value.join('+')"), calc('x', read('y')), calc('y', read('x')),
+      calc('q', `${read('src')} | ${read('x')}`, { repeats: true, item: [calc('dose', "'std'")] })];
+    const base = { resourceType: 'Questionnaire', item: items };
+    const values = { src: ['a', 'b'], q: ['a', 'b'], [subKey('q')]: [{ dose: ['s'] }, { dose: ['s'] }] };
+    evalCalcNodes(toTree(items), buildQR(base, values), fp, values, {}, base);
+    expect(values.total).toBe('std+std');
+  });
+  it('does not count a switched-off sub-question of a new row', () => {
+    const calc = (linkId, e, more) => ({ linkId, type: 'string', extension: [{ url: SDC + 'calculatedExpression', valueExpression: { language: 'text/fhirpath', expression: e } }], ...more });
+    const off = { enableWhen: [{ question: 'b', operator: '=', answerBoolean: true }] };
+    const items = [{ linkId: 'b', type: 'boolean' }, src, { ...copy, item: [calc('dose', "'std'", off)] }, calc('total', "%resource.repeat(item).where(linkId='q').answer.item.where(linkId='dose').answer.count().toString()")];
+    const base = { resourceType: 'Questionnaire', item: items };
+    const tree = toTree(items);
+    const store = storeOf({ src: ['ibuprofen', 'warfarin'], q: ['aspirin', 'ibuprofen'], [subKey('q')]: [{ dose: ['std'] }, { dose: ['std'] }] });
+    const values = store.toValueMap();
+    const enabled = settleEnablement(tree, store, { fp, response: (path) => entryQR(base, values, undefined, path), variables: () => ({}) });
+    evalCalcNodes(tree, enabled.qr, fp, values, {}, base, null, undefined, null, (q, path) => pruneDisabled(q, enabled, path));
+    expect(values.total).toBe('0');
+  });
+  it('is matched in many rows without a delay', () => {
+    const rows = (n, from) => Array.from({ length: n }, (_, i) => 'v' + (i + from));
+    expect(matchAnswers(rows(3000, 0), rows(3000, 1)).filter((at) => at >= 0)).toHaveLength(2999);
+  }, 5000);
+  it('keeps them when a new row changes every value', () => {
+    const counted = { ...copy, extension: [{ url: SDC + 'calculatedExpression', valueExpression: { language: 'text/fhirpath', expression: "%resource.item.where(linkId='src').answer.value.select($this + ' of ' + %resource.item.where(linkId='src').answer.count().toString())" } }] };
+    expect(doses(['a', 'b', 'c'], [src, counted])).toEqual(['of aspirin', 'of ibuprofen', undefined]);
+  });
+  it('keeps it in a row whose value alone was corrected, not in one that was emptied', () => {
+    expect(doses(['aspirin 100', 'ibuprofen'])).toEqual(['of aspirin', 'of ibuprofen']);
+    expect(doses([])).toEqual([undefined]);
   });
 });
 

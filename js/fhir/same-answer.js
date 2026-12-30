@@ -33,16 +33,26 @@ function sameMeaning(a, b, loose) {
   return sameReference(a, b, loose);
 }
 
+const allAlike = (answers) => new Set(answers.map((v) => JSON.stringify(v))).size === 1;
+
 /** For each answer of `after`, the index in `before` of the same answer, or -1; each index is given once. */
 export function matchAnswers(before, after) {
   const found = after.map(() => -1);
+  const free = new Set(before.keys());
+  const take = (i, j) => { found[i] = j; free.delete(j); };
+
+  const exact = new Map();
+  before.forEach((v, j) => { const key = JSON.stringify(v); exact.set(key, [...(exact.get(key) || []), j]); });
+  after.forEach((v, i) => { const j = exact.get(JSON.stringify(v))?.shift(); if (j !== undefined) take(i, j); });
+
   const pass = (same, onlyOne) => after.forEach((v, i) => {
     if (found[i] >= 0) return;
-    const at = before.flatMap((old, j) => (!found.includes(j) && same(old, v) ? [j] : []));
-    const rivals = onlyOne && at.length ? after.filter((x, k) => found[k] < 0 && same(before[at[0]], x)).length : 1;
-    if (at.length && (!onlyOne || (at.length === 1 && rivals === 1))) found[i] = at[0];
+    const at = [...free].filter((j) => same(before[j], v));
+    if (!at.length) return;
+    const rivals = onlyOne ? after.filter((x, k) => found[k] < 0 && same(before[at[0]], x)) : [];
+    // several are no doubt only when they are all alike, and as many on both sides
+    if (!onlyOne || (at.length === rivals.length && allAlike(at.map((j) => before[j])) && allAlike(rivals))) take(i, at[0]);
   });
-  pass((a, b) => JSON.stringify(a) === JSON.stringify(b));
   pass((a, b) => sameMeaning(a, b, false));
   pass((a, b) => sameMeaning(a, b, true), true); // a system one side leaves out: only when it cannot be mistaken
   return found;

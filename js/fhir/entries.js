@@ -30,16 +30,45 @@ export const isBlank = (v) => v === undefined || v === null || v === '';
 /** The answered rows as one comparable text ('[]' when there is none). */
 export const rowsKey = (v) => JSON.stringify([v].flat().filter(x => !isBlank(x)));
 
-/** The sub-answer maps for the rows `after`: each stays with the answer it was given for, not with its position. */
-export function realignEntries(before, after, maps) {
+/** For each row of `after`, the row of `before` whose sub-answers it takes over, or -1: the one with the same answer, whatever its position.
+ *  `computed`: rows of a calculation, where a new value in the place of one that is gone is that row recalculated -
+ *  with as many rows as before, or with more when none kept its value. */
+export function continuedRows(before, after, computed = false) {
+  if (JSON.stringify(before) === JSON.stringify(after)) return after.map((_, i) => i);
   const found = matchAnswers(before, after);
-  return found.map((at, i) => maps[at < 0 && isBlank(before[i]) && !found.includes(i) ? i : at] || {});
+  const taken = new Set(found);
+  const recalculated = computed && (before.length === after.length || (after.length > before.length && found.every((at) => at < 0)));
+  return found.map((at, i) => (at < 0 && !taken.has(i) && i < before.length && (isBlank(before[i]) || (recalculated && !isBlank(after[i]))) ? i : at));
+}
+
+/** The sub-answer maps for the rows `after`. */
+export const realignEntries = (before, after, maps) => continuedRows(before, after).map((at) => maps[at] || {});
+
+// What an entry's answers were before anybody typed: written by an expression, or found when the first edit came.
+// A symbol key travels with copies of the entry and stays out of its answers.
+const BASELINE = Symbol('baseline');
+const answered = (rows) => [rows].flat().filter((v) => !isBlank(v));
+export function setBaseline(map, id, rows) { map[BASELINE] = { ...map[BASELINE], [id]: answered(rows) }; }
+/** Called before an answer is set: an earlier baseline stays. */
+export function keepBaseline(map, id) { if (!map[BASELINE]?.[id]) setBaseline(map, id, map[id]); }
+/** For a copy made key by key, which leaves the symbol behind. */
+export function copyBaseline(from, to) { if (from[BASELINE]) to[BASELINE] = from[BASELINE]; return to; }
+/** Answers a response brought were not typed: they are the new baseline where there was one. */
+export function rebase(map, brought) {
+  for (const id of Object.keys(brought)) if (map[BASELINE]?.[id]) setBaseline(map, id, brought[id]);
+  return map;
+}
+function typedOver(map, id) {
+  const was = map[BASELINE]?.[id];
+  const now = answered(map[id]);
+  return !!was && (was.length !== now.length || matchAnswers(was, now).includes(-1));
 }
 
 /** Whether somebody answered one of `nodes` in this answer map: defaults and computed values do not count.
  *  A question with an initial expression holds either; `orInitialExpr` counts it as answered. */
 export const answeredByHand = (nodes, map, orInitialExpr = false) => (nodes || []).some((n) => {
   const rows = n.type === 'group' ? [] : [map[n.id]].flat();
-  if (!n._calculatedExpr && (orInitialExpr || !n._initialExpr) && !rows.every(isBlank) && rowsKey(rows) !== rowsKey(initialRows(n))) return true;
+  const computed = n._calculatedExpr || (n._initialExpr && !orInitialExpr);
+  if (!rows.every(isBlank) && rowsKey(rows) !== rowsKey(initialRows(n)) && (!computed || typedOver(map, n.id))) return true;
   return hasEntries(n) ? (map[entriesKey(n)] || []).some(m => m && answeredByHand(n.children, m, orInitialExpr)) : answeredByHand(n.children, map, orInitialExpr);
 });

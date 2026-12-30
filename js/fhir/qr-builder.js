@@ -111,19 +111,20 @@ const hasListControl = fhirItem => (fhirItem.extension || []).some(e => e.url ==
   && LIST_CONTROLS.has(e.valueCodeableConcept?.coding?.[0]?.code));
 
 // A repeating atable is a checklist or a repeating radio, and FHIR says no more: only the radio has several rows, entries or an unescaped code with a comma.
-const storesRows = (fhirItem, values) => {
+const storesRows = (fhirItem, values, resolve) => {
   const rows = Object.hasOwn(values, fhirItem.linkId) ? values[fhirItem.linkId] : undefined;
   if (rows?.length > 1 || values[subKey(fhirItem.linkId)]) return true;
   if (!String(rows?.[0]).includes(',')) return false;
   const codes = new Set((fhirItem.answerOption || []).map(o => o.valueCoding?.code ?? o.valueCoding?.display ?? o.valueString));
-  return codes.has(rows[0]) && !splitCodes(rows[0]).every(c => codes.has(c));
+  const known = c => codes.has(c) || !!resolve?.(fhirItem.linkId, c); // the codes of a value set are not in the item
+  return known(rows[0]) && !splitCodes(rows[0]).every(known);
 };
 
 // A checklist stores all its selections in one encoded string
-const isChecklistItem = (fhirItem, values) => (fhirItem.extension || []).some(e => {
+const isChecklistItem = (fhirItem, values, resolve) => (fhirItem.extension || []).some(e => {
   if (e.url !== FHIR.itemControl) return false;
   const code = e.valueCodeableConcept?.coding?.[0]?.code;
-  return code === 'check-box' || (code === 'atable' && !!fhirItem.repeats && !storesRows(fhirItem, values));
+  return code === 'check-box' || (code === 'atable' && !!fhirItem.repeats && !storesRows(fhirItem, values, resolve));
 });
 
 export const hasValue = (answer) => Object.keys(answer).some(k => k.startsWith('value'));
@@ -136,7 +137,7 @@ function buildQRItem(fhirItem, values, resolve, opts) {
   const t = fhirItem.type || 'string';
   const rows = Object.hasOwn(values, fhirItem.linkId) ? values[fhirItem.linkId] : undefined;
   const val  = rows ? rows[0] : undefined;
-  const isList = isChecklistItem(fhirItem, values);
+  const isList = isChecklistItem(fhirItem, values, resolve);
 
   // Collect all defined answer rows (repeat rows are plain array elements).
   function allVals() {
@@ -182,6 +183,9 @@ function buildQRItem(fhirItem, values, resolve, opts) {
 
   return qrItem;
 }
+
+/** The sub-items of a new answer, none of them answered. */
+export const buildSubItems = (fhirItem, opts) => (fhirItem.item || []).flatMap((child) => buildQRItems(child, {}, undefined, opts));
 
 /** Removes the question text that opts.itemText wrote (in place), so a response that is kept or exported is the usual one. */
 export function dropItemText(qr) {

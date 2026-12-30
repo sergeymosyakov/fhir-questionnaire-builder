@@ -25,10 +25,10 @@ const control = (code) => ({ url: HL7 + 'questionnaire-itemControl', valueCodeab
 const options = (...codes) => codes.map((code) => ({ valueCoding: { code, display: code } }));
 const preview = (page, id) => page.locator(`[data-preview-id="${id}"]`);
 
-async function load(page, item, serverUrl) {
+async function load(page, item, serverUrl, more = {}) {
   await page.addInitScript((url) => { localStorage.clear(); if (url) localStorage.setItem('fhirqb.server.fhirBaseUrl', url); }, serverUrl);
   await freshStart(page);
-  const form = { resourceType: 'Questionnaire', status: 'draft', title: 'Answer rows', item };
+  const form = { resourceType: 'Questionnaire', status: 'draft', title: 'Answer rows', ...more, item };
   await loadFixtureFile(page, { name: 'form.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(form)) });
   await expect(preview(page, item[0].linkId).first()).toBeVisible();
 }
@@ -172,6 +172,53 @@ test('a repeating radio shown as an answer table exports every row with its sub-
 
   const { item } = await exportResponse(page);
   expect(item[0].answer.map((a) => [a.valueCoding.code, a.item[0].answer[0].valueString])).toEqual([['left', 'one'], ['right', 'two']]);
+});
+
+test('a code with a comma from a value set stays one answer in an answer table', async ({ page }) => {
+  const codes = ['No', 'No, never'].map((code) => ({ code, display: code }));
+  const contained = [{ resourceType: 'ValueSet', id: 'vs', status: 'active', compose: { include: [{ system: 'urn:s', concept: codes }] }, expansion: { timestamp: '2026-01-01', contains: codes.map((c) => ({ system: 'urn:s', ...c })) } }];
+  await load(page, [{ linkId: 'r', type: 'choice', text: 'Smoking', repeats: true, extension: [control('radio-button')], answerValueSet: '#vs' }], undefined, { contained });
+  await page.locator('[data-node-id="r"]').getByTestId('action-type').first().click();
+  await page.getByTestId('atable-toggle').check();
+  await page.getByTestId('answerTypeModalApply').click();
+  await expect(page.getByTestId('answerTypeModal')).toBeHidden();
+  await clickAndRender(page, preview(page, 'r').first().locator('input[value="No, never"]').first());
+  const { item } = await exportResponse(page);
+  expect(item[0].answer.map((a) => a.valueCoding.code)).toEqual(['No, never']);
+});
+
+test('a sub-answer of a calculated question stays with its value', async ({ page }) => {
+  const expression = "%resource.item.where(linkId='src').answer.value";
+  await load(page, [
+    { linkId: 'src', type: 'string', text: 'Source', repeats: true },
+    { linkId: 'q', type: 'string', text: 'Drug', repeats: true, extension: [{ url: 'http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression', valueExpression: { language: 'text/fhirpath', expression } }], item: [{ linkId: 'dose', type: 'string', text: 'Dose' }] },
+  ]);
+  const panel = page.getByTestId('preview-panel');
+  const sources = panel.getByRole('textbox', { name: 'Source' });
+  const doses = panel.getByRole('textbox', { name: 'Dose' });
+  await sources.first().fill('aspirin');
+  await commitInputAndRender(page);
+  await clickAndRender(page, preview(page, 'src').first().getByTestId('repeat-add-btn'));
+  await sources.nth(1).fill('ibuprofen');
+  await commitInputAndRender(page);
+  await expect(doses).toHaveCount(2);
+  await type(page, doses.first(), 'of aspirin');
+  await type(page, doses.nth(1), 'of ibuprofen');
+  await type(page, sources.first(), '');
+
+  const { item } = await exportResponse(page);
+  expect(item.find((i) => i.linkId === 'q').answer.map((a) => [a.valueString, a.item[0].answer?.[0].valueString])).toEqual([['ibuprofen', 'of ibuprofen']]);
+});
+
+test('typing over a computed sub-answer begins the row of a mandatory question', async ({ page }) => {
+  await load(page, [{ linkId: 'q', type: 'string', text: 'Drug', required: true, repeats: true, item: [{ linkId: 's', type: 'string', text: 'Dose', extension: [{ url: 'http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression', valueExpression: { language: 'text/fhirpath', expression: "'10 mg'" } }] }] }]);
+  const row = preview(page, 'q').first();
+  await expect(row.getByRole('textbox', { name: 'Dose' })).toHaveValue('10 mg');
+  await type(page, row.getByRole('textbox', { name: 'Drug' }).first(), 'aspirin');
+  await clickAndRender(page, row.getByTestId('repeat-add-btn'));
+  await expect(row.locator('.icon-fail')).toHaveCount(0);
+  await type(page, row.getByRole('textbox', { name: 'Dose' }).nth(1), '500 mg');
+  await expect(row.locator('.icon-fail').first()).toBeVisible();
 });
 
 test('a condition on "No" is not met by the option "No, never"', async ({ page }) => {
