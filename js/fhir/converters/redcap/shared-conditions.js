@@ -1,11 +1,11 @@
 // ── Conditions of groups: REDCap has them on fields only ──
 import { FHIR } from '../../urls/fhir.js';
 import { APP_URL } from '../../urls/app.js';
+import { isHiddenExt } from './action-tags.js';
 
 const LOGIC = APP_URL.redcapNs + 'branching-logic';
 const isExpression = (e) => e?.url === FHIR.enableWhenExpression;
 export const expressionOf = (item) => item.extension?.find(isExpression)?.valueExpression?.expression;
-const isHidden = (e) => (e?.url === FHIR.hidden || e?.url === FHIR.hiddenSdc) && e.valueBoolean === true;
 const isAll = (item) => item.enableWhen.length === 1 || item.enableBehavior !== 'any';
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -45,9 +45,9 @@ export function liftShared(items) {
         for (const i of inside) { i.enableWhen = i.enableWhen.slice(shared); if (!i.enableWhen.length) { delete i.enableWhen; delete i.enableBehavior; } }
       }
     }
-    if (inside.every((i) => i.extension?.some(isHidden))) {
+    if (inside.every((i) => i.extension?.some(isHiddenExt))) {
       (group.extension ??= []).push({ url: FHIR.hidden, valueBoolean: true });
-      for (const i of inside) i.extension = i.extension.filter((e) => !isHidden(e));
+      for (const i of inside) i.extension = i.extension.filter((e) => !isHiddenExt(e));
     }
   }
 }

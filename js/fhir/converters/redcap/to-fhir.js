@@ -35,8 +35,7 @@
 //   sql         → choice  (stored as redcap/sql-query; options empty)
 
 import { branchingToEnableWhen, typeConditions } from './branching-logic.js';
-import { applyTags, calcTag, scanTags, TYPE_TAG, VARIABLE_TAG } from './action-tags.js';
-import { canTranspile } from './calc-transpiler.js';
+import { applyTags, calcTag, scanTags, TYPE_TAG, VALUE_TAG, VARIABLE_TAG } from './action-tags.js';
 import { formulaOf, conditionToFhirPath, holdsType } from './parse-logic.js';
 import { inputExpression } from '../formula/inputs.js';
 import { liftShared } from './shared-conditions.js';
@@ -224,26 +223,44 @@ function mark(item, what) {
   if (noted) noted.valueString += `,${what}`; else item.extension.push(ext(RC + 'applied', 'String', what));
 }
 
+const TAGGED = new Set(['text', 'notes']); // the fields that @CALCTEXT and @CALCDATE calculate
 const expression = (url, text) => ({ url, valueExpression: { language: 'text/fhirpath', expression: text } });
 
 // formulas, and branching logic as enableWhen or as an expression, once every question has its type; what cannot be applied is reported (the text stays for export)
 function applyLogic(rows, byId, issues, variables) {
   const typeOf = (name) => variables.get(name) ?? byId.get(name);
   const warn = (nodeId, message) => issues.push({ severity: 'warning', nodeId, message });
+  const formulas = new Map(rows.map((row) => {
+    const tag = calcTag(row.annotation);
+    const text = row.fieldType === 'calc' ? row.choices : TAGGED.has(row.fieldType) ? tag?.args : '';
+    return [row, { tag: row.fieldType === 'calc' ? undefined : tag, text, type: scanTags(row.annotation).find((t) => t.name === TYPE_TAG)?.value }];
+  }));
+  // whole and yes/no results first, since other formulas and conditions read them; a formula rewritten in REDCap may hold any number
+  const typed = rows.filter((row) => row.fieldType === 'calc' && ['integer', 'boolean'].includes(formulas.get(row).type));
+  for (const row of typed) byId.get(row.variable).type = formulas.get(row).type;
+  for (let wrong = typed; wrong.length;) {
+    wrong = typed.filter((row) => byId.get(row.variable).type !== 'decimal' && !holdsType(formulas.get(row).text, formulas.get(row).type, typeOf));
+    for (const row of wrong) byId.get(row.variable).type = 'decimal';
+  }
   for (const row of rows) {
     const item = byId.get(row.variable);
-    const tag = row.fieldType === 'text' ? calcTag(row.annotation) : undefined;
-    const formula = row.fieldType === 'calc' ? row.choices : tag?.args;
+    const { tag, text: formula, type } = formulas.get(row);
+    if (tag && !TAGGED.has(row.fieldType)) warn(row.variable, `"${row.variable}": @${tag.name} on a field of the type "${row.fieldType}" does nothing here. It is kept for REDCap export.`);
     if (formula?.trim()) {
-      const type = scanTags(row.annotation).find((t) => t.name === TYPE_TAG)?.value;
-      const typedAs = row.fieldType === 'calc' && type && holdsType(formula, type, typeOf) ? type : undefined; // a formula rewritten in REDCap may hold any number
-      const fhirpath = formulaOf(formula, tag?.name, typeOf, typedAs);
+      const whole = !tag && item.type !== 'decimal';
+      const fhirpath = formulaOf(formula, tag?.name, typeOf, whole ? item.type : undefined);
       if (fhirpath) {
         (item.extension ??= []).push(expression(CALC_EXPR_URL, fhirpath));
         item.readOnly = true; // REDCap does not let anybody type into it
-        if (tag || !canTranspile(formula)) mark(item, 'CALC');
-        if (typedAs) { item.type = typedAs; mark(item, TYPE_TAG); }
-      } else warn(row.variable, `"${row.variable}": the formula "${formula}" cannot be converted, so nothing is calculated. It is kept for REDCap export.`);
+        mark(item, 'CALC');
+        const lines = tag?.name === 'CALCTEXT' && type === 'text' && item.type === 'string'; // a text of several lines, which a text field calculates
+        if (lines) item.type = 'text';
+        if (whole || lines) mark(item, TYPE_TAG);
+      } else {
+        if (whole) item.type = 'decimal';
+        mark(item, 'CALC-KEPT');
+        warn(row.variable, `"${row.variable}": the formula "${formula}" cannot be converted, so nothing is calculated. It is kept for REDCap export.`);
+      }
     }
     if (!row.branchingLogic.trim()) continue;
     const parsed = branchingToEnableWhen(row.branchingLogic);
@@ -256,23 +273,41 @@ function applyLogic(rows, byId, issues, variables) {
   }
 }
 
+/** The value of a variable: its @DEFAULT, else what the export wrote beside it; undefined when it has none. */
+function valueOf(tags) {
+  const value = (name) => tags.find((t) => t.name === name)?.value;
+  const text = value('DEFAULT');
+  if (text) return text.replace(/^\s*(-?)\.(?=\d+\s*$)/, '$10.'); // .5
+  const encoded = value(VALUE_TAG);
+  try { return typeof encoded === 'string' ? decodeURIComponent(encoded) : undefined; } catch { return encoded; }
+}
+
 /** The fields the export made of variables, taken out of the rows: name → { type, variable }, and the declarations. */
-function takeVariables(rows) {
+function takeVariables(rows, issues) {
   const variables = new Map();
   const extension = [];
+  const found = [];
+  const warn = (row, message) => found.push({ severity: 'warning', nodeId: row.variable, message: `"${row.variable}": ${message}` });
   const kept = rows.filter((row) => {
     const tags = scanTags(row.annotation);
     const tag = tags.find((t) => Object.values(VARIABLE_TAG).includes(t.name) && t.value);
     if (!tag) return true;
     const { type } = buildItem(row);
+    const declared = tag.name === VARIABLE_TAG.declared;
     variables.set(row.variable, { type, variable: tag.value });
-    if (tag.name === VARIABLE_TAG.named) return false;
-    const value = tags.find((t) => t.name === 'DEFAULT')?.value ?? '';
-    const expression = inputExpression(type, type === 'boolean', value) ?? (type === 'string' ? "''" : '{}');
-    extension.push({ url: FHIR.variable, valueExpression: { name: tag.value, language: 'text/fhirpath', expression } });
+    const label = row.fieldLabel && row.fieldLabel !== tag.value ? row.fieldLabel : '';
+    const lost = [['label', !declared && label], ['section header', row.sectionHeader.trim()], ['branching logic', row.branchingLogic.trim()], ['field note', row.fieldNote.trim()], ['required flag', row.required === 'y' || row.required === '1']].filter(([, there]) => there).map(([name]) => name);
+    if (lost.length) warn(row, `the field stands for the variable "${tag.value}", which is not a question here, so this is not kept: ${lost.join(', ')}.`);
+    if (!declared) return false;
+    const value = valueOf(tags);
+    const read = value === undefined ? null : value === '' && type === 'string' ? "''" : inputExpression(type, type === 'boolean', value);
+    if (value && !read) warn(row, `"${value}" cannot be read as the value of the variable "${tag.value}", so it has none.`);
+    extension.push({ url: FHIR.variable, valueExpression: { ...(label ? { description: label } : {}), name: tag.value, language: 'text/fhirpath', expression: read ?? '{}' } });
     return false;
   });
-  return kept.length || !rows.length ? { rows: kept, variables, extension } : { rows, variables: new Map(), extension: [] };
+  if (!kept.length && rows.length) return { rows, variables: new Map(), extension: [] };
+  issues.push(...found);
+  return { rows: kept, variables, extension };
 }
 
 /**
@@ -283,7 +318,8 @@ function takeVariables(rows) {
  * @returns {object}  FHIR Questionnaire JSON.
  */
 export function toFHIR(allRows, opts = {}) {
-  const { rows, variables, extension } = takeVariables(allRows);
+  const issues = opts.issues ?? [];
+  const { rows, variables, extension } = takeVariables(allRows, issues);
   const title  = opts.title  || 'REDCap Import';
   const status = opts.status || 'draft';
 
@@ -349,7 +385,7 @@ export function toFHIR(allRows, opts = {}) {
     rootItems.push(formGroup);
   }
 
-  applyLogic(rows, byId, opts.issues ?? [], variables);
+  applyLogic(rows, byId, issues, variables);
   liftShared(rootItems);
 
   return {

@@ -20,13 +20,16 @@ FHIR:
   Other logic (two fields compared, `AND` mixed with `OR`, functions such as `datediff` or `contains`)
   becomes a show-when expression in FHIRPath (`enableWhenExpression`). Logic that cannot be converted
   (smart variables, fields of another event, a field that is not in the file) is reported; the question is then always shown.
-  A condition that all fields of a section share is set on the section instead.
+  When every field of a section (two or more) is shown under the same condition, or their `AND` conditions start with the same
+  ones, that part is set on the section instead.
 - **Calculated fields** → a calculation in FHIRPath (`calculatedExpression`), read-only as in REDCap. Radio and dropdown
   answers count as their codes, yes/no as 1 or 0, and `sum`, `mean`, `min` and `max` skip blank fields. The date functions
   (`datediff`, `year`, `month`, `day`), the text functions (`concat`, `left`, `mid`, `right`, `upper`, `lower`, `length`, `trim`,
-  `replace_text`) and ticked checkbox options work too. A formula that cannot be translated (`stdev`, `median`, smart variables, `datediff`
-  of a date with a time, …) is reported and kept.
-- **`@CALCTEXT(…)` and `@CALCDATE(…, n, 'd')`** on a text field → the same kind of calculation, for a text or a date.
+  `replace_text`) and ticked checkbox options work too. A formula that cannot be translated (`stdev`, `median`, smart variables, fields of another
+  event, …) is reported and kept, and the field stays open for typing. `datediff` of dates with a time works in a comparison only
+  (which one is earlier).
+- **`@CALCTEXT(…)` and `@CALCDATE(…, n, 'd')`** on a text or notes field → the same kind of calculation, for a text or a date.
+  On other fields they are kept, but do nothing here, and the report says so.
 - **Section headers** → groups inside the form. As in REDCap, a header sits on the
   first field of a section and covers the fields after it until the next header.
 - **Date limits** (minimum / maximum of a date field) → date limits on the item.
@@ -66,18 +69,21 @@ A condition or calculation made in the builder is written in REDCap's own langua
 |---|---|
 | a show-when expression | branching logic |
 | a calculated number | a calc field |
+| roots, logarithms, rounding, the days between two dates | `sqrt`, `log`, `rounddown`, `roundup`, `datediff` |
 | a calculated yes/no | a calc field that holds 1 or 0 |
 | a calculated text | a text field with `@CALCTEXT(…)` |
 | a date plus or minus days or weeks | a text field with `@CALCDATE(…, n, 'd')` |
 | a score from option weights | `if([question] = 'code', weight, 0) + …` |
 | a variable that is calculated | its formula, written out where it is used |
-| a variable that is a fixed value, or that the program around the form gives | a field of the last form, "Variables", with that value as `@DEFAULT`; loaded back, it is the variable again |
+| a variable that is a fixed value, or that the program around the form gives | a field of the last form, "Variables", with that value as `@DEFAULT` and its description as the label; loaded back, it is the variable again |
 | a condition of a group | the same condition on each field of the group, joined with the field's own |
 | a hidden or read-only group | `@HIDDEN` or `@READONLY` on each of its fields |
 
 Where a question has no answer yet, a calculation in the builder has no result. REDCap versions differ here, so the
 formula says it itself: `if([a] = '' or [b] = '', '', [a] + [b])`. A calc field gets the note `@FHIR-TYPE="integer"` or
-`"boolean"` in its annotation: plain text to REDCap, it tells the builder which kind of question it was.
+`"boolean"` in its annotation: plain text to REDCap, it tells the builder which kind of question it was; a calculated text of several lines gets `"text"`. A variable's value that
+`@DEFAULT` cannot hold (square brackets, both kinds of quotes, a line break) is kept in a note `@FHIR-VALUE`, and the report says that
+the field starts empty in REDCap.
 
 What REDCap has no words for (a date plus months, a pattern test, data of the patient record) is named in the report
 with its formula, and the field is written without it. The report also names
@@ -86,7 +92,7 @@ pattern rules. These formulas follow REDCap's published function reference; try 
 
 A question id that is not a valid REDCap variable name (lower-case letters, digits and `_`, at
 most 100) is rewritten to at most 26, also in branching logic, imported REDCap formulas and text that pipes it. REDCap separates choices with `|` and a code from
-its label with `,`, so those characters are replaced. A section has no end in a Data Dictionary:
+its label with `,`, so those characters are replaced, as are brackets in the codes of a checkbox. A section has no end in a Data Dictionary:
 a question after a sub-group becomes part of it. The report names each case.
 
 Text that a spreadsheet would run as a formula (starting `=`, `+`, `-` or `@`) is written with a leading `'`, which the

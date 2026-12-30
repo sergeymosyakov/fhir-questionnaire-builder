@@ -5,7 +5,8 @@ import { ref, num, bin, call, EMPTY, blankGuard } from './ast.js';
 const ARITHMETIC = new Set(['+', '-', '*', 'div', 'mod']);
 const COMPARE = new Set(['=', '!=', '<', '>', '<=', '>=']);
 // functions that have no value when an argument has none
-const THROUGH = new Set(['round', 'pow', 'int', 'string', 'substr', 'string-length']);
+const THROUGH = new Set(['round', 'pow', 'int', 'string', 'substr', 'string-length', 'number', 'abs', 'sqrt', 'floor', 'ceiling', 'exp', 'log', 'log10', 'log-of']);
+const LOGS = new Set(['log', 'log10', 'log-of']);
 const TESTS = new Set(['starts-with', 'contains']);
 
 export const total = (node) => ({ ...node, total: true });
@@ -17,6 +18,15 @@ const andAll = (list) => {
   return [...seen.values()].reduce((l, r) => (l ? bin('and', l, r) : r), null) ?? call('true');
 };
 const divides = (x) => (x.op === 'div' || x.op === 'mod') && !(x.r.k === 'num' && Number(x.r.v) !== 0);
+
+/** Where a function has no value although its argument has one: the root of a negative number, a part after the end of a text. */
+function outside(x) {
+  if (x.k !== 'call') return null;
+  if (x.name === 'sqrt') return bin('<', x.args[0], num(0));
+  if (LOGS.has(x.name)) return bin('<=', x.args[0], num(0));
+  return x.name === 'substr' && x.mayEnd ? bin('<=', call('string-length', x.args[0]), x.args[1]) : null;
+}
+const inside = (x) => { const out = outside(x); return out ? [total(bin(out.op === '<' ? '>=' : '>', out.l, out.r))] : []; };
 
 /** What has to hold for `x` to have a value; [] when it always has one. */
 export function needs(x) {
@@ -30,7 +40,7 @@ export function needs(x) {
   if (compares(x)) return [...needs(x.l), ...needs(x.r)];
   if (joins(x)) return unknowable(x) ? [total(bin('or', isTrue(x), isFalse(x)))] : [];
   if (x.k === 'call' && x.name === 'not') return needs(x.args[0]);
-  if (through(x) || (x.k === 'call' && TESTS.has(x.name))) return x.args.flatMap(needs);
+  if (through(x) || (x.k === 'call' && TESTS.has(x.name))) return [...x.args.flatMap(needs), ...inside(x)];
   if (x.k === 'call' && x.name === 'if') {
     const [c, a, b] = x.args;
     if (a === EMPTY) return [total(andAll([call('not', isTrue(c)), ...needs(b)]))];
@@ -119,19 +129,24 @@ function guardedBy(test, body) {
   const refs = new Set();
   const divisors = [];
   const sums = [];
-  const walk = (x) => {
+  const outsides = [];
+  const walk = (x, joined = false) => { // joined: a part of a text that is empty when any of its parts is
     if (x.present) sums.push(x.present);
     else if (x.total) return;
     else if (x.k === 'ref') refs.add(x.name);
     else if (x.k === 'neg') walk(x.e);
     else if (blankGuard(x)) { walk(x.args[0].l); walk(x.args[2]); }
-    else if (through(x)) x.args.forEach(walk);
+    else if (through(x)) {
+      x.args.forEach((a) => walk(a, joined || x.name === 'concat'));
+      const out = outside(x);
+      if (out && (joined || x.name !== 'substr')) outsides.push(out);
+    }
     else if (x.k === 'bin' && (ARITHMETIC.has(x.op) || compares(x))) {
       walk(x.l); walk(x.r);
       if (divides(x)) divisors.push(x.r);
     } else sums.push(...needs(x)); // a choice of values, or a condition read as a value
   };
   walk(test);
-  const tests = [...[...refs].map((r) => bin('=', ref(r), EMPTY)), ...sums.map(missing), ...divisors.map((d) => bin('=', d, num(0)))];
+  const tests = [...[...refs].map((r) => bin('=', ref(r), EMPTY)), ...sums.map(missing), ...divisors.map((d) => bin('=', d, num(0))), ...outsides];
   return tests.length ? call('if', tests.reduce((l, r) => bin('or', l, r)), EMPTY, body) : body;
 }

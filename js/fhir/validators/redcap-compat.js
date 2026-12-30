@@ -9,9 +9,8 @@
 import { Validator } from './base.js';
 import { FHIR } from '../urls/fhir.js';
 import { APP_URL } from '../urls/app.js';
-import { branchingOf, calcOf, choiceOf, contextOf, lostConditions, recoded, withGroupFlags } from '../converters/redcap/from-fhir.js';
-import { tagsOf } from '../converters/redcap/action-tags.js';
-import { canTranspile } from '../converters/redcap/calc-transpiler.js';
+import { branchingOf, calcOf, calcField, choiceOf, contextOf, isRewritten, lostConditions, recoded, withGroupFlags } from '../converters/redcap/from-fhir.js';
+import { tagsOf, scanTags, VALUE_TAG } from '../converters/redcap/action-tags.js';
 import { TEXT_VALIDATION_EXT } from '../converters/redcap/validation-types.js';
 
 const _ITEM_CTRL = FHIR.itemControl;
@@ -25,13 +24,13 @@ const METADATA = ['url', 'name', 'version', 'identifier', 'publisher', 'descript
 const isDropDown = (item) => !!item.extension?.some((e) => e?.url === _ITEM_CTRL && e.valueCodeableConcept?.coding?.[0]?.code === 'drop-down');
 
 /** Settings of an item or group that the Data Dictionary export does not write, in words. */
-function unwritten(item, ctx, above) {
+function unwritten(item, ctx, above, calc) {
   const has = (...urls) => (item.extension || []).some((e) => urls.includes(e?.url));
   const group = item.type === 'group';
   const out = [];
-  const tagged = group ? null : tagsOf(withGroupFlags(recoded(item, ctx), above), calcOf(item, ctx)?.field ?? false); // a field says these with action tags
+  const tagged = group ? null : tagsOf(withGroupFlags(recoded(item, ctx), above), calcField(calc)); // a field says these with action tags
   if (tagged) out.push(...tagged.unwritten);
-  out.push(...lostConditions(item, ctx));
+  out.push(...lostConditions(item, ctx, above));
   if (group && (item.initial?.length || has(FHIR.initialExpression))) out.push('the initial value');
   if (item._readOnly?.extension?.length) out.push('the read-only condition');
   if (group && item.maxLength) out.push('the maximum length');
@@ -81,6 +80,10 @@ export class REDCapCompatValidator extends Validator {
     let maxGroupDepth = 0;
     const ctx = contextOf(questJson);
     for (const name of ctx.variables.keys()) issues.push({ severity: 'info', nodeId: '', message: `The variable "${name}" is asked for as a field of the form "Variables": REDCap has no variables.` });
+    for (const v of ctx.items.find((form) => !questJson.item?.includes(form))?.item ?? []) {
+      const value = scanTags(v.extension[0].valueString).find((t) => t.name === VALUE_TAG)?.value;
+      if (value) issues.push({ severity: 'warning', nodeId: '', message: `The value of the variable "${v.linkId}" holds square brackets, both kinds of quotes or a line break, which REDCap takes in no default: the field starts empty there. The value itself is kept in its annotation.` });
+    }
     // a REDCap section runs until the next header, so a field after a sub-group is read as part of it
     const sectionEnds = (items, depth) => {
       let section = null;
@@ -105,7 +108,8 @@ export class REDCapCompatValidator extends Validator {
         }
       }
 
-      const lost = unwritten(item, ctx, above);
+      const calc = item.type === 'group' ? null : calcOf(item, ctx);
+      const lost = unwritten(item, ctx, above, calc);
       const extra = [...new Set((item.extension || []).map((e) => e?.url).filter((u) => u && !u.startsWith(RC) && !HANDLED_EXTS.has(u)))];
       for (const url of extra) issues.push({ severity: 'warning', nodeId: id, message: `"${item.text || id}": extension "${url.split('/').pop()}" has no REDCap equivalent and will be dropped.` });
       if (lost.length) issues.push({ severity: 'warning', nodeId: id, message: `"${item.text || id}": not written to REDCap: ${lost.join(', ')}.` });
@@ -125,7 +129,8 @@ export class REDCapCompatValidator extends Validator {
       if (item.type === 'url') issues.push({ severity: 'warning', nodeId: id, message: `"${item.text || id}": type "url" has no REDCap equivalent — will be exported as a text field.` });
       const choices = (item.answerOption || []).map(choiceOf);
       if (choices.includes(null)) issues.push({ severity: 'warning', nodeId: id, message: `"${item.text || id}": answer options that are references cannot be written to REDCap.` });
-      if (choices.some((c) => c && (/[,|]/.test(c.code) || c.label.includes('|')))) issues.push({ severity: 'warning', nodeId: id, message: `"${item.text || id}": REDCap separates choices with "|" and a code from its label with ",": in codes both are written as "_", in labels "|" as "/".` });
+      if (choices.some((c) => c && (isRewritten(c.code, false) || c.label.includes('|')))) issues.push({ severity: 'warning', nodeId: id, message: `"${item.text || id}": REDCap separates choices with "|" and a code from its label with ",": in codes both are written as "_", in labels "|" as "/".` });
+      if (ctx.checkboxIds.has(item.linkId) && choices.some((c) => c && /[()[\]]/.test(c.code))) issues.push({ severity: 'warning', nodeId: id, message: `"${item.text || id}": REDCap names a checkbox option as [field(code)], so brackets in its codes are written as "_".` });
       if (item.enableWhen?.some((w) => /'[^]*"|"[^]*'/.test(w.answerString ?? w.answerCoding?.code ?? ''))) issues.push({ severity: 'warning', nodeId: id, message: `"${item.text || id}": the show-when condition compares with a text holding both kinds of quotes, which branching logic cannot say.` });
 
       // ── item.code ─────────────────────────────────────────────────────
@@ -167,9 +172,10 @@ export class REDCapCompatValidator extends Validator {
       }
 
       // ── formulas and branching logic written from the builder ─────────
-      const calc = calcOf(item, ctx);
-      const formula = item.extension?.find((e) => e?.url === `${RC}calc-expression`)?.valueString;
-      if (formula && !calc && !canTranspile(formula)) {
+      if (calc?.replaced) {
+        issues.push({ severity: 'warning', nodeId: id, message: `"${item.text || id}": the imported formula, which was never calculated here, is replaced by the calculation made in the builder: ${calc.replaced}` });
+      }
+      if (calc?.dropped) {
         issues.push({ severity: 'warning', nodeId: id, message: `"${item.text || id}": the imported formula is not written, because the question is not a decimal number any more.` });
       }
       if (calc?.lost) {
@@ -181,7 +187,7 @@ export class REDCapCompatValidator extends Validator {
     });
 
     const metadata = METADATA.filter((f) => questJson[f]?.length);
-    if (questJson.extension?.some((e) => e?.url && !e.url.startsWith(RC) && !e.url.endsWith('builder-target-version'))) metadata.push('extensions');
+    if (questJson.extension?.some((e) => e?.url && !e.url.startsWith(RC) && !e.url.endsWith('builder-target-version') && !(e.url === FHIR.variable && ctx.variables.has(e.valueExpression?.name)))) metadata.push('extensions');
     if (metadata.length) issues.push({ severity: 'warning', nodeId: '', message: `The questionnaire's ${metadata.join(', ')} cannot be written to a Data Dictionary.` });
 
     return issues;

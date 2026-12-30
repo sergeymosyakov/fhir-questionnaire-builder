@@ -1,6 +1,7 @@
 // ── FHIRPath date ± a quantity of time: XPath counts dates in days only, so months and years are spelled out ──
-import { str, num, bin, call, EMPTY, bare, kids, blankGuard } from './ast.js';
+import { str, num, bin, call, EMPTY, bare, kids, step, signature, blankGuard } from './ast.js';
 import { total } from './truth.js';
+import { dayNumber } from '../../expr-builder/gallery/date-math.js';
 
 const MONTHS = /^(\d+)\s*'?(year|month)s?'?$/;
 const DAYS = /^(\d+)\s*(?:'?(day|week)s?'?|'(d|wk)')$/;
@@ -50,4 +51,16 @@ export function shiftDays(node, read, isDate) {
   const count = call('round', bin('-', call('decimal-date-time', spelled), call('decimal-date-time', call('date', str(DAY_ZERO)))));
   const shifted = blankWith(source, call('date', bin(sign < 0 ? '-' : '+', count, num(value * (unit === 'week' || unit === 'wk' ? 7 : 1)))));
   return date.shifted ? { ...shifted, shifted: true } : shifted;
+}
+
+const textOf = (node) => { const s = step(node); return s?.name === 'toString' && s.args ? s.base : kids(node).map(textOf).find(Boolean) ?? null; };
+/** The days between two dates, as FHIRPath has to count them (see date-math.js) → `a - b`, else null. */
+export function daysBetween(node, read, isDate, parse) {
+  const sides = kids(node);
+  if (node.text !== '-' || !sides.every((side) => bare(side)?.type === 'AdditiveExpression')) return null;
+  const dates = sides.map((side) => {
+    const date = textOf(side);
+    return date && signature(side) === signature(parse(dayNumber('%date'))).replaceAll(signature(parse('%date')), () => signature(date)) ? read(date) : null;
+  });
+  return dates.every((d) => d && isDate(d)) ? bin('-', ...dates) : null;
 }

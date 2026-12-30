@@ -1,12 +1,15 @@
 // Evaluates REDCap logic text as REDCap's function reference describes it; shares no code with the converter.
 // REDCap itself is not freely available. Its versions differ in what a blank field is in arithmetic and in < >:
 // `blank: 'zero'` counts it as 0, `blank: 'none'` makes the result blank (a comparison: false). A formula has to give the same in both.
+const number = (n, x) => (x === '' || !Number.isFinite(n) ? '' : n);
+const over = (values, f) => { const v = values.filter((x) => x !== '').map(Number); return v.length ? f(...v) : ''; };
 const FUNCS = {
   round: (x, n = 0) => Number(`${Math.round(Number(`${x}e${n}`))}e-${n}`),
   roundup: (x, n = 0) => Math.ceil(x * 10 ** n) / 10 ** n,
   rounddown: (x, n = 0) => Math.floor(x * 10 ** n) / 10 ** n,
   mod: (a, b) => a % b,
-  abs: Math.abs,
+  abs: (x) => (x === '' ? '' : Math.abs(x)), sqrt: (x) => number(Math.sqrt(x), x), exponential: (x) => number(Math.exp(x), x), log: (x, base = Math.E) => number(Math.log(x) / Math.log(base), x),
+  min: (...v) => over(v, Math.min), max: (...v) => over(v, Math.max), mean: (...v) => over(v, (...n) => n.reduce((l, r) => l + r, 0) / n.length), trim: (s) => String(s).trim(),
   sum: (...v) => v.filter((x) => x !== '').reduce((l, r) => l + Number(r), 0),
   length: (s) => String(s).length,
   left: (s, n) => String(s).slice(0, n),
@@ -22,8 +25,8 @@ const FUNCS = {
 
 /** fields: { name: value } and { 'name(code)': '1' }; a missing one is blank. today: 'YYYY-MM-DD'. → a value, true or false; '' for blank */
 export function redcap(text, fields, { blank, today }) {
-  const toks = text.match(/\[\w+(?:\([\w-]+\))?\]|'[^']*'|"[^"]*"|\d+(?:\.\d+)?|<=|>=|<>|!=|[=<>+\-*/^(),]|\w+/g);
-  if (toks.join('').length !== text.replace(/('[^']*'|"[^"]*")|\s/g, '$1').length) throw new Error(`not REDCap: ${text}`);
+  const toks = text.match(/\[\w+(?:\([^()[\]]+\))?\]|'[^']*'|"[^"]*"|\d+(?:\.\d+)?|<=|>=|<>|!=|[=<>+\-*/^(),]|\w+/g);
+  if (toks.join('').length !== text.replace(/('[^']*'|"[^"]*"|\[[^\]]*\])|\s/g, '$1').length) throw new Error(`not REDCap: ${text}`);
   let i = 0;
   const eat = (t) => { if (toks[i++] !== t) throw new Error(`expected ${t} at ${i - 1} in ${text}`); };
   const zero = blank === 'zero';
@@ -36,7 +39,7 @@ export function redcap(text, fields, { blank, today }) {
     const [a, b] = numeric(l || 0) && numeric(r || 0) ? [Number(l), Number(r)] : [String(l), String(r)];
     return op === '<' ? a < b : op === '>' ? a > b : op === '<=' ? a <= b : a >= b;
   };
-  const day = (v) => (v === 'today' ? today : v);
+  const day = (v) => (v === 'today' ? today : v === 'now' ? new Date().toISOString() : v);
   function func(name, args) {
     if (name === 'if') return args[0] ? args[1] : args[2];
     if (['year', 'month', 'day'].includes(name)) return day(args[0]) === '' ? '' : Number(day(args[0]).split('-')[['year', 'month', 'day'].indexOf(name)]);

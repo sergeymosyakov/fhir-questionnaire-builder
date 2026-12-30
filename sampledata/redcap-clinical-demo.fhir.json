@@ -652,7 +652,7 @@
                 },
                 {
                   "url": "http://fhir-qb.app/redcap/applied",
-                  "valueString": "READONLY,NOTE"
+                  "valueString": "READONLY,NOTE,CALC"
                 },
                 {
                   "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression",

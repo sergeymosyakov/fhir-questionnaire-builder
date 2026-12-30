@@ -1,11 +1,10 @@
 // ── Variables that are inputs: a constant, or a name the form reads without declaring it. A format without variables asks for them ──
 import { FHIR } from '../../urls/fhir.js';
 import { parseBool } from './text.js';
+import { unquote } from './ast.js';
 
 // variables FHIRPath and SDC define themselves
 const BUILT_IN = new Set(['resource', 'rootResource', 'context', 'ucum', 'sct', 'loinc', 'questionnaire', 'qitem', 'factory', 'terminologies']);
-
-const unquote = (text) => text.slice(1, -1).replace(/\\(.)/g, '$1');
 
 /** The value and type of a literal expression, or null when the expression is a formula. */
 function literal(expression) {
@@ -13,7 +12,7 @@ function literal(expression) {
   if (/^-?\d+(\.\d+)?$/.test(e)) return { kind: 'decimal', value: e };
   if (e === 'true' || e === 'false') return { kind: 'boolean', value: e === 'true' ? 'yes' : 'no' };
   if (/^@\d{4}-\d{2}-\d{2}$/.test(e)) return { kind: 'date', value: e.slice(1) };
-  return /^'(\\.|[^'\\])*'$/.test(e) ? { kind: 'string', value: unquote(e) } : null;
+  return /^'(\\[^]|[^'\\])*'$/.test(e) ? { kind: 'string', value: unquote(e) } : null;
 }
 
 /** The type of an undeclared name, from what the form compares it with. */
@@ -74,5 +73,5 @@ export function inputExpression(fhirType, boolean, value, kept) {
   if (boolean) { const b = parseBool(value); return b === null ? undefined : String(b); }
   if (fhirType === 'decimal' || fhirType === 'integer') return /^-?\d+(\.\d+)?$/.test(value) ? value : undefined;
   if (fhirType === 'date') return /^\d{4}-\d{2}-\d{2}$/.test(value) ? `@${value}` : undefined;
-  return `'${value.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
+  return `'${value.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\n/g, '\\n').replace(/\r/g, '\\r')}'`;
 }

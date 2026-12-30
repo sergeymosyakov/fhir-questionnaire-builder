@@ -7,6 +7,7 @@ import { parseCSV } from '../js/fhir/converters/redcap/parse-csv.js';
 import { toFHIR } from '../js/fhir/converters/redcap/to-fhir.js';
 import { fromFHIR } from '../js/fhir/converters/redcap/from-fhir.js';
 import { REDCapCompatValidator } from '../js/fhir/validators/redcap-compat.js';
+import { dayNumber } from '../js/fhir/expr-builder/gallery/date-math.js';
 import { FHIR } from '../js/fhir/urls/fhir.js';
 
 const fp = loadFhirpath();
@@ -15,12 +16,12 @@ const A = (id, value = 'value') => `%resource.repeat(item).where(linkId='${id}')
 const coded = (code, weight) => ({ valueCoding: { code, display: code }, ...(weight === undefined ? {} : { extension: [{ url: FHIR.itemWeight, valueDecimal: weight }] }) });
 const FORM = [
   { linkId: 'a', type: 'integer' }, { linkId: 'b', type: 'integer' }, { linkId: 'x', type: 'decimal' }, { linkId: 's', type: 'string' }, { linkId: 'u', type: 'string' },
-  { linkId: 'd', type: 'date' }, { linkId: 'e', type: 'date' }, { linkId: 'y', type: 'boolean' },
-  { linkId: 'r', type: 'choice', answerOption: [coded('f', 1), coded('m', 5)] }, { linkId: 'k', type: 'choice', repeats: true, answerOption: [coded('1', 2), coded('2', 3)] },
+  { linkId: 'd', type: 'date' }, { linkId: 'e', type: 'date' }, { linkId: 'y', type: 'boolean' }, { linkId: 't', type: 'dateTime' }, { linkId: 'v', type: 'dateTime' },
+  { linkId: 'r', type: 'choice', answerOption: [coded('f', 1), coded('m', 5)] }, { linkId: 'k', type: 'choice', repeats: true, answerOption: [coded('1', 2), coded('2', 3)] }, { linkId: 'h', type: 'choice', repeats: true, answerOption: [coded('LA6111-4'), coded('x y')] },
 ].map((i) => ({ text: i.linkId, ...i }));
-const KEY = { a: 'valueInteger', b: 'valueInteger', x: 'valueDecimal', s: 'valueString', u: 'valueString', d: 'valueDate', e: 'valueDate', y: 'valueBoolean' };
+const KEY = { a: 'valueInteger', b: 'valueInteger', x: 'valueDecimal', s: 'valueString', u: 'valueString', d: 'valueDate', e: 'valueDate', y: 'valueBoolean', t: 'valueDateTime', v: 'valueDateTime' };
 const ANSWERS = [{}, { a: 1 }, { b: 1 }, { a: 9, b: 2 }, { a: 2, b: 9 }, { a: 0, b: 0 }, { a: -3, b: 2 }, { x: 1.25 }, { x: -1.5, a: 1 }, { s: 'Abc' }, { s: 'abc', u: 'ABC' }, { s: 'x-ab', u: 'x' },
-  { d: '2020-02-29' }, { d: '2020-01-01', e: '2020-01-11' }, { d: TODAY }, { d: '1900-01-01', e: '2099-12-31' }, { y: true }, { y: false, a: 9 }, { r: 'f' }, { r: 'm', a: 9 }, { k: ['1'] }, { k: ['1', '2'], r: 'f' }];
+  { d: '2020-02-29' }, { d: '2020-01-01', e: '2020-01-11' }, { d: TODAY }, { d: '1900-01-01', e: '2099-12-31' }, { y: true }, { y: false, a: 9 }, { r: 'f' }, { r: 'm', a: 9 }, { k: ['1'] }, { k: ['1', '2'], r: 'f' }, { h: ['LA6111-4'] }, { h: ['x y'], y: true, b: 2 }, { t: '2020-01-01T10:00:00Z' }, { t: '2020-01-01T10:00:00Z', v: '2020-01-01T12:30:00Z' }, { t: '2999-01-01T00:00:00Z', s: 'a' }, { a: 4, b: -7, x: 7.5, u: 'abc' }];
 const responseOf = (answers) => ({ resourceType: 'QuestionnaireResponse', item: Object.entries(answers).map(([linkId, v]) => ({ linkId, answer: [v].flat().map((one) => (KEY[linkId] ? { [KEY[linkId]]: one } : { valueCoding: { code: one, display: one } })) })) });
 const fieldsOf = (answers) => Object.fromEntries(Object.entries(answers).flatMap(([id, v]) => (Array.isArray(v) ? v.map((c) => [`${id}(${c})`, '1']) : [[id, v === true ? '1' : v === false ? '0' : v]])));
 const evaluate = (expression, answers, q = { resourceType: 'Questionnaire', item: FORM }) => { const qr = responseOf(answers); return fp.evaluate(qr, expression, { resource: qr, questionnaire: q }, fhirModel()).map((v) => (v?.toJSON ? v.toJSON() : v)); };
@@ -42,6 +43,9 @@ describe('a condition written as branching logic', () => {
     `${A('d')} < @2020-01-11`, `${A('d')} = @2020-02-29`, `${A('d')} < ${A('e')}`, `${A('d')} + 10 days = ${A('e')}`, `${A('d')} <= today()`, `${A('d')} > today() - 7 days`,
     `iif(${A('y')}, ${A('a')} > 5, ${A('a')} < 5)`,
     `(${A('s')}).combine('').first() = (${A('u')}).combine('').first()`, `((${A('s')}).combine('').first()).length() < 3`, `(${A('a')} > 5 or ${A('y')}) ~ true`, `((${A('r', 'valueCoding.code')}).combine('').first() = 'm' ~ true).not()`,
+    `'LA6111-4' in ${A('h', 'valueCoding.code')}`, `'x y' in ${A('h', 'valueCoding.code')} or ${A('h')}.count() > 1`, `${A('t')} < now()`, `${A('t')} < ${A('v')}`, `${A('t')} >= ${A('v')}`,
+    `iif(iif(${A('y')}, ${A('a')} > 5, ${A('b')} > 1), true, false)`, `iif(${A('y')}, ${A('a')} > 5, ${A('b')} > 1).not()`, `${A('s')}.substring(1, 2) != 'b'`, `${A('y')}.toString() = 'true'`, `(${A('s')} & ${A('y')}.toString()) = 'true'`,
+    `${A('a')}.abs() > 2`, `${A('a')}.sqrt() < 2`, `${A('d')} = ${A('e')}`, `${A('d')} != ${A('e')}`,
   ])('%s', (expression) => {
     const csv = fromFHIR(form({ type: 'string', extension: ext(FHIR.enableWhenExpression, expression) }));
     const logic = row(csv).branchingLogic;
@@ -65,16 +69,19 @@ describe('a calculation written for a calc field or @CALCTEXT', () => {
     ['integer', `iif(${A('a')} > 5, 1, 0)`], ['integer', `iif(${A('a')} > 5, 1)`], ['integer', `today().toString().substring(0, 4).toInteger() - 2000`],
     ['boolean', `${A('a')} > 5`], ['boolean', `${A('a')} > 5 or ${A('b')} > 5`],
     ['string', `iif(${A('a')} > 5, 'high', 'low')`], ['string', `${A('s')} & '-' & ${A('u')}`], ['string', `${A('s')} + ${A('u')}`], ['string', `${A('s')}.upper()`], ['string', `${A('s')}.substring(1, 2)`], ['string', `${A('s')}.substring(1)`],
-    ['string', `${A('d')}.toString()`], ['text', `iif(${A('y')}, 'yes', 'no')`],
+    ['string', `${A('d')}.toString()`], ['string', `${A('s')} & ${A('y')}.toString()`], ['string', `${A('s')} + ${A('s')}.substring(2)`],
+    ['boolean', `iif(${A('y')}, true, false)`], ['boolean', `iif(${A('y')} or ${A('a')} > 5, true, false)`], ['boolean', `iif(${A('a')} > 5, true, false)`], ['boolean', `${A('a')} / ${A('b')} > 1`],
+    ['decimal', `${A('a')}.abs() + 1`], ['decimal', `${A('a')}.sqrt()`], ['decimal', `(${A('a')} + 4).ln()`], ['decimal', `(${A('a')} + 4).log(10)`], ['decimal', `(${A('a')} + 4).log(2)`], ['decimal', `${A('a')}.exp()`], ['integer', `${A('x')}.floor()`], ['integer', `${A('x')}.ceiling()`], ['integer', `${A('x')}.truncate()`], ['integer', `${A('a')} div 4`],
+    ['integer', `${dayNumber(A('e'))} - ${dayNumber(A('d'))}`], ['text', `iif(${A('y')}, 'yes', 'no')`],
   ])('%s: %s', (type, expression) => {
     const csv = fromFHIR(form({ type, readOnly: true, extension: ext(FHIR.calculatedExpression, expression) }));
     const r = row(csv);
-    const tagged = /^@CALCTEXT\((.*)\)$/.exec(r.annotation)?.[1];
+    const tagged = /^@CALCTEXT\((.*)\)(?: @FHIR-TYPE="text")?$/.exec(r.annotation)?.[1];
     const formula = tagged ?? r.choices;
     expect([r.fieldType, !!formula]).toEqual([tagged ? 'text' : 'calc', true]);
     const { item, issues } = back(csv);
     expect(issues).toEqual([]);
-    expect(item.type).toBe(type === 'text' ? 'string' : type);
+    expect(item.type).toBe(type);
     const seen = (v) => (v === undefined || v === '' ? '' : v === true ? 1 : v === false ? 0 : typeof v === 'string' && !tagged ? Number(v) : v);
     for (const answers of ANSWERS) {
       const wanted = seen(evaluate(expression, answers)[0]);
@@ -196,6 +203,128 @@ describe('logic written in REDCap', () => {
     const csv = fromFHIR(q);
     expect([row(csv).choices, row(csv).branchingLogic, row(csv, 't').annotation]).toEqual(["datediff([d], [e], 'd')", '[a] = [b]', '@CALCTEXT([s])']);
   });
+});
+
+describe('a REDCap formula edited in the builder is written in REDCap again', () => {
+  it.each(["abs([a]-[b])", 'rounddown([a]/[b],0)', 'sqrt([a])', 'floor([a]/2)', 'log([x],10)', 'log([x],2)', 'log([x])', 'exp([x])', 'max([a],[b])', 'min([a],[b],7)', 'mean([a],[b])', 'mean([a],[b]+1)', 'sum([a],[b],1)', 'roundup([a]/3,1)',
+    "datediff([d],'today','y')", "datediff([d],[e],'d',true)", 'length(trim([s]))', "length(replace_text([s],'b',''))", 'length(right([s],2))', 'year([d])', '[r]*2', 'mod([a],4)'])('%s', (formula) => {
+    const { item, q } = back(csvOf(['c', 'calc', formula]));
+    const calculated = item.extension.find((e) => e.url === FHIR.calculatedExpression).valueExpression;
+    calculated.expression = `(${calculated.expression}) + 1`;
+    const text = row(fromFHIR(q)).choices;
+    expect(text).not.toBe('');
+    for (const answers of ANSWERS.filter(({ r }) => !r)) { // a code that is no number
+      const [wanted] = evaluate(calculated.expression, answers);
+      for (const mode of MODES) {
+        const got = redcap(text, fieldsOf(answers), mode);
+        if (wanted === undefined || Number.isNaN(wanted)) expect(got, `${text} ${JSON.stringify(answers)}`).toBe(''); else expect(Number(got), `${text} ${JSON.stringify(answers)}`).toBeCloseTo(Number(wanted), 6);
+      }
+    }
+  });
+});
+
+describe('nothing is lost where the builder and REDCap differ', () => {
+  const messages = async (q) => (await new REDCapCompatValidator()._run(q)).map((i) => i.message).join('\n');
+  const RCEXT = 'http://fhir-qb.app/redcap/';
+
+  it.each([['radio', '1, Yes | 2, No'], ['notes', ''], ['yesno', ''], ['descriptive', ''], ['dropdown', '1, Yes']])('@CALCTEXT on a %s field leaves the field as it is', (type, choices) => {
+    const { q, issues } = back(csvOf(['c', type, choices, '', '', '@CALCTEXT([no_field])']));
+    expect(issues).toHaveLength(1);
+    const again = row(fromFHIR(q));
+    expect([again.fieldType, again.choices, again.annotation]).toEqual([type, choices, '@CALCTEXT([no_field])']);
+  });
+
+  it('@CALCTEXT of a notes field calculates, and stays a notes field when it is changed', () => {
+    const { item, q } = back(csvOf(['c', 'notes', '', '', '', '@CALCTEXT([s])']));
+    expect([item.type, row(fromFHIR(q)).fieldType]).toEqual(['text', 'notes']);
+    item.extension.find((e) => e.url === FHIR.calculatedExpression).valueExpression.expression = A('u');
+    expect([row(fromFHIR(q)).fieldType, row(fromFHIR(q)).annotation]).toEqual(['notes', "@CALCTEXT(if([u] = '', '', [u]))"]);
+  });
+
+  it('a formula that cannot be read does not lock the field, and is written again', () => {
+    for (const formula of ['[event_1_arm_1][a] + 1', '[k] + 1', 'abs([d])', 'stdev([a], [b])']) {
+      const { item, issues, q } = back(csvOf(['c', 'calc', formula]));
+      expect([issues.length, item.readOnly, expressionOf(item, FHIR.calculatedExpression), row(fromFHIR(q)).choices]).toEqual([1, undefined, undefined, formula]);
+    }
+  });
+
+  it('says that a formula never calculated here is replaced or cannot be held', async () => {
+    const { item, q } = back(csvOf(['c', 'calc', 'stdev([a], [b])']));
+    item.type = 'string';
+    expect(await messages(q)).toContain('the question is not a decimal number any more');
+    item.type = 'decimal';
+    item.extension.push(...ext(FHIR.calculatedExpression, `${A('a')} + 1`));
+    expect(await messages(q)).toContain('is replaced by the calculation made in the builder: stdev([a], [b])');
+    const removed = back(csvOf(['c', 'calc', "datediff([d], [e], 'd')"]));
+    removed.item.extension = removed.item.extension.filter((e) => e.url !== FHIR.calculatedExpression);
+    expect(await messages(removed.q)).not.toContain('formula');
+  });
+
+  it('a condition given to a section keeps the logic of its fields that was never applied', async () => {
+    const { q } = back(csvOf(['c', 'text', '', '', "[event_1_arm_1][a] = '1'"], ['c2', 'text']));
+    Object.assign(q.item[0], { enableWhen: [{ question: 'b', operator: '>', answerInteger: 5 }] });
+    expect([row(fromFHIR(q)).branchingLogic, row(fromFHIR(q), 'c2').branchingLogic]).toEqual(["([b] > 5) and ([event_1_arm_1][a] = '1')", '[b] > 5']);
+    expect(await messages(q)).not.toContain('replaced');
+  });
+
+  it('a group condition that reads the question it would be written for is reported, not written as null', async () => {
+    const q = { resourceType: 'Questionnaire', item: [{ linkId: 'g', text: 'g', type: 'group', extension: ext(FHIR.enableWhenExpression, `${A('p')}.empty()`), item: [{ linkId: 'p', text: 'p', type: 'string', enableWhen: [{ question: 'b', operator: '<', answerInteger: 9 }] }, { linkId: 'b', text: 'b', type: 'integer' }] }] };
+    expect(row(fromFHIR(q), 'p').branchingLogic).toBe('[b] < 9');
+    expect(await messages(q)).toContain('which reads this question itself');
+  });
+
+  it('a calculated yes/no is one for the rows before it too', () => {
+    const { item } = back(csvOf(['c', 'text', '', '', "[flag] = '1' and [a] > [b]"], ['flag', 'calc', 'if([a] > 5, 1, 0)', '', '', '@FHIR-TYPE="boolean"']));
+    expect(evaluate(`iif(${expressionOf(item, FHIR.enableWhenExpression).replaceAll("where(linkId='flag')", "where(linkId='y')")}, true, false)`, { a: 9, b: 2, y: true })).toEqual([true]);
+    expect(back(csvOf(['c', 'text', '', '', "[flag] = '1'"], ['flag', 'calc', 'if([a] > 5, 1, 0)', '', '', '@FHIR-TYPE="boolean"'])).item.enableWhen).toEqual([{ question: 'flag', operator: '=', answerBoolean: true }]);
+  });
+
+  it('two blank fields are the same to REDCap', () => {
+    for (const [logic, both, one] of [['[d] = [e]', true, false], ['[d] <> [e]', false, true], ["[d] <> '' and [d] = [e]", false, false]]) {
+      const expression = expressionOf(back(csvOf(['c', 'text', '', '', logic])).item, FHIR.enableWhenExpression);
+      expect([{}, { d: '2020-01-01' }].map((a) => evaluate(expression, a)[0] === true), logic).toEqual([both, one]);
+    }
+  });
+
+  it('a length that is a question is not cut off a substring', async () => {
+    const q = form({ type: 'string', extension: ext(FHIR.calculatedExpression, `${A('s')}.substring(0, ${A('a')})`) });
+    expect(row(fromFHIR(q)).annotation).toBe('');
+    expect(await messages(q)).toContain('REDCap cannot say the calculation');
+  });
+
+  it('codes that are written another way are not searched as text; brackets leave checkbox codes', () => {
+    const q = form({ type: 'string', extension: ext(FHIR.enableWhenExpression, "'q(1)' in %resource.repeat(item).where(linkId='w').answer.valueCoding.code") });
+    q.item.unshift({ linkId: 'w', text: 'w', type: 'choice', repeats: true, answerOption: [coded('q(1)')] }, { linkId: 'z', text: 'z', type: 'choice', answerOption: [coded('a,b')] });
+    expect([row(fromFHIR(q), 'w').choices, row(fromFHIR(q)).branchingLogic]).toEqual(['q_1_, q(1)', "[w(q_1_)] = '1'"]);
+    expect(back(fromFHIR(q)).issues).toEqual([]);
+    q.item.at(-1).extension = ext(FHIR.enableWhenExpression, `${A('z', 'valueCoding.code')}.contains(',')`);
+    expect(row(fromFHIR(q)).branchingLogic).toBe('');
+  });
+
+  const variable = (name, expression, more) => ({ url: FHIR.variable, valueExpression: { ...more, name, language: 'text/fhirpath', expression } });
+  it('the value of every fixed variable comes back, also one that @DEFAULT cannot hold', async () => {
+    const declared = [variable('unit', "'[iU]/L'"), variable('both', "'it\\'s \"q\"'"), variable('lines', "'a\\nb'"), variable('blank', "''"), variable('none', '{}'), variable('named', '5', { description: 'Weight, kg' })];
+    const q = form({ type: 'string', extension: ext(FHIR.calculatedExpression, `${A('s')} & %unit & %none`) }, declared);
+    const csv = fromFHIR(q);
+    expect([row(csv, 'unit').annotation, row(csv, 'named').fieldLabel]).toEqual(['@FHIR-VARIABLE="unit" @FHIR-VALUE="%5BiU%5D%2FL"', 'Weight, kg']);
+    expect(back(csv).q.extension).toEqual(declared);
+    const report = await messages(q);
+    expect(report.match(/holds square brackets/g)).toHaveLength(3);
+    expect(report).not.toContain("questionnaire's extensions");
+  });
+
+  it('what REDCap users change on the field of a variable is read or named', () => {
+    const HEADER = HEAD.replace('Field Annotation', 'Field Annotation,Field Note');
+    const read = (label, logic, annotation, valid = 'number') => { const issues = []; const q = toFHIR(parseCSV([HEADER, ['q1', 'f', '', 'text', 'q1', '', '', '', '', ''].map(cell).join(','), ['w', 'Variables', '', 'text', label, '', valid, logic, annotation, ''].map(cell).join(',')].join('\n')), { issues }); return [q.extension?.[0].valueExpression, issues.map((i) => i.message).join()]; };
+    expect(read('Body weight', '', '@FHIR-VARIABLE="w" @DEFAULT=".5"')).toEqual([{ description: 'Body weight', name: 'w', language: 'text/fhirpath', expression: '0.5' }, '']);
+    const [none, why] = read('w', "[q1] = 'x'", '@FHIR-VARIABLE="w" @DEFAULT="1,5"');
+    expect(none.expression).toBe('{}');
+    expect(why).toContain('branching logic');
+    expect(why).toContain('"1,5" cannot be read');
+    expect(read('Body weight', '', '@FHIR-EXTERNAL="w"')[1]).toContain('label');
+  });
+
+  it('knows its own extension names', () => expect(back(csvOf(['c', 'calc', '[a] + 1'])).item.extension.some((e) => e.url === `${RCEXT}applied` && e.valueString === 'CALC')).toBe(true));
 });
 
 describe('settings of a group', () => {

@@ -10,6 +10,7 @@ import { evalConstraints, decimalPlaces } from '../../js/fhir/form-checks.js';
 import { regexMatches } from '../../js/fhir/safe-regex.js';
 import { fhirModel } from '../../js/core/fhirpath.js';
 import { FHIR } from '../../js/fhir/urls/fhir.js';
+import { dayNumber } from '../../js/fhir/expr-builder/gallery/date-math.js';
 
 const [, , mode, dir] = process.argv;
 const fp = loadFhirpath();
@@ -82,13 +83,13 @@ function prepare(q) {
 const literal = (type, v) => (v === '' ? null : type === 'boolean' ? String(v === true || v === 'yes') : type === 'string' || type === 'choice' ? `'${String(v).replace(/[\\']/g, '\\$&')}'` : type === 'date' ? `@${v}` : String(v));
 const POOL = { gender: ['male', 'female', 'other'], proc: ['43644', 'x'], comorb: ['', 'diabetes, hypertension'], age: [10, 17, 18, 45, 65, 66], bmi: [16, 30, 35, 40] };
 
-function makeCases(form) {
+function makeCases(form, length = CASES) {
   const numbers = new Set([0, 1, 2]);
   const texts = JSON.stringify(form.q).match(/\d+(\.\d+)?/g) || [];
   for (const n of texts.map(Number).filter((n) => n < 100000)) for (const v of [n - 1, n, n + 1]) if (v >= 0) numbers.add(Math.round(v * 100) / 100);
   const list = [...numbers];
   const dates = ['2000-01-01', '2020-06-15', '2999-01-01'];
-  return Array.from({ length: CASES }, () => {
+  return Array.from({ length }, () => {
     const answers = {}, cells = [], variables = {};
     for (const { item } of form.inputs) {
       let v = '';
@@ -126,9 +127,9 @@ function builderState(form, answers, variables = {}) {
     qr = buildQR(form.q, enabled, undefined, { itemText: true });
     env = buildVarEnv(list, qr, fp, form.q);
     for (const { item } of calculated) {
-      let result;
+      let result; // NaN: fhirpath.js has no empty logarithm of a negative number
       try { [result] = fp.evaluate(qr, computed(item).expression, { resource: qr, ...env }, fhirModel()); } catch { result = undefined; }
-      if (result === undefined) delete values[item.linkId]; else values[item.linkId] = [result];
+      if (result === undefined || Number.isNaN(result)) delete values[item.linkId]; else values[item.linkId] = [result];
     }
     // as the builder does: a question that is switched off has no answer
     const state = { values: enabled, qr, env };
@@ -188,14 +189,28 @@ function started(form, target) {
 // now() is a moment here and a day in the value read back
 const same = (builder, odk) => builder === odk || (/^\d{4}-\d{2}-\d{2}T/.test(builder) && builder.startsWith(odk) && odk !== '') || (builder !== '' && odk !== '' && Math.abs(Number(builder) - Number(odk)) < 1e-6);
 
+// functions the samples do not use; fewer cases, since the days between two dates are slow to evaluate
+function functionsForm() {
+  const A = (id) => `%resource.repeat(item).where(linkId='${id}').answer.value`;
+  const days = `${dayNumber(A('d'))} - ${dayNumber(A('e'))}`;
+  const calc = [['decimal', `${A('n')}.abs() + 1`], ['decimal', `(${A('n')} - 3).sqrt()`], ['decimal', `(${A('n')} - 3).ln()`], ['decimal', `(${A('n')} - 3).log(10)`], ['integer', `(${A('n')} / 3 - 2).floor()`], ['integer', `(${A('n')} / 3 - 2).ceiling()`],
+    ['integer', `(${A('n')} / 3 - 2).truncate()`], ['decimal', `(${A('n')} / 100).exp()`], ['integer', `${A('i')} div 7`], ['integer', `(${days}) div 7`], ['integer', `${dayNumber('today()')} - ${dayNumber(A('d'))}`],
+    ['string', `${A('s')} + ${A('s')}.substring(2)`]];
+  const show = [`${A('s')}.substring(2, 1) != 'b'`, `(${A('n')} - 3).sqrt() < 2`, `iif(iif(${A('b')}, ${A('n')} > 5, ${A('i')} > 1), true, false)`, `iif(${A('b')}, ${A('n')} > 5, ${A('i')} > 1).not()`];
+  const item = (linkId, type, url, expression) => ({ linkId, text: linkId, type, ...(url ? { extension: [{ url, valueExpression: { language: 'text/fhirpath', expression } }] } : {}), ...(url === FHIR.calculatedExpression ? { readOnly: true } : {}) });
+  return { resourceType: 'Questionnaire', status: 'draft', title: 'functions', item: [...Object.entries({ n: 'decimal', i: 'integer', s: 'string', d: 'date', e: 'date', b: 'boolean' }).map(([id, type]) => item(id, type)),
+    ...calc.map(([type, e], i) => item(`calc${i}`, type, FHIR.calculatedExpression, e)), ...show.map((e, i) => item(`show${i}`, 'string', FHIR.enableWhenExpression, e))] };
+}
+
 function forms() {
   const samples = new URL('../../sampledata/', import.meta.url);
   seed = 7;
   return readdirSync(samples).filter((f) => f.endsWith('.json')).map((file) => ({ name: file.replace(/(\.fhir)?\.json$/, ''), q: JSON.parse(readFileSync(new URL(file, samples), 'utf8')) }))
     .filter(({ q }) => q.resourceType === 'Questionnaire')
+    .concat({ name: 'functions', q: functionsForm() })
     .map(({ name, q }) => ({ name, ...prepare(q) }))
     .filter((form) => form.targets.length)
-    .map((form) => ({ ...form, cases: makeCases(form) }));
+    .map((form) => ({ ...form, cases: makeCases(form, form.name === 'functions' ? 25 : CASES) }));
 }
 
 mkdirSync(`${dir}/behaviour`, { recursive: true });

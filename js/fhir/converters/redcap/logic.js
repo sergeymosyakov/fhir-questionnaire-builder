@@ -4,11 +4,13 @@ import { treeFromFhirPath, asCondition } from '../formula/from-fhirpath.js';
 import { isTrue, guarded, yesNoValue } from '../formula/truth.js';
 import { getFhirpath } from '../../../core/fhirpath.js';
 import { logicPrinter, asOneZero } from './print-logic.js';
+import { readFunction } from './functions.js';
 
 function translate(expression, ctx, own, write) {
   const fp = getFhirpath();
   if (!fp || typeof expression !== 'string') return null;
-  try { return write(treeFromFhirPath(expression, fp, { ...ctx, own, blankCompares: true }), logicPrinter(ctx)); } catch { return null; }
+  const more = (node, read) => readFunction(node, read, { parse: (text) => fp.parse(text), typeOf: ctx.typeOf });
+  try { return write(treeFromFhirPath(expression, fp, { ...ctx, own, more, blankCompares: true }), logicPrinter(ctx)); } catch { return null; }
 }
 
 export const conditionFromFhirPath = (expression, ctx, own) => translate(expression, ctx, own, ({ tree }, print) => print.condition(isTrue(asCondition(tree, ctx))));

@@ -95,7 +95,7 @@ export const calculatedCountHolds = (item) => {
 };
 // the FHIRPath of stored XLSForm text, in the current form and the earlier one (stored questionnaires keep the form they were made with)
 // what this release and the earlier ones made of a cell, to recognise the text behind a stored FHIRPath
-const fhirPathsOf = (text, ctx) => (text ? [{ legacy: false }, { legacy: true }, { legacy: false, before: true }].map((way) => toFhirPath(parseExpr(text), { ...ctx, ...way })) : []);
+const fhirPathsOf = (text, ctx) => (text ? [{ legacy: false }, { legacy: true }, { legacy: false, before: true }, { legacy: false, before: 'last' }].map((way) => toFhirPath(parseExpr(text), { ...ctx, ...way })) : []);
 const sameFhirPath = (text, stored, ctx) => !!stored && fhirPathsOf(text, ctx).includes(stored);
 
 function relevantFrom(item, types) {

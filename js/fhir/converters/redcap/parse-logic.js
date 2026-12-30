@@ -1,11 +1,11 @@
 // ── REDCap logic (branching logic, calc fields, @CALCTEXT, @CALCDATE) → the expression tree, and from it FHIRPath ──
 import { ref, str, num, bin, call, EMPTY, no, NUMBER_TYPES } from '../formula/ast.js';
+import { FUNCTIONS } from './functions.js';
 import { toFhirPath, DATE_TYPES } from '../formula/to-fhirpath.js';
 import { TO_UPPER, TO_LOWER } from '../formula/case-map.js';
-import { varRef } from '../formula/text.js';
 import { transpileCalc, legacyTranspileCalc, canTranspile } from './calc-transpiler.js';
 
-const TOKEN = /\s*(?:\[([a-z][a-z0-9_]*)(?:\((-?\w+)\))?\]|('[^']*'|"[^"]*")|(\d+(?:\.\d+)?|\.\d+)|(<=|>=|<>|!=|[=<>+\-*/^(),])|([A-Za-z_]\w*))/y;
+const TOKEN = /\s*(?:\[([a-z][a-z0-9_]*)(?:\(([^()[\]]+)\))?\]|('[^']*'|"[^"]*")|(\d+(?:\.\d+)?|\.\d+)|(<=|>=|<>|!=|[=<>+\-*/^(),])|([A-Za-z_]\w*))/y;
 const WORD = { and: 'and', AND: 'and', or: 'or', OR: 'or' };
 
 function tokens(text) {
@@ -44,6 +44,7 @@ export function parseLogic(text, typeOf) {
   // a yes/no field is 1 or 0 to REDCap; the tree keeps it apart, as the builder does
   const asValue = (x) => (x.k === 'box' ? call('if', x.test, num(1), num(0)) : isTest(x) ? call('if', x, num(1), num(0)) : typed(x) === 'boolean' ? (typeOf(x.name).variable ? call('if', bin('=', x, str('yes')), num(1), num(0)) : call('yes-no-number', x)) : x);
   const isTest = (x) => (x.k === 'bin' && (COMPARE.includes(x.op) || x.op === 'and' || x.op === 'or')) || (x.k === 'call' && ['not', 'selected', 'contains', 'starts-with', 'ends-with', 'true', 'false'].includes(x.name));
+  const reads = (x, types) => types.includes(typed(x));
   const asTest = (x) => (x.k === 'box' ? x.test : typed(x) === 'boolean' ? bin('=', x, str('yes')) : isTest(x) ? x : no());
 
   const chain = (next, ops, make) => () => { let l = next(); while (isOp(...ops)) { const op = toks[i++].v; l = make(op, l, next()); } return l; };
@@ -63,6 +64,7 @@ export function parseLogic(text, typeOf) {
       if (typed(a) === 'boolean' && (op === '=' || op === '!=') && (b.k === 'num' || b.k === 'str')) return bin(op, a, isBlank(b) ? b : to === '1' || to === '0' ? str(to === '1' ? 'yes' : 'no') : no());
       const exact = a.k === 'call' && a.name === 'replace-text' && isBlank(a.args[2]) && same(a.args[0], b); // replace_text(x, 'ab', '') <> x
       if (exact && (op === '=' || op === '!=')) return op === '!=' ? call('contains', b, a.args[1]) : call('not', call('contains', b, a.args[1]));
+      if (a.k === 'moments' && number(b) === 0) return turned ? bin(op, a.between[0], a.between[1]) : bin(op, a.between[1], a.between[0]);
       if (a.between && number(b) !== null && Number.isInteger(number(b))) { // datediff(a, b, 'd', true) > n: b is more than n days after a
         const [from, to2] = a.between;
         const n = number(b);
@@ -70,7 +72,9 @@ export function parseLogic(text, typeOf) {
         return turned ? bin(op, day, to2) : bin(op, to2, day);
       }
     }
-    return bin(op, dated(asValue(l), r), dated(asValue(r), l));
+    const made = bin(op, dated(asValue(l), r), dated(asValue(r), l));
+    // two blank fields are the same to REDCap; the builder reads a missing text as '' too, but not a number or a date
+    return made.l.k === 'ref' && made.r.k === 'ref' && (op === '=' || op === '!=') && [l, r].some((x) => reads(x, [...NUMBER_TYPES, ...DATE_TYPES, 'boolean'])) ? { ...made, twoFields: true } : made;
   }
 
   const asDate = (x) => {
@@ -85,6 +89,8 @@ export function parseLogic(text, typeOf) {
     if (rest.length > 1 || (rest.length && !signed && rest[0].name !== 'false') || unit?.k !== 'str') no();
     const [a, b] = [asDate(from), asDate(to)];
     const day = (x) => typed(x) === 'date' || x.name === 'today';
+    const moment = (x) => typed(x) === 'dateTime' || x.name === 'now';
+    if (moment(a) && moment(b) && signed) return { k: 'moments', between: [a, b] }; // only their order can be said
     if (!day(a) || !day(b)) no();
     const days = signed ? bin('-', b, a) : call('abs', bin('-', b, a));
     if (unit.v === 'd') return signed ? { ...days, between: [a, b] } : days;
@@ -166,32 +172,25 @@ export function parseLogic(text, typeOf) {
 
   const tree = or();
   if (i !== toks.length) no();
-  return { tree, asTest, asValue };
+  return { tree: settle(tree), asTest, asValue };
 }
 
-const scale = (digits) => `(10).power(${digits})`;
-// roundup/rounddown(x, n): round(8) first, so that 4.35 * 100 = 434.99999999999994 is 435; away from the last digit as REDCap's floor and ceil
-const toDigits = (rounder) => ([x, digits]) => (digits === '0' ? `(${x}).${rounder}()` : `(((${x}) * ${scale(digits)}).round(8).${rounder}() / ${scale(digits)})`);
-const list = (args) => args.map((x) => `(${x})`).reduce((l, r) => `${l}.combine(${r})`); // a blank adds nothing, as in REDCap
-const part = (from, length) => ([x]) => `(${x}).toString().substring(${from}, ${length}).toInteger()`;
-const extreme = (sign) => (args) => `${list(args)}.aggregate(iif($total.empty() or $this ${sign} $total, $this, $total))`;
+const flat = (x, op) => (x.k === 'bin' && x.op === op ? [...flat(x.l, op), ...flat(x.r, op)] : [x]);
+/** The fields that `test` finds blank ('=') or answered ('!='). */
+const blanks = (test, op, joiner) => flat(test, joiner).filter((x) => x.k === 'bin' && x.op === op && x.l.k === 'ref' && isBlank(x.r)).map((x) => x.l.name);
 
-/** Functions of REDCap that the shared tree does not know, as FHIRPath. */
-const FUNCTIONS = {
-  nothing: () => '{}',
-  'yes-no-number': (_, [question]) => varRef(question.name, 'boolean'),
-  roundup: toDigits('ceiling'),
-  rounddown: toDigits('floor'),
-  'log-of': ([x, base]) => `(${x}).log(${base})`,
-  trimmed: ([x]) => `(${x}).trim()`,
-  last: ([x, n]) => `iif((${x}).length() >= ${n}, (${x}).substring((${x}).length() - ${n}), {})`,
-  'replace-text': ([x, from, to]) => `(${x}).replace(${from}, ${to})`,
-  year: part(0, 4), month: part(5, 2), day: part(8, 2),
-  'sum-of': (args) => `${list(args)}.aggregate($this + $total, 0)`,
-  'min-of': extreme('<'),
-  'max-of': extreme('>'),
-  'mean-of': (args) => `(${list(args)}.aggregate($this + $total, 0) / ${list(args)}.count())`,
-};
+/** `[a] = [b]` spelled out for two blank fields, unless one is known to have an answer. */
+function settle(x, known = []) {
+  if (x.k === 'neg') return { ...x, e: settle(x.e, known) };
+  if (x.k === 'box') return x;
+  if (x.k === 'call') return x.name === 'if' && x.args[1] === EMPTY ? { ...x, args: [settle(x.args[0], known), EMPTY, settle(x.args[2], [...known, ...blanks(x.args[0], '=', 'or')])] } : { ...x, args: x.args.map((a) => (a === EMPTY ? a : settle(a, known))) };
+  if (x.k !== 'bin') return x;
+  const sure = x.op === 'and' ? [...known, ...blanks(x, '!=', 'and')] : known;
+  const { twoFields, ...y } = { ...x, l: settle(x.l, sure), r: x.r === EMPTY ? EMPTY : settle(x.r, sure) };
+  if (!twoFields || known.includes(x.l.name) || known.includes(x.r.name)) return y;
+  const [l, r] = [bin(x.op, x.l, EMPTY), bin(x.op, x.r, EMPTY)];
+  return x.op === '=' ? bin('or', y, bin('and', l, r)) : bin('and', y, bin('or', l, r));
+}
 
 const NUMERIC_ARGS = new Set(['sum-of', 'min-of', 'max-of', 'mean-of', 'roundup', 'rounddown', 'log-of']);
 // a choice counts as the number its code is
@@ -237,10 +236,23 @@ export function holdsType(text, type, typeOf) {
   } catch { return false; }
 }
 
-// `if(c, true, false)`, blank where its fields are: written 'yes' / 'no', it is read as the condition c itself
-function asWords(x) {
-  if (x.args[1] === EMPTY) return { ...x, args: [x.args[0], EMPTY, x.args[2].name === 'if' ? asWords(x.args[2]) : x.args[2]] };
-  return x.args[1].name === 'true' && x.args[2].name === 'false' ? call('if', x.args[0], str('yes'), str('no')) : x;
+/** Does a condition always hold or not, given the fields that are answered and the divisors that are not 0? */
+function decided(x, known, divisors) {
+  if (x.k === 'ref') return known.includes(x.name);
+  if (x.k === 'neg') return decided(x.e, known, divisors);
+  if (x.k === 'call') return x.name === 'selected' || x.args.every((a) => decided(a, known, divisors));
+  if (x.k !== 'bin') return true;
+  if ((x.op === '=' || x.op === '!=') && isBlank(x.r)) return true;
+  return decided(x.l, known, divisors) && decided(x.r, known, divisors) && (x.op !== 'div' || !!number(x.r) || divisors.some((d) => same(d, x.r)));
+}
+
+// `if(c, true, false)` of a decided condition: written 'yes' / 'no', it is read as the condition c itself
+function asWords(x, known = [], divisors = []) {
+  if (x.args[1] === EMPTY) {
+    const zeroes = flat(x.args[0], 'or').filter((t) => t.k === 'bin' && t.op === '=' && number(t.r) === 0).map((t) => t.l);
+    return { ...x, args: [x.args[0], EMPTY, x.args[2].name === 'if' ? asWords(x.args[2], blanks(x.args[0], '=', 'or'), zeroes) : x.args[2]] };
+  }
+  return x.args[1].name === 'true' && x.args[2].name === 'false' && decided(x.args[0], known, divisors) ? call('if', x.args[0], str('yes'), str('no')) : x;
 }
 
 function yesNoToFhirPath(text, typeOf) {
@@ -260,9 +272,10 @@ function dateToFhirPath(text, typeOf) {
 // the text transpiler of earlier versions: still reads a field that the dictionary does not have
 const kindOf = (typeOf) => (name) => { const type = typeOf(name)?.type; return type === 'choice' || type === 'boolean' ? type : undefined; };
 const transpiled = (text, typeOf) => (canTranspile(text) ? transpileCalc(text, kindOf(typeOf)) : null);
+const hasUnknownField = (text, typeOf) => !/\]\s*\[/.test(text) && [...text.matchAll(/\[(\w+)[^\]]*\]/g)].some((m) => !typeOf(m[1])); // not a field of another event
 
 /** A formula → FHIRPath, or null. tag: the action tag it was written in, if any; type: 'boolean' for a yes/no result. */
-export const formulaOf = (text, tag, typeOf, type) => (type === 'boolean' ? yesNoToFhirPath(text, typeOf) : tag === 'CALCDATE' ? dateToFhirPath(text, typeOf) : formulaToFhirPath(text, typeOf) ?? (tag ? null : transpiled(text, typeOf)));
+export const formulaOf = (text, tag, typeOf, type) => (type === 'boolean' ? yesNoToFhirPath(text, typeOf) : tag === 'CALCDATE' ? dateToFhirPath(text, typeOf) : formulaToFhirPath(text, typeOf) ?? (tag || !hasUnknownField(text, typeOf) ? null : transpiled(text, typeOf)));
 
 /** Everything this and earlier versions made of a formula: a stored questionnaire still holds it. */
 export const formulasOf = (text, tag, typeOf, type) => [formulaOf(text, tag, typeOf, type), formulaOf(text, tag, typeOf), ...(tag ? [] : [transpileCalc(text), transpiled(text, typeOf), legacyTranspileCalc(text)])].filter(Boolean);

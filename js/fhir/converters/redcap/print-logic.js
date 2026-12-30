@@ -12,6 +12,7 @@ const SIGN = { '+': '+', '-': '-', '*': '*', div: '/' };
 const LEVEL = { '+': 1, '-': 1, '*': 2, div: 2 };
 const TESTS = new Set(['not', 'true', 'false', 'selected', 'contains', 'starts-with']);
 const DATE_PART = { '0-4': 'year', '5-7': 'month', '8-10': 'day' };
+const NO_FIELD = new Set(['quantity', 'reference']);
 const YMD = '%Y-%m-%d';
 
 const isLogic = (x) => (x.k === 'bin' && (COMPARE.has(x.op) || x.op === 'and' || x.op === 'or')) || (x.k === 'call' && TESTS.has(x.name));
@@ -23,6 +24,8 @@ function quote(v) {
   if (/[\\\r\n]/.test(v) || /\[[A-Za-z]/.test(v)) no(); // REDCap would read [name] as a field
   return v.includes("'") ? `"${v}"` : `'${v}'`;
 }
+
+const MATH = { abs: 'abs', sqrt: 'sqrt', exp: 'exponential', log: 'log', 'sum-of': 'sum', 'min-of': 'min', 'max-of': 'max', 'mean-of': 'mean', 'log-of': 'log', trimmed: 'trim', last: 'right' };
 
 export function logicPrinter({ nameOf, codeOf, typeOf }) {
   const field = (x) => `[${nameOf(x.name)}]`;
@@ -59,6 +62,7 @@ export function logicPrinter({ nameOf, codeOf, typeOf }) {
     }
     if (dateOf(l) || dateOf(r)) return compareDates(op, l, r);
     const side = (x, other) => {
+      if (x.k === 'ref' && other.k === 'str' && !typed(x).repeats && !NO_FIELD.has(typed(x).type)) return field(x);
       const type = typed(other)?.type;
       if (x.k === 'str' && type === 'boolean') return x.v === 'yes' ? "'1'" : x.v === 'no' ? "'0'" : no();
       return x.k === 'str' && other.k === 'ref' ? quote(codeOf(other.name, x.v)) : value(x, 1);
@@ -123,12 +127,16 @@ export function logicPrinter({ nameOf, codeOf, typeOf }) {
   function value(x, outer = 0) {
     if (isLogic(x)) return `if(${condition(x)}, 1, 0)`;
     switch (x.k) {
-      case 'ref': return typed(x).repeats || ['quantity', 'reference'].includes(typed(x).type) ? no() : field(x);
+      case 'ref': { // a code that had to be rewritten is another text here
+        const { repeats, type, codes } = typed(x);
+        return repeats || NO_FIELD.has(type) || codes?.some((c) => codeOf(x.name, c) !== c) ? no() : field(x);
+      }
       case 'str': return quote(x.v);
       case 'num': return x.v;
       case 'neg': return x.e.k === 'num' ? `-${x.e.v}` : `(0 - ${value(x.e, 2)})`;
       case 'bin': {
-        if (dateOf(x.l) || dateOf(x.r)) return no();
+        const dates = [dateOf(x.l), dateOf(x.r)];
+        if (dates.some(Boolean)) return x.op === '-' && dates.every((d) => d && !d.time && !d.days) ? `datediff(${dates[1].text}, ${dates[0].text}, 'd', true)` : no();
         if (x.op === 'mod') return whole(x.l) && whole(x.r) ? `mod(${value(x.l)}, ${value(x.r)})` : no();
         const level = LEVEL[x.op];
         const text = `${value(x.l, level)} ${SIGN[x.op]} ${value(x.r, level + 1)}`;
@@ -145,10 +153,15 @@ export function logicPrinter({ nameOf, codeOf, typeOf }) {
       case 'round': return `round(${value(a)}, ${b ? value(b) : 0})`;
       case 'pow': return `(${value(a)})^(${value(b)})`;
       case 'int': return datePart(a) ?? (whole(a) ? value(a) : `if(${value(a, 1)} < 0, roundup(${value(a)}, 0), rounddown(${value(a)}, 0))`);
-      case 'string': return value(a);
-      case 'string-length': return `length(${value(a)})`;
+      case 'string': return textValue(a);
+      case 'number': return value(a);
+      case 'floor': return `rounddown(${value(a)}, 0)`;
+      case 'ceiling': return `roundup(${value(a)}, 0)`;
+      case 'log10': return `log(${value(a)}, 10)`;
+      case 'replace-text': return `replace_text(${x.args.map((y) => value(y)).join(', ')})`;
+      case 'string-length': return `length(${textValue(a)})`;
       case 'count-selected': return boxes(a);
-      case 'concat': return `concat(${flat(x).map((y) => value(y)).join(', ')})`;
+      case 'concat': return `concat(${flat(x).map(textValue).join(', ')})`;
       case 'translate': { const change = caseChange(b.v, c.v); return change ? `${change}(${value(a)})` : no(); }
       case 'format-date': return ymdText(a);
       case 'substr': {
@@ -159,8 +172,13 @@ export function logicPrinter({ nameOf, codeOf, typeOf }) {
         if (c) return from === 0 ? `left(${text}, ${c.v})` : `mid(${text}, ${from + 1}, ${Number(c.v) - from})`;
         return from === 0 ? text : `right(${text}, length(${text}) - ${from})`;
       }
-      default: return no();
+      default: return Object.hasOwn(MATH, x.name) ? `${MATH[x.name]}(${x.args.map((y) => value(y)).join(', ')})` : no();
     }
+  }
+  // yes/no is 1 or 0 to REDCap, true or false as a text of the builder
+  function textValue(x) {
+    if (isLogic(x)) return `if(${condition(x)}, 'true', 'false')`;
+    return typed(x)?.type === 'boolean' ? `if(${field(x)} = '', '', if(${field(x)} = '1', 'true', 'false'))` : value(x);
   }
   const flat = (x) => (x.k === 'call' && x.name === 'concat' ? x.args.flatMap(flat) : [x]);
   // the text functions are right for dates stored as Y-M-D only

@@ -11,10 +11,14 @@ const CALCULATES = new Set(['CALCTEXT', 'CALCDATE']);
 /** The tag that calculates the value of a text field, or undefined. */
 export const calcTag = (annotation) => scanTags(annotation).find((t) => CALCULATES.has(t.name) && t.args !== null);
 
-/** Our own tag, plain text to REDCap: a calc field holds a number, the builder's question a whole one or yes / no. */
+/** Our own tag, plain text to REDCap: a calc field holds a number, the builder's question a whole one or yes / no; a text field one line. */
 export const TYPE_TAG = 'FHIR-TYPE';
 /** A field that asks for a variable of the questionnaire: one it declares, or one only its formulas name. */
 export const VARIABLE_TAG = { declared: 'FHIR-VARIABLE', named: 'FHIR-EXTERNAL' };
+/** The value of such a variable where @DEFAULT cannot hold it (brackets, both kinds of quotes, a line break), percent-encoded. */
+export const VALUE_TAG = 'FHIR-VALUE';
+/** Which action tags, notes, formulas and logic became FHIR settings at import. */
+export const appliedOf = (item) => new Set((item.extension?.find((e) => e?.url === APPLIED_EXT)?.valueString || '').split(','));
 const CALC_TYPES = new Set(['integer', 'boolean']);
 
 const MANAGED = ['HIDDEN', 'READONLY', 'DEFAULT', 'TODAY', 'CHARLIMIT', TYPE_TAG];
@@ -88,14 +92,14 @@ function defaultText(item) {
   return initial.length === 1 && text !== null && !(text.includes('"') && text.includes("'")) && !/[\r\n]/.test(text) && parseDefault(text, item) ? text : null;
 }
 
-const isHidden = (item) => !!item.extension?.some((e) => (e?.url === FHIR.hidden || e?.url === FHIR.hiddenSdc) && e.valueBoolean === true);
+export const isHiddenExt = (e) => (e?.url === FHIR.hidden || e?.url === FHIR.hiddenSdc) && e.valueBoolean === true;
 const initialExpr = (item) => item.extension?.find((e) => e?.url === FHIR.initialExpression)?.valueExpression?.expression;
 
-/** The action tags an item's settings call for ('' = a tag without a value), and which settings have none. isCalc: false, true or 'calc' for a calc field. */
+/** The action tags an item's settings call for ('' = a tag without a value), and which settings have none. isCalc: false, true, or the type of the field that calculates it. */
 export function tagsOf(item, isCalc) {
   const tags = {}; const unwritten = [];
-  if (isHidden(item)) tags.HIDDEN = '';
-  if (isCalc === 'calc' && CALC_TYPES.has(item.type)) tags[TYPE_TAG] = item.type;
+  if (item.extension?.some(isHiddenExt)) tags.HIDDEN = '';
+  if ((isCalc === 'calc' && CALC_TYPES.has(item.type)) || (isCalc === 'text' && item.type === 'text')) tags[TYPE_TAG] = item.type;
   if (item.readOnly && !isCalc && item.type !== 'display') tags.READONLY = '';
   if (item.maxLength) { if (TEXTUAL.has(item.type)) tags.CHARLIMIT = String(item.maxLength); else unwritten.push('the maximum length'); }
   const expr = initialExpr(item);
@@ -116,7 +120,7 @@ const written = (name, value) => {
 /** The annotation with its managed tags saying what the item says now; everything else stays as written. */
 export function writeAnnotation(annotation, item, isCalc, calculates = null) { // calculates: the @CALCTEXT(…) or @CALCDATE(…) of the item now
   const { tags } = tagsOf(item, isCalc);
-  const applied = new Set((item.extension?.find((e) => e?.url === APPLIED_EXT)?.valueString || '').split(','));
+  const applied = appliedOf(item);
   const same = (name, a, b) => a === b || (name === 'DEFAULT' && a !== null && JSON.stringify(parseDefault(a, item)) === JSON.stringify(parseDefault(b, item)));
   let text = annotation || '';
   const found = scanTags(text);
