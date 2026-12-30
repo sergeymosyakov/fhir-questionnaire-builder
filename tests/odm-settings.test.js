@@ -400,7 +400,7 @@ describe('a file of another program', () => {
     }
   });
   it('a condition in another language of a question hidden here is said to be left out', () => {
-    const q = load(file({ condition: formal('SAS', 'a < 1'.replace('<', '&lt;')) }));
+    const q = load(file({ condition: formal('SAS', 'a &lt; 1') }));
     find(q.item, 'I.x').extension.push(hidden);
     const issues = [];
     expect(formals(write(q, issues), 'ConditionDef')).toEqual([['XPath', 'true()']]);
