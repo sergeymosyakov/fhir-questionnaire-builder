@@ -91,9 +91,13 @@ The export compatibility report lists these; you can still export.
 - A question inside another question is written right after it (XLSForm only nests
   inside groups). A repeating question that is not a group is written as a single one.
 - **Not computed by ODK:** CQL that reads patient records (observations, conditions and the
-  like) or a library kept outside the form, expressions that read other resources, a count or
-  sum over the entries of a repeating group, and FHIRPath with no XLSForm equivalent. The report
+  like) or a library kept outside the form, expressions that read other resources, a count over
+  the entries of a repeating group, and FHIRPath with no XLSForm equivalent. The report
   names each one.
+- `upper()` and `lower()` are written as `translate()`, which changes one letter for one letter:
+  `ß` stays as it is, and `lower()` writes the Greek `Σ` at the end of a word as `σ`.
+- Putting two texts in order (`name > 'M'`) and moving a date with a time by days or months are
+  not exported: XLSForm orders numbers and dates only, and would drop the time.
 - **Circles:** ODK does not open a form in which something depends on itself. Where a question is
   shown by a value that depends on it (a group shown by its own question), the condition is not
   written and ODK does not apply it; where values are computed from each other (two totals that

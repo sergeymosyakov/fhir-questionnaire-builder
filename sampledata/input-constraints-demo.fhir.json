@@ -10,7 +10,7 @@
     "start": "2026-01-01",
     "end": "2026-12-31"
   },
-  "description": "Demonstrates entryFormat hints, attachment maxSize/mimeType limits, designNote, rendering-markdown, derivedFrom, effectivePeriod and date/dateTime/time min/max bounds (kept on import/export, not editable).",
+  "description": "Demonstrates entryFormat hints, attachment maxSize/mimeType limits, designNote, rendering-markdown, derivedFrom, effectivePeriod and date/dateTime/time min/max bounds (kept on import/export, not editable). Also a calculated follow-up date and an upper-case copy of a code.",
   "item": [
     {
       "linkId": "phone",
@@ -35,6 +35,31 @@
         {
           "url": "http://hl7.org/fhir/StructureDefinition/designNote",
           "valueMarkdown": "Confirm the **clinic calendar** before changing this item."
+        }
+      ]
+    },
+    {
+      "linkId": "follow-up-date",
+      "text": "Follow-up date (14 days after the visit)",
+      "type": "date",
+      "readOnly": true,
+      "extension": [
+        {
+          "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression",
+          "valueExpression": { "language": "text/fhirpath", "expression": "%resource.repeat(item).where(linkId='visit-date').answer.value + 14 days" }
+        }
+      ]
+    },
+    { "linkId": "referral-code", "text": "Referral code", "type": "string" },
+    {
+      "linkId": "referral-code-caps",
+      "text": "Referral code as it is filed",
+      "type": "string",
+      "readOnly": true,
+      "extension": [
+        {
+          "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression",
+          "valueExpression": { "language": "text/fhirpath", "expression": "%resource.repeat(item).where(linkId='referral-code').answer.value.upper()" }
         }
       ]
     },

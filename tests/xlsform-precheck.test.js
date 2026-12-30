@@ -84,9 +84,12 @@ describe('expressions', () => {
     const only = { resourceType: 'QuestionnaireResponse', item: [{ linkId: 'm', answer: [{ valueCoding: { code: 'cough' } }] }] };
     expect(fhirpath.evaluate(only, toFhirPath(parseExpr("selected(${m}, 'o')"), ctx), { resource: only })).toEqual([false]);
   });
-  it('date() takes only a date literal', () => {
+  it('date() takes a date literal or a date plus whole days', () => {
     expect(toFhirPath(parseExpr('. > date(${d})'), ctx)).toBeNull();
-    expect(toFhirPath(parseExpr("date(today() + 1) > ${d}"), ctx)).toBeNull();
+    expect(toFhirPath(parseExpr('date(${n} + 1) > ${d}'), ctx)).toBeNull();
+    expect(toFhirPath(parseExpr('date(now() + 1) > ${d}'), ctx)).toBeNull(); // date() would cut the time off
+    expect(toFhirPath(parseExpr('date(today() + 1.5) > ${d}'), ctx)).toBeNull();
+    expect(toFhirPath(parseExpr("date(today() + 1) > ${d}"), ctx)).toContain('today() + 1 days');
     expect(toFhirPath(parseExpr("${d} > date('2020-01-02')"), ctx)).toContain('@2020-01-02');
   });
   it("= on a select_multiple is not 'among the answers'", () => {

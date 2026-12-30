@@ -4,6 +4,7 @@ Notable new features and fixes, newest first. Small changes are not listed.
 
 ## 30 December 2026
 
+- **More calculations work in ODK and KoboToolbox**: a date plus days or weeks, `upper()` and `lower()`, and scores added across questions. `sum()` over a repeating group now stays empty until something is answered, instead of showing 0.
 - **Groups can be made read-only in the builder** (States → Read-only).
 - A locked value that breaks a limit, length or pattern, or is required and empty, now says so.
 - In an **any item** group, an optional question left empty no longer counts as the item that passes.

@@ -1,6 +1,6 @@
 // ── FHIRPath is empty when a value is missing; XPath answers anyway: "true", "false" and the guards are spelled out ──
 // Works on the expression object of expr.js. A node marked `total` is never empty and is read as it stands.
-import { ref, num, bin, call, EMPTY } from './formula-ast.js';
+import { ref, num, bin, call, EMPTY, blankGuard } from './formula-ast.js';
 
 const ARITHMETIC = new Set(['+', '-', '*', 'div', 'mod']);
 const COMPARE = new Set(['=', '!=', '<', '>', '<=', '>=']);
@@ -44,7 +44,7 @@ export function needs(x) {
 }
 
 // does the XPath comparison pass on a missing value? "" = "", "" != "a", 0 = 0 for the length of nothing
-const zeroes = (x) => !!x.present || (x.k === 'call' && x.name === 'string-length') || (x.k === 'call' && x.name === 'if' && x.args.slice(1).some(zeroes)) || (x.k === 'bin' && (divides(x) || zeroes(x.l) || zeroes(x.r))) || (x.k === 'neg' && zeroes(x.e));
+const zeroes = (x) => !!x.present || (x.k === 'call' && x.name === 'string-length') || (through(x) && x.args.some(zeroes)) || (x.k === 'call' && x.name === 'if' && x.args.slice(1).some(zeroes)) || (x.k === 'bin' && (divides(x) || zeroes(x.l) || zeroes(x.r))) || (x.k === 'neg' && zeroes(x.e));
 const literal = (x) => x.k === 'num' || (x.k === 'str' && x.v !== '');
 const leaks = (x) => x.op === '!=' || (x.op === '=' && !literal(x.l) && !literal(x.r)) || zeroes(x.l) || zeroes(x.r);
 
@@ -104,10 +104,13 @@ export function yesNoValue(x) {
 
 /** A calculated value, empty where the FHIRPath is. */
 export function guarded(a) {
-  if (a === EMPTY) return a;
-  if (a.k === 'call' && a.name === 'if') return call('if', a.args[0], guarded(a.args[1]), guarded(a.args[2]));
+  if (a === EMPTY || a.total) return a; // a total value is never empty
+  if (a.k === 'call' && a.name === 'if' && !a.present) return call('if', a.args[0], guarded(a.args[1]), guarded(a.args[2]));
   return guardedBy(a, a);
 }
+
+// `join('', ${a}) = ''` reads better than not(join() != '')
+const missing = (present) => (present.k === 'bin' && present.l.name === 'join' ? bin('=', present.l, EMPTY) : call('not', present));
 
 /** `body`, or nothing when a value `test` reads is missing or it divides by zero. */
 function guardedBy(test, body) {
@@ -119,6 +122,7 @@ function guardedBy(test, body) {
     else if (x.total) return;
     else if (x.k === 'ref') refs.add(x.name);
     else if (x.k === 'neg') walk(x.e);
+    else if (blankGuard(x)) { walk(x.args[0].l); walk(x.args[2]); }
     else if (through(x)) x.args.forEach(walk);
     else if (x.k === 'bin' && (ARITHMETIC.has(x.op) || compares(x))) {
       walk(x.l); walk(x.r);
@@ -126,6 +130,6 @@ function guardedBy(test, body) {
     } else sums.push(...needs(x)); // a choice of values, or a condition read as a value
   };
   walk(test);
-  const tests = [...[...refs].map((r) => bin('=', ref(r), EMPTY)), ...sums.map((present) => call('not', present)), ...divisors.map((d) => bin('=', d, num(0)))];
+  const tests = [...[...refs].map((r) => bin('=', ref(r), EMPTY)), ...sums.map(missing), ...divisors.map((d) => bin('=', d, num(0)))];
   return tests.length ? call('if', tests.reduce((l, r) => bin('or', l, r)), EMPTY, body) : body;
 }

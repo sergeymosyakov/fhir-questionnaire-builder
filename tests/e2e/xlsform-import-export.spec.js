@@ -12,6 +12,7 @@
 //   validateModal / validateModalTitle / validateModalBody / validateModalClose / validate-export-btn   report dialog
 //   save-option-embedOriginal / save-legend-embedOriginal   "Keep the original questionnaire in the file" box and its explanation
 //   prompt-save            "Save" in the filename prompt
+//   date-input / dp-cal / dp-day   a date control in the preview and its calendar
 //   notif-box-error / notif-body-error    error dialog and its text
 //   tree-container         builder tree
 // Preview controls (data-preview-id) are the runtime form and carry no testids.
@@ -29,6 +30,7 @@ import { writeWorkbook } from '../../js/fhir/converters/xlsform/xlsx.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SAMPLE_XLSX = path.resolve(__dirname, '../../sampledata/xlsform-health-intake.xlsx');
 const SAMPLE_FHIR = path.resolve(__dirname, '../../sampledata/xlsform-health-intake.fhir.json');
+const SAMPLE_CALC = path.resolve(__dirname, '../../sampledata/input-constraints-demo.fhir.json');
 
 async function start(page) {
   await page.addInitScript(() => localStorage.clear());
@@ -290,6 +292,34 @@ test.describe('XLSForm export', () => {
     await page.getByTestId('prompt-save').click();
     expect((await download).suggestedFilename()).toMatch(/\.xlsx$/i);
   });
+
+  test('a calculated date and upper-case text work in the preview and are written as formulas', async ({ page }) => {
+    await start(page);
+    await loadFixtureFile(page, SAMPLE_CALC);
+    const item = (id) => page.locator(`[data-preview-id="${id}"]`);
+    await expect(item('visit-date')).toBeVisible({ timeout: 10_000 });
+    await item('visit-date').getByTestId('date-input').click();
+    await page.getByTestId('dp-cal').getByTestId('dp-day').filter({ hasText: /^15$/ }).click();
+    const visit = await item('visit-date').getByTestId('date-input').getAttribute('data-value');
+    const followUp = new Date(Date.parse(`${visit}T00:00:00Z`) + 14 * 86_400_000).toISOString().slice(0, 10);
+    await item('referral-code').locator('textarea').fill('ab-7');
+    await commitInputAndRender(page);
+    await expect(item('follow-up-date')).toContainText(followUp);
+    await expect(item('referral-code-caps')).toContainText('AB-7');
+
+    await openDropdownItem(page, 'export-btn', 'export-quest-item');
+    await pickCustomSelect(page, 'save-format-select', 'xlsform');
+    await page.getByTestId('saveFormatModalApply').click();
+    await expect(page.getByTestId('validateModal')).toBeVisible({ timeout: 10_000 }); // the attachment question is reported
+    const download = page.waitForEvent('download', { timeout: 15_000 });
+    await page.getByTestId('validate-export-btn').click();
+    await page.getByTestId('prompt-save').click();
+    const files = readZip(new Uint8Array(readFileSync(await (await download).path())));
+    const text = [...files.entries()].filter(([n]) => n.startsWith('xl/')).map(([, b]) => bytesToText(b)).join('\n');
+    expect(text).toMatch(/if\(\$\{visit-date\} = '', '', date\(round\(decimal-date-time\(\$\{visit-date\}\) .* \+ 14\)\)/);
+    expect(text).toContain('translate(${referral-code}');
+  });
+
   test('a hand-written enableWhenExpression is exported as relevant', async ({ page }) => {
     await start(page);
     const expression = "%resource.repeat(item).where(linkId='n').answer.first().valueInteger > 5";
