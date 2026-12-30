@@ -28,26 +28,29 @@ export function conditionsOf(item, above = []) {
 
 /** What every field of a section or form has in common says it of the group: REDCap hides a header with all its fields. One field alone keeps its own. */
 export function liftShared(items) {
-  for (const group of items) {
-    const inside = group.type === 'group' ? group.item ?? [] : [];
-    liftShared(inside);
-    if (inside.length < 2) continue;
-    const expression = expressionOf(inside[0]);
-    const plain = (i) => !i.enableWhen?.length;
-    if (expression && inside.every((i) => plain(i) && expressionOf(i) === expression)) {
-      (group.extension ??= []).push(...inside[0].extension.filter((e) => isExpression(e) || e.url === LOGIC));
-      for (const i of inside) i.extension = i.extension.filter((e) => !isExpression(e));
-    } else if (inside.every((i) => i.enableWhen?.length && isAll(i))) {
-      let shared = 0;
-      while (inside.every((i) => i.enableWhen[shared] && same(i.enableWhen[shared], inside[0].enableWhen[shared]))) shared++;
-      if (shared) {
-        Object.assign(group, { enableWhen: inside[0].enableWhen.slice(0, shared), enableBehavior: 'all' });
-        for (const i of inside) { i.enableWhen = i.enableWhen.slice(shared); if (!i.enableWhen.length) { delete i.enableWhen; delete i.enableBehavior; } }
-      }
+  for (const group of items) if (group.type === 'group') { liftShared(group.item ?? []); liftGroup(group); }
+}
+
+const without = (item, test) => { item.extension = item.extension.filter((e) => !test(e)); if (!item.extension.length) delete item.extension; };
+/** The same for one group. */
+export function liftGroup(group) {
+  const inside = group.item ?? [];
+  if (inside.length < 2) return;
+  const expression = expressionOf(inside[0]);
+  const plain = (i) => !i.enableWhen?.length;
+  if (expression && inside.every((i) => plain(i) && expressionOf(i) === expression)) {
+    (group.extension ??= []).push(...inside[0].extension.filter((e) => isExpression(e) || e.url === LOGIC));
+    for (const i of inside) without(i, isExpression);
+  } else if (inside.every((i) => i.enableWhen?.length && isAll(i))) {
+    let shared = 0;
+    while (inside.every((i) => i.enableWhen[shared] && same(i.enableWhen[shared], inside[0].enableWhen[shared]))) shared++;
+    if (shared) {
+      Object.assign(group, { enableWhen: inside[0].enableWhen.slice(0, shared), enableBehavior: 'all' });
+      for (const i of inside) { i.enableWhen = i.enableWhen.slice(shared); if (!i.enableWhen.length) { delete i.enableWhen; delete i.enableBehavior; } }
     }
-    if (inside.every((i) => i.extension?.some(isHiddenExt))) {
-      (group.extension ??= []).push({ url: FHIR.hidden, valueBoolean: true });
-      for (const i of inside) i.extension = i.extension.filter((e) => !isHiddenExt(e));
-    }
+  }
+  if (inside.every((i) => i.extension?.some(isHiddenExt))) {
+    (group.extension ??= []).push({ url: FHIR.hidden, valueBoolean: true });
+    for (const i of inside) without(i, isHiddenExt);
   }
 }

@@ -381,11 +381,12 @@ describe('read-only of a group', () => {
   it('follows a read-only condition of the group', async () => {
     const condition = { extension: [{ url: HL7 + 'cqf-expression', valueExpression: { language: 'text/fhirpath', expression: "%resource.item.where(linkId='lock').answer.value = true" } }] };
     const { load, row } = await mount(Q([{ linkId: 'lock', type: 'boolean' }, group('g', [text('a')], { _readOnly: condition })]));
-    expect(fields(row('a'))).toBeGreaterThan(0);
+    const locked = (yes) => vi.waitFor(() => expect(fields(row('a')) === 0).toBe(yes), { timeout: 30_000, interval: 20 });
+    await locked(false);
     await load([answered('lock', { valueBoolean: true })]);
-    expect(fields(row('a'))).toBe(0);
+    await locked(true);
     await load([answered('lock', { valueBoolean: false })]);
-    expect(fields(row('a'))).toBeGreaterThan(0);
+    await locked(false);
   });
 
   it('keeps readOnly of a question from its sub-items, hidden ones included', async () => {

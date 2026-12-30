@@ -179,3 +179,11 @@ describe('export of a hand-written enableWhenExpression', () => {
     expect(issues.map((i) => i.message).join()).toMatch(/cannot express/);
   });
 });
+
+describe('a rule on the unit of a quantity', () => {
+  it.each(["$this.value.unit = 'kg'", '$this.value.unit.exists()'])('%s is not written: the field holds the number', (expression) => {
+    const extension = [{ url: FHIR.constraint, extension: [{ url: 'key', valueId: 'k' }, { url: 'severity', valueCode: 'error' }, { url: 'human', valueString: 'Unit' }, { url: 'expression', valueString: expression }] }];
+    const sheets = toSheets({ resourceType: 'Questionnaire', status: 'draft', item: [{ linkId: 'w', text: 'W', type: 'quantity', extension }] });
+    expect(JSON.stringify(sheets)).not.toMatch(/\. = 'kg'|\. != ''/);
+  });
+});

@@ -105,7 +105,7 @@
     "odm": "same"
   },
   "show/open-choice =": {
-    "redcap": "differs, reported",
+    "redcap": "same",
     "xlsform": "same",
     "odm": "differs, reported"
   },
@@ -115,12 +115,12 @@
     "odm": "same"
   },
   "show/quantity >": {
-    "redcap": "differs, reported",
+    "redcap": "same",
     "xlsform": "differs, reported",
     "odm": "differs, reported"
   },
   "show/reference =": {
-    "redcap": "differs, reported",
+    "redcap": "type, reported",
     "xlsform": "differs, reported",
     "odm": "differs, reported"
   },
@@ -300,7 +300,7 @@
     "odm": "differs, reported"
   },
   "starting value/quantity": {
-    "redcap": "differs, reported",
+    "redcap": "same",
     "xlsform": "differs, reported",
     "odm": "differs, reported"
   },
@@ -335,7 +335,7 @@
     "odm": "same"
   },
   "check/minimum length": {
-    "redcap": "differs, reported",
+    "redcap": "same",
     "xlsform": "same",
     "odm": "differs, reported"
   },
@@ -345,17 +345,17 @@
     "odm": "differs, reported"
   },
   "check/decimal places": {
-    "redcap": "differs, reported",
+    "redcap": "same",
     "xlsform": "same",
     "odm": "same"
   },
   "check/rule by expression": {
-    "redcap": "differs, reported",
+    "redcap": "same",
     "xlsform": "same",
     "odm": "differs, reported"
   },
   "check/rule over two answers": {
-    "redcap": "differs, reported",
+    "redcap": "same",
     "xlsform": "same",
     "odm": "differs, reported"
   },
@@ -395,7 +395,7 @@
     "odm": "differs, reported"
   },
   "answers/other as free text": {
-    "redcap": "differs, reported",
+    "redcap": "same",
     "xlsform": "same",
     "odm": "differs, reported"
   },
@@ -405,7 +405,7 @@
     "odm": "differs, reported"
   },
   "answers/quantity with a unit": {
-    "redcap": "differs, reported",
+    "redcap": "same",
     "xlsform": "differs, reported",
     "odm": "differs, reported"
   },

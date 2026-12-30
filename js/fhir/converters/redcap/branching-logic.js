@@ -18,6 +18,9 @@
 //
 // FHIR enableWhen → REDCap branching is the reverse mapping.
 
+import { codingAsUnit, fixedUnit } from './units.js';
+import { plainType } from './field-item.js';
+
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 const OP_MAP = {
@@ -184,19 +187,25 @@ const DATE_SHAPES = { date: [/^\d{4}-\d{2}-\d{2}$/, 'answerDate'], dateTime: [/^
 // the answer of a parsed condition in the type of the question it reads; null when that question cannot be compared so
 function typedCondition(ew, target) {
   if (!target) return null;
-  if (ew.operator === 'exists') return ew;
+  if (ew.operator === 'exists' || ew.answerQuantity || (ew.answerString !== undefined && target.type === 'open-choice')) return ew;
   const raw = String(ew.answerDecimal ?? ew.answerCoding?.code ?? ew.answerInteger ?? (ew.answerBoolean === undefined ? ew.answerString : Number(ew.answerBoolean)) ?? '');
   const equality = ew.operator === '=' || ew.operator === '!=';
   const answer = (key, value) => ({ question: ew.question, operator: ew.operator, [key]: value });
   const number = raw.trim() === '' ? NaN : Number(raw);
-  switch (target.type) {
+  const type = plainType({ ...target, repeats: false }) ?? target.type;
+  switch (type) {
     case 'boolean': return !equality ? (Number.isFinite(number) ? ew : null) : raw === '1' || raw === '0' ? answer('answerBoolean', raw === '1') : null;
     case 'integer': return Number.isInteger(number) ? answer('answerInteger', number) : Number.isFinite(number) ? answer('answerDecimal', number) : null;
     case 'decimal': return Number.isFinite(number) ? answer('answerDecimal', number) : null;
-    case 'choice': case 'open-choice': return equality || Number.isFinite(number) ? answer('answerCoding', { code: raw }) : null; // codes are ordered as numbers
-    case 'string': case 'text': return equality ? answer('answerString', raw) : Number.isFinite(number) ? ew : null;
+    case 'choice': case 'open-choice': { // codes are ordered as numbers
+      const picked = target.answerOption?.find((o) => o.valueCoding?.code === raw)?.valueCoding;
+      return equality || Number.isFinite(number) ? answer('answerCoding', picked?.system ? { system: picked.system, code: raw, ...(picked.display ? { display: picked.display } : {}) } : { code: raw }) : null;
+    }
+    case 'quantity': { const unit = fixedUnit(target); return Number.isFinite(number) ? answer('answerQuantity', { value: number, ...(unit ? codingAsUnit(unit) : {}) }) : null; }
+    case 'reference': return equality ? answer('answerReference', { reference: raw }) : null;
+    case 'string': case 'text': case 'url': return equality ? answer('answerString', raw) : Number.isFinite(number) ? ew : null;
     default: {
-      const [shape, key] = DATE_SHAPES[target.type] ?? [];
+      const [shape, key] = DATE_SHAPES[type] ?? [];
       return shape?.test(raw) ? answer(key, raw) : null;
     }
   }
@@ -215,23 +224,32 @@ export function typeConditions(enableWhen, byId) {
  * @param {'all'|'any'} enableBehavior
  * @returns {string}
  */
-export function enableWhenToBranching(enableWhen, enableBehavior, checkboxIds = new Set(), nameOf = (id) => id, codeOf = (id, code) => code) {
+export function enableWhenToBranching(enableWhen, enableBehavior, checkboxIds = new Set(), nameOf = (id) => id, codeOf = (id, code) => code, boxesOf = () => []) {
   if (!enableWhen || enableWhen.length === 0) return '';
 
   const op = enableBehavior === 'any' ? ' OR ' : ' AND ';
 
   const parts = enableWhen.map(ew => {
+    if (ew.enableWhen) return enableWhenToBranching(ew.enableWhen, ew.enableBehavior, checkboxIds, nameOf, codeOf, boxesOf);
     const fhirOp = ew.operator || '=';
-    if (fhirOp === 'exists') return `[${nameOf(ew.question)}] ${ew.answerBoolean === false ? '=' : '<>'} ''`;
-    if (checkboxIds.has(ew.question) && fhirOp === '=' && ew.answerCoding?.code !== undefined) {
-      return `[${nameOf(ew.question)}(${codeOf(ew.question, ew.answerCoding.code)})] = '1'`;
+    const picked = ew.answerCoding?.code ?? ew.answerString ?? ew.answerInteger ?? ew.answerDate ?? ew.answerTime ?? ew.answerReference?.reference;
+    if (checkboxIds.has(ew.question)) {
+      const box = (code, ticked) => `[${nameOf(ew.question)}(${codeOf(ew.question, String(code))})] ${ticked ? '=' : '<>'} '1'`;
+      const all = boxesOf(ew.question);
+      const oneOf = (list, joiner) => (list.length > 1 ? `(${list.join(joiner)})` : list[0]);
+      if (fhirOp === 'exists' && all.length) return ew.answerBoolean === false ? oneOf(all.map((c) => box(c, false)), ' and ') : oneOf(all.map((c) => box(c, true)), ' or ');
+      if (fhirOp === '=' && picked !== undefined) return box(picked, true);
+      if (fhirOp === '!=' && picked !== undefined) return oneOf([box(picked, false), ...all.filter((c) => c !== String(picked)).map((c) => box(c, true))], ' or '); // the builder: any other answer
     }
+    if (fhirOp === 'exists') return `[${nameOf(ew.question)}] ${ew.answerBoolean === false ? '=' : '<>'} ''`;
     const question = `[${nameOf(ew.question)}]`;
     const quoted = (s) => (String(s).includes("'") ? `"${s}"` : `'${s}'`);
     const redcapOp = FHIR_OP_TO_REDCAP[fhirOp] ?? '=';
 
     let val;
-    if (ew.answerDecimal !== undefined)       val = String(ew.answerDecimal);
+    if (ew.answerQuantity)                    val = String(ew.answerQuantity.value);
+    else if (ew.answerReference)              val = quoted(ew.answerReference.reference);
+    else if (ew.answerDecimal !== undefined)  val = String(ew.answerDecimal);
     else if (ew.answerInteger !== undefined)   val = String(ew.answerInteger);
     else if (ew.answerBoolean !== undefined)   val = ew.answerBoolean ? '1' : '0';
     else if (ew.answerCoding?.code !== undefined) val = quoted(codeOf(ew.question, ew.answerCoding.code));

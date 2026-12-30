@@ -19,6 +19,8 @@
 //   applied           valueString  — which action tags and notes became FHIR settings
 //   form-name         valueString  — on root group: original REDCap form name
 //   section-header    valueString  — on section group: original section header text
+//   title             valueString  — on the questionnaire: the title the import gave it
+// Fields beside a question (@FHIR-OTHER, @FHIR-UNIT, @FHIR-CHECK): companions.js; the original stored in the file: original.js, edited.js
 //
 // Field type mapping:
 //   text        → string (with text-validation sub-type adjustments)
@@ -35,19 +37,20 @@
 //   sql         → choice  (stored as redcap/sql-query; options empty)
 
 import { branchingToEnableWhen, typeConditions } from './branching-logic.js';
-import { applyTags, calcTag, scanTags, TYPE_TAG, VALUE_TAG, VARIABLE_TAG } from './action-tags.js';
+import { calcTag, scanTags, TYPE_TAG, VALUE_TAG, VARIABLE_TAG } from './action-tags.js';
+import { buildItem, ext, isYes, readAs } from './field-item.js';
+import { asksFor, joinRules, OTHER, otherType, takeCompanions, unitType } from './companions.js';
+import { codingAsUnit } from './units.js';
+import { take } from './original.js';
+import { withOriginal } from './edited.js';
 import { formulaOf, conditionToFhirPath, holdsType } from './parse-logic.js';
 import { inputExpression } from '../formula/inputs.js';
 import { liftShared } from './shared-conditions.js';
 import { FHIR } from '../../urls/fhir.js';
 import { APP_URL } from '../../urls/app.js';
-import { textValidationToFhirType, validationForFhirType, TEXT_VALIDATION_EXT } from './validation-types.js';
 
 // Extension URLs
 const RC = APP_URL.redcapNs;
-const ITEM_CONTROL_URL = FHIR.itemControl;
-const MIN_VALUE_URL    = FHIR.minValue;
-const MAX_VALUE_URL    = FHIR.maxValue;
 const CALC_EXPR_URL    = FHIR.calculatedExpression;
 
 // base, base-2, base-3 … so two groups never share a linkId
@@ -58,177 +61,21 @@ function uniqueId(base, used) {
   return id;
 }
 
-/** Build an extension object. */
-function ext(url, type, value) {
-  return { url, [`value${type}`]: value };
-}
-
-/** Parse REDCap choices string "1, Label A | 2, Label B" → answerOption[]. */
-function parseChoices(choices) {
-  if (!choices || !choices.trim()) return [];
-  return choices.split('|').map(part => {
-    const comma = part.indexOf(',');
-    if (comma === -1) {
-      const itemCode = part.trim();
-      return { valueCoding: { code: itemCode, display: itemCode } };
-    }
-    const code    = part.slice(0, comma).trim();
-    const display = part.slice(comma + 1).trim();
-    return { valueCoding: { code, display } };
-  }).filter(o => o.valueCoding.code !== '');
-}
-
-/** Build a FHIR item from a single REDCap row. */
-function buildItem(row) {
-  const extensions = [];
-
-  // ── Determine FHIR type ──────────────────────────────────────────────────
-  let fhirType;
-  let repeats = false;
-  let answerOption;
-
-  switch (row.fieldType) {
-    case 'text':
-      fhirType = textValidationToFhirType(row.textValidation);
-      break;
-    case 'notes':
-      fhirType = 'text';
-      break;
-    case 'radio':
-      fhirType = 'choice';
-      answerOption = parseChoices(row.choices);
-      break;
-    case 'checkbox':
-      fhirType = 'choice';
-      repeats = true;
-      answerOption = parseChoices(row.choices);
-      break;
-    case 'dropdown':
-      fhirType = 'choice';
-      answerOption = parseChoices(row.choices);
-      extensions.push(ext(ITEM_CONTROL_URL, 'CodeableConcept', {
-        coding: [{ system: FHIR.itemControlCS, code: 'drop-down' }],
-      }));
-      break;
-    case 'yesno':
-    case 'truefalse':
-      fhirType = 'boolean';
-      break;
-    case 'slider':
-      fhirType = 'integer';
-      extensions.push(ext(ITEM_CONTROL_URL, 'CodeableConcept', {
-        coding: [{ system: FHIR.itemControlCS, code: 'slider' }],
-      }));
-      // Slider labels stored in choices → store as extension for round-trip
-      if (row.choices.trim()) {
-        extensions.push(ext(RC + 'slider-labels', 'String', row.choices));
-      }
-      break;
-    case 'file':
-      fhirType = 'attachment';
-      break;
-    case 'calc': {
-      fhirType = 'decimal';
-      // Always store original formula for lossless round-trip
-      if (row.choices.trim()) {
-        extensions.push(ext(RC + 'calc-expression', 'String', row.choices)); // what it calculates here is added by applyLogic
-      }
-      break;
-    }
-    case 'descriptive':
-      fhirType = 'display';
-      break;
-    case 'sql':
-      fhirType = 'choice';
-      // Can't execute SQL client-side; preserve for round-trip
-      if (row.choices.trim()) {
-        extensions.push(ext(RC + 'sql-query', 'String', row.choices));
-      }
-      break;
-    default:
-      fhirType = 'string';
-  }
-
-  // ── Min / Max values ─────────────────────────────────────────────────────
-  // A date field's limits are dates ("1900-01-01"), not numbers
-  const limit = (raw, url) => {
-    const text = (raw || '').trim();
-    if (!text) return;
-    if (fhirType === 'date' || fhirType === 'dateTime') {
-      const m = fhirType === 'date' ? text.match(/^\d{4}-\d{2}-\d{2}$/) : text.match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}(?::\d{2})?)$/); // REDCap writes "2020-01-01 10:00"
-      if (m) extensions.push(ext(url, fhirType === 'date' ? 'Date' : 'DateTime', fhirType === 'date' ? text : `${m[1]}T${m[2]}`));
-      return;
-    }
-    const num = Number(text);
-    if (!isNaN(num)) extensions.push(ext(url, fhirType === 'integer' ? 'Integer' : 'Decimal', num));
-  };
-  limit(row.textValidationMin, MIN_VALUE_URL);
-  limit(row.textValidationMax, MAX_VALUE_URL);
-
-  // ── Round-trip extensions ────────────────────────────────────────────────
-  // the validation type is kept when the FHIR type alone cannot give it back (email, phone, date_dmy, number_1dp, ...)
-  if (row.fieldType === 'text' && row.textValidation.trim() && validationForFhirType(fhirType) !== row.textValidation.trim().toLowerCase()) {
-    extensions.push(ext(TEXT_VALIDATION_EXT, 'String', row.textValidation.trim()));
-  }
-  if (row.branchingLogic.trim()) {
-    extensions.push(ext(RC + 'branching-logic', 'String', row.branchingLogic));
-  }
-  if (row.annotation.trim()) {
-    extensions.push(ext(RC + 'annotation', 'String', row.annotation));
-  }
-  if (row.matrixGroup.trim()) {
-    extensions.push(ext(RC + 'matrix-group', 'String', row.matrixGroup));
-  }
-  if (row.alignment.trim()) {
-    extensions.push(ext(RC + 'alignment', 'Code', row.alignment));
-  }
-  if (row.identifier.trim() && row.identifier !== '0') {
-    extensions.push(ext(RC + 'identifier', 'Boolean', true));
-  }
-  if (row.fieldNote.trim()) {
-    extensions.push(ext(RC + 'field-note', 'String', row.fieldNote));
-  }
-  if (row.questionNumber.trim()) {
-    extensions.push(ext(RC + 'question-number', 'String', row.questionNumber));
-  }
-  if (row.matrixRanking.trim()) {
-    extensions.push(ext(RC + 'matrix-ranking', 'Boolean', row.matrixRanking !== '0'));
-  }
-
-  // ── Build item object ────────────────────────────────────────────────────
-  const item = {
-    linkId: row.variable,
-    text:   row.fieldLabel || row.variable,
-    type:   fhirType,
-  };
-
-  if (row.required === 'y' || row.required === '1') item.required = true;
-  if (repeats) item.repeats = true;
-  if (answerOption && answerOption.length > 0) item.answerOption = answerOption;
-  // ── action tags and the field note ───────────────────────────────────────
-  const applied = applyTags(item, row.annotation, extensions);
-  if (row.fieldNote.trim() && fhirType !== 'display') { // the note is the help text of the question
-    item.item = [{ linkId: `${row.variable}-help`, text: row.fieldNote, type: 'display', extension: [{ url: ITEM_CONTROL_URL, valueCodeableConcept: { coding: [{ system: FHIR.itemControlCS, code: 'help' }] } }] }];
-    applied.push('NOTE');
-  }
-  if (applied.length) extensions.push(ext(RC + 'applied', 'String', applied.join(',')));
-  if (extensions.length > 0) item.extension = extensions;
-
-  return item;
-}
-
 /** What earlier versions only kept is noted as applied: without it, a formula or condition that is gone was never there. */
 function mark(item, what) {
   const noted = item.extension.find((e) => e.url === RC + 'applied');
   if (noted) noted.valueString += `,${what}`; else item.extension.push(ext(RC + 'applied', 'String', what));
 }
 
+const underscored = (s) => s.replace(/\s+/g, '_').toLowerCase();
+export const groupIdFor = (form, header) => (header === undefined ? underscored(form) : `${form}__section__${underscored(header)}`);
+
 const TAGGED = new Set(['text', 'notes']); // the fields that @CALCTEXT and @CALCDATE calculate
 const expression = (url, text) => ({ url, valueExpression: { language: 'text/fhirpath', expression: text } });
 
 // formulas, and branching logic as enableWhen or as an expression, once every question has its type; what cannot be applied is reported (the text stays for export)
-function applyLogic(rows, byId, issues, variables) {
-  const typeOf = (name) => variables.get(name) ?? byId.get(name);
+// unread(row): a companion its logic names has no words here
+function applyLogic(rows, byId, issues, { typeOf, asRead, aliases, unread }) {
   const warn = (nodeId, message) => issues.push({ severity: 'warning', nodeId, message });
   const formulas = new Map(rows.map((row) => {
     const tag = calcTag(row.annotation);
@@ -259,19 +106,56 @@ function applyLogic(rows, byId, issues, variables) {
         if (whole || lines) mark(item, TYPE_TAG);
       } else {
         if (whole) item.type = 'decimal';
+        unread(row.variable, formula);
         mark(item, 'CALC-KEPT');
         warn(row.variable, `"${row.variable}": the formula "${formula}" cannot be converted, so nothing is calculated. It is kept for REDCap export.`);
       }
     }
-    if (!row.branchingLogic.trim()) continue;
-    const parsed = branchingToEnableWhen(row.branchingLogic);
-    const enableWhen = parsed && typeConditions(parsed.enableWhen, byId);
-    if (enableWhen) { Object.assign(item, { enableWhen, enableBehavior: parsed.enableBehavior }); continue; }
+    applyBranching(row, item);
+  }
+
+  function applyBranching(row, item) {
+    if (!row.branchingLogic.trim()) return;
+    const parsed = joinRules(branchingToEnableWhen(row.branchingLogic), aliases);
+    const enableWhen = parsed && typeConditions(parsed.enableWhen, asRead);
+    if (enableWhen) { Object.assign(item, { enableWhen, enableBehavior: parsed.enableBehavior }); return; }
     const fhirpath = conditionToFhirPath(row.branchingLogic, typeOf);
-    if (fhirpath) { (item.extension ??= []).push(expression(FHIR.enableWhenExpression, fhirpath)); mark(item, 'LOGIC'); continue; }
+    if (fhirpath) { (item.extension ??= []).push(expression(FHIR.enableWhenExpression, fhirpath)); mark(item, 'LOGIC'); return; }
+    unread(row.variable, row.branchingLogic);
     (item.extension ??= []).push(ext(RC + 'branching-kept', 'Boolean', true)); // never applied: an empty enableWhen does not mean "removed"
     warn(row.variable, `"${row.variable}": the branching logic "${row.branchingLogic}" cannot be converted, so the question is always shown. It is kept for REDCap export.`);
   }
+}
+
+/** The item of a row and the fields that stood beside it. */
+function itemOf(row, beside) {
+  const item = buildItem(row);
+  if (beside?.other) {
+    const { code, label } = beside.other;
+    item.type = 'open-choice';
+    item.answerOption = item.answerOption.filter((o) => o.valueCoding.code !== code);
+    if (!item.answerOption.length) delete item.answerOption;
+    if (label !== OTHER) (item.extension ??= []).push(ext(FHIR.openLabel, 'String', label));
+  }
+  if (beside?.unit) {
+    const { units, start } = beside.unit;
+    item.type = 'quantity';
+    if (units.length) (item.extension ??= []).push(...units.map((u) => ext(FHIR.unitOption, 'Coding', u)));
+    const value = item.initial?.[0]?.valueDecimal ?? item.initial?.[0]?.valueInteger;
+    const unit = start ? codingAsUnit(units.find((u) => u.code === start) ?? { display: start }) : {};
+    if (value !== undefined || start) item.initial = [{ valueQuantity: { ...(value === undefined ? {} : { value }), ...unit } }];
+  }
+  return item;
+}
+
+/** A rule for what the logic of a warning says; `old`: the rule it had. */
+export function ruleOf(row, broken, old) {
+  const parts = Object.fromEntries((old?.url === FHIR.constraint ? old.extension : []).map((e) => [e.url, e]));
+  return { url: FHIR.constraint, extension: Object.values({
+    key: { url: 'key', valueId: row.variable.replace(/_/g, '-') }, severity: { url: 'severity', valueCode: 'error' }, ...parts,
+    human: parts.human?.valueString?.trim() === row.fieldLabel ? parts.human : { url: 'human', valueString: row.fieldLabel },
+    ...(broken ? { expression: { url: 'expression', valueString: `iif(${broken}, false, true)` } } : {}),
+  }) };
 }
 
 /** The value of a variable: its @DEFAULT, else what the export wrote beside it; undefined when it has none. */
@@ -297,7 +181,7 @@ function takeVariables(rows, issues) {
     const declared = tag.name === VARIABLE_TAG.declared;
     variables.set(row.variable, { type, variable: tag.value });
     const label = row.fieldLabel && row.fieldLabel !== tag.value ? row.fieldLabel : '';
-    const lost = [['label', !declared && label], ['section header', row.sectionHeader.trim()], ['branching logic', row.branchingLogic.trim()], ['field note', row.fieldNote.trim()], ['required flag', row.required === 'y' || row.required === '1'],
+    const lost = [['label', !declared && label], ['section header', row.sectionHeader.trim()], ['branching logic', row.branchingLogic.trim()], ['field note', row.fieldNote.trim()], ['required flag', isYes(row.required)],
       ['choices or formula', row.choices.trim()], ['calculation', calcTag(row.annotation)], ['default', !declared && tags.some((t) => t.name === 'DEFAULT')]].filter(([, there]) => there).map(([name]) => name);
     if (lost.length) warn(row, `the field stands for the variable "${tag.value}", which is not a question here, so this is not kept: ${lost.join(', ')}.`);
     if (!declared) return false;
@@ -321,9 +205,43 @@ function takeVariables(rows, issues) {
  */
 export function toFHIR(allRows, opts = {}) {
   const issues = opts.issues ?? [];
-  const { rows, variables, extension } = takeVariables(allRows, issues);
-  const title  = opts.title  || 'REDCap Import';
-  const status = opts.status || 'draft';
+  const rows = allRows.map((row) => ({ ...row }));
+  const originals = take(rows);
+  const here = new Set(rows.map((row) => row.variable));
+  const shared = (o) => o.rows.filter((row) => here.has(row.variable)).length;
+  const [stored, ...more] = (originals ?? []).filter(Boolean).sort((a, b) => shared(b) - shared(a));
+  if (originals && !stored) issues.push({ severity: 'warning', nodeId: '', message: 'The original questionnaire stored in the file is damaged, or was deleted with the field that held it: the file is converted as it is, and what REDCap cannot hold is not there.' });
+  if (stored && originals.includes(null)) issues.push({ severity: 'warning', nodeId: '', message: 'Several dictionaries were joined in this file, and the original questionnaire of one of them is damaged, or was deleted with the field that held it: its fields are read as REDCap says them.' });
+  if (more.length) issues.push({ severity: 'warning', nodeId: '', message: `Several dictionaries were joined in this file, each with its original questionnaire. The one with the most fields here ("${stored.questionnaire.title ?? ''}") is used; the fields of the others are read as REDCap says them.` });
+  if (stored) {
+    const found = [];
+    try { const merged = withOriginal(rows, stored, found); issues.push(...found); return merged; } catch (error) {
+      console.error('REDCap import: the stored original could not be used', error);
+      issues.push({ severity: 'warning', nodeId: '', message: 'The original questionnaire stored in the file could not be compared with it: the file is converted as it is, and what REDCap cannot hold is not there.' });
+    }
+  }
+  return convert(rows, { ...opts, issues }).questionnaire;
+}
+
+/**
+ * The rows without a stored original as a questionnaire: { questionnaire, checks: the warning fields of each question, typeOf }.
+ * settled: fields whose logic is known without reading it; was(name): the row as it was exported; flat: conditions stay on the fields, and the rules of warnings are left to the caller; restore(item, row): what is known of its answer options; answersOf(row): and of the type of its answers.
+ */
+export function convert(allRows, { title = 'REDCap Import', status = 'draft', issues: all = [], settled = new Set(), was, flat = false, apart = new Set(), restore, answersOf } = {}) {
+  const issues = [];
+  const own = allRows.map((row) => ({ ...row }));
+  const { rows: fields, variables, extension } = takeVariables(own, issues);
+  const first = new Map(fields.map((row) => [row.variable, buildItem(row)]));
+  const answers = new Map(fields.map((row) => [row.variable, answersOf?.(row)]));
+  const readFrom = (items) => ({ get: (name) => (answers.get(name) ? { ...items.get(name), ...answers.get(name) } : items.get(name)) });
+  const readable = (logic) => !!conditionToFhirPath(logic, (name) => variables.get(name) ?? readAs(readFrom(first).get(name)));
+  const { rows, joined, ...aliases } = takeCompanions(fields, { was, apart, readable, issues });
+  const again = new Set(); // companions that logic names in a way that cannot be said of their question
+  const unread = (name, text) => {
+    if (settled.has(name)) return;
+    for (const alias of [...aliases.otherOf.keys(), ...aliases.unitOf.keys()]) if (text.includes(`[${alias}]`)) again.add(alias);
+    for (const [alias, { name: main, other }] of aliases.otherOf) if (asksFor(text, main, other)) again.add(alias);
+  };
 
   // Group rows by form, preserving form order
   const formOrder = [];
@@ -359,14 +277,14 @@ export function toFHIR(allRows, opts = {}) {
 
     const formChildren = [];
     for (const { header, rows: sectionRows } of sections) {
-      const items = sectionRows.map((row) => { const item = buildItem(row); byId.set(row.variable, item); return item; });
+      const items = sectionRows.map((row) => { const item = itemOf(row, joined.get(row.variable)); restore?.(item, row); byId.set(row.variable, item); return item; });
 
       if (header === NO_SECTION) {
         formChildren.push(...items);
       } else {
         // Section header → nested group
         const sectionGroup = {
-          linkId: uniqueId(`${formRows[0].form}__section__${header.replace(/\s+/g, '_').toLowerCase()}`, usedIds), // the same header can come back later in the form
+          linkId: uniqueId(groupIdFor(formRows[0].form, header), usedIds), // the same header can come back later in the form
           text:   header,
           type:   'group',
           item:   items,
@@ -378,7 +296,7 @@ export function toFHIR(allRows, opts = {}) {
 
     // Wrap in form group
     const formGroup = {
-      linkId: uniqueId(formName.replace(/\s+/g, '_').toLowerCase(), usedIds),
+      linkId: uniqueId(groupIdFor(formName), usedIds),
       text:   formName,
       type:   'group',
       item:   formChildren,
@@ -387,14 +305,20 @@ export function toFHIR(allRows, opts = {}) {
     rootItems.push(formGroup);
   }
 
-  applyLogic(rows, byId, issues, variables);
-  liftShared(rootItems);
-
-  return {
-    resourceType: 'Questionnaire',
-    title,
-    status,
-    ...(extension.length ? { extension } : {}),
-    item: rootItems,
-  };
+  const asRead = readFrom(byId);
+  const parts = new Map(); // the fields beside a question, as parts of its answer
+  for (const [alias, { name, units }] of aliases.unitOf) parts.set(alias, unitType(name, units.length));
+  const others = new Map();
+  for (const [alias, { name, other }] of aliases.otherOf) { const type = otherType(name, byId.get(name).answerOption); if (type) { parts.set(alias, type); others.set(name, { otherField: alias, otherCode: other }); } }
+  const typeOf = (name) => { const type = variables.get(name) ?? parts.get(name) ?? readAs(asRead.get(name)); return others.has(name) ? { ...type, ...others.get(name) } : type; };
+  applyLogic(rows, byId, issues, { typeOf, asRead, aliases, unread });
+  if (!flat) for (const [name, { checks }] of joined) for (const row of checks) {
+    const broken = conditionToFhirPath(row.branchingLogic, typeOf);
+    if (broken) (byId.get(name).extension ??= []).push(ruleOf(row, broken)); else unread(row.variable, row.branchingLogic);
+  }
+  if (again.size) return convert(allRows, { title, status, issues: all, settled, was, flat, restore, answersOf, apart: new Set([...apart, ...again]) });
+  if (!flat) liftShared(rootItems);
+  all.push(...issues);
+  const questionnaire = { resourceType: 'Questionnaire', title, status, extension: [...extension, ext(RC + 'title', 'String', title)], item: rootItems };
+  return { questionnaire, checks: new Map([...joined].map(([name, { checks }]) => [name, checks])), typeOf };
 }

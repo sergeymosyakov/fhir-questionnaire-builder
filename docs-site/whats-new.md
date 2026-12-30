@@ -6,6 +6,7 @@ Notable new features and fixes, newest first. Small changes are not listed.
 
 - **More calculations work in ODK and KoboToolbox**: a date plus days or weeks, `upper()` and `lower()`, and scores added across questions. `sum()` over a repeating group now stays empty until something is answered, instead of showing 0.
 - **Conditions and calculations work in REDCap**: Show When expressions, calculations, scores, and conditions, hidden or read-only settings of a group are now written in REDCap's own language. The import reads more of it too: `AND` mixed with `OR`, two fields compared, `datediff`, `@CALCTEXT` and `@CALCDATE`.
+- **A form sent to REDCap comes back with what REDCap cannot hold**: the dictionary carries the original questionnaire (a checkbox when you export), so question ids, codes, scores and groups in groups return, and what you edited in REDCap wins. Free answers, units and validation rules now work there too, as fields beside the question.
 - **More formulas for ODK**: absolute values, roots, logarithms, rounding down or up and the days between two dates are written to XLSForm.
 - **Groups can be made read-only in the builder** (States → Read-only).
 - A locked value that breaks a limit, length or pattern, or is required and empty, now says so.

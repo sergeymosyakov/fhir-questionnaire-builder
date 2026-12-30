@@ -1,5 +1,5 @@
 // ── A FHIRPath of the builder as REDCap logic ──
-// ctx: what logicPrinter() and treeFromFhirPath() read (see contextOf in from-fhir.js); null: REDCap cannot say it
+// ctx: what logicPrinter() and treeFromFhirPath() read (see contextOf in export-context.js); null: REDCap cannot say it
 import { treeFromFhirPath, asCondition } from '../formula/from-fhirpath.js';
 import { isTrue, guarded, yesNoValue } from '../formula/truth.js';
 import { getFhirpath } from '../../../core/fhirpath.js';
@@ -13,7 +13,8 @@ function translate(expression, ctx, own, write) {
   try { return write(treeFromFhirPath(expression, fp, { ...ctx, own, more, blankCompares: true }), logicPrinter(ctx)); } catch { return null; }
 }
 
-export const conditionFromFhirPath = (expression, ctx, own) => translate(expression, ctx, own, ({ tree }, print) => print.condition(isTrue(asCondition(tree, ctx))));
+/** holds false: when the condition does not hold, or has no result. */
+export const conditionFromFhirPath = (expression, ctx, own, holds = true) => translate(expression, ctx, own, ({ tree }, print) => print.condition(isTrue(asCondition(tree, ctx)), holds));
 
 const NUMBERS = new Set(['integer', 'decimal']);
 const TEXTS = new Set(['string', 'text']);

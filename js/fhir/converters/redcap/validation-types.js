@@ -9,8 +9,10 @@ export function textValidationToFhirType(tv) {
   switch ((tv || '').toLowerCase()) {
     case 'integer':           return 'integer';
     case 'number':
+    case 'number_1dp':
     case 'number_2dp':
-    case 'number_1dp':        return 'decimal';
+    case 'number_3dp':
+    case 'number_4dp':        return 'decimal';
     case 'date_ymd':
     case 'date_mdy':
     case 'date_dmy':          return 'date';
@@ -22,6 +24,9 @@ export function textValidationToFhirType(tv) {
     default:                  return 'string'; // email, phone, zipcode, alpha_only, ... are format checks only
   }
 }
+
+/** `number_2dp` → 2, else undefined. */
+export const decimalPlacesOf = (tv) => Number(/^number_([1-4])dp$/i.exec((tv || '').trim())?.[1]) || undefined;
 
 /** The validation type a FHIR item type stands for when nothing more specific was recorded. */
 export function validationForFhirType(type) {

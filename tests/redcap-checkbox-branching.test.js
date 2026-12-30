@@ -25,7 +25,7 @@ describe('checkbox option branching', () => {
     expect(r.enableBehavior).toBe('any');
     expect(r.enableWhen.map(e => e.answerCoding.code)).toEqual(['1', '3']);
   });
-  it('a repeating choice shown as a drop-down is not a checkbox on export', () => {
+  it('a repeating choice shown as a drop-down is a checkbox on export: a dropdown takes one answer', () => {
     const ctrl = [{ url: 'http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl', valueCodeableConcept: { coding: [{ code: 'drop-down' }] } }];
     const choice = [{ valueCoding: { code: '3', display: 'Cough' } }];
     const q = (extension) => ({ resourceType: 'Questionnaire', item: [{ linkId: 'f', type: 'group', item: [
@@ -33,7 +33,7 @@ describe('checkbox option branching', () => {
       { linkId: 'detail', type: 'string', text: 'D', enableWhen: [{ question: 'sym', operator: '=', answerCoding: { code: '3' } }] },
     ] }] });
     expect(fromFHIR(q([]))).toContain("[sym(3)] = '1'");
-    expect(fromFHIR(q(ctrl))).not.toContain('[sym(3)]');
+    expect(fromFHIR(q(ctrl))).toContain("[sym(3)] = '1'");
   });
   it('survives CSV -> FHIR -> CSV', () => {
     const q = toFHIR(parseCSV(csv));

@@ -28,6 +28,17 @@ describe('quantity answers', () => {
     num.oninput();
     expect(store.v).toEqual({ value: 71, unit: 'kilogram', system: UCUM, code: 'kg' });
   });
+
+  it('a unit that has a display and no code can be chosen', () => {
+    const node = Object.assign(createItemNode('quantity', { id: 'q' }), { _unitOptions: [{ display: 'tablets' }, { display: 'drops' }] });
+    const store = { v: { value: 2, unit: 'tablets' } };
+    const wrap = node.buildControl(makeCtx(store));
+    document.body.append(wrap);
+    Element.prototype.scrollIntoView ??= () => {}; // jsdom has none
+    wrap.querySelector('[data-testid=qty-unit-sel]').click();
+    document.querySelector('[data-testid=csel-drop] [data-val=drops]').dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    expect(store.v).toEqual({ value: 2, unit: 'drops' });
+  });
 });
 
 describe('reference answers', () => {

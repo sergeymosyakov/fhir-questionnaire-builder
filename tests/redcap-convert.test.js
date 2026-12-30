@@ -347,7 +347,7 @@ describe('REDCap sections and limits: edge cases', () => {
       mkrow('t', 'f', 'text', 'T', '', { valid: 'datetime_ymd', vmin: '2020-01-01 10:00', vmax: 'soon' }),
     ]);
     const exts = (q.item[0].item[0].extension || []);
-    expect(exts.find((e) => e.url === FHIR.minValue)?.valueDateTime).toBe('2020-01-01T10:00');
+    expect(exts.find((e) => e.url === FHIR.minValue)?.valueDateTime).toBe('2020-01-01T10:00:00'); // FHIR wants the seconds
     expect(exts.find((e) => e.url === FHIR.maxValue)).toBeUndefined();
   });
 

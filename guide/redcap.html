@@ -290,6 +290,26 @@ form or section name is written back as it was only while it is unchanged.</p>
 <td>a hidden or read-only group</td>
 <td><code>@HIDDEN</code> or <code>@READONLY</code> on each of its fields</td>
 </tr>
+<tr>
+<td>a choice with a free answer</td>
+<td>the choices plus &quot;Other&quot;, and a text field beside them that is asked for once &quot;Other&quot; is chosen</td>
+</tr>
+<tr>
+<td>a quantity with several units</td>
+<td>a number field, and a dropdown of the units beside it</td>
+</tr>
+<tr>
+<td>a quantity with one unit</td>
+<td>a number field with the unit in its field note</td>
+</tr>
+<tr>
+<td>a validation rule, a minimum length, a limit of decimal places</td>
+<td>a warning (a descriptive field) that is shown while the answer breaks it</td>
+</tr>
+<tr>
+<td>a condition on a quantity</td>
+<td>the same comparison of the number field and the unit field</td>
+</tr>
 </tbody></table>
 <p>Where a question has no answer yet, a calculation in the builder has no result. REDCap versions differ here, so the
 formula says it itself: <code>if([a] = &#39;&#39; or [b] = &#39;&#39;, &#39;&#39;, [a] + [b])</code>. A calc field gets the note <code>@FHIR-TYPE=&quot;integer&quot;</code> or
@@ -297,24 +317,44 @@ formula says it itself: <code>if([a] = &#39;&#39; or [b] = &#39;&#39;, &#39;&#39
 <code>@DEFAULT</code> cannot hold (square brackets, both kinds of quotes, a line break) is kept in a note <code>@FHIR-VALUE</code>, and the report says that
 the field starts empty in REDCap.</p>
 <p>What REDCap has no words for (a date plus months, a pattern test, data of the patient record) is named in the report
-with its formula, and the field is written without it. The report also names
-the settings the Data Dictionary export does not write, such as minimum length and
-pattern rules. These formulas follow REDCap&#39;s published function reference; try the instrument in REDCap before you use it.</p>
+with its formula, and the field is written without it. A pattern and a starting value that is calculated do nothing in REDCap
+either. A Data Dictionary cannot say that a form repeats: turn that on in the project setup of REDCap (repeating
+instruments). A calculation over all entries of a repeating group reads one entry there. These formulas follow REDCap&#39;s published function reference; try the instrument in REDCap before you use it.</p>
 <p>A question id that is not a valid REDCap variable name (lower-case letters, digits and <code>_</code>, at
 most 100) is rewritten to at most 26, also in branching logic, imported REDCap formulas and text that pipes it. REDCap separates choices with <code>|</code> and a code from
 its label with <code>,</code>, so those characters are replaced, as are brackets in the codes of a checkbox. A section has no end in a Data Dictionary:
-a question after a sub-group becomes part of it. The report names each case.</p>
+in REDCap a question after a sub-group becomes part of it. Groups deeper than a section are flattened there. The report names each case.</p>
 <p>Text that a spreadsheet would run as a formula (starting <code>=</code>, <code>+</code>, <code>-</code> or <code>@</code>) is written with a leading <code>&#39;</code>, which the
 import takes off again.</p>
 <p>A hidden or read-only question, its initial value, the length limit of a text field and
 its help text are written as action tags and the field note, also for a questionnaire
 that did not come from REDCap.</p>
 <h2 id="round-tripping">Round-tripping</h2>
-<p>To make REDCap ↔ FHIR conversions reversible, the converter stores REDCap-specific
-details that have no FHIR equivalent in private extensions (under a
-<code>fhir-qb.app/redcap/</code> namespace). Because of differences between the two formats,
-treat a round-trip as <strong>high-fidelity but not always byte-identical</strong> — the
-compatibility report tells you where the two models diverge.</p>
+<p><strong>From REDCap and back.</strong> REDCap details that FHIR has no place for (alignment, matrix groups, the exact text of a formula)
+are stored in private extensions of the questionnaire (under a <code>fhir-qb.app/redcap/</code> namespace) and written out again.</p>
+<p><strong>From the builder, through REDCap, and back.</strong> REDCap has no column for question ids, codes, scores, translations, groups in
+groups or the details of the questionnaire. So the export dialog has a checkbox, <strong>Keep the original questionnaire in the file</strong>,
+which is on by default. The whole questionnaire then travels in the Field Annotation of the first field, as a note
+<code>@FHIR-ORIGINAL=&quot;…&quot;</code>: a long line of letters and digits that REDCap shows as plain text and does nothing with. A very long one goes on in the
+annotations of the next fields. The last field carries the short note <code>@FHIR-ORIGINAL</code>, which shows that there was an original if the first field is deleted.</p>
+<ul>
+<li><strong>Nothing was edited in REDCap</strong>: loading the dictionary here gives back the questionnaire as it was.</li>
+<li><strong>Something was edited</strong>: what you wrote in REDCap wins, and what you left alone comes from the original. An edited label is
+the new label, and the question keeps its id, codes and scores. A field you added stands where you put it; one you deleted is gone,
+and the report names the logic and formulas that still read it.</li>
+<li><strong>A field was renamed</strong>: it is found by its place and label and keeps its settings. Renamed and given another label at once, it is a new question,
+and the report says so.
+When you change the type of a field, the settings of the old type go with it. The report names them, as it does
+translations of a text that you rewrote.</li>
+<li><strong>The sections of a form were changed</strong>: its groups become the sections it has in REDCap now, and the questions keep their settings.</li>
+<li><strong>The note was cut or deleted</strong>: the dictionary is read as any other, so what REDCap cannot hold is not there. A damaged or deleted note is reported.</li>
+<li><strong>Several dictionaries were joined in one file</strong>: the original that has the most fields there is used, the other fields are read as REDCap has them, and the report says so.</li>
+</ul>
+<p>The &quot;Other&quot;, unit and warning fields become part of their question again. One that you turned into something else, or copied, is a
+question of its own, and the report says so.</p>
+<p>Whoever gets the file can read the whole questionnaire from that note, design notes included. To share a dictionary without it, clear the checkbox.
+A form that came from REDCap and holds nothing REDCap cannot say gets no such note. If a very short form has too much
+stored with it (a large value set, for example), there is no room for the note, and the report says so.</p>
 <hr>
 <p>Next: <a href="cloud-save.html">Cloud save &amp; sharing</a>.</p>
 
