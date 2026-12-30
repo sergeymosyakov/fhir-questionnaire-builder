@@ -1,7 +1,9 @@
 // ── XLSForm (XPath subset) expressions → enableWhen / FHIRPath ──
 // parseExpr(text) → AST | null · toEnableWhen(ast, ctx) → { enableWhen, enableBehavior } | null · toFhirPath(ast, ctx) → string | null
 // ctx.typeOf(name) → { type, repeats } of an already-defined question, or undefined.
-import { LOWER, UPPER } from './case-map.js';
+import { caseChange } from './case-map.js';
+import { NUMBER_TYPES } from './formula-ast.js';
+import { DAY_ZERO } from './calendar.js';
 import { varRef } from '../redcap/calc-transpiler.js';
 import { parseBool, quotedId, TODAY, WHOLE_NUMBER } from './types.js';
 import { dayNumber } from '../../expr-builder/gallery/date-math.js';
@@ -157,7 +159,6 @@ export function toEnableWhen(ast, ctx) {
 // ctx: { typeOf, self?, yesNo? (the result is a yes/no answer written as 'yes' / 'no'), noRepeatRefs? (refuse a question inside a repeat: a default is not evaluated per entry),
 //        repeatChain? (the repeats around the row this is for: it may read a question of those repeats, not of another one),
 //        legacy? (the first release's output, to recognise text stored by it) }
-const NUMBER_TYPES = ['integer', 'decimal'];
 const TEXT_TYPES = ['string', 'text', 'url', 'choice'];
 const DATE_TYPES = ['date', 'dateTime', 'time'];
 const rowsOf = (name) => `%resource.repeat(item).where(linkId='${quotedId(name)}')`;
@@ -173,7 +174,7 @@ const refPath = (name, q, ctx) => {
     if (q.ack || q.repeats) return null; // an acknowledge holds "OK", a select_multiple several codes
     if (refusesRepeat(q, ctx)) return null;
   }
-  if (NUMBER_TYPES.includes(q.type)) return varRef(name);
+  if (NUMBER_TYPES.has(q.type)) return varRef(name);
   const value = q.uri ? 'valueUri' : VALUE_OF[q.type]; // XLSForm keeps reading a url as text: it recognises its stored formulas by that
   if (value) return `${answersOf(name)}.first().${value}${ctx.legacy ? '' : AS_DATE[q.type] || ''}`;
   if (q.type === 'choice') return `${answersOf(name)}.first().valueCoding.code`;
@@ -186,7 +187,7 @@ const ARITH = ['+', '-', '*', 'div', 'mod'];
 const isEmptyText = (n) => n.k === 'str' && n.v === '';
 const NUM_CALLS = new Set(['round', 'int', 'abs', 'sqrt', 'ceiling', 'floor', 'exp', 'log', 'log10', 'pow', 'count', 'sum', 'min', 'max', 'count-selected', 'string-length', 'number']);
 const NUMERIC_TEXT = /^\s*-?(\d+(\.\d*)?|\.\d+)\s*$/;
-const TEXT_CALLS = new Set(['substr', 'concat', 'string', 'normalize-space']);
+const TEXT_CALLS = new Set(['substr', 'concat', 'string', 'normalize-space', 'translate', 'format-date']);
 const TEXT_RESULT = new Set(['uuid', 'selected-at', 'format-date', 'format-date-time', 'substring-before', 'substring-after', 'join', 'translate', 'digest']); // functions that return text, translated or not
 const TEXT_VALUED = new Set([...TEXT_CALLS, 'if', 'coalesce']); // may hold a number written as text
 
@@ -282,18 +283,42 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const CARRY_EMPTY = new Set(['round', 'pow', 'int', 'number', 'format-date', 'decimal-date-time', 'date', 'translate']);
 // what earlier releases took the guard off too: the FHIRPath they stored is still recognised
 const CARRIED_BEFORE = new Set([...CARRY_EMPTY, 'string', 'substr', 'string-length']);
+// `join('', ${a})`, which is '' when no entry of a repeat has an answer → the name `a`, else null
+const entriesOf = (n) => (n.k === 'call' && n.name === 'join' && n.args.length === 2 && isEmptyText(n.args[0]) && n.args[1].k === 'ref' ? n.args[1].name : null);
 // `${a} = '' or d = 0`: the shape of the guard the export writes
-const isGuardTest = (test) => flat(test, 'or').every((t) => t.k === 'bin' && t.op === '=' && ((isEmptyText(t.r) && t.l.k === 'ref') || (t.r.k === 'num' && t.r.v === '0')));
-/** `${a} = '' or d = 0` around a formula that divides by d and reads a, and would be empty then anyway. */
-function isGuard(test, body, yesNo, carriers = CARRY_EMPTY) {
-  const carries = (leaf, y) => leaf(y)
+const isGuardTest = (test) => flat(test, 'or').every((t) => t.k === 'bin' && t.op === '=' && ((isEmptyText(t.r) && (t.l.k === 'ref' || entriesOf(t.l))) || (t.r.k === 'num' && t.r.v === '0')));
+/** `${a} = '' or d = 0` around a formula that divides by d and reads a, and would be empty then anyway. `answers(y)`: the FHIRPath of y is never empty. */
+function isGuard(test, body, yesNo, carriers = CARRY_EMPTY, answers = () => false) {
+  const carries = (leaf, y) => !answers(y) && (leaf(y)
     || (y.k === 'neg' && carries(leaf, y.e))
     || (y.k === 'bin' && y.op !== 'and' && y.op !== 'or' && (carries(leaf, y.l) || carries(leaf, y.r)))
     || (y.k === 'call' && carriers.has(y.name) && y.args.some((z) => carries(leaf, z)))
     // `iif` takes its else branch on an empty condition: both branches have to be empty, or the yes/no wrapper comes off
-    || (y.k === 'call' && y.name === 'if' && (yesNo && y.args[1]?.v === 'yes' && y.args[2]?.v === 'no' ? carries(leaf, y.args[0]) : y.args.slice(1).every((z) => carries(leaf, z))));
+    || (y.k === 'call' && y.name === 'if' && (yesNo && y.args[1]?.v === 'yes' && y.args[2]?.v === 'no' ? carries(leaf, y.args[0]) : y.args.slice(1).every((z) => carries(leaf, z)))));
   const divides = (d) => (y) => y.k === 'bin' && (y.op === 'div' || y.op === 'mod') && same(y.r, d);
   return flat(test, 'or').every((t) => t.k === 'bin' && t.op === '=' && ((isEmptyText(t.r) && t.l.k === 'ref' && carries((y) => same(y, t.l), body)) || (t.r.k === 'num' && t.r.v === '0' && carries(divides(t.l), body))));
+}
+
+// `if(x = '', '', body)`
+const blankTest = (n) => (n.k === 'call' && n.name === 'if' && n.args.length === 3 && isEmptyText(n.args[1]) ? n.args[0] : null);
+
+const dayCount = (n) => (n?.k === 'call' && n.name === 'decimal-date-time' && n.args.length === 1 ? n.args[0] : null);
+const isDayZero = (n) => n?.k === 'call' && n.name === 'date' && n.args[0]?.v === DAY_ZERO;
+// `date(round(decimal-date-time(x) - decimal-date-time(date('1970-01-01'))) ± n)`, blank where the first date is: the export's `x ± n days`.
+// Returns that addition, else null.
+function shiftOf(n) {
+  if (n.k !== 'call') return null;
+  const test = blankTest(n);
+  if (test?.k === 'bin' && test.op === '=' && isEmptyText(test.r)) {
+    const inner = shiftOf(n.args[2]);
+    let source = inner?.l;
+    while (source && shiftOf(source)) source = shiftOf(source).l;
+    return source && same(source, test.l) ? inner : null;
+  }
+  const sum = n.name === 'date' && n.args.length === 1 && n.args[0].k === 'bin' && (n.args[0].op === '+' || n.args[0].op === '-') ? n.args[0] : null;
+  const count = sum?.l.k === 'call' && sum.l.name === 'round' && sum.l.args.length === 1 ? sum.l.args[0] : null;
+  const date = count?.k === 'bin' && count.op === '-' && isDayZero(dayCount(count.r)) ? dayCount(count.l) : null;
+  return date && { ...sum, l: date };
 }
 
 export function toFhirPath(ast, ctx) {
@@ -306,14 +331,25 @@ export function toFhirPath(ast, ctx) {
   const dayKind = (m) => {
     const t = typeOfNode(m);
     if (t === 'date' || t === 'dateTime') return t;
+    if (m.k === 'call' && m.name === 'if' && m.args.length === 3) return dayKind(m.args[1]) === 'date' && dayKind(m.args[2]) === 'date' ? 'date' : null;
     if (m.k === 'call') return m.name === 'now' ? 'dateTime' : m.name === 'today' || m.name === 'date' ? 'date' : null;
     return m.k === 'bin' && (m.op === '+' || m.op === '-') && dayKind(m.l) && wholeDays(m.r) !== null ? dayKind(m.l) : null;
+  };
+  // what the export spells out is read as what it stands for; a date-time would lose its time in a shift, so it stays as written
+  const unshift = (n) => {
+    const shifted = shiftOf(n);
+    if (shifted) { const l = unshift(shifted.l); if (dayKind(l) === 'date') return { ...shifted, l }; }
+    if (n.k === 'bin') return { ...n, l: unshift(n.l), r: unshift(n.r) };
+    if (n.k === 'neg') return { ...n, e: unshift(n.e) };
+    return n.k === 'call' ? { ...n, args: n.args.map(unshift) } : n;
   };
   const inRepeat = (name) => modern && refusesRepeat(ctx.typeOf(name), ctx);
   const orEmpty = (x) => (modern ? `(${x}).combine('').first()` : x); // XPath reads a missing text as ''
   const numberLiteral = (n) => (n.k === 'num' ? n.v : n.k === 'neg' && n.e.k === 'num' ? `-${n.e.v}` : null);
-  const textish = (m) => TEXT_TYPES.includes(typeOfNode(m)) || (m.k === 'call' && TEXT_VALUED.has(m.name));
-  const isNumeric = (m) => numberLiteral(m) !== null || NUMBER_TYPES.includes(typeOfNode(m)) || (m.k === 'bin' && ARITH.includes(m.op) && !dayKind(m)) || (m.k === 'call' && NUM_CALLS.has(m.name));
+  const textish = (m) => TEXT_TYPES.includes(typeOfNode(m)) || (m.k === 'call' && TEXT_VALUED.has(m.name) && !dayKind(m));
+  // `!=` and a comparison of texts read a missing answer as ''
+  const neverEmpty = (m) => m.k === 'bin' && (m.op === '!=' || (m.op === '=' && (textish(m.l) || textish(m.r))));
+  const isNumeric = (m) => numberLiteral(m) !== null || NUMBER_TYPES.has(typeOfNode(m)) || (m.k === 'bin' && ARITH.includes(m.op) && !dayKind(m)) || (m.k === 'call' && NUM_CALLS.has(m.name));
   // XPath compares and calculates with numbers: a text answer (a choice code) or a quoted number is read as one
   // null: a date, time or yes/no answer has no number to compare; strict: a quoted text that is no number would make the comparison fail
   const toNum = (m, x, strict = false) => {
@@ -341,7 +377,12 @@ export function toFhirPath(ast, ctx) {
     if (modern && (n.op === 'and' || n.op === 'or') && !(isBoolean(n.l) && isBoolean(n.r))) return null; // XPath reads 0 and '' as false, FHIRPath reads any value as true
     if (modern && eq && (isEmptyText(n.l) || isEmptyText(n.r))) {
       const name = selfName(isEmptyText(n.l) ? n.r : n.l);
-      if (name && ctx.typeOf(name)) return inRepeat(name) ? null : `${answersOf(name)}.${n.op === '=' ? 'empty' : 'exists'}()`;
+      const test = n.op === '=' ? 'empty()' : 'exists()';
+      if (name && ctx.typeOf(name)) return inRepeat(name) ? null : `${answersOf(name)}.${test}`;
+      const other = isEmptyText(n.l) ? n.r : n.l;
+      const entries = entriesOf(other);
+      if (entries) { const q = ctx.typeOf(entries); return q && q.type !== 'group' ? `${answersOf(entries)}.${test}` : null; }
+      if (dayKind(other)) { const x = go(other); return x && `(${x}).${test}`; }
     }
     if (modern) {
       const sides = [typeOfNode(n.l), typeOfNode(n.r)];
@@ -392,7 +433,7 @@ export function toFhirPath(ast, ctx) {
   };
   const call = (n) => {
     const arg0 = n.args[0];
-    if (modern && n.name === 'if' && n.args.length === 3 && isEmptyText(n.args[1]) && isGuard(arg0, n.args[2], ctx.yesNo, ctx.before ? CARRIED_BEFORE : CARRY_EMPTY)) return go(n.args[2]);
+    if (modern && n.name === 'if' && n.args.length === 3 && isEmptyText(n.args[1]) && isGuard(arg0, n.args[2], ctx.yesNo, ...(ctx.before ? [CARRIED_BEFORE] : [CARRY_EMPTY, neverEmpty]))) return go(n.args[2]);
     if (ctx.yesNo && n.name === 'if' && n.args[1]?.v === 'yes' && n.args[2]?.v === 'no' && isBoolean(arg0)) return go(arg0);
     const q0 = arg0?.k === 'ref' ? ctx.typeOf(arg0.name) : undefined;
     // these read the answers of a question (or all rows of a repeat), not one value
@@ -405,7 +446,7 @@ export function toFhirPath(ast, ctx) {
     if (n.name === 'count-selected' && n.args.length === 1 && q0) return inRepeat(arg0.name) || (modern && q0.type !== 'choice') ? null : `${answersOf(arg0.name)}.valueCoding.count()`;
     if (n.name === 'count' && n.args.length === 1 && q0) return modern && q0.repeats ? null :  q0.type === 'group' ? `${rowsOf(arg0.name)}.count()` : `${answersOf(arg0.name)}.count()`;
     if (Object.hasOwn(AGG, n.name) && n.args.length === 1 && q0) {
-      if (!NUMBER_TYPES.includes(q0.type)) return null;
+      if (!NUMBER_TYPES.has(q0.type)) return null;
       const all = `${answersOf(arg0.name)}.value${q0.type === 'integer' ? 'Integer' : 'Decimal'}`;
       return n.name === 'sum' ? `iif(${all}.exists(), ${all}.sum(), 0)` : `${all}.${AGG[n.name]}`;
     }
@@ -456,11 +497,13 @@ export function toFhirPath(ast, ctx) {
         if (a.length !== 1) return null;
         if (n.args[0].k === 'str') return dateLiteral('date', n.args[0].v) ? `@${n.args[0].v.trim()}` : null;
         return modern && n.args[0].k === 'bin' && dayKind(n.args[0]) === 'date' ? a[0] : null; // date(${d} + 10)
+      case 'format-date': return modern && a.length === 2 && n.args[1].v === '%Y-%m-%d' && dayKind(n.args[0]) === 'date' ? `(${a[0]}).toString()` : null;
       case 'translate': { // only a change of case is one FHIRPath can say
         if (!modern || a.length !== 3) return null;
-        const [from, to] = [n.args[1].v, n.args[2].v];
-        const change = from === LOWER && to === UPPER ? 'upper' : from === UPPER && to === LOWER ? 'lower' : null;
-        return change && `(${a[0]}).${change}()`;
+        const change = caseChange(n.args[1].v, n.args[2].v);
+        const t = typeOfNode(arg0);
+        const text = NUMBER_TYPES.has(t) || DATE_TYPES.includes(t) ? `(${a[0]}).toString()` : a[0]; // upper() takes a string only
+        return change && `(${text}).${change}()`;
       }
       default:
         if (Object.hasOwn(STR2, n.name)) return a.length === 2 ? `(${a[0]}).${STR2[n.name]}(${a[1]})` : null;
@@ -468,7 +511,7 @@ export function toFhirPath(ast, ctx) {
         return null;
     }
   };
-  return ast ? go(ast) : null;
+  return ast ? go(modern ? unshift(ast) : ast) : null;
 }
 
 /** The FHIR type a calculation yields: text, a date, or (otherwise) a number. */

@@ -3,10 +3,10 @@
 // formulaFromFhirPath(expression, fp, ctx) → text | null. ctx: { typeOf, repeatChain, variables: Map(name → type), own: the computed question }
 import { questionOf } from './relevant.js';
 import { refusesRepeat, isBoolean } from './expr.js';
-import { ref, str, num, bin, call, EMPTY, VALUE, CODED, bare, kids, nameOf, functionOf, step, literal, no } from './formula-ast.js';
+import { ref, str, num, bin, call, EMPTY, VALUE, CODED, NUMBER_TYPES, bare, kids, nameOf, functionOf, step, literal, no } from './formula-ast.js';
 import { FOLDS, YES, answersOf, answersAmong, questionsOf, scoredAnswers, narrow, weights, oneNumberOf } from './collections.js';
 import { shiftMonths, shiftDays } from './calendar.js';
-import { LOWER, UPPER } from './case-map.js';
+import { TO_UPPER, TO_LOWER } from './case-map.js';
 import { total, needs, isTrue, guarded, yesNoValue } from './truth.js';
 import { FHIR } from '../../urls/fhir.js';
 
@@ -56,15 +56,16 @@ function multiAnswers(node, ctx, anyChoice = false) {
   return q?.options?.length && (q.repeats || anyChoice) ? answersOf(q) : null;
 }
 
-/** An answer of one question, under .first() / .value* / .code → its type entry, else null. */
+/** An answer of one question, under .first() / .value* / .code → its type entry, else null. `single`: it went through .first(). */
 function answerOf(node, ctx) {
   let n = bare(node);
   let coded = false;
+  let single = false;
   while (n?.type === 'InvocationExpression') {
     const id = underThis(n, ctx) ?? questionOf(n, ctx);
-    if (id !== null) return { id, coded, q: ctx.typeOf(id) };
+    if (id !== null) return { id, coded, single, q: ctx.typeOf(id) };
     const [base, inv] = kids(n);
-    if (ctx.self && bare(base)?.type === 'ThisInvocation' && VALUE.test(nameOf(inv))) return { id: ctx.self, coded, q: ctx.typeOf(ctx.self) };
+    if (ctx.self && bare(base)?.type === 'ThisInvocation' && VALUE.test(nameOf(inv))) return { id: ctx.self, coded, single, q: ctx.typeOf(ctx.self) };
     if (inv.type === 'MemberInvocation') {
       const member = nameOf(inv);
       if (member === 'code') coded = true;
@@ -74,6 +75,7 @@ function answerOf(node, ctx) {
       const union = f.name === 'select' && f.args.length === 1 ? bare(f.args[0]) : null;
       const numbers = union?.type === 'UnionExpression' && kids(union).every((k) => VALUE.test(nameOf(k) || ''));
       if (!(f.name === 'first' && !f.args.length) && !numbers) return null;
+      single ||= f.name === 'first';
     }
     n = bare(base);
   }
@@ -103,16 +105,18 @@ function read(node, ctx) {
     case 'DateLiteral': return /^@\d{4}-\d{2}-\d{2}$/.test(n.text) ? call('date', str(n.text.slice(1))) : no();
     case 'PolarityExpression': return n.text === '-' ? { k: 'neg', e: read(kids(n)[0], ctx) } : read(kids(n)[0], ctx);
     case 'AdditiveExpression': {
-      const shifted = shiftMonths(n, (x) => read(x, ctx)) ?? shiftDays(n, (x) => read(x, ctx), (x) => isDate(x, ctx));
+      const value = (x) => read(x, ctx);
+      const shifted = shiftMonths(n, value, (x) => hasTime(x, ctx)) ?? shiftDays(n, value, (x) => isDate(x, ctx));
       if (shifted) return shifted;
       const [l, r] = two();
-      if (n.text === '&') return call('concat', l, r);
+      if (n.text === '&') return call('concat', asText(l, ctx), asText(r, ctx));
       // XPath `+` adds numbers only; unlike `&`, FHIRPath gives nothing when a side is missing
       if (n.text === '+' && (textual(l, ctx) || textual(r, ctx))) return { ...call('concat', l, r), strict: true };
       return bin(OPS[n.text], l, r); }
     case 'MultiplicativeExpression': case 'InequalityExpression': case 'EqualityExpression': case 'AndExpression': case 'OrExpression': {
       if (!OPS[n.text]) no();
       let [l, r] = two();
+      if (n.type === 'InequalityExpression' && !ordered(l, r, ctx)) no();
       [l, r] = [yesNo(l, r, ctx), yesNo(r, l, ctx)];
       if (n.text === 'and' || n.text === 'or') return bin(OPS[n.text], truth(l, ctx), truth(r, ctx));
       return bin(OPS[n.text], l, r);
@@ -141,8 +145,18 @@ const typeOfRef = (a, ctx) => (a.k === 'ref' ? ctx.variables?.get(a.name) ?? ctx
 const yesNo = (a, other, ctx) => (a.k === 'call' && (a.name === 'true' || a.name === 'false') && typeOfRef(other, ctx) === 'boolean' ? str(a.name === 'true' ? 'yes' : 'no') : a);
 const truth = (a, ctx) => (typeOfRef(a, ctx) === 'boolean' ? bin('=', a, str('yes')) : a);
 
-const isDate = (x, ctx) => typeOfRef(x, ctx) === 'date' || (x.k === 'call' && (x.name === 'today' || x.name === 'date' || (x.name === 'if' && x.args.slice(1).some((a) => a !== EMPTY && isDate(a, ctx)))));
-const NUMBERS = new Set(['integer', 'decimal']);
+const branches = (x) => x.args.slice(1).filter((a) => a !== EMPTY);
+const isDate = (x, ctx) => typeOfRef(x, ctx) === 'date' || (x.k === 'call' && (x.name === 'today' || x.name === 'date'
+  || (x.name === 'if' && branches(x).length > 0 && branches(x).every((a) => isDate(a, ctx)))));
+const hasTime = (x, ctx) => ['dateTime', 'time'].includes(typeOfRef(x, ctx)) || (x.k === 'call' && (x.name === 'now' || (x.name === 'if' && branches(x).some((a) => hasTime(a, ctx)))));
+// JavaRosa adds a time to a date inside a text in some time zones
+const dateText = (x) => ({ ...call('format-date', x, str('%Y-%m-%d')), strict: true });
+/** An operand of `&`, which reads a missing value as '': XPath alone would show NaN or a score of 0. */
+function asText(x, ctx) {
+  if (x.k === 'call' && x.name === 'if' && !x.guard && !x.total && !x.present) return call('if', x.args[0], ...x.args.slice(1).map((a) => asText(a, ctx)));
+  if (isDate(x, ctx)) return dateText(x);
+  return x.k === 'str' || x.k === 'ref' || (x.k === 'call' && x.name === 'format-date') ? x : guarded(x);
+}
 // `.aggregate($this + $total, 0)`: a sum that is 0 for nothing
 const isSum = (args) => {
   const plus = bare(args[0]);
@@ -151,9 +165,32 @@ const isSum = (args) => {
 };
 
 const TEXTUAL = new Set(['string', 'text', 'url']);
+const OWN_TYPE = { date: 'toDate', dateTime: 'toDateTime', time: 'toTime' };
 // a choice adds up where its options hold numbers
 const textRef = (a, ctx) => { const type = typeOfRef(a, ctx); return CODED.has(type) ? !!ctx.typeOf(a.name)?.textOptions : TEXTUAL.has(type); };
-const textual = (x, ctx) => x.k === 'str' || !!x.textual || textRef(x, ctx) || (x.k === 'call' && (['concat', 'substr', 'string', 'translate'].includes(x.name) || (x.name === 'if' && x.args.slice(1).some((a) => a !== EMPTY && textual(a, ctx)))));
+const textual = (x, ctx) => x.k === 'str' || !!x.textual || textRef(x, ctx) || (x.k === 'call' && (['concat', 'substr', 'string', 'translate', 'format-date'].includes(x.name) || (x.name === 'if' && x.args.slice(1).some((a) => a !== EMPTY && textual(a, ctx)))));
+const numeric = (x, ctx) => x.k === 'num' || x.k === 'neg' || NUMBER_TYPES.has(typeOfRef(x, ctx)) || (x.k === 'bin' && ['+', '-', '*', 'div', 'mod'].includes(x.op));
+/** How many digits a text always has; 0 when it may hold anything else or differ in length, null when that is not known. */
+function digits(x, ctx) {
+  const width = (texts) => (texts.every((v) => /^\d+$/.test(v) && v.length === texts[0].length) ? texts[0].length : 0);
+  if (x.k === 'str') return width([x.v]);
+  if (x.k === 'ref') {
+    const codes = x.textual && ctx.questions().find((q) => q.linkId === x.name)?.options?.map((o) => String(o.code));
+    return codes?.length ? width(codes) : null;
+  }
+  if (x.k !== 'call') return null;
+  if (x.name === 'translate') return 0;
+  if (x.name !== 'substr' || x.args[0].name !== 'format-date') return null;
+  const [from, to] = x.args.slice(1).map((a) => Number(a.v));
+  return ['0-4', '5-7', '8-10'].includes(`${from}-${to}`) ? to - from : 0;
+}
+/** XPath puts numbers in order, not texts: digits of one length come out the same either way. */
+function ordered(l, r, ctx) {
+  if (!(textual(l, ctx) || textual(r, ctx)) || numeric(l, ctx) || numeric(r, ctx)) return true;
+  const [a, b] = [digits(l, ctx), digits(r, ctx)];
+  if (l.k !== 'str' && r.k !== 'str') return !!a && a === b;
+  return a !== 0 && b !== 0 && (a ?? b) === (b ?? a); // compared with digits: only a known difference refuses it
+}
 // XPath int() cuts a fraction off; FHIRPath toInteger() of one is empty
 const whole = (x, ctx) => typeOfRef(x, ctx) === 'integer' || (x.k === 'call' && x.name === 'substr') || (x.k === 'num' && !x.v.includes('.')) || (x.k === 'neg' && whole(x.e, ctx))
   || (x.k === 'bin' && x.op !== 'div' && whole(x.l, ctx) && whole(x.r, ctx));
@@ -178,7 +215,7 @@ function fn(base, { name, args }, ctx) {
     if (questions && (name === 'count' || name === 'exists' || name === 'empty')) return FOLDS[name](questions.map((e) => ({ when: e.when, value: EMPTY })));
     const list = listOf(base, ctx);
     if (list && name === 'aggregate') {
-      if (!isSum(args) || !list.every((e) => e.value.k === 'num' || e.value.k === 'neg' || NUMBERS.has(typeOfRef(e.value, ctx)))) no();
+      if (!isSum(args) || !list.every((e) => e.value.k === 'num' || e.value.k === 'neg' || NUMBER_TYPES.has(typeOfRef(e.value, ctx)))) no();
       return FOLDS.added(list);
     }
     if (list && name === 'join') return FOLDS.join(list, args.length ? literal(args[0]) : '');
@@ -196,14 +233,22 @@ function fn(base, { name, args }, ctx) {
   const answer = answerOf(base, ctx);
   const adds = name === 'aggregate' && isSum(args);
   if (answer && name !== 'sum' && !adds && (refusesRepeat(answer.q, ctx) || answer.id === ctx.own)) no();
+  if (answer && (name === 'sum' || adds)) {
+    if (answer.single && refusesRepeat(answer.q, ctx)) no(); // first() of all entries is one of them, `${a}` adds every one
+    if (answer.coded && !CODED.has(answer.q?.type)) no(); // a typed answer has no code
+  }
   if (answer && adds) {
-    if (answer.id === ctx.own || answer.q?.repeats || !NUMBERS.has(answer.q?.type)) no();
+    if (answer.id === ctx.own || answer.q?.repeats || !NUMBER_TYPES.has(answer.q?.type)) no();
     return total(answer.q.inRepeat ? call('sum', ref(answer.id)) : call('if', bin('=', ref(answer.id), EMPTY), num(0), ref(answer.id)));
   }
   if (answer && answer.q?.repeats && name === 'count' && !args.length) return total(call('count-selected', ref(answer.id)));
   if (answer && name === 'exists' && !args.length) return total(bin('!=', ref(answer.id), EMPTY));
   if (answer && name === 'empty' && !args.length) return total(bin('=', ref(answer.id), EMPTY));
-  if (answer && name === 'sum' && !args.length) return answer.q?.inRepeat ? call('sum', ref(answer.id)) : ref(answer.id);
+  if (answer && name === 'sum' && !args.length) {
+    if (!answer.q?.inRepeat) return ref(answer.id);
+    // XPath's sum of no entries is 0, FHIRPath's is nothing
+    return { ...call('sum', ref(answer.id)), present: total(bin('!=', call('join', str(''), ref(answer.id)), EMPTY)) };
+  }
   if (name === 'first' && !args.length) return read(base, ctx);
   if (name === 'select' && args.length === 1 && answer && !answer.q?.repeats) return read(args[0], { ...ctx, self: answer.id });
   const x = read(base, ctx);
@@ -217,9 +262,10 @@ function fn(base, { name, args }, ctx) {
   }
   if ((name === 'upper' || name === 'lower') && !args.length) {
     if (!textual(x, ctx)) no();
-    const [from, to] = name === 'upper' ? [LOWER, UPPER] : [UPPER, LOWER];
+    const [from, to] = name === 'upper' ? TO_UPPER : TO_LOWER;
     return { ...call('translate', x, str(from), str(to)), strict: true };
   }
+  if (!args.length && OWN_TYPE[isDate(x, ctx) ? 'date' : typeOfRef(x, ctx)] === name) return x; // `.toDate()` of a date
   if (name === 'not' && !args.length) return call('not', truth(x, ctx));
   if ((name === 'exists' || name === 'empty') && !args.length) {
     const there = needs(x).reduce((l, r) => (l ? bin('and', l, r) : r), null) ?? call('true');
@@ -227,7 +273,7 @@ function fn(base, { name, args }, ctx) {
   }
   if (name === 'round' && args.length <= 1) return call('round', x, ...(args.length ? rest() : [num(0)]));
   if (name === 'power' && args.length === 1) return call('pow', x, ...rest());
-  if (name === 'toString' && !args.length) return call('string', x);
+  if (name === 'toString' && !args.length) return isDate(x, ctx) ? dateText(x) : call('string', x);
   if (name === 'toInteger' && !args.length) return toInteger(x, ctx);
   if (name === 'length' && !args.length) return call('string-length', x);
   if (name === 'startsWith' && args.length === 1) return call('starts-with', x, ...rest());

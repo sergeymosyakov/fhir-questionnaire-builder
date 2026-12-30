@@ -292,6 +292,7 @@ test.describe('XLSForm export', () => {
     await page.getByTestId('prompt-save').click();
     expect((await download).suggestedFilename()).toMatch(/\.xlsx$/i);
   });
+
   test('a calculated date and upper-case text work in the preview and are written as formulas', async ({ page }) => {
     await start(page);
     await loadFixtureFile(page, SAMPLE_CALC);
@@ -315,7 +316,7 @@ test.describe('XLSForm export', () => {
     await page.getByTestId('prompt-save').click();
     const files = readZip(new Uint8Array(readFileSync(await (await download).path())));
     const text = [...files.entries()].filter(([n]) => n.startsWith('xl/')).map(([, b]) => bytesToText(b)).join('\n');
-    expect(text).toContain('date(${visit-date} + 14)');
+    expect(text).toMatch(/if\(\$\{visit-date\} = '', '', date\(round\(decimal-date-time\(\$\{visit-date\}\) .* \+ 14\)\)/);
     expect(text).toContain('translate(${referral-code}');
   });
 
