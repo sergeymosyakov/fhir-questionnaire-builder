@@ -1,0 +1,87 @@
+// ── Which question a FHIRPath names: `%resource…where(linkId='x').answer` → 'x' ──
+// A question inside a repeat is read per entry only from a row that sits in the same repeat (or deeper): from anywhere else it would be ambiguous.
+export const refusesRepeat = (q, ctx) => !!q?.inRepeat && (!!ctx.noRepeatRefs || (!!ctx.repeatChain && !(Array.isArray(q.chain) && q.chain.every((g, i) => ctx.repeatChain[i] === g))));
+
+// stricter than those of ast.js: a member of a constant and a name in backticks are not looked through
+export const kids = (n) => n?.children || [];
+// the node without the wrappers that change nothing: the entire expression, a term, brackets
+export const bare = (n) => (n && ['EntireExpression', 'TermExpression', 'ParenthesizedTerm'].includes(n.type) && kids(n).length === 1 ? bare(kids(n)[0]) : n);
+export const nameOf = (n) => (n?.type === 'Identifier' ? n.text : kids(n).map(nameOf).find(Boolean));
+/** A name standing alone (`item`, `linkId`), not the start of a path or a call. */
+export function word(node) {
+  const n = bare(node);
+  const m = n?.type === 'InvocationTerm' ? kids(n)[0] : null;
+  return m?.type === 'MemberInvocation' ? nameOf(m) : null;
+}
+
+/** `base.member` or `base.fn(args)` → { base, name, args | null }, else null. */
+export function step(node) {
+  const n = bare(node);
+  if (n?.type !== 'InvocationExpression') return null;
+  const [base, inv] = kids(n);
+  if (inv.type === 'MemberInvocation') return { base, name: nameOf(inv), args: null };
+  if (inv.type !== 'FunctionInvocation') return null;
+  const fn = kids(inv)[0];
+  return { base, name: nameOf(fn), args: kids(kids(fn).find((c) => c.type === 'ParamList')) };
+}
+
+export function literalOf(node) {
+  let n = bare(node), sign = '';
+  if (n?.type === 'PolarityExpression' && n.text === '-') { sign = '-'; n = bare(kids(n)[0]); }
+  if (n?.type === 'InvocationTerm') {
+    const inv = kids(n)[0];
+    const fn = inv?.type === 'FunctionInvocation' ? kids(inv)[0] : null;
+    return !sign && fn && nameOf(fn) === 'today' && kids(fn).length === 1 ? { type: 'today' } : null;
+  }
+  const l = n?.type === 'LiteralTerm' ? kids(n)[0] : null;
+  if (l?.type === 'NumberLiteral') return { type: 'number', v: sign + l.text };
+  if (sign || !l) return null;
+  if (l.type === 'BooleanLiteral') return { type: 'boolean', v: l.text === 'true' };
+  if (l.type === 'DateLiteral' || l.type === 'DateTimeLiteral') return /^@\d{4}-\d{2}-\d{2}$/.test(l.text) ? { type: 'date', v: l.text.slice(1) } : null;
+  if (l.type !== 'StringLiteral') return null;
+  const v = l.text.slice(1, -1);
+  return v.includes('\\') && /\\(?!['\\])/.test(v) ? null : { type: 'string', v: v.replace(/\\(['\\])/g, '$1') };
+}
+
+/** `where(linkId='x')` → 'x' */
+export function linkIdOf(s) {
+  const eq = s?.name === 'where' && s.args?.length === 1 ? bare(s.args[0]) : null;
+  if (eq?.type !== 'EqualityExpression' || eq.text !== '=' || word(kids(eq)[0]) !== 'linkId') return null;
+  const l = literalOf(kids(eq)[1]);
+  return l?.type === 'string' ? l.v : null;
+}
+
+/** `%resource…answer` → the linkId of the question, or null. */
+export function questionOf(node, ctx) {
+  const last = step(node);
+  if (last?.name !== 'answer' || last.args) return null;
+  const where = step(last.base);
+  const id = linkIdOf(where);
+  if (id === null) return null;
+  const parents = ctx.typeOf(id)?.parents;
+  if (!parents) return null;
+  let source = step(where.base);
+  if (source?.name === 'repeat') {
+    // repeat(item) goes down through groups, not into the items below an answer
+    if (source.args?.length !== 1 || word(source.args[0]) !== 'item' || !isResource(source.base)) return null;
+    return parents.every((p) => ctx.typeOf(p)?.type === 'group') ? id : null;
+  }
+  // `%resource.item.where(a).item.where(b)`, with `.answer.item` below a question: the chain has to be the real one
+  const path = [id];
+  for (;;) {
+    if (source?.name !== 'item' || source.args) return null;
+    let base = source.base;
+    const answer = step(base);
+    const viaAnswer = answer?.name === 'answer' && !answer.args;
+    if (viaAnswer) base = answer.base;
+    if (isResource(base)) { if (viaAnswer) return null; break; }
+    const up = step(base);
+    const upId = linkIdOf(up);
+    if (upId === null || (ctx.typeOf(upId)?.type === 'group') === viaAnswer) return null;
+    path.unshift(upId);
+    source = step(up.base);
+  }
+  return [...parents, id].join('\u0000') === path.join('\u0000') ? id : null;
+}
+
+const isResource = (node) => { const n = bare(node); return n?.type === 'ExternalConstantTerm' && nameOf(n) === 'resource'; };

@@ -3,8 +3,9 @@
 import { describe, it, expect } from 'vitest';
 import { parseOdm, toFHIR, fromFHIR, validateOdm } from '../js/fhir/converters/odm/index.js';
 import { compareValue } from '../js/eval.js';
-import { parseExpr, toFhirPath } from '../js/fhir/converters/xlsform/expr.js';
-import { quotedId } from '../js/fhir/converters/xlsform/types.js';
+import { parseExpr } from '../js/fhir/converters/formula/parse-xpath.js';
+import { toFhirPath } from '../js/fhir/converters/formula/to-fhirpath.js';
+import { quotedId } from '../js/fhir/converters/formula/text.js';
 import { loadFhirpath } from './helpers/fhirpath-node.js';
 
 const fp = loadFhirpath();

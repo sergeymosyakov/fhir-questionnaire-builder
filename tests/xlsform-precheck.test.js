@@ -7,7 +7,9 @@ import { writeWorkbook, readWorkbook, rowsToObjects } from '../js/fhir/converter
 import { parseXlsform } from '../js/fhir/converters/xlsform/parse.js';
 import { toFHIR } from '../js/fhir/converters/xlsform/to-fhir.js';
 import { toSheets } from '../js/fhir/converters/xlsform/from-fhir.js';
-import { parseExpr, toEnableWhen, toFhirPath } from '../js/fhir/converters/xlsform/expr.js';
+import { parseExpr } from '../js/fhir/converters/formula/parse-xpath.js';
+import { toEnableWhen } from '../js/fhir/converters/xlsform/expr.js';
+import { toFhirPath } from '../js/fhir/converters/formula/to-fhirpath.js';
 import { readFileSync } from 'node:fs';
 import { fromFHIR } from '../js/fhir/converters/xlsform/from-fhir.js';
 import { XLSFormCompatValidator } from '../js/fhir/validators/xlsform-compat.js';

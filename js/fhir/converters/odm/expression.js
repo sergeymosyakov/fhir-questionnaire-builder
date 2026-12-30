@@ -1,5 +1,6 @@
-// ODM FormalExpression (an XPath subset naming items by OID) → FHIRPath, through the XLSForm translator; null when it cannot be told.
-import { parseExpr, toFhirPath, isBoolean, resultType } from '../xlsform/expr.js';
+// ODM FormalExpression (an XPath subset naming items by OID) → FHIRPath, through the shared expression tree; null when it cannot be told.
+import { parseExpr } from '../formula/parse-xpath.js';
+import { toFhirPath, isBoolean, resultType } from '../formula/to-fhirpath.js';
 
 const SCAN = /('(?:[^']|'')*'|"(?:[^"]|"")*"|\$\{[^}]*\})|([A-Za-z_][\w.-]*)(\s*\()?/g;
 const XPATH = /^(xpath(\s*\d+(\.\d+)?)?)?$/i; // no Context is read as XPath; Python, SAS and the like are kept as text

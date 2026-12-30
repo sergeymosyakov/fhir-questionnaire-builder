@@ -1,9 +1,9 @@
 // ── CQL of a library inside the form ⇄ XLSForm formulas: the compiled ELM is translated, patient fields are asked ──
 import { FHIR } from '../../urls/fhir.js';
 import { resolveContainedLibrary, extractElmJson } from '../../sdc-cql-eval.js';
-import { ref, str, num, bin, call, EMPTY, no } from './formula-ast.js';
-import { printExpr } from './formula.js';
-import { isTrue, guarded, yesNoValue } from './truth.js';
+import { ref, str, num, bin, call, EMPTY, no } from '../formula/ast.js';
+import { printExpr } from '../formula/print-xpath.js';
+import { isTrue, guarded, yesNoValue } from '../formula/truth.js';
 
 export const CQL = 'text/cql-identifier';
 export const PATIENT = 'patient'; // the mark of a row that asks for a field of the patient

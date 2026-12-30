@@ -1,7 +1,7 @@
 // A translated `relevant` must show the question exactly when the FHIRPath condition does.
 import { describe, it, expect } from 'vitest';
 import { relevantFromFhirPath } from '../js/fhir/converters/xlsform/relevant.js';
-import { parseExpr } from '../js/fhir/converters/xlsform/expr.js';
+import { parseExpr } from '../js/fhir/converters/formula/parse-xpath.js';
 import { toSheets } from '../js/fhir/converters/xlsform/from-fhir.js';
 import { FHIR } from '../js/fhir/urls/fhir.js';
 import { loadFhirpath } from './helpers/fhirpath-node.js';

@@ -3,8 +3,9 @@ import { describe, it, expect } from 'vitest';
 import { loadFhirpath } from './helpers/fhirpath-node.js';
 import { fhirModel } from '../js/core/fhirpath.js';
 import { toSheets } from '../js/fhir/converters/xlsform/from-fhir.js';
-import { toFhirPath, parseExpr } from '../js/fhir/converters/xlsform/expr.js';
-import { TO_UPPER, TO_LOWER, caseChange } from '../js/fhir/converters/xlsform/case-map.js';
+import { toFhirPath } from '../js/fhir/converters/formula/to-fhirpath.js';
+import { parseExpr } from '../js/fhir/converters/formula/parse-xpath.js';
+import { TO_UPPER, TO_LOWER, caseChange } from '../js/fhir/converters/formula/case-map.js';
 
 const fp = loadFhirpath();
 const MODEL = fhirModel();

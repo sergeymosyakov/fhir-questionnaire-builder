@@ -1,5 +1,5 @@
 // ── FHIRPath date ± a quantity of time: XPath counts dates in days only, so months and years are spelled out ──
-import { str, num, bin, call, EMPTY, bare, kids, blankGuard } from './formula-ast.js';
+import { str, num, bin, call, EMPTY, bare, kids, blankGuard } from './ast.js';
 import { total } from './truth.js';
 
 const MONTHS = /^(\d+)\s*'?(year|month)s?'?$/;

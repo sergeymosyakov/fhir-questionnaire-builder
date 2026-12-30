@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { parseExpr, toEnableWhen, toFhirPath } from '../js/fhir/converters/xlsform/expr.js';
+import { parseExpr } from '../js/fhir/converters/formula/parse-xpath.js';
+import { toEnableWhen } from '../js/fhir/converters/xlsform/expr.js';
+import { toFhirPath } from '../js/fhir/converters/formula/to-fhirpath.js';
 
 const types = { age: { type: 'integer' }, sex: { type: 'choice' }, name: { type: 'string' }, flag: { type: 'boolean' }, sym: { type: 'choice', repeats: true }, dob: { type: 'date' }, w: { type: 'decimal' } };
 const ctx = { typeOf: (n) => types[n], self: 'age' };

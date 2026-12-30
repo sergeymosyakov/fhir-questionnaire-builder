@@ -1,4 +1,4 @@
-// ── Small helpers over fhirpath.js parse trees and the expression object of expr.js ──
+// ── Small helpers over fhirpath.js parse trees and the nodes of the expression tree ──
 export const ref = (name) => ({ k: 'ref', name });
 export const str = (v) => ({ k: 'str', v });
 export const num = (v) => (String(v).startsWith('-') ? { k: 'neg', e: { k: 'num', v: String(v).slice(1) } } : { k: 'num', v: String(v) });
