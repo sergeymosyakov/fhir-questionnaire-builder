@@ -6,6 +6,7 @@ Notable new features and fixes, newest first. Small changes are not listed.
 
 - **Starting values, hidden and read-only questions are kept in ODM**. A hidden question without a value is not asked in other clinical systems, and a value nobody can change is filled in there. A starting value people can change comes back when the file is loaded here.
 - **Several answers, "Other", repeated questions and quantities work in ODM**: other clinical systems see yes/no items, a text field for "Other", a repeating group and a number with its units, and conditions and calculations read them. Loaded here again, each is one question, with what was edited elsewhere. Code systems of answer options and references are kept too.
+- A calculation with the logarithm of zero or of a negative number gives no answer, instead of `-Infinity` or `NaN`.
 
 ## 30 December 2026
 
