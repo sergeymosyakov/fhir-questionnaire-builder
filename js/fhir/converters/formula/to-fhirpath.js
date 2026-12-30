@@ -175,6 +175,7 @@ export function toFhirPath(ast, ctx) {
     if (modern && eq && (isEmptyText(n.l) || isEmptyText(n.r))) {
       const name = selfName(isEmptyText(n.l) ? n.r : n.l);
       const test = n.op === '=' ? 'empty()' : 'exists()';
+      if (name && ctx.typeOf(name)?.test) { const x = go({ k: 'ref', name }); return x && (n.op === '=' ? `iif(${x}, false, true)` : x); } // yes or nothing
       if (name && (ctx.typeOf(name)?.variable || ctx.typeOf(name)?.path)) { const x = go({ k: 'ref', name }); return x && `(${x}).${test}`; }
       if (name && ctx.typeOf(name)) return inRepeat(name) ? null : `${answerPath(name)}.${test}`;
       const other = isEmptyText(n.l) ? n.r : n.l;

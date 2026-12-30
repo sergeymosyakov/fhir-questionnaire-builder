@@ -9,13 +9,13 @@ import { quotedId } from '../formula/text.js';
 
 const quote = (s) => `'${quotedId(s)}'`;
 // an answer of its own type, compared as one; a number typed as a whole one is still a decimal
-const VALUE = { integer: 'first().valueInteger', decimal: 'first().select(valueDecimal | valueInteger)', date: 'first().valueDate.toDate()', dateTime: 'first().valueDateTime.toDateTime()', time: 'first().valueTime.toTime()', boolean: 'first().valueBoolean', string: 'first().valueString', text: 'first().valueString', url: 'first().select(valueUri | valueString)', choice: 'first().valueCoding.code' };
+const VALUE = { integer: 'first().valueInteger', decimal: 'first().select(valueDecimal | valueInteger)', date: 'first().valueDate.toDate()', dateTime: 'first().valueDateTime.toDateTime()', time: 'first().valueTime.toTime()', boolean: 'first().valueBoolean', string: 'first().valueString', text: 'first().valueString', url: 'first().select(valueUri | valueString)', quantity: 'first().valueQuantity.value', choice: 'first().valueCoding.code' };
 const OPS = { LT: '<', LE: '<=', GT: '>', GE: '>=', EQ: '=', NE: '!=' };
 
 /** FHIRPath literal of a check value for an answer of `type`, or null when the text is not a value of that type. */
 function literal(type, v) {
   const t = String(v).trim();
-  if (type === 'integer' || type === 'decimal') return /^-?(\d+(\.\d*)?|\.\d+)$/.test(t) ? String(Number(t)) : null;
+  if (type === 'integer' || type === 'decimal' || type === 'quantity') return /^-?(\d+(\.\d*)?|\.\d+)$/.test(t) ? String(Number(t)) : null;
   if (type === 'date') return /^\d{4}-\d{2}-\d{2}$/.test(t) ? `@${t}` : null;
   if (type === 'dateTime') return /^\d{4}-\d{2}-\d{2}T[\d:.]+(Z|[+-]\d{2}:\d{2})$/.test(t) ? `@${t}` : null;
   if (type === 'time') return /^\d{2}:\d{2}(:\d{2})?$/.test(t) ? `@T${t.length === 5 ? `${t}:00` : t}` : null;

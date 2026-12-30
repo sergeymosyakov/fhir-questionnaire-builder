@@ -566,12 +566,119 @@
           "valueString": "{\"oid\":\"IG.AE\",\"name\":\"AE\",\"hasDescription\":true,\"refMandatory\":false,\"attrs\":{\"Domain\":\"AE\"}}"
         }
       ]
+    },
+    {
+      "linkId": "IG.HI",
+      "text": "Health at enrolment",
+      "type": "group",
+      "item": [
+        {
+          "linkId": "I.HEIGHT",
+          "text": "Height",
+          "type": "quantity",
+          "extension": [
+            {
+              "url": "http://fhir-qb.app/odm/item",
+              "valueString": "{\"oid\":\"I.HEIGHT\",\"name\":\"HEIGHT\",\"dataType\":\"float\",\"attrs\":{},\"aliases\":[],\"units\":[\"MU.cm\",\"MU._in_i_\"],\"unitsRead\":true,\"hasQuestion\":true}"
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unitOption",
+              "valueCoding": {
+                "system": "http://unitsofmeasure.org",
+                "code": "cm",
+                "display": "cm"
+              }
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-unitOption",
+              "valueCoding": {
+                "system": "http://unitsofmeasure.org",
+                "code": "[in_i]",
+                "display": "in"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "I.SYMPT",
+          "text": "Symptoms in the last week",
+          "type": "open-choice",
+          "repeats": true,
+          "answerOption": [
+            {
+              "valueCoding": {
+                "system": "http://snomed.info/sct",
+                "code": "49727002",
+                "display": "Cough"
+              }
+            },
+            {
+              "valueCoding": {
+                "system": "http://snomed.info/sct",
+                "code": "386661006",
+                "display": "Fever"
+              }
+            }
+          ],
+          "extension": [
+            {
+              "url": "http://fhir-qb.app/odm/item",
+              "valueString": "{\"oid\":\"I.SYMPT\",\"name\":\"SYMPT\",\"dataType\":\"text\",\"attrs\":{},\"aliases\":[],\"units\":[],\"options\":{\"49727002\":\"I.SYMPT.49727002\",\"386661006\":\"I.SYMPT.386661006\",\"other\":\"I.SYMPT.other\"},\"other\":\"I.SYMPT.otherText\",\"hasQuestion\":true}"
+            },
+            {
+              "url": "http://fhir-qb.app/odm/codelist",
+              "valueString": "{\"oid\":\"CL.SYMPT\",\"name\":\"Symptoms in the last week\",\"dataType\":\"text\",\"enumerated\":[],\"attrs\":{}}"
+            }
+          ]
+        },
+        {
+          "linkId": "I.NSYMPT",
+          "text": "Number of symptoms",
+          "type": "integer",
+          "extension": [
+            {
+              "url": "http://fhir-qb.app/odm/item",
+              "valueString": "{\"oid\":\"I.NSYMPT\",\"name\":\"NSYMPT\",\"dataType\":\"integer\",\"attrs\":{},\"aliases\":[],\"units\":[],\"hasQuestion\":true}"
+            },
+            {
+              "url": "http://fhir-qb.app/odm/method",
+              "valueString": "{\"def\":{\"oid\":\"M.NSYMPT\",\"name\":\"NSYMPT calculation\",\"type\":\"Computation\",\"description\":[{\"lang\":\"en\",\"text\":\"The calculation of \\\"NSYMPT\\\".\"}],\"formal\":[{\"context\":\"XPath\",\"text\":\"if(I.SYMPT.49727002 = 'true', 1, 0) + if(I.SYMPT.386661006 = 'true', 1, 0) + if(I.SYMPT.other = 'true', 1, 0)\"},{\"context\":\"FHIRPath\",\"text\":\"/* as the XPath e1af38e461bea */ %resource.repeat(item).where(linkId='I.SYMPT').answer.count()\"}]},\"fp\":\"%resource.repeat(item).where(linkId='I.SYMPT').answer.count()\"}"
+            },
+            {
+              "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression",
+              "valueExpression": {
+                "language": "text/fhirpath",
+                "expression": "%resource.repeat(item).where(linkId='I.SYMPT').answer.count()"
+              }
+            }
+          ],
+          "readOnly": true
+        },
+        {
+          "linkId": "I.MED",
+          "text": "Medicine taken",
+          "type": "string",
+          "repeats": true,
+          "extension": [
+            {
+              "url": "http://fhir-qb.app/odm/item",
+              "valueString": "{\"oid\":\"I.MED\",\"name\":\"MED\",\"dataType\":\"text\",\"attrs\":{},\"aliases\":[],\"units\":[],\"entries\":\"IG.MED\",\"hasQuestion\":true}"
+            }
+          ]
+        }
+      ],
+      "extension": [
+        {
+          "url": "http://fhir-qb.app/odm/itemgroup",
+          "valueString": "{\"oid\":\"IG.HI\",\"name\":\"HI\",\"hasDescription\":true,\"refMandatory\":false,\"attrs\":{}}"
+        }
+      ]
     }
   ],
   "extension": [
     {
       "url": "http://fhir-qb.app/odm/study",
-      "valueString": "{\"fileOid\":\"ODM.DEMO.1\",\"odmVersion\":\"1.3.2\",\"study\":{\"oid\":\"S.DEMO\",\"name\":\"Demographics and adverse events\",\"description\":\"A small clinical-data-capture form: demographics, then a repeating adverse-event log.\",\"protocolName\":\"DEMO-001\"},\"mdv\":{\"oid\":\"MDV.1\",\"name\":\"Version 1\",\"description\":\"\"},\"events\":[{\"oid\":\"SE.SCREEN\",\"name\":\"Screening\",\"repeating\":\"No\",\"type\":\"Scheduled\",\"formRefs\":[{\"oid\":\"F.DM\",\"order\":1,\"mandatory\":\"Yes\"}]}],\"defaultLanguage\":\"en\",\"units\":[],\"namespaces\":{},\"title\":\"Demographics and adverse events (ODM)\",\"description\":\"A small clinical-data-capture form: demographics, then a repeating adverse-event log.\"}"
+      "valueString": "{\"fileOid\":\"ODM.DEMO.1\",\"odmVersion\":\"1.3.2\",\"study\":{\"oid\":\"S.DEMO\",\"name\":\"Demographics and adverse events\",\"description\":\"A small clinical-data-capture form: demographics, then a repeating adverse-event log.\",\"protocolName\":\"DEMO-001\"},\"mdv\":{\"oid\":\"MDV.1\",\"name\":\"Version 1\",\"description\":\"\"},\"events\":[{\"oid\":\"SE.SCREEN\",\"name\":\"Screening\",\"repeating\":\"No\",\"type\":\"Scheduled\",\"formRefs\":[{\"oid\":\"F.DM\",\"order\":1,\"mandatory\":\"Yes\"}]}],\"defaultLanguage\":\"en\",\"units\":[{\"oid\":\"MU.cm\",\"name\":\"cm\",\"symbol\":[{\"lang\":\"en\",\"text\":\"cm\"}],\"aliases\":[{\"context\":\"http://unitsofmeasure.org\",\"name\":\"cm\"}]},{\"oid\":\"MU._in_i_\",\"name\":\"in\",\"symbol\":[{\"lang\":\"en\",\"text\":\"in\"}],\"aliases\":[{\"context\":\"http://unitsofmeasure.org\",\"name\":\"[in_i]\"}]}],\"namespaces\":{},\"title\":\"Demographics and adverse events (ODM)\",\"description\":\"A small clinical-data-capture form: demographics, then a repeating adverse-event log.\"}"
     },
     {
       "url": "http://fhir-qb.app/odm/form",

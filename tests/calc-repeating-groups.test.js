@@ -108,3 +108,11 @@ describe('calculated values inside repeating groups', () => {
     expect(values.rate10).toEqual('20'); // outside calculations still run
   });
 });
+
+describe('a calculation that gives no number', () => {
+  it.each(['(0).ln()', '(0).log(10)', '(0 - 1).ln()'])('%s is an empty answer', (expression) => {
+    const values = {};
+    evalCalcNodes([num('x', { _calculatedExpr: expression })], { resourceType: 'QuestionnaireResponse' }, fp, values);
+    expect(values.x).toBe('');
+  });
+});

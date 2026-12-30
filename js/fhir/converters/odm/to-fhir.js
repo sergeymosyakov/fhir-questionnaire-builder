@@ -10,6 +10,10 @@ import { APP_URL } from '../../urls/app.js';
 import { definitionsOf, variablesRead } from './xpath.js';
 import { helpItem } from '../help-item.js';
 import { isCodeAlias } from './codes.js';
+import { ALIAS, aliasIn, entriesName, isAnswerAlias, isMeasured, OTHER, shapeOf, systemOf, unitCoding } from './answers.js';
+import { foldAnswers } from './fold.js';
+import { answerPath } from '../formula/to-fhirpath.js';
+import { quotedId } from '../formula/text.js';
 import { applyProperties } from '../metadata-properties.js';
 import { HIDDEN_URLS, unhidden } from './hidden.js';
 import { applySettings, isSameFormula, isSetting, isHiddenAlias, putConstant, settingName, startExpressionIn, startFromFormula } from './settings.js';
@@ -24,23 +28,31 @@ const LONG_TEXT = 255; // a `text` longer than this is a multi-line box
 export const VARIABLE_ALIAS = 'fhir.variable';
 const variableOf = (d) => { const name = d?.aliases.find((a) => a.context === VARIABLE_ALIAS)?.name; return /^[A-Za-z_]\w*$/.test(name ?? '') ? name : null; };
 
+// aliases of options that say more than their code system: kept to be written back
+const aliasesKept = (list) => { const all = list.items.map((x) => [x.coded, x.aliases.filter((a) => a.context !== systemOf(x) || a.name !== x.coded)]).filter(([, a]) => a.length); return all.length ? { aliases: Object.fromEntries(all) } : {}; };
+
 /** What the formulas of a condition or calculation know about each question: its type and the repeats around it. */
 export function typesOf(items) {
   const typeAt = new Map(); const chainAt = new Map();
   const walk = (list, chain) => {
     for (const it of list || []) {
-      chainAt.set(it.linkId, chain);
+      const own = shapeOf(it, chain.length > 0) === 'entries' ? [...chain, entriesName(it.linkId)] : chain; // each of its answers is an entry in the file
+      chainAt.set(it.linkId, own);
       if (it.type === 'group') { typeAt.set(it.linkId, { type: 'group', inRepeat: chain.length > 0, chain }); walk(it.item, it.repeats ? [...chain, it.linkId] : chain); }
-      else typeAt.set(it.linkId, { type: it.type, uri: it.type === 'url', repeats: !!it.repeats, inRepeat: chain.length > 0, chain });
+      else {
+        typeAt.set(it.linkId, { type: it.type === 'open-choice' ? 'choice' : it.type, uri: it.type === 'url', repeats: !!it.repeats && own === chain, inRepeat: own.length > 0, chain: own,
+          ...(it.type === 'quantity' ? { type: 'decimal', quantity: true } : {}), ...(it.type === 'reference' ? { type: 'string', reference: true, path: `${answerPath(it.linkId)}.first().valueReference.reference` } : {}) });
+      }
     }
   };
   walk(items, []);
   return { typeAt, chainAt };
 }
 
-export function toFHIR(odm, opts = {}) {
+export function toFHIR(model, opts = {}) {
   const issues = opts.issues || [];
   const note = (severity, nodeId, message) => issues.push({ severity, nodeId: nodeId || '', message });
+  const { odm, parts, used: folded } = foldAnswers(model, note);
 
   // the language of the form: the first one named; a text with no language counts as that language
   const all = [...odm.items.values()].flatMap((i) => i.question).concat([...odm.itemGroups.values()].flatMap((g) => g.description), odm.forms.flatMap((f) => f.description), [...odm.codeLists.values()].flatMap((c) => c.items.flatMap((x) => x.decode)));
@@ -68,6 +80,7 @@ export function toFHIR(odm, opts = {}) {
   const checked = []; // questions with range checks, the same
   const set = []; // questions and groups with settings kept as aliases
   const shared = (oid, what) => { if (usedIds.has(oid)) note('info', oid, `The ${what} "${oid}" is used more than once: each use becomes a copy of its own.`); };
+  const partTypes = opts.partTypes ?? new Map(); // the same for the items that hold parts of an answer
   const asked = opts.asked ?? new Map(); // item OID → the variable it asks for: no question here
   const buildItem = (ref) => {
     const d = odm.items.get(ref.oid);
@@ -87,10 +100,17 @@ export function toFHIR(odm, opts = {}) {
     if (!isKnownType(dt) && !isPartialType(dt)) type = 'string';
     const length = Number(d.length);
     if (type === 'string' && dt === 'text' && Number.isFinite(length) && length > LONG_TEXT) type = 'text';
+    const unitsHere = isMeasured(type) ? d.units.map((u) => odm.units.find((x) => x.oid === u)).filter(Boolean) : [];
+    const said = aliasIn(d.aliases, ALIAS.type);
+    if (isMeasured(type) && (said === 'quantity' || unitsHere.length > 1)) type = 'quantity';
+    if ((type === 'string' || type === 'text') && (said === 'reference' || said === 'attachment')) type = said;
     const item = { linkId, text: pick(d.question) || d.name, type };
     const codes = d.aliases.filter(isCodeAlias).map((a) => ({ system: a.context, code: a.name }));
-    const extension = [odmExt('item', { oid: d.oid, name: d.name, dataType: d.dataType, length: d.length, significantDigits: d.significantDigits, attrs: d.attrs, aliases: d.aliases.filter((a) => !isSetting(a)), units: d.units, hasQuestion: d.question.length > 0, ...(codes.length ? { codesFromAliases: true } : {}) })];
+    const extension = [odmExt('item', { oid: d.oid, name: d.name, dataType: d.dataType, length: d.length, significantDigits: d.significantDigits, attrs: d.attrs, aliases: d.aliases.filter((a) => !isSetting(a) && !isAnswerAlias(a)), units: d.units, ...(unitsHere.length ? { unitsRead: true } : {}), ...(d.optionOids ? { options: d.optionOids } : {}), ...(d.open ? { other: d.open.oid } : {}), ...(d.partNames ? { partNames: d.partNames } : {}), ...(d.entries ? { entries: d.entries } : {}), ...(d.entriesName ? { entriesName: d.entriesName } : {}), hasQuestion: d.question.length > 0, ...(codes.length ? { codesFromAliases: true } : {}) })];
     if (codes.length) item.code = codes;
+    for (const u of unitsHere) extension.push({ url: type === 'quantity' ? FHIR.unitOption : FHIR.unit, valueCoding: unitCoding(u, pick) });
+    if (type === 'reference') for (const target of (aliasIn(d.aliases, ALIAS.targets) ?? '').split(/\s+/).filter((t) => /^[A-Z][A-Za-z]*$/.test(t))) extension.push({ url: FHIR.referenceResource, valueCode: target });
+    if (d.repeats || aliasIn(d.aliases, ALIAS.repeats) === 'true') item.repeats = true;
     Object.assign(item, withText(d.question));
     if (ref.mandatory) item.required = true;
     if (list && !list.external) {
@@ -101,9 +121,10 @@ export function toFHIR(odm, opts = {}) {
         const score = String(x.rank ?? '').trim();
         if (score && !Number.isFinite(Number(score))) note('info', linkId, `The Rank "${score}" of "${x.coded}" is not a number, so the option has no score.`);
         const rank = score && Number.isFinite(Number(score)) ? { extension: [{ url: FHIR.ordinalValue, valueDecimal: Number(score) }] } : {}; // its score
-        return { valueCoding: { ...rank, code: x.coded, display }, ...(tr.length ? { _valueCoding: { _display: { extension: tr } } } : {}) };
+        const system = systemOf(x);
+        return { valueCoding: { ...rank, ...(system ? { system } : {}), code: x.coded, display }, ...(tr.length ? { _valueCoding: { _display: { extension: tr } } } : {}) };
       });
-      extension.push(odmExt('codelist', { oid: list.oid, name: list.name, dataType: list.dataType, enumerated: list.items.filter((x) => x.enumerated).map((x) => x.coded), attrs: list.attrs }));
+      extension.push(odmExt('codelist', { oid: list.oid, name: list.name, dataType: list.dataType, enumerated: list.items.filter((x) => x.enumerated).map((x) => x.coded), ...aliasesKept(list), attrs: list.attrs }));
     }
     else if (list?.external && /^https?:\/\//i.test(list.external.href || '')) { // an external list with a web address is a value set
       item.type = 'choice';
@@ -111,9 +132,16 @@ export function toFHIR(odm, opts = {}) {
       extension.push(odmExt('codelist', { oid: list.oid, name: list.name, dataType: list.dataType, external: list.external, attrs: list.attrs }));
       note('info', linkId, `The external code list of "${linkId}" is used as the value set ${list.external.href}.`);
     }
+    if (d.open && item.type === 'choice') {
+      item.type = 'open-choice';
+      const label = pick(d.open.label);
+      const more = withText(d.open.label)._text;
+      if ((label && label !== OTHER) || more) extension.push({ url: FHIR.openLabel, valueString: label, ...(more ? { _valueString: more } : {}) });
+    }
+    for (const [key, url] of [['min', FHIR.minOccurs], ['max', FHIR.maxOccurs]]) if (d.limits?.[key] !== undefined) extension.push({ url, valueInteger: d.limits[key] });
     if ((item.type === 'string' || item.type === 'text') && Number.isFinite(length) && length > 0) item.maxLength = length;
     if (list?.external && !item.answerValueSet) extension.push(odmExt('codelist', { oid: list.oid, name: list.name, dataType: list.dataType, external: list.external, attrs: list.attrs }));
-    if (item.type === 'decimal' && d.significantDigits !== undefined && Number.isFinite(Number(d.significantDigits))) extension.push({ url: FHIR.maxDecimalPlaces, valueInteger: Number(d.significantDigits) });
+    if ((item.type === 'decimal' || item.type === 'quantity') && d.significantDigits !== undefined && Number.isFinite(Number(d.significantDigits))) extension.push({ url: FHIR.maxDecimalPlaces, valueInteger: Number(d.significantDigits) });
     item.extension = extension;
     if (d.aliases.some(isSetting)) set.push({ item, aliases: d.aliases });
     if (d.rangeChecks.length) checked.push({ item, oid: d.oid, rangeChecks: d.rangeChecks, numericCode: !!list && ['integer', 'float', 'double'].includes(list.dataType.toLowerCase()) });
@@ -166,9 +194,18 @@ export function toFHIR(odm, opts = {}) {
 
   // calculations and collection conditions: FHIRPath where the formula can be told, else kept to write back
   const { typeAt, chainAt } = typesOf(q.item);
-  const used = new Set();
+  const used = new Set(folded);
   const needed = new Set();
-  const known = (item) => ({ linkIdOf: (oid) => firstLink.get(oid) ?? (asked.has(oid) ? oid : undefined), typeOf: (n) => typeAt.get(n) ?? asked.get(n), repeatChain: chainAt.get(item.linkId) ?? [], self: item.linkId });
+  // an item that holds a part of an answer, as what it says of the question
+  for (const [oid, { of, code, free }] of parts) {
+    const main = firstLink.get(of);
+    const { inRepeat, chain } = typeAt.get(main) ?? {};
+    const answers = main !== undefined && answerPath(main);
+    if (!answers) continue;
+    partTypes.set(oid, { repeats: false, inRepeat, chain, ...(code === undefined ? { type: 'string', path: `${answers}.valueString.first()` }
+      : { type: 'boolean', test: true, path: free ? `${answers}.valueString.exists()` : `('${quotedId(code)}' in ${answers}.valueCoding.code)` }) });
+  }
+  const known = (item) => ({ linkIdOf: (oid) => firstLink.get(oid) ?? (asked.has(oid) || partTypes.has(oid) ? oid : undefined), typeOf: (n) => typeAt.get(n) ?? asked.get(n) ?? partTypes.get(n), repeatChain: chainAt.get(item.linkId) ?? [], self: item.linkId });
   // a formula that is only kept still needs the question it reads when it is written back
   const keepInputs = (formal) => { for (const [oid, v] of asked) if (formal.some((f) => bindOids(f.text, (x) => (x === oid ? '\u0000' : undefined)).includes('\u0000'))) needed.add(v.variable); };
   for (const one of checked) {

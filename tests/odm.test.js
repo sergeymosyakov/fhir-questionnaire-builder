@@ -28,9 +28,9 @@ describe('parseOdm', () => {
     expect(odm.odmVersion).toBe('1.3.2');
     expect(odm.study).toMatchObject({ oid: 'S.DEMO', name: 'Demographics and adverse events', protocolName: 'DEMO-001' });
     expect(odm.forms.map((f) => f.oid)).toEqual(['F.DM']);
-    expect(odm.forms[0].itemGroupRefs.map((r) => r.oid)).toEqual(['IG.DM', 'IG.AE']);
+    expect(odm.forms[0].itemGroupRefs.map((r) => r.oid)).toEqual(['IG.DM', 'IG.AE', 'IG.HI', 'IG.MED']);
     expect(odm.itemGroups.get('IG.AE')).toMatchObject({ repeating: true, attrs: { Domain: 'AE' } });
-    expect([...odm.items.keys()]).toHaveLength(13);
+    expect([...odm.items.keys()]).toHaveLength(21);
     expect(odm.items.get('I.AGE').rangeChecks).toHaveLength(2);
     expect(odm.items.get('I.AGE').rangeChecks[0]).toMatchObject({ comparator: 'GE', softHard: 'Hard', values: ['18'] });
     expect(odm.codeLists.get('CL.SEX').items.map((x) => x.coded)).toEqual(['F', 'M', 'U']);
@@ -61,7 +61,7 @@ describe('validateOdm', () => {
 describe('toFHIR', () => {
   const { q, issues } = conv();
   it('makes the groups of the form, in order, with the repeating one repeating', () => {
-    expect(q.item.map((i) => [i.linkId, i.type, !!i.repeats])).toEqual([['IG.DM', 'group', false], ['IG.AE', 'group', true]]);
+    expect(q.item.map((i) => [i.linkId, i.type, !!i.repeats])).toEqual([['IG.DM', 'group', false], ['IG.AE', 'group', true], ['IG.HI', 'group', false]]);
     expect(find(q.item, 'IG.DM').item.map((i) => i.linkId)).toEqual(['I.SUBJID', 'I.AGE', 'I.SEX', 'I.BRTHDTC', 'I.WEIGHT', 'I.CONSENT', 'I.AGEMONTHS', 'I.COUNTRY', 'I.PROTVER']);
   });
   it('maps the data types, mandatory and lengths', () => {
@@ -255,7 +255,8 @@ describe('toOdm: a questionnaire that did not come from ODM', () => {
   it('maps the types and writes the options of an open choice', () => {
     const t = (id) => s.items.find((i) => i[0] === `I.${id}`);
     expect([t('name'), t('age'), t('when'), t('pick'), t('x')].map((i) => i[2])).toEqual(['text', 'integer', 'datetime', 'text', 'boolean']);
-    expect(s.lists[0][3].map((x) => x[0])).toEqual(['1']);
+    expect(s.lists[0][3].map((x) => x[0])).toEqual(['1', 'other']);
+    expect(t('pick.other')[2]).toBe('text');
   });
   it('says what it could not write', () => {
     const msg = issues.map((i) => `${i.nodeId}: ${i.message}`).join('\n');
@@ -263,7 +264,7 @@ describe('toOdm: a questionnaire that did not come from ODM', () => {
     expect(msg).not.toMatch(/age.*show-when condition/); // a show-when of the builder is written as a collection condition
     expect(xml).toContain('CollectionExceptionConditionOID="CD.age"');
     expect(msg).toMatch(/b.*nested in "a".*group of its own/);
-    expect(msg).toMatch(/pick.*free answer/);
+    expect(msg).not.toMatch(/pick/);
     expect(msg).toMatch(/photo.*exported as text/);
   });
   it('escapes what XML must have escaped', () => {
@@ -449,9 +450,9 @@ describe('review fixes: valid output, safe expressions, identifiers kept', () =>
     const odm = parseOdm(wrapOdm('<FormDef OID="F" Name="F"><ItemGroupRef ItemGroupOID="G" OrderNumber="1"/></FormDef><ItemGroupDef OID="G" Name="G"><ItemRef ItemOID="B" OrderNumber=""/><ItemRef ItemOID="A" OrderNumber="1"/></ItemGroupDef>'));
     expect(odm.itemGroups.get('G').itemRefs.map((r) => r.oid)).toEqual(['A', 'B']);
   });
-  it('says that a group condition, several answers and a dropped event are not exported', () => {
+  it('says that a group condition and several answers in a repeating group are not exported', () => {
     const issues = [];
-    back({ resourceType: 'Questionnaire', status: 'draft', item: [{ linkId: 'g', type: 'group', text: 'G', enableWhen: [{ question: 'x', operator: 'exists', answerBoolean: true }], item: [{ linkId: 'm', type: 'choice', repeats: true, text: 'M', answerOption: [{ valueCoding: { code: 'a' } }] }] }] }, issues);
+    back({ resourceType: 'Questionnaire', status: 'draft', item: [{ linkId: 'g', type: 'group', text: 'G', repeats: true, enableWhen: [{ question: 'x', operator: 'exists', answerBoolean: true }], item: [{ linkId: 'm', type: 'string', repeats: true, text: 'M' }] }] }, issues);
     const msg = issues.map((i) => i.message).join('\n');
     expect(msg).toMatch(/group "g" the show-when condition/);
     expect(msg).toMatch(/several answers/);
@@ -473,7 +474,7 @@ describe('toOdm: a required group', () => {
   });
   it('an imported group keeps its flag, and follows the builder after a change', () => {
     const q = conv().q;
-    expect(flags(q)).toEqual(['Yes', 'No']);
+    expect(flags(q)).toEqual(['Yes', 'No', 'No', 'No']);
     expect(find(q.item, 'IG.AE').required).toBeUndefined();
     const g = find(q.item, 'IG.DM');
     expect(g.required).toBe(true);

@@ -200,8 +200,8 @@ describe('a formula that has to come back', () => {
     expect(formulaOf(q, FHIR.enableWhenExpression)).toBe(`${n('I.a')} > 5`);
   });
   it('rules stay when the expression beside them cannot be read back', () => {
-    const w = { linkId: 'w', type: 'quantity', text: 'W' };
-    const q = form({ ...shownIf(`${A('w')}.valueQuantity.value > 1 and ${D} > today() - 1 year`), enableWhen: [{ question: 'a', operator: '>', answerInteger: 5 }] }, [], [...QUESTIONS, w]);
+    const w = { linkId: 'w', type: 'choice', text: 'W', answerOption: [{ valueString: 'u' }] };
+    const q = form({ ...shownIf(`${A('w')}.valueString = 'u' and ${D} > today() - 1 year`), enableWhen: [{ question: 'a', operator: '>', answerInteger: 5 }] }, [], [...QUESTIONS, w]);
     const [formula, said] = back(q, FHIR.enableWhenExpression);
     expect(results(formula, 'I.').slice(0, 4).map((v) => v[0] === true)).toEqual([false, true, true, false]);
     expect(said).toContain('the show-when expression is written, but this builder cannot read it back from the ODM text: without the original questionnaire only the other conditions apply');

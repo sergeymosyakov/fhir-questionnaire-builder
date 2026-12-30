@@ -1,5 +1,6 @@
 // What a CDISC ODM file holds that the converter does not read, as sentences for the import report.
 import { isSetting } from './settings.js';
+import { isAnswerAlias } from './answers.js';
 
 const kids = (el, name) => (el ? [...el.children].filter((c) => c.localName === name) : []);
 const all = (el, name) => (el ? [...el.children].flatMap((c) => [...(c.localName === name ? [c] : []), ...all(c, name)]) : []);
@@ -28,9 +29,7 @@ export function ignoredContent(root, mdv) {
   const refs = all(mdv, 'ItemRef');
   for (const a of ['Role', 'RoleCodeListOID', 'KeySequence', 'ImputationMethodOID']) count(refs.filter((r) => has(r, a)).length, `${a} of a question in a group`);
   count([...all(mdv, 'FormRef'), ...all(mdv, 'StudyEventRef')].filter((r) => has(r, 'CollectionExceptionConditionOID')).length, 'a collection condition of a form or study event reference');
-  const entries = [...all(mdv, 'CodeListItem'), ...all(mdv, 'EnumeratedItem')];
-  count(entries.filter((e) => kids(e, 'Alias').length).length, 'the Alias of code-list entries');
-  const isRead = (tag, a) => tag === 'ItemGroupDef' && isSetting({ context: a.getAttribute('Context') });
+  const isRead = (tag, a) => tag === 'ItemGroupDef' && [isSetting, isAnswerAlias].some((test) => test({ context: a.getAttribute('Context') }));
   count(['FormDef', 'ItemGroupDef', 'CodeList', 'StudyEventDef'].reduce((n, tag) => n + kids(mdv, tag).filter((d) => kids(d, 'Alias').some((a) => !isRead(tag, a))).length, 0), 'the Alias of forms, groups, code lists and study events');
   count(kids(mdv, 'CodeList').filter((d) => kids(d, 'Description').length).length, 'the Description of code lists');
   count(all(mdv, 'ArchiveLayout').length, 'the archive layout of forms (ArchiveLayout)');

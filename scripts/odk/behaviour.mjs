@@ -127,9 +127,9 @@ function builderState(form, answers, variables = {}) {
     qr = buildQR(form.q, enabled, undefined, { itemText: true });
     env = buildVarEnv(list, qr, fp, form.q);
     for (const { item } of calculated) {
-      let result; // NaN: fhirpath.js has no empty logarithm of a negative number
+      let result; // the logarithm of 0 or less is no answer
       try { [result] = fp.evaluate(qr, computed(item).expression, { resource: qr, ...env }, fhirModel()); } catch { result = undefined; }
-      if (result === undefined || Number.isNaN(result)) delete values[item.linkId]; else values[item.linkId] = [result];
+      if (result === undefined || (typeof result === 'number' && !Number.isFinite(result))) delete values[item.linkId]; else values[item.linkId] = [result];
     }
     // as the builder does: a question that is switched off has no answer
     const state = { values: enabled, qr, env };

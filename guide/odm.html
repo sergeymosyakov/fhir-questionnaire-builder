@@ -183,10 +183,19 @@ intervals, binary data) become text questions and are reported.</li>
 <li><strong>Code lists</strong> — a question that refers to a code list becomes a choice question with
 one option per entry; the decoded text is the label, the coded value the code and the
 <code>Rank</code>, when there is one, the score of the option. A
+code system named by an alias of the entry (a web address with the same code) becomes the code system of the option. A
 list kept in an external dictionary that gives a web address (<code>href</code>) becomes a
 choice question that takes its answers from the value set at that address. An
 external list with only a dictionary name and no address has no options here: the
 question is a plain text, reported; the dictionary is written back on export.</li>
+<li><strong>Units</strong> — a number with one measurement unit is a number with that unit; one with several
+units becomes a quantity, where the person picks the unit. An alias of the unit that names a code
+system (UCUM, for example) gives its code; without one the symbol is the code.</li>
+<li><strong>Answers in parts</strong> — when this builder wrote one question as several items (see
+&quot;Answers ODM has no single item for&quot; below), they are one question again. What was edited in another program counts: a label (in the item or in the code
+list), an option added to the code list or taken out of the form, the order, a check. When a part says something the
+one question has no place for (it was copied, moved, given another type, a condition, a description or an
+alias of its own), the parts stay questions of their own and the report says so.</li>
 <li><strong>Versions</strong> — when the study has several versions of its definitions
 (<code>MetaDataVersion</code>), you are asked which one to import. Only that one is imported and
 written back; the others are left out, and the report says so.</li>
@@ -223,8 +232,7 @@ language menu can switch to them.</li>
 <li><strong>What is kept</strong> — study, form, group and item attributes the builder has no field for,
 aliases (such as SDTM names) and the study events are stored with the form so an
 export writes them back.</li>
-<li><strong>What is not converted</strong> — measurement-unit definitions are stored for the export
-but do nothing in the builder, and a <code>MethodDef</code> or <code>ConditionDef</code> no question uses is
+<li><strong>What is not converted</strong> — a <code>MethodDef</code> or <code>ConditionDef</code> no question uses is
 dropped (the report names it). The full list is on
 <a href="xlsform-odm-limits.html">XLSForm &amp; ODM: what is not supported</a>.</li>
 </ul>
@@ -267,8 +275,9 @@ the builder are joined to it. A show-when expression is written as XPath in the 
 way, with its FHIRPath beside it, as calculations are (see below); so are conditions
 that compare a date. Which of two times or date-times is earlier is written in
 FHIRPath only: XPath cannot put them in order. A yes/no answer is compared with the
-text ODM keeps, <code>&#39;true&#39;</code> or <code>&#39;false&#39;</code>. A structured
-condition that compares a quantity, a reference, an incomplete date or time (a year and
+text ODM keeps, <code>&#39;true&#39;</code> or <code>&#39;false&#39;</code>, a quantity by its number: unless the question has exactly one
+unit, &quot;equal to 5 kg&quot; is written in FHIRPath only, because the number alone does not say it. A structured
+condition that compares an incomplete date or time (a year and
 month, a time without seconds), a choice without a code or a text holding both kinds of
 quotes, is
 reported and not written. Several conditions on one question (imported, built as rules,
@@ -287,7 +296,7 @@ several languages, so the FHIRPath you made is written beside the XPath, with a 
 that says which XPath it belongs to: loaded here, you get your own formula back, and
 if the XPath was edited in another program, the edited XPath is used. (The FHIRPath is
 left out when it could not work on the file, because a question it reads has another
-type there, such as a quantity; then the XPath is what you get back. The expression a
+type there; then the XPath is what you get back. The expression a
 question starts with always keeps it.) A formula XPath
 cannot say is written in FHIRPath only (<code>Context=&quot;FHIRPath&quot;</code>), which this builder reads
 back. A question the formula reads that is not exported is reported.</li>
@@ -315,8 +324,24 @@ system would supply) becomes a question in a group called &quot;Variables&quot; 
 form: a person fills it in there. Loaded back here, it is a variable again.</li>
 <li><strong>Value sets</strong> — a choice question that takes its answers from a value set on a
 server (a web address) is written with an external code list pointing there.</li>
-<li><strong>Not exported</strong> — notes (ODM has no static text) and attachment, reference and
-quantity answers (written as text) are reported.</li>
+<li><strong>Not exported</strong> — notes (ODM has no static text) are reported, and so are attachments,
+which are written as text.</li>
+<li><strong>Answers ODM has no single item for</strong> — they are written as items any ODM software can
+fill in, with aliases that make them one question again here:<ul>
+<li><em>several answers of a choice</em> — a yes/no item for each option, named &quot;Question: Option&quot;.
+Conditions and calculations read those items. &quot;Required&quot; and the smallest and largest number
+of answers are range checks on the first of them. When the answers are calculated, or nobody can change
+them, each item has its own calculation (is this option chosen?);</li>
+<li><em>a free answer beside the options</em> — an option &quot;Other&quot; in the list and a text item that
+is asked for once &quot;Other&quot; is chosen. Beside options from a value set on a server there is only the text item;</li>
+<li><em>a question that can be answered again and again</em> — a repeating item group with that one
+question. The same goes for several answers from a value set on a server, or from a list with one code twice;</li>
+<li><em>a quantity</em> — a number with its measurement units and their codes. When the question
+lists no units, other software records the number only;</li>
+<li><em>a reference</em> — a text such as <code>Patient/123</code>;</li>
+<li><em>the code system of an option</em> — an alias of the code-list entry.</li>
+</ul>
+</li>
 <li><strong>Names</strong> — the identifiers of the file (OIDs) are the ones it came from; a question
 made in the builder gets an identifier made from its link id.</li>
 </ul>
