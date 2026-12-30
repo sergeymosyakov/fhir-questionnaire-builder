@@ -82,7 +82,7 @@ class ExpressionBuilderModal extends Modal {
       fp: _rc.ctx?.fp,
       initialExpr: text,
       onChange: () => this._refreshPreview(),
-      onEditAsText: (cur) => { this._rawText = cur; this._strategy = 'raw'; this._render(); },
+      onEditAsText: () => this._editAsText(),
     };
   }
 
@@ -160,9 +160,20 @@ class ExpressionBuilderModal extends Modal {
     btn.className = 'eb-text-toggle';
     btn.textContent = label;
     btn.dataset.testid = 'eb-edit-as-text';
-    btn.addEventListener('click', () => { this._rawText = this._currentExpr(); this._strategy = 'raw'; this._render(); });
+    btn.addEventListener('click', () => this._editAsText());
     actions.appendChild(btn);
     return actions;
+  }
+
+  // Text holds only what is finished, so the switch waits for the rest.
+  _editAsText() {
+    if (this._treeEditor?.isIncomplete() || this._pipelineEditor?.isUnfinished() || this._valueEditor?.isUnfinished()) {
+      showWarn('A part of the expression is unfinished and would be lost as text. Finish it or remove it, then edit as text.');
+      return;
+    }
+    this._rawText = this._currentExpr();
+    this._strategy = 'raw';
+    this._render();
   }
 
   _galleryAction() {

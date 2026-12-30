@@ -36,9 +36,10 @@ export function realignEntries(before, after, maps) {
   return found.map((at, i) => maps[at < 0 && isBlank(before[i]) && !found.includes(i) ? i : at] || {});
 }
 
-/** Whether somebody answered one of `nodes` in this answer map: defaults and computed values do not count. */
-export const answeredByHand = (nodes, map) => (nodes || []).some((n) => {
+/** Whether somebody answered one of `nodes` in this answer map: defaults and computed values do not count.
+ *  A question with an initial expression holds either; `orInitialExpr` counts it as answered. */
+export const answeredByHand = (nodes, map, orInitialExpr = false) => (nodes || []).some((n) => {
   const rows = n.type === 'group' ? [] : [map[n.id]].flat();
-  if (!n._calculatedExpr && !n._initialExpr && !rows.every(isBlank) && rowsKey(rows) !== rowsKey(initialRows(n))) return true;
-  return hasEntries(n) ? (map[entriesKey(n)] || []).some(m => m && answeredByHand(n.children, m)) : answeredByHand(n.children, map);
+  if (!n._calculatedExpr && (orInitialExpr || !n._initialExpr) && !rows.every(isBlank) && rowsKey(rows) !== rowsKey(initialRows(n))) return true;
+  return hasEntries(n) ? (map[entriesKey(n)] || []).some(m => m && answeredByHand(n.children, m, orInitialExpr)) : answeredByHand(n.children, map, orInitialExpr);
 });

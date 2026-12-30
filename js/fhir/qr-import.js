@@ -1,16 +1,17 @@
 // Parse and load answers from a FHIR R4 QuestionnaireResponse into the plain values object
 import { joinCodes } from './checklist-codec.js';
 import { collectResponseCodings } from './coding-resolver.js';
-import { hasEntries, isSubEntries, entriesKey, subKey, subOwner, realignEntries } from './entries.js';
+import { hasEntries, isGroupEntries, isSubEntries, entriesKey, subKey, subOwner } from './entries.js';
+import { isAnswered, keepUnmentioned, unreadValue } from './qr-merge.js';
 import { carriesAnswer, hasValue } from './qr-builder.js';
 
-// Collect all builder node linkIds recursively from tree
-function _collectLinkIds(nodes, set = new Set()) {
+// All builder nodes of the tree by linkId
+function _nodesById(nodes, map = new Map()) {
   for (const n of nodes) {
-    if (n.id) set.add(n.id);
-    if (n.children) _collectLinkIds(n.children, set);
+    if (n.id) map.set(n.id, n);
+    if (n.children) _nodesById(n.children, map);
   }
-  return set;
+  return map;
 }
 
 // Flatten QR item[] recursively → { [linkId]: [row0, row1, …] } (repeat rows as array).
@@ -70,8 +71,11 @@ function _flattenQR(items, out = Object.create(null), repeatGroups = new Set(), 
         const values = (out[item.linkId] ||= []);
         const maps = (out[subKey(item.linkId)] ||= []);
         for (const ans of given) {
-          values.push(extractVal(ans));
-          maps.push(_flattenQR(ans.item, Object.create(null), repeatGroups, openChoiceIds, skipped, parents));
+          const value = extractVal(ans);
+          const map = _flattenQR(ans.item, Object.create(null), repeatGroups, openChoiceIds, skipped, parents);
+          if (value === undefined && hasValue(ans)) unreadValue.add(map);
+          values.push(value);
+          maps.push(map);
         }
         continue;
       }
@@ -116,19 +120,20 @@ function _collectRepeatGroupIds(nodes, set = new Set()) {
   return set;
 }
 
-// Whether an answer map read from a response holds an answer (the maps are null-prototype, answers are not)
-const holdsAnswer = map => Object.values(map).some(rows => rows.some(v => (v && Object.getPrototypeOf(v) === null ? holdsAnswer(v) : v !== undefined)));
-
-// Adds to the maps read from a response what it does not mention: sub-answers stay with their value,
-// and a repeating group sent as an outline, with no answer in any entry, says nothing about the entries already there.
-function keepUnmentioned(brought, stored, groupIds) {
-  for (const key of Object.keys(brought)) {
-    if (!Object.hasOwn(stored, key)) continue;
-    const owner = subOwner(key);
-    if (owner !== null) {
-      const kept = realignEntries([stored[owner]].flat(), brought[owner], stored[key]);
-      brought[key] = brought[key].map((map, i) => { keepUnmentioned(map, kept[i], groupIds); return { ...kept[i], ...map }; });
-    } else if (groupIds.has(key) && !brought[key].some(holdsAnswer)) delete brought[key];
+// Takes out of the maps read from a response the items the form does not have, and the answers that held nothing else.
+function dropUnknown(map, byId, unmatched) {
+  for (const key of Object.keys(map)) {
+    if (subOwner(key) !== null && byId.has(subOwner(key))) continue; // goes with its question
+    const node = byId.get(key);
+    if (!node) { unmatched.add(key); delete map[key]; continue; }
+    if (isGroupEntries(node)) { map[key].forEach((entry) => dropUnknown(entry, byId, unmatched)); continue; }
+    const maps = map[subKey(key)];
+    if (!maps) continue;
+    maps.forEach((entry) => dropUnknown(entry, byId, unmatched));
+    const holds = map[key].map((v, i) => v !== undefined || isAnswered(node.children, maps[i]));
+    map[key] = map[key].filter((_, i) => holds[i]);
+    map[subKey(key)] = maps.filter((_, i) => holds[i]);
+    if (!map[key].length) { delete map[key]; delete map[subKey(key)]; }
   }
 }
 
@@ -138,7 +143,8 @@ function keepUnmentioned(brought, stored, groupIds) {
  * @param {object} qrJson - Parsed QuestionnaireResponse JSON
  * @param {object} values - Plain values store (modified in-place)
  * @param {Array}  tree   - Current builder tree array
- * @returns {{ ok: boolean, error?: string, loaded: number, unmatched: string[], questionnaire: string }}
+ * @returns {{ ok: boolean, error?: string, loaded: number, unmatched: string[], replaced: string[], questionnaire: string }}
+ *   replaced: titles of the repeating groups whose typed entries gave way to those of the response
  */
 export function importQRAnswers(qrJson, values, tree) {
   if (!qrJson || qrJson.resourceType !== 'QuestionnaireResponse') {
@@ -146,12 +152,14 @@ export function importQRAnswers(qrJson, values, tree) {
     return { ok: false, error: 'Not a QuestionnaireResponse (resourceType: ' + rt + ')' };
   }
 
-  const knownIds  = _collectLinkIds(tree);
+  const byId      = _nodesById(tree);
   const skipped   = [];
-  const groupIds  = _collectRepeatGroupIds(tree);
-  const extracted = _flattenQR(qrJson.item || [], undefined, groupIds, _collectOpenChoiceIds(tree), skipped, _collectParentIds(tree));
-  const unmatched = [];
+  const extracted = _flattenQR(qrJson.item || [], undefined, _collectRepeatGroupIds(tree), _collectOpenChoiceIds(tree), skipped, _collectParentIds(tree));
+  const unmatched = new Set();
+  const replaced  = new Set();
   let loaded = 0;
+
+  dropUnknown(extracted, byId, unmatched);
 
   // Merge multi-answer QR entries for checklist items into a single encoded row (also inside repeating-group instances)
   const mergeChecklists = (nodes, scope) => {
@@ -171,20 +179,15 @@ export function importQRAnswers(qrJson, values, tree) {
   };
   mergeChecklists(tree, extracted); // only what the response brought: stored checklists are encoded already
 
-  keepUnmentioned(extracted, values, groupIds);
+  keepUnmentioned(extracted, values, tree, replaced);
 
   for (const [linkId, arr] of Object.entries(extracted)) {
-    if (subOwner(linkId) !== null && knownIds.has(subOwner(linkId))) {
-      values[linkId] = arr; // counted with its question
-    } else if (knownIds.has(linkId) && linkId !== '__proto__') {
-      values[linkId] = arr;
-      loaded++;
-    } else {
-      unmatched.push(linkId);
-    }
+    values[linkId] = arr;
+    const node = byId.get(linkId); // sub-answers are counted with their question, and an outline of entries holds no answer
+    if (node && (!isGroupEntries(node) || arr.some((entry) => isAnswered(node.children, entry)))) loaded++;
   }
 
-  return { ok: true, loaded, unmatched, skipped: [...new Set(skipped)], questionnaire: qrJson.questionnaire || '', codings: collectResponseCodings(qrJson.item),
+  return { ok: true, loaded, unmatched: [...unmatched], replaced: [...replaced], skipped: [...new Set(skipped)], questionnaire: qrJson.questionnaire || '', codings: collectResponseCodings(qrJson.item),
     meta: {
       status:           qrJson.status  || 'in-progress',
       subject:          qrJson.subject?.reference || '',

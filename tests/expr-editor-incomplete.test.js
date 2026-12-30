@@ -170,6 +170,90 @@ describe('builder modal Apply', () => {
       expect(onInsert).toHaveBeenCalledWith(`${LIMIT.replace('5', '7')} and ${COND.replace('true', 'false')}`);
     });
 
+    const setText = (testid, v) => {
+      const input = expressionBuilderModal.body.querySelector(`[data-testid=${testid}]`);
+      input.value = v;
+      input.dispatchEvent(new Event('input'));
+    };
+    const REPEAT = "%resource.repeat(item).where(linkId='n').answer.valueInteger";
+    const FILTERED = `${REPEAT}.where($this > 5).count()`;
+
+    it.each([
+      ['alone', FILTERED, 'value'],
+      ['inside a calculation', `${FILTERED} + 1`, 'value'],
+      ['inside a condition', `${FILTERED} > 2`, 'boolean'],
+    ])('nor a filter whose value was cleared: %s', (_name, expr, kind) => {
+      const onInsert = open(expr, kind);
+      setText('eb-pipe-cmp-value', '');
+      expectWarned(onInsert);
+      setText('eb-pipe-cmp-value', '7');
+      expressionBuilderModal._apply();
+      expect(onInsert).toHaveBeenCalledWith(expr.replace('> 5', '> 7'));
+    });
+
+    it('nor a filter whose last value was removed', () => {
+      const onInsert = open("%resource.repeat(item).where(linkId='t').answer.valueString.intersect(('a')).count()", 'value');
+      click('eb-pipe-set-chip-rm');
+      expectWarned(onInsert);
+    });
+
+    it('a filter that was added and not touched is left out', () => {
+      const onInsert = open(FILTERED, 'value');
+      click('eb-pipe-add-filter');
+      expressionBuilderModal._apply();
+      expect(onInsert).toHaveBeenCalledWith(FILTERED);
+    });
+
+    it('the value a repeat is compared with survives an unfinished filter', () => {
+      open(`${REPEAT}.where($this > 5).first() > 2`);
+      setText('eb-pipe-cmp-value', '');
+      expect(expressionBuilderModal.body.querySelector('[data-testid=eb-repeat-value]').value).toBe('2');
+    });
+
+    describe('edit as text', () => {
+      const rawShown = () => !!expressionBuilderModal.body.querySelector('[data-testid=eb-raw-input]');
+      const expectStays = () => {
+        click('eb-edit-as-text');
+        expect(rawShown()).toBe(false);
+        expect(warn).toHaveBeenCalledTimes(1);
+        expect(warn.mock.calls[0][0]).toMatch(/unfinished/);
+      };
+
+      it.each([
+        ['a condition', `${LIMIT} and ${COND}`, 'boolean', 'eb-leaf-value-input'],
+        ['a filter', FILTERED, 'value', 'eb-pipe-cmp-value'],
+        ['a number', `${R('n', 'valueInteger')} + 1`, 'value', 'eb-operand-num'],
+        ['the only number', '5', 'value', 'eb-operand-num'],
+      ])('waits for %s that was cleared', (_name, expr, kind, box) => {
+        open(expr, kind);
+        setText(box, '');
+        expectStays();
+      });
+
+      it('waits for a new condition that was begun', () => {
+        open('');
+        click('eb-leaf-item');
+        document.querySelector('[data-testid=csel-drop] [data-val="n"]').dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+        expectStays();
+      });
+
+      it.each([['boolean', null], ['value', 'eb-choose-number']])('opens at once when nothing was built yet: %s', (kind, choose) => {
+        open('', kind);
+        if (choose) click(choose);
+        click('eb-edit-as-text');
+        expect(rawShown()).toBe(true);
+        expect(warn).not.toHaveBeenCalled();
+      });
+    });
+
+    it('text with "or" typed into one condition keeps its parentheses without "Apply changes"', () => {
+      const onInsert = open(`${LIMIT} and ${COND}`);
+      click('eb-leaf-to-text', 1);
+      setText('eb-leaf-text', "b = false or t = 'x'");
+      expressionBuilderModal._apply();
+      expect(onInsert).toHaveBeenCalledWith(`${LIMIT} and (b = false or t = 'x')`);
+    });
+
     it('a new, only condition can be removed once it was begun', () => {
       const onInsert = open('');
       const remove = () => expressionBuilderModal.body.querySelector('[data-testid=eb-remove-node]');

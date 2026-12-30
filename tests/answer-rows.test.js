@@ -125,6 +125,150 @@ describe('a pre-fill', () => {
   });
 });
 
+describe('a pre-fill of a repeating group', () => {
+  const tree = toTree([{ linkId: 'g', type: 'group', text: 'Visits', repeats: true, item: [
+    { linkId: 'x', type: 'string' }, { linkId: 'y', type: 'string' }, { linkId: 'z', type: 'string' },
+    { linkId: 'c', type: 'choice', repeats: true, extension: control('check-box'), answerOption: options('a', 'b') },
+    { linkId: 'h', type: 'group', repeats: true, item: [{ linkId: 'i', type: 'string' }, { linkId: 'j', type: 'string' }] },
+  ] }]);
+  const of = (answers) => ({ linkId: 'g', item: Object.entries(answers).map(([id, v]) => strings(id, v)) });
+  const fill = (stored, ...entries) => {
+    const values = { g: stored };
+    const { replaced, loaded } = importQRAnswers(QR(...entries.map((e) => (e.linkId ? e : of(e)))), values, tree);
+    return { g: values.g, replaced, loaded };
+  };
+
+  it('replaces entries that contradict, and says so', () => {
+    expect(fill([{ x: ['1'], y: ['mine'] }, { y: ['second'] }], { x: 'srv' })).toEqual({ g: [{ x: ['srv'] }], replaced: ['Visits'], loaded: 1 });
+  });
+
+  it('joins the entries that share an answer, in the order of the response', () => {
+    const { g, replaced } = fill([{ x: ['1'], y: ['one'] }, { x: ['2'], y: ['two'] }], { x: '2', z: 'new' }, { x: '1' });
+    expect(g).toEqual([{ x: ['2'], y: ['two'], z: ['new'] }, { x: ['1'], y: ['one'] }]);
+    expect(replaced).toEqual([]);
+  });
+
+  it('does not join entries that share no answer', () => {
+    expect(fill([{ y: ['mine'] }], { x: 'srv' })).toEqual({ g: [{ x: ['srv'] }], replaced: ['Visits'], loaded: 1 });
+  });
+
+  it('does not join when one shared answer agrees and another differs', () => {
+    expect(fill([{ x: ['1'], y: ['mine'], z: ['kept?'] }], { x: '1', y: 'other' })).toMatchObject({ g: [{ x: ['1'], y: ['other'] }], replaced: ['Visits'] });
+  });
+
+  it('does not guess which of two entries is meant', () => {
+    expect(fill([{ x: ['1'], y: ['a'] }, { x: ['1'], y: ['b'] }], { x: '1', z: 'new' })).toMatchObject({ g: [{ x: ['1'], z: ['new'] }], replaced: ['Visits'] });
+  });
+
+  it('takes as many alike entries as before for the same list', () => {
+    const { g, replaced } = fill([{ x: ['1'], y: ['a'] }, { x: ['1'], y: ['b'] }], { x: '1' }, { x: '1' });
+    expect(g).toEqual([{ x: ['1'], y: ['a'] }, { x: ['1'], y: ['b'] }]);
+    expect(replaced).toEqual([]);
+  });
+
+  it('gives an entry to the one it shares the most answers with', () => {
+    const { g } = fill([{ x: ['1'] }, { x: ['1'], y: ['b'], z: ['zz'] }], { x: '1', y: 'b' }, { x: '1' });
+    expect(g).toEqual([{ x: ['1'], y: ['b'], z: ['zz'] }, { x: ['1'] }]);
+  });
+
+  it('says nothing about an entry nobody filled in', () => {
+    expect(fill([{}, { x: [''] }], { x: 'srv' })).toEqual({ g: [{ x: ['srv'] }], replaced: [], loaded: 1 });
+  });
+
+  it('compares ticked boxes without their order', () => {
+    const ticks = { linkId: 'c', answer: [{ valueCoding: { code: 'b' } }, { valueCoding: { code: 'a' } }] };
+    expect(fill([{ c: ['a,b'], y: ['mine'] }], { linkId: 'g', item: [ticks] })).toMatchObject({ g: [{ c: ['b,a'], y: ['mine'] }], replaced: [] });
+  });
+
+  it('joins the entries inside a joined entry by the same rule', () => {
+    const inner = (i) => ({ linkId: 'g', item: [strings('x', '1'), { linkId: 'h', item: [strings('i', i)] }] });
+    expect(fill([{ x: ['1'], h: [{ i: ['k'], j: ['mine'] }] }], inner('k'))).toMatchObject({ g: [{ x: ['1'], h: [{ i: ['k'], j: ['mine'] }] }], replaced: [] });
+    expect(fill([{ x: ['1'], h: [{ i: ['k'], j: ['mine'] }] }], inner('other'))).toMatchObject({ g: [{ x: ['1'], h: [{ i: ['other'] }] }], replaced: ['h'] });
+  });
+
+  describe('what counts as an answer there', () => {
+    const with_ = (extra) => {
+      const t = toTree([{ linkId: 'g', type: 'group', text: 'Visits', repeats: true, item: [{ linkId: 'x', type: 'string' }, { linkId: 'y', type: 'string' }, extra] }]);
+      return (stored, ...item) => { const values = { g: [stored] }; const { replaced } = importQRAnswers(QR({ linkId: 'g', item }), values, t); return { g: values.g, replaced }; };
+    };
+
+    it.each([[{ incomplete: true, pending: { value: '70', unit: '' } }], [{ value: '', unit: 'kg' }]])('not a half-filled quantity: %j', (w) => {
+      const { g, replaced } = with_({ linkId: 'w', type: 'quantity' })({ x: ['1'], y: ['mine'], w: [w] }, strings('x', '1'), { linkId: 'w', answer: [{ valueQuantity: { value: 70, unit: 'kg' } }] });
+      expect(g[0]).toMatchObject({ x: ['1'], y: ['mine'], w: [{ value: 70 }] });
+      expect(replaced).toEqual([]);
+    });
+
+    it('not a default nobody changed', () => {
+      const run = with_({ linkId: 'd', type: 'string', initial: [{ valueString: 'def' }] });
+      expect(run({ x: ['1'], y: ['mine'], d: ['def'] }, strings('x', '1'), strings('d', 'srv'))).toEqual({ g: [{ x: ['1'], y: ['mine'], d: ['srv'] }], replaced: [] });
+      expect(run({ x: ['1'], y: ['mine'], d: ['typed'] }, strings('x', '1'), strings('d', 'srv')).replaced).toEqual(['Visits']);
+    });
+
+    it('nor does a default link two entries', () => {
+      const run = with_({ linkId: 'd', type: 'string', initial: [{ valueString: 'def' }] });
+      expect(run({ y: ['about A'], d: ['def'] }, strings('x', 'P'), strings('d', 'def'))).toEqual({ g: [{ x: ['P'], d: ['def'] }], replaced: ['Visits'] });
+    });
+
+    it('an answer to a question with an initial expression, which may be typed', () => {
+      const t = toTree([{ linkId: 'g', type: 'group', text: 'Visits', repeats: true, item: [{ linkId: 'x', type: 'string', extension: [{ url: SDC + 'initialExpression', valueExpression: { language: 'text/fhirpath', expression: "'a'" } }] }] }]);
+      expect(importQRAnswers(QR(of({ x: 'srv' })), { g: [{ x: ['typed'] }] }, t).replaced).toEqual(['Visits']);
+    });
+  });
+
+  it('an entry with unknown items only is an outline', () => {
+    expect(fill([{ y: ['mine'] }], { zzz: 'v' })).toEqual({ g: [{ y: ['mine'] }], replaced: [], loaded: 0 });
+  });
+});
+
+describe('a pre-fill of a repeating question with sub-questions', () => {
+  const tree = toTree([{ linkId: 'q', type: 'string', repeats: true, item: [{ linkId: 's', type: 'string' }, { linkId: 't', type: 'string' }] }]);
+  const typed = () => ({ q: ['a', 'b'], [subKey('q')]: [{ s: ['of row 1'] }, { s: ['of row 2'] }] });
+  const fill = (...answer) => { const values = typed(); return { values, result: importQRAnswers(QR({ linkId: 'q', answer }), values, tree) }; };
+  const only = (id, v) => ({ item: [strings(id, v)] });
+
+  it('keeps the typed values when the answer holds sub-items only', () => {
+    expect(fill(only('t', 'new')).values).toEqual({ q: ['a', 'b'], [subKey('q')]: [{ s: ['of row 1'], t: ['new'] }, { s: ['of row 2'] }] });
+  });
+
+  describe('with rows nobody touched before it', () => {
+    const holes = (at, v) => { const rows = []; rows[at] = v; return rows; };
+    const run = (values, ...answer) => { importQRAnswers(QR({ linkId: 'q', answer }), values, tree); return values[subKey('q')]; };
+
+    it('a sub-answer of the second row stays there', () => {
+      const values = () => ({ q: ['a', 'b'], [subKey('q')]: holes(1, { s: ['of b'] }) });
+      expect(run(values(), { valueString: 'a' }, { valueString: 'b' })).toEqual([{}, { s: ['of b'] }]);
+      expect(run(values(), only('t', 'new'))).toEqual([{ t: ['new'] }, { s: ['of b'] }]);
+    });
+
+    it('a sub-answer follows its value past an empty row', () => {
+      expect(run({ q: holes(1, 'b'), [subKey('q')]: [{ s: ['of row 1'] }, { s: ['of b'] }] }, { valueString: 'b' })).toEqual([{ s: ['of b'] }]);
+    });
+  });
+
+  it('does not repeat a value the response gives to another row', () => {
+    const { values } = fill({ valueString: 'b' }, only('t', 'new'));
+    expect(values.q).toEqual(['b', undefined]);
+    expect(values[subKey('q')]).toEqual([{ s: ['of row 2'] }, { t: ['new'] }]);
+  });
+
+  it('does not put a typed value where the response has one we cannot read', () => {
+    const { values } = fill({ valueSignature: {}, ...only('t', 'new') });
+    expect(values.q).toEqual([undefined]);
+  });
+
+  it('leaves out an unknown sub-item, and an answer that holds nothing else', () => {
+    const { values, result } = fill(only('zzz', 'v'));
+    expect(result).toMatchObject({ loaded: 0, unmatched: ['zzz'] });
+    expect(values).toEqual(typed());
+  });
+
+  it('leaves an unknown sub-item out of an answer that is loaded', () => {
+    const { values, result } = fill({ valueString: 'a', item: [strings('zzz', 'v'), strings('t', 'new')] });
+    expect(result).toMatchObject({ loaded: 1, unmatched: ['zzz'] });
+    expect(values[subKey('q')]).toEqual([{ s: ['of row 1'], t: ['new'] }]);
+  });
+});
+
 describe('the same answer', () => {
   const file = { name: 'a.pdf', size: 3, type: 'application/pdf' };
   const id = { identifier: { system: 'urn:s', value: '7' } };

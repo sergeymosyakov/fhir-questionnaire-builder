@@ -62,6 +62,9 @@ export class ChainEditor {
     return this._reduceChain(this._operands.map((o) => this._operandBlock(o)), this._ops);
   }
 
+  /** True while nothing was entered: only plain operands with no question, name or number. */
+  isBlank() { return this._operands.every((o) => !(o instanceof OperandKind) && !o.item && !o.aggItem && !o.varName && String(o.value ?? '').trim() === ''); }
+
   // The chain's only operand, or null when it has several.
   single() { return this._operands.length === 1 ? this._operands[0] : null; }
 

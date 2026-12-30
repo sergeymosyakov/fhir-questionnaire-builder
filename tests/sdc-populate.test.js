@@ -144,6 +144,7 @@ describe('populateSummary', () => {
   it('counts answers and pluralises', () => {
     expect(populateSummary(1, 'from the server')).toBe('Pre-filled 1 answer from the server.');
     expect(populateSummary(3, 'via StructureMap')).toBe('Pre-filled 3 answers via StructureMap.');
+    expect(populateSummary(1, 'from the server', ['Visits', 'Drugs'])).toMatch(/^Pre-filled 1 answer from the server\. Earlier entries were replaced.* in: Visits, Drugs\.$/);
   });
   it('does not call an empty result a success', () => {
     expect(populateSummary(0, 'from the server')).not.toMatch(/^Pre-filled/);

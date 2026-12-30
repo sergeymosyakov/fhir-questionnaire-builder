@@ -20,7 +20,9 @@ Notable new features and fixes, newest first. Small changes are not listed.
 - **Answers no longer get lost in repeating entries**: an entry left empty does not hide the answers of the next one, and a repeating radio question shown as an answer table exports every row.
 - A Show When condition on the option `No` is no longer met by an option such as `No, never`.
 - An empty row added to an answered required question is no longer an error.
-- The Expression Builder warns when a condition is unfinished instead of leaving it out.
+- **Pre-filling joins repeating entries that match**: your other answers in such an entry stay, and when the entries cannot be matched, the message names the group that was replaced.
+- The Expression Builder warns when a condition or a filter is unfinished instead of leaving it out, also when you switch to text.
+- A condition with `or`, `xor` or `implies` inside a larger one keeps its parentheses in the Expression Builder.
 - A copied question keeps each translation with its own text.
 
 ## 29 December 2026
