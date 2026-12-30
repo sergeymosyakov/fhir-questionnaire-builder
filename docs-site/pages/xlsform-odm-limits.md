@@ -154,20 +154,23 @@ from a file that was not edited.
 
 - **Dropped:** notes (ODM has no static text), the free answer of an open choice (a choice that also accepts the person's own answer) (only
   the listed options are written), the possibility of several answers, the repetition
-  of a repeating question, a calculated number of entries, the read-only condition, and
+  of a repeating question, a calculated number of entries, and
   a narrative written by hand. These are reported.
-- **Dropped:** hidden flags, item controls, initial values, the prefix and definition of a question, the code of a group, the
-  display name of a question's code and a code without a code system, a read-only
-  setting, the requirements, location and message formatting of a rule, the extra settings and the code system of answer options, items nested under a
+- **Dropped:** item controls, several starting values of one question and the starting value
+  of a quantity, the prefix and definition of a question, the code of a group, the
+  display name of a question's code and a code without a code system, the requirements, location and message formatting of a rule, the extra settings and the code system of answer options, items nested under a
   question other than its first help text, the help text of a group, a condition on a
   help text, constraints on a group, text formatting, the limits on
   the number of entries, the questionnaire's contained
   resources, and any other
   extension. (The title, description, status, URL, version and the other details of the
   form are kept: the latter as aliases of the protocol.)
+- **Kept for this builder only:** a starting value (or a starting expression) a person can
+  change, a read-only setting without a value, a read-only condition, and that a
+  question with a calculation is hidden. They are written as aliases other software does not read.
 - Attachment, reference and quantity answers are written as text.
 - A group inside a group is written as a group of its own, and the conditions of the
-  outer group do not apply to it.
+  outer group do not apply to it. That the outer group is hidden or read-only does.
 - A show condition that compares a quantity, a reference, an incomplete date or time (a
   year and month, a time without seconds), a choice without a code or a text holding both
   kinds of quotes, is not

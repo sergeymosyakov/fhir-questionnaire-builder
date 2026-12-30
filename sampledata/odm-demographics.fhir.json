@@ -351,6 +351,53 @@
             }
           ],
           "readOnly": true
+        },
+        {
+          "linkId": "I.COUNTRY",
+          "text": "Country of the site",
+          "type": "string",
+          "maxLength": 3,
+          "extension": [
+            {
+              "url": "http://fhir-qb.app/odm/item",
+              "valueString": "{\"oid\":\"I.COUNTRY\",\"name\":\"COUNTRY\",\"dataType\":\"text\",\"length\":\"3\",\"attrs\":{},\"aliases\":[],\"units\":[],\"hasQuestion\":true}"
+            },
+            {
+              "url": "http://fhir-qb.app/odm/method",
+              "valueString": "{\"def\":{\"oid\":\"M.COUNTRY\",\"name\":\"Country of the site\",\"type\":\"Computation\",\"description\":[{\"lang\":\"en\",\"text\":\"The study has one site.\"}],\"formal\":[{\"context\":\"XPath\",\"text\":\"'USA'\"}]},\"start\":{\"valueString\":\"USA\"}}"
+            }
+          ],
+          "initial": [
+            {
+              "valueString": "USA"
+            }
+          ],
+          "readOnly": true
+        },
+        {
+          "linkId": "I.PROTVER",
+          "text": "Protocol version",
+          "type": "string",
+          "maxLength": 10,
+          "extension": [
+            {
+              "url": "http://fhir-qb.app/odm/item",
+              "valueString": "{\"oid\":\"I.PROTVER\",\"name\":\"PROTVER\",\"dataType\":\"text\",\"length\":\"10\",\"attrs\":{},\"aliases\":[],\"units\":[],\"hasQuestion\":true}"
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-hidden",
+              "valueBoolean": true
+            },
+            {
+              "url": "http://fhir-qb.app/odm/condition",
+              "valueString": "{\"never\":{\"oid\":\"C.NEVER\",\"name\":\"Never collected\",\"type\":\"\",\"description\":[{\"lang\":\"en\",\"text\":\"Set by the study team, not shown.\"}],\"formal\":[{\"context\":\"XPath\",\"text\":\"true()\"}]}}"
+            }
+          ],
+          "initial": [
+            {
+              "valueString": "2.0"
+            }
+          ]
         }
       ],
       "_text": {

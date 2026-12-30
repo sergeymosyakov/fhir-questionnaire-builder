@@ -149,7 +149,9 @@ test.describe('ODM export', () => {
 
     const download = page.waitForEvent('download', { timeout: 15_000 });
     const prompt = page.getByTestId('prompt-save');
-    await expect(prompt).toBeVisible({ timeout: 10_000 }); // nothing in the sample stops the export
+    await expect(page.getByTestId('validateModalBody')).toContainText('written as aliases', { timeout: 10_000 }); // the only note about the sample
+    await page.getByTestId('validate-export-btn').click();
+    await expect(prompt).toBeVisible({ timeout: 10_000 });
     await prompt.click();
     const file = await download;
     expect(file.suggestedFilename()).toMatch(/\.xml$/i);
@@ -189,6 +191,40 @@ test.describe('ODM export', () => {
     await w.locator('input').first().fill('5');
     await commitInputAndRender(page);
     await expect(page.locator('[data-preview-id="I.x"]')).toContainText('15');
+  });
+
+  test('starting values, read-only and hidden come back from the exported file', async ({ page }) => {
+    await start(page);
+    await loadFixtureFile(page, { name: 'q.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({
+      resourceType: 'Questionnaire', status: 'draft',
+      item: [
+        { linkId: 'w', type: 'integer', text: 'W', initial: [{ valueInteger: 7 }] },
+        { linkId: 'r', type: 'integer', text: 'R', readOnly: true, initial: [{ valueInteger: 8 }] },
+        { linkId: 'h', type: 'string', text: 'H', extension: [{ url: 'http://hl7.org/fhir/StructureDefinition/questionnaire-hidden', valueBoolean: true }] },
+      ],
+    })) });
+    await expect(page.locator('[data-preview-id="w"]')).toBeVisible({ timeout: 10_000 });
+    await openDropdownItem(page, 'export-btn', 'export-quest-item');
+    await pickCustomSelect(page, 'save-format-select', 'odm');
+    await page.getByTestId('saveFormatModalApply').click();
+    const download = page.waitForEvent('download', { timeout: 15_000 });
+    await page.getByTestId('validate-export-btn').click();
+    await expect(page.getByTestId('prompt-save')).toBeVisible({ timeout: 10_000 });
+    await page.getByTestId('prompt-save').click();
+    const xml = readFileSync(await (await download).path(), 'utf8');
+    expect(xml).toContain('<FormalExpression Context="XPath">true()</FormalExpression>');
+    expect(xml).toContain('<FormalExpression Context="XPath">8</FormalExpression>');
+
+    await start(page);
+    await loadOdm(page, { name: 'back.xml', mimeType: 'application/xml', buffer: Buffer.from(xml) });
+    const w = page.locator('[data-preview-id="I.w"]');
+    await expect(w).toBeVisible({ timeout: 15_000 });
+    await expect(w.locator('input').first()).toHaveValue('7');
+    await expect(w.locator('input').first()).toBeEditable();
+    const r = page.locator('[data-preview-id="I.r"]');
+    await expect(r).toContainText('8');
+    await expect(r.locator('input')).toHaveCount(0); // read-only: shown as text
+    await expect(page.locator('[data-preview-id="I.h"]')).toContainText(/hidden/i); // the builder marks it
   });
 
   test('a rule and a pattern made in the builder are range checks, and judge answers when the file is loaded', async ({ page }) => {

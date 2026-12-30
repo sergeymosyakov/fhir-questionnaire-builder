@@ -272,27 +272,27 @@
   "starting value/text": {
     "redcap": "same",
     "xlsform": "same",
-    "odm": "differs, reported"
+    "odm": "same"
   },
   "starting value/number": {
     "redcap": "same",
     "xlsform": "same",
-    "odm": "differs, reported"
+    "odm": "same"
   },
   "starting value/yes-no": {
     "redcap": "same",
     "xlsform": "same",
-    "odm": "differs, reported"
+    "odm": "same"
   },
   "starting value/date": {
     "redcap": "same",
     "xlsform": "same",
-    "odm": "differs, reported"
+    "odm": "same"
   },
   "starting value/chosen option": {
     "redcap": "same",
     "xlsform": "same",
-    "odm": "differs, reported"
+    "odm": "same"
   },
   "starting value/several chosen": {
     "redcap": "same",
@@ -307,7 +307,7 @@
   "starting value/expression": {
     "redcap": "differs, reported",
     "xlsform": "same",
-    "odm": "differs, reported"
+    "odm": "same"
   },
   "check/required": {
     "redcap": "same",
@@ -362,32 +362,32 @@
   "access/read only": {
     "redcap": "same",
     "xlsform": "same",
-    "odm": "differs, reported"
+    "odm": "same"
   },
   "access/read only yes-no": {
     "redcap": "same",
     "xlsform": "same",
-    "odm": "differs, reported"
+    "odm": "same"
   },
   "access/read only choice": {
     "redcap": "same",
     "xlsform": "same",
-    "odm": "differs, reported"
+    "odm": "same"
   },
   "access/read only group": {
     "redcap": "same",
     "xlsform": "differs, reported",
-    "odm": "differs, reported"
+    "odm": "same"
   },
   "access/hidden question": {
     "redcap": "same",
     "xlsform": "same",
-    "odm": "differs, reported"
+    "odm": "same"
   },
   "access/hidden group": {
     "redcap": "same",
     "xlsform": "same",
-    "odm": "differs, reported"
+    "odm": "same"
   },
   "answers/several choices": {
     "redcap": "same",

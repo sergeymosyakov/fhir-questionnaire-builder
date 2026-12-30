@@ -30,7 +30,7 @@ describe('parseOdm', () => {
     expect(odm.forms.map((f) => f.oid)).toEqual(['F.DM']);
     expect(odm.forms[0].itemGroupRefs.map((r) => r.oid)).toEqual(['IG.DM', 'IG.AE']);
     expect(odm.itemGroups.get('IG.AE')).toMatchObject({ repeating: true, attrs: { Domain: 'AE' } });
-    expect([...odm.items.keys()]).toHaveLength(11);
+    expect([...odm.items.keys()]).toHaveLength(13);
     expect(odm.items.get('I.AGE').rangeChecks).toHaveLength(2);
     expect(odm.items.get('I.AGE').rangeChecks[0]).toMatchObject({ comparator: 'GE', softHard: 'Hard', values: ['18'] });
     expect(odm.codeLists.get('CL.SEX').items.map((x) => x.coded)).toEqual(['F', 'M', 'U']);
@@ -62,7 +62,7 @@ describe('toFHIR', () => {
   const { q, issues } = conv();
   it('makes the groups of the form, in order, with the repeating one repeating', () => {
     expect(q.item.map((i) => [i.linkId, i.type, !!i.repeats])).toEqual([['IG.DM', 'group', false], ['IG.AE', 'group', true]]);
-    expect(find(q.item, 'IG.DM').item.map((i) => i.linkId)).toEqual(['I.SUBJID', 'I.AGE', 'I.SEX', 'I.BRTHDTC', 'I.WEIGHT', 'I.CONSENT', 'I.AGEMONTHS']);
+    expect(find(q.item, 'IG.DM').item.map((i) => i.linkId)).toEqual(['I.SUBJID', 'I.AGE', 'I.SEX', 'I.BRTHDTC', 'I.WEIGHT', 'I.CONSENT', 'I.AGEMONTHS', 'I.COUNTRY', 'I.PROTVER']);
   });
   it('maps the data types, mandatory and lengths', () => {
     const t = (id) => find(q.item, id);

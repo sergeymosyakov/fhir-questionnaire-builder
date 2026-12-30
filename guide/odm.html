@@ -201,12 +201,15 @@ whose language is named <strong>FHIRPath</strong> is used as it is. When a defin
 the XPath is read, or the FHIRPath when the XPath cannot be read. When this builder
 wrote the two together, the FHIRPath counts while the XPath is as it was written, and
 only the XPath once it was edited (see below).</li>
+<li><strong>Fixed values</strong> — a calculation that is nothing but one value (<code>&#39;USA&#39;</code>, <code>5</code>, <code>true()</code>)
+becomes a read-only question that starts with that value.</li>
 <li><strong>Collection conditions</strong> — a question or group with a collection condition
 (<code>ConditionDef</code>, written in XPath) is shown <strong>unless</strong> the condition holds: ODM says
 when a question is <em>not</em> collected, FHIR says when it is shown. While an answer the
 condition reads is still empty the question is shown. A condition in another language,
 or one that is not a true/false test, is kept and reported, and the question is
-always shown.</li>
+always shown. A condition that always holds (<code>true()</code>) makes the question or group
+hidden.</li>
 <li><strong>Range checks</strong> — each check (<code>GE</code>, <code>GT</code>, <code>LE</code>, <code>LT</code>, <code>EQ</code>, <code>NE</code>, <code>IN</code>, <code>NOTIN</code>)
 becomes a rule on the answer, with the error message of the check. A <strong>hard</strong> check is
 an error that fails the form; a <strong>soft</strong> check is a warning. An empty answer passes.
@@ -287,6 +290,21 @@ left out when it could not work on the file, because a question it reads has ano
 type there, such as a quantity; then the XPath is what you get back.) A formula XPath
 cannot say is written in FHIRPath only (<code>Context=&quot;FHIRPath&quot;</code>), which this builder reads
 back. A question the formula reads that is not exported is reported.</li>
+<li><strong>Hidden questions and groups</strong> — written as a collection condition that always holds,
+<code>true()</code> (or <code>true() or (…)</code> when there is a show condition too), so other software does
+not ask them. A hidden question with a calculation or a fixed value, and a hidden group
+with one inside, is written without that condition: other software might stop computing
+it. There the question can be seen; here it stays hidden, because the file notes it in an
+alias (<code>fhir.hidden</code>).</li>
+<li><strong>Starting values and read-only</strong> — a read-only question with a starting value, or one
+worked out by an expression, is written as a calculation that gives the value, so other
+software fills it in and does not ask for it. ODM has no place for a starting value a person can change, one worked out
+by an expression that a person can change, a read-only setting without a value, or a condition that makes a
+question read-only. These are written as aliases (<code>fhir.initial</code>,
+<code>fhir.initialExpression</code>, <code>fhir.readOnly</code>, <code>fhir.readOnlyExpression</code>): loaded here they
+work again, other software does not read them, and the report names the questions. If the
+file was edited so that a starting value does not fit its question any more, it is left out
+and reported.</li>
 <li><strong>Variables</strong> — a variable the form defines (a constant or a calculated one) is written
 out inside the XPath of every formula that reads it, so other software needs to know
 nothing about it; the definition itself travels with the form details and comes back.
