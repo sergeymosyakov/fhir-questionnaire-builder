@@ -4,6 +4,7 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import { parseExprTree, evaluateExprTree, emitExprTree } from '../js/fhir/explain.js';
+import { loadFhirpath } from './helpers/fhirpath-node.js';
 
 // ── emitExprTree (round-trip with parseExprTree) ──────────────────────────────
 
@@ -245,7 +246,7 @@ describe('evaluateExprTree — NOT', () => {
   });
 
   it('inverts false → true', () => {
-    const fp = makeFp({ 'a > 0': false });
+    const fp = makeFp({ 'a > 0': false, '(a > 0).not()': true });
     const n = evaluateExprTree(parseExprTree('not(a > 0)'), fp, {}, {});
     expect(n.result).toBe(true);
   });
@@ -319,5 +320,78 @@ describe('parseExprTree — not(...) that does not span the whole expression', (
   });
   it('still reads a single not(...)', () => {
     expect(parseExprTree('not(a = 1)')).toMatchObject({ type: 'NOT', child: { type: 'LEAF' } });
+  });
+});
+
+describe('text that only looks like code', () => {
+  it.each([
+    ["(%a = '(') and (%b = ')')", ['%a = \'(\'', "%b = ')'"]],
+    ['(%`a)` = 1) and (%b = 2)', ['%`a)` = 1', '%b = 2']],
+    ["(a = 'it\\'s (') and b", ["a = 'it\\'s ('", 'b']],
+  ])('brackets in quotes are no brackets: %s', (expr, children) => {
+    expect(parseExprTree(expr)).toEqual({ type: 'AND', children: children.map((e) => ({ type: 'LEAF', expr: e })) });
+  });
+  it.each(['%x = 1or %y and %z', '%x = 5.1or %y and %z', '%d = @2020-01-01or %y and %z', '%d = @2020-01-01T10:00:00Zor %y and %z', '%d = @T10:00or %y and %z'])('an operator may follow a number or a date at once: %s', (expr) => {
+    const tree = parseExprTree(expr);
+    expect(tree.type).toBe('OR');
+    expect(tree.children[1]).toMatchObject({ type: 'AND', children: [{ expr: '%y' }, { expr: '%z' }] });
+  });
+  it.each(['q1or', '%v1or = 2', 'a.b1and = 2'])('a name that ends like an operator is a name: %s', (expr) => {
+    expect(parseExprTree(expr)).toEqual({ type: 'LEAF', expr });
+  });
+});
+
+describe('negation', () => {
+  const NOT = (child) => ({ type: 'NOT', child });
+  const leaf = (expr) => ({ type: 'LEAF', expr });
+  it.each([
+    ['(a = 1).not()', NOT(leaf('a = 1')), '(a = 1).not()'],
+    ['not(a = 1)', NOT(leaf('a = 1')), '(a = 1).not()'],
+    ['(a = 1).not().not()', NOT(NOT(leaf('a = 1'))), '((a = 1).not()).not()'],
+    ['(a or b).not() and c', { type: 'AND', children: [NOT({ type: 'OR', children: [leaf('a'), leaf('b')] }), leaf('c')] }, '(a or b).not() and c'],
+    ['(a // why\n).not()', NOT(leaf('a // why')), '(a // why\n).not()'],
+    ['x.answer.value.not()', leaf('x.answer.value.not()'), 'x.answer.value.not()'],
+    ['f(a).not()', leaf('f(a).not()'), 'f(a).not()'],
+    ['(a = 1).not() // why', leaf('(a = 1).not() // why'), '(a = 1).not() // why'],
+  ])('%j', (expr, tree, text) => {
+    expect(parseExprTree(expr)).toEqual(tree);
+    expect(emitExprTree(tree)).toBe(text);
+  });
+  it('is written the way FHIRPath knows it', () => {
+    const run = (expr) => loadFhirpath().evaluate({}, expr);
+    expect(run(emitExprTree(parseExprTree('true and not(false)')))).toEqual([true]);
+    expect(() => run('not(false)')).toThrow();
+  });
+  it('of nothing is not true', () => {
+    expect(evaluateExprTree(parseExprTree('({} = 1).not()'), loadFhirpath(), {}, {}).result).toBe(false);
+  });
+});
+
+describe('a comment before more text', () => {
+  it.each([
+    [{ type: 'AND', children: [{ type: 'LEAF', expr: 'b' }, { type: 'AND', children: [{ type: 'LEAF', expr: 'n > 5 // check' }] }] }, 'b and (n > 5 // check\n)'],
+    [{ type: 'NOT', child: { type: 'LEAF', expr: 'n > 5 // check' } }, '(n > 5 // check\n).not()'],
+  ])('ends with a line break', (tree, text) => {
+    expect(emitExprTree(tree)).toBe(text);
+  });
+});
+
+describe('"not(...)" and empty rows', () => {
+  it('typed into a row is corrected in the result', () => {
+    expect(emitExprTree({ type: 'AND', children: [{ type: 'LEAF', expr: 'not(%b)' }, { type: 'LEAF', expr: '%c' }] })).toBe('(%b).not() and %c');
+    expect(emitExprTree({ type: 'LEAF', expr: 'nothing(%b)' })).toBe('nothing(%b)');
+  });
+  it.each([['not(%b) and %a', '(%b).not() and %a'], ['%a and not(%b)', '%a and (%b).not()'], ['(not(%b))', '(%b).not()'], ["%s = 'not(a)'", "%s = 'not(a)'"], ['x.not() and %a', 'x.not() and %a']])('also as a part of the row: %s', (expr, text) => {
+    expect(emitExprTree({ type: 'LEAF', expr })).toBe(text);
+  });
+  it('has the result of what is written for it', () => {
+    expect(evaluateExprTree({ type: 'LEAF', expr: 'not(%b)' }, loadFhirpath(), {}, { b: false }).result).toBe(true);
+  });
+  it('an empty row inside NOT does not make its result an error', () => {
+    const tree = { type: 'NOT', child: { type: 'AND', children: [{ type: 'LEAF', expr: 'true' }, { type: 'LEAF', expr: '' }] } };
+    expect(evaluateExprTree(tree, loadFhirpath(), {}, {}).result).toBe(false);
+  });
+  it('an operator may follow a long integer at once', () => {
+    expect(parseExprTree('1L = 1Lor %a and %b').type).toBe('OR');
   });
 });

@@ -24,6 +24,8 @@ export function mkLink(label, testid, onClick) {
   return b;
 }
 
+const lines = (text) => text.replace(/\r\n?/g, '\n').trim(); // a text box has one kind of line break
+
 export class LeafEditorBase {
   // opts: expr (the leaf's text), items (the form's questions), fp, onChange / onApply / onDirtyChange, initialRow (a half-built row to carry over when the tree is redrawn)
   constructor({ expr, items, fp, onChange, onApply, onDirtyChange, initialRow }) {
@@ -36,6 +38,7 @@ export class LeafEditorBase {
     this.el = document.createElement('div');
     this.el.className = 'eb-leaf';
     this.el.dataset.testid = 'eb-leaf';
+    this.begun = false; // a row still being filled in was turned into text
     this.text = expr || '';
     this.baseline = this.text; // what "dirty" is measured against in text mode: reset whenever text mode is entered
   }
@@ -58,10 +61,10 @@ export class LeafEditorBase {
 
   notify() { this.onChange?.(); }
   // Dirty only in text mode: friendly-control edits apply live.
-  isDirty() { return this.mode === 'text' && this.text.trim() !== this.baseline.trim(); }
+  isDirty() { return this.mode === 'text' && lines(this.text) !== lines(this.baseline); }
   getExpr() { return this.mode === 'text' ? (this.text || '').trim() : this.rowToExpr(this.row); }
   /** Says nothing now although it was begun, or held a condition before (`had`). */
-  isUnfinished(had) { return !this.getExpr().trim() && (had || (this.mode === 'row' && this.rowStarted(this.row))); }
+  isUnfinished(had) { return !this.getExpr().trim() && (had || this.begun || (this.mode === 'row' && this.rowStarted(this.row))); }
   getRow() { return this.mode === 'row' ? this.row : null; }
 
   render() {
@@ -70,8 +73,9 @@ export class LeafEditorBase {
   }
 
   renderText() {
-    const inp = document.createElement('input');
-    inp.type = 'text';
+    const inp = document.createElement('textarea'); // a line break ends a comment, so it has to stay
+    const fit = () => { inp.rows = this.text.includes('\n') ? 3 : 1; };
+    fit();
     inp.className = 'eb-leaf-text';
     inp.dataset.testid = 'eb-leaf-text';
     inp.value = this.text;
@@ -97,7 +101,7 @@ export class LeafEditorBase {
       visualBtn.dataset.tipBody = blocked ? 'This text cannot be shown as controls (apply or undo your changes, or it uses something the controls do not cover).' : 'Show this condition as controls again.';
       this.onDirtyChange?.();
     };
-    inp.addEventListener('input', () => { this.text = inp.value; this.notify(); update(); });
+    inp.addEventListener('input', () => { this.text = inp.value; fit(); this.notify(); update(); });
     this.el.append(visualBtn, inp, applyBtn);
     update();
   }
@@ -105,6 +109,7 @@ export class LeafEditorBase {
   // The icon that leads a row (like the remove button), not a link at its end: shows the leaf as FHIRPath text.
   toTextIcon() {
     const b = mkIconBtn(pencilIcon(), 'eb-leaf-to-text', 'Edit as text', 'Show this condition as FHIRPath text and edit it there.', () => {
+      this.begun ||= this.isUnfinished(false);
       this.text = this.getExpr();
       this.baseline = this.text;
       this.mode = 'text';

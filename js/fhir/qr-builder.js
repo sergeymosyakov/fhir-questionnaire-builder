@@ -130,7 +130,7 @@ const isChecklistItem = (fhirItem, values, resolve) => (fhirItem.extension || []
 export const hasValue = (answer) => Object.keys(answer).some(k => k.startsWith('value'));
 export const carriesAnswer = (it) => !!it.answer?.some(a => hasValue(a) || a.item?.some(carriesAnswer)) || !!it.item?.some(carriesAnswer);
 
-function buildQRItem(fhirItem, values, resolve, opts) {
+export function buildQRItem(fhirItem, values, resolve, opts) {
   const qrItem = { linkId: fhirItem.linkId };
   if (opts?.itemText && fhirItem.text) qrItem.text = fhirItem.text;
   const children = fhirItem.item || [];
@@ -183,9 +183,6 @@ function buildQRItem(fhirItem, values, resolve, opts) {
 
   return qrItem;
 }
-
-/** The sub-items of a new answer, none of them answered. */
-export const buildSubItems = (fhirItem, opts) => (fhirItem.item || []).flatMap((child) => buildQRItems(child, {}, undefined, opts));
 
 /** Removes the question text that opts.itemText wrote (in place), so a response that is kept or exported is the usual one. */
 export function dropItemText(qr) {

@@ -5,7 +5,7 @@
 // expr-tree, value = here, pipeline = expr-pipeline).
 import { mathFn, MATH_WRAP_FNS, BlockKind } from '../../../fhir/expr-builder/model.js';
 import { emit } from '../../../fhir/expr-builder/emit.js';
-import { parseExpression } from '../../../fhir/expr-builder/parse.js';
+import { parseForEditing } from '../../../fhir/expr-builder/parse.js';
 import { keepIf, KEEP_IF, KEEP_IF_WORDS, isTodayBased } from '../../../fhir/expr-builder/blocks/index.js';
 import { createCustomSelect } from '../../custom-select.js';
 import { ChainEditor } from './chain-editor.js';
@@ -32,7 +32,7 @@ class ValueEditor {
 
   _seed(text) {
     const t = (text || '').trim();
-    const block = t && this._fp ? parseExpression(t, this._fp) : null;
+    const block = t && this._fp ? parseForEditing(t, this._fp) : null;
     let target = block;
     if (target?.kind === KEEP_IF) {
       this._keepOp = target.op;

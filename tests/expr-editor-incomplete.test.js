@@ -11,6 +11,9 @@ const { createValueEditor } = await import('../js/ui/modals/expr-value/value-edi
 const { expressionBuilderModal } = await import('../js/ui/modals/expression-builder-modal.js');
 const { EXPR_SECTIONS } = await import('../js/ui/modals/expression-sections/registry.js');
 await import('../js/ui/modals/expression-sections/index.js');
+const { emit } = await import('../js/fhir/expr-builder/emit.js');
+const { raw, literal } = await import('../js/fhir/expr-builder/model.js');
+const { iif } = await import('../js/fhir/expr-builder/blocks/index.js');
 const { loadFhirpath } = await import('./helpers/fhirpath-node.js');
 const { _rc } = await import('../js/preview/render-ctx.js');
 
@@ -262,7 +265,7 @@ describe('builder modal Apply', () => {
       ])('changes that row only: %s', (_name, text, inside) => {
         const onInsert = applyRow(text);
         expressionBuilderModal._apply();
-        expect(onInsert).toHaveBeenCalledWith(`${LIMIT} and not(${inside})`);
+        expect(onInsert).toHaveBeenCalledWith(`${LIMIT} and (${inside}).not()`);
       });
 
       it('with its text emptied leaves the others and warns', () => {
@@ -402,5 +405,101 @@ describe('pipeline compare filters follow the source', () => {
     ed._source = { linkId: 'n', accessor: 'valueInteger' };
     ed._coerceFilterOps();
     expect(ed._filters[0]).toMatchObject({ dataType: 'number', value: '' });
+  });
+});
+
+describe('a condition row shown as text', () => {
+  const tree = (initialExpr) => createExprTreeEditor({ initialExpr, items, fp, onChange: () => {} });
+  const q = (el, id) => el.querySelector(`[data-testid="${id}"]`);
+  const last = (ed) => [...ed.el.querySelectorAll('[data-testid=eb-leaf]')].at(-1);
+
+  it('that was only begun still counts as unfinished', () => {
+    const ed = tree(COND);
+    q(ed.el, 'eb-add-condition').click();
+    q(last(ed), 'eb-leaf-item').click();
+    document.querySelector('[data-testid=csel-drop] [data-val="n"]').dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    expect(ed.isIncomplete()).toBe(true);
+    q(last(ed), 'eb-leaf-to-text').click();
+    expect(ed.isIncomplete()).toBe(true);
+    q(ed.el, 'eb-add-condition').click(); // draws every row again
+    expect(ed.isIncomplete()).toBe(true);
+  });
+  it('that nobody touched does not', () => {
+    const ed = tree(COND);
+    q(ed.el, 'eb-add-condition').click();
+    q(last(ed), 'eb-leaf-to-text').click();
+    expect(ed.isIncomplete()).toBe(false);
+  });
+  it('keeps the line break that ends a comment', () => {
+    const expr = '%a // why\nand %b';
+    const ed = tree(expr);
+    const box = q(ed.el, 'eb-leaf-text');
+    expect(box.value).toBe(expr);
+    expect(box.rows).toBe(3);
+    box.value = expr + ' ';
+    box.dispatchEvent(new Event('input'));
+    expect(ed.getExpr()).toBe(expr);
+  });
+  it.each([`${R('n', 'valueInteger')} > 5 // check`, `${R('n', 'valueInteger')} /* years */ > 5`])('is not turned into controls, which have no place for its comment: %s', (expr) => {
+    const ed = tree(expr);
+    expect(q(ed.el, 'eb-leaf-text').value).toBe(expr);
+    expect(ed.getExpr()).toBe(expr);
+  });
+  it('a comment inside iif() does not swallow the rest', () => {
+    const text = emit(iif(raw('%a // why'), literal('number', 1), literal('number', 2)));
+    expect(text).toBe('iif(%a // why\n, 1, 2)');
+    expect(fp.evaluate({}, text, { a: true })).toEqual([1]);
+    expect(emit(raw('%a // why'))).toBe('%a // why');
+  });
+});
+
+it('Explain shows the error of a condition the engine refuses, whatever its parts give', async () => {
+  const { show, hide } = await import('../js/ui/modals/explain-modal.js');
+  const top = (expr) => { show(expr, fp, {}, { b: false }); const row = [...document.querySelectorAll('[data-testid=explain-row]')][0]; const seen = [row.querySelector('.explain-icon').textContent, !!row.querySelector('.explain-error')]; hide(); return seen; };
+  expect(top('not(%b)')).toEqual(['?', true]);
+  expect(top('(%b).not()')).toEqual(['\u2713', false]);
+});
+
+describe('a comment in an expression that is opened in the builder', () => {
+  const N = R('n', 'valueInteger');
+  const text = (el) => [...el.querySelectorAll('[data-testid=eb-leaf-text]')].map((box) => box.value);
+
+  it('keeps a value expression as text', () => {
+    expect(createValueEditor({ items, allItems: items, variables: [], fp, initialExpr: '1 /* x */ + 2', onChange: () => {}, onEditAsText: () => {} }).seeded).toBe(false);
+  });
+  it.each(['1 /* x */ + 2', `${N} /* years */ > 5`, `%resource.repeat(item).where(linkId='n').answer.valueInteger.distinct().count() // how many`])('Apply gives it back as it was: %s', (expr) => {
+    const onInsert = vi.fn();
+    expressionBuilderModal.open({ tree: ['n', 'n2'].map((id) => ({ id, type: 'item', itemType: 'integer', title: id, children: [] })), resultKind: 'value', initialExpr: expr, onInsert });
+    expressionBuilderModal._apply();
+    expect(onInsert).toHaveBeenCalledWith(expr);
+  });
+  it('stays in the condition over a set of questions', () => {
+    const expr = `%resource.item.where(linkId='b' or linkId='n').answer.valueBoolean.allTrue() // all`;
+    expect(text(createExprTreeEditor({ initialExpr: expr, items, fp, onChange: () => {} }).el)).toEqual([expr]);
+  });
+  it('typed in a condition about the elements stays', () => {
+    const ed = createExprTreeEditor({ initialExpr: "%resource.repeat(item).where(linkId = 'a').exists()", items, fp, onChange: () => {} });
+    const inside = ed.el.querySelector('[data-testid=eb-elements]');
+    inside.querySelector('[data-testid=eb-leaf-to-text]').click();
+    const box = inside.querySelector('[data-testid=eb-leaf-text]');
+    box.value = "linkId = 'a' // the first";
+    box.dispatchEvent(new Event('input'));
+    expect(ed.getExpr()).toBe("%resource.repeat(item).where(linkId = 'a' // the first\n).exists()");
+    inside.querySelector('[data-testid=eb-leaf-apply]').click();
+    expect(ed.getExpr()).toBe("%resource.repeat(item).where(linkId = 'a' // the first\n).exists()");
+  });
+  it('typed in the condition of an "if" stays', () => {
+    const ed = createValueEditor({ items, allItems: items, variables: [], fp, initialExpr: `iif(${COND}, 1, 2)`, onChange: () => {}, onEditAsText: () => {} });
+    ed.el.querySelector('[data-testid=eb-leaf-to-text]').click();
+    const box = ed.el.querySelector('[data-testid=eb-leaf-text]');
+    box.value = `${COND} // ticked`;
+    box.dispatchEvent(new Event('input'));
+    expect(ed.getExpr()).toBe(`iif(${COND} // ticked\n, 1, 2)`);
+  });
+  it('with Windows line breaks is unchanged once the edit is taken back', () => {
+    const ed = createLeafEditor({ expr: '%a // w\r\nand %b', items, fp, onChange: () => {} });
+    const box = ed.el.querySelector('[data-testid=eb-leaf-text]');
+    for (const value of ['%a // w\nand %b!', '%a // w\nand %b']) { box.value = value; box.dispatchEvent(new Event('input')); }
+    expect(ed.isDirty()).toBe(false);
   });
 });

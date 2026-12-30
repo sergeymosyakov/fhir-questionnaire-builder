@@ -147,9 +147,12 @@ describe('found by review', () => {
     const values = { n: ['Ann', 'Bea'], [subKey('n')]: [{ s: ['ann note'] }, { s: ['bea note'] }] };
     const run = (names) => evalInitialExprNodes([node], {}, { evaluate: () => names }, values);
     run(['Cid', 'Ann']);
-    expect(values[subKey('n')]).toEqual([{}, { s: ['ann note'] }]);
+    const notes = () => values[subKey('n')].map((map) => map.s);
+    expect(notes()).toEqual([undefined, ['ann note']]);
     run(['Dee']);
-    expect(values[subKey('n')]).toEqual([{}]);
+    expect(notes()).toEqual([undefined]);
+    run(['Bea', 'Ann']);
+    expect(notes()).toEqual([['bea note'], ['ann note']]);
   });
 
   it('leaves hand-added rows and their sub-answers when the pre-fill gives nothing', () => {

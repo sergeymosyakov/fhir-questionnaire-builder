@@ -66,6 +66,8 @@ values instead of typing paths and accessors:
   (AND)** / **ANY (OR)** groups; each leaf is one rule (question, comparison or
   "has answer"), with a live ✓/✗ on every node. Any expression, however nested,
   stays visible — unrecognised parts are editable as text only at the leaf.
+  A condition with a comment (`// …`) stays text, so the comment is kept. **NOT** is
+  written as `(…).not()`; the older `not(…)` around a condition is read too, and corrected when the tree is applied.
 - **Values** (`calculatedExpression`, `initialExpression`) — an arithmetic chain of
   questions, variables and numbers joined by × ÷ + − (multiplication and division are done before addition and subtraction, as in maths), plus **aggregates** (count,
   sum, average, min, max) over a repeating question's answers. **Group ( … )** puts a

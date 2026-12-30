@@ -3,8 +3,12 @@ import { BlockKind, literal } from './model.js';
 import { blockDef } from './blocks/registry.js';
 import './blocks/index.js';
 import { NEGATE } from './blocks/negate.js';
+import { closed } from '../expr-text.js';
 
-export function emit(block) {
+export const emit = (block) => (block?.kind === BlockKind.RAW ? block.text || '' : emitPart(block));
+
+// The text of a block that more may follow.
+function emitPart(block) {
   if (!block || typeof block !== 'object') return '';
   switch (block.kind) {
     case BlockKind.ITEM_REF: return emitItemRef(block);
@@ -19,8 +23,8 @@ export function emit(block) {
     case BlockKind.SET_LITERAL: return emitSet(block);
     case BlockKind.PIPELINE: return emitPipeline(block);
     case BlockKind.MATH_FN: return emitMathFn(block);
-    case BlockKind.RAW: return block.text || '';
-    default: return blockDef(block.kind)?.emit(block, { emit, wrap, wrapTarget, q }) ?? '';
+    case BlockKind.RAW: return closed(block.text || '');
+    default: return blockDef(block.kind)?.emit(block, { emit: emitPart, wrap, wrapTarget, q }) ?? '';
   }
 }
 
@@ -41,7 +45,7 @@ function emitPipeline(b) {
   for (const f of b.filters || []) {
     if (f.op === 'distinct') out += '.distinct()';
     else if (f.op === 'compare') out += `.where($this ${f.cmp} ${emitFilterLiteral(f)})`;
-    else out += `.${f.op}(${emit(f.set)})`;
+    else out += `.${f.op}(${emitPart(f.set)})`;
   }
   if (b.reduce) {
     out += b.reduce.fn === 'join' ? `.join(${q(b.reduce.sep ?? '')})` : `.${b.reduce.fn}()`;
@@ -55,8 +59,8 @@ function emitFilterLiteral(f) {
 }
 
 function emitAggregate(b) {
-  const filter = b.filter ? `.where(${emit(b.filter)})` : '';
-  return `${emit(b.source)}${filter}.${b.fn}()`;
+  const filter = b.filter ? `.where(${emitPart(b.filter)})` : '';
+  return `${emitPart(b.source)}${filter}.${b.fn}()`;
 }
 
 function emitMathFn(b) {
@@ -106,19 +110,19 @@ function emitLiteral(b) {
 // Parenthesize compound operands so intent survives FHIRPath precedence.
 function wrap(b) {
   if (b && (b.kind === BlockKind.LOGIC || b.kind === BlockKind.COMPARE || b.kind === BlockKind.ARITH)) {
-    return `(${emit(b)})`;
+    return `(${emitPart(b)})`;
   }
-  return emit(b);
+  return emitPart(b);
 }
 
 // What a `.function()` is applied to: also bracketed when it is a negation or a negative number, since `-2.abs()`
 // negates the result of `2.abs()`.
 function wrapTarget(b) {
-  if (b && (b.kind === NEGATE || (b.kind === BlockKind.LITERAL && b.dataType === 'number' && b.value < 0))) return `(${emit(b)})`;
+  if (b && (b.kind === NEGATE || (b.kind === BlockKind.LITERAL && b.dataType === 'number' && b.value < 0))) return `(${emitPart(b)})`;
   return wrap(b);
 }
 
 function wrapLogic(b) {
-  if (b && b.kind === BlockKind.LOGIC) return `(${emit(b)})`;
-  return emit(b);
+  if (b && b.kind === BlockKind.LOGIC) return `(${emitPart(b)})`;
+  return emitPart(b);
 }
