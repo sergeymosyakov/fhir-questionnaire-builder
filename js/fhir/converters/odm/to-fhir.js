@@ -11,6 +11,8 @@ import { definitionsOf, variablesRead } from './xpath.js';
 import { helpItem } from '../help-item.js';
 import { isCodeAlias } from './codes.js';
 import { applyProperties } from '../metadata-properties.js';
+import { HIDDEN_URLS, unhidden } from './hidden.js';
+import { applySettings, isSameFormula, isSetting, isHiddenAlias, putConstant, settingName, startExpressionIn, startFromFormula } from './settings.js';
 
 const NS = APP_URL.odmNs;
 const odmExt = (name, value) => ({ url: NS + name, valueString: JSON.stringify(value) });
@@ -64,6 +66,7 @@ export function toFHIR(odm, opts = {}) {
   const firstLink = new Map(); // item OID → the linkId of its first copy: what a formula means by the OID
   const pending = []; // calculations and collection conditions, translated once every question has its type
   const checked = []; // questions with range checks, the same
+  const set = []; // questions and groups with settings kept as aliases
   const shared = (oid, what) => { if (usedIds.has(oid)) note('info', oid, `The ${what} "${oid}" is used more than once: each use becomes a copy of its own.`); };
   const asked = opts.asked ?? new Map(); // item OID → the variable it asks for: no question here
   const buildItem = (ref) => {
@@ -86,7 +89,7 @@ export function toFHIR(odm, opts = {}) {
     if (type === 'string' && dt === 'text' && Number.isFinite(length) && length > LONG_TEXT) type = 'text';
     const item = { linkId, text: pick(d.question) || d.name, type };
     const codes = d.aliases.filter(isCodeAlias).map((a) => ({ system: a.context, code: a.name }));
-    const extension = [odmExt('item', { oid: d.oid, name: d.name, dataType: d.dataType, length: d.length, significantDigits: d.significantDigits, attrs: d.attrs, aliases: d.aliases, units: d.units, hasQuestion: d.question.length > 0, ...(codes.length ? { codesFromAliases: true } : {}) })];
+    const extension = [odmExt('item', { oid: d.oid, name: d.name, dataType: d.dataType, length: d.length, significantDigits: d.significantDigits, attrs: d.attrs, aliases: d.aliases.filter((a) => !isSetting(a)), units: d.units, hasQuestion: d.question.length > 0, ...(codes.length ? { codesFromAliases: true } : {}) })];
     if (codes.length) item.code = codes;
     Object.assign(item, withText(d.question));
     if (ref.mandatory) item.required = true;
@@ -112,6 +115,7 @@ export function toFHIR(odm, opts = {}) {
     if (list?.external && !item.answerValueSet) extension.push(odmExt('codelist', { oid: list.oid, name: list.name, dataType: list.dataType, external: list.external, attrs: list.attrs }));
     if (item.type === 'decimal' && d.significantDigits !== undefined && Number.isFinite(Number(d.significantDigits))) extension.push({ url: FHIR.maxDecimalPlaces, valueInteger: Number(d.significantDigits) });
     item.extension = extension;
+    if (d.aliases.some(isSetting)) set.push({ item, aliases: d.aliases });
     if (d.rangeChecks.length) checked.push({ item, oid: d.oid, rangeChecks: d.rangeChecks, numericCode: !!list && ['integer', 'float', 'double'].includes(list.dataType.toLowerCase()) });
     if (d.description.length) { // the description of a question is its help text
       let helpId = `${linkId}-help`;
@@ -139,6 +143,7 @@ export function toFHIR(odm, opts = {}) {
     if (ref.mandatory && !empty) item.required = true;
     item.extension = [odmExt('itemgroup', { oid: g.oid, name: g.name, hasDescription: g.description.length > 0, refMandatory: empty && ref.mandatory, attrs: g.attrs })];
     if (ref.conditionOid) pending.push({ item, kind: 'condition', oid: ref.conditionOid });
+    if (g.aliases.some(isSetting)) set.push({ item, aliases: g.aliases });
     return item;
   };
 
@@ -171,19 +176,63 @@ export function toFHIR(odm, opts = {}) {
     one.item.extension.push(...extension, odmExt('rangechecks', checks));
     for (const c of checks) if (!c.fp && !c.limit) keepInputs(c.formal ?? []);
   }
+  const constants = [];
+  const outdated = ({ linkId }) => note('warning', linkId, `The calculation of "${linkId}" was changed in the file, so the expression it started with is left out.`);
+  const aliasesOf = (item) => set.find((s) => s.item === item)?.aliases ?? [];
   for (const p of pending) {
-    const def = (p.kind === 'method' ? odm.methods : odm.conditions).get(p.oid);
+    let def = (p.kind === 'method' ? odm.methods : odm.conditions).get(p.oid);
     if (!def) continue;
     used.add(`${p.kind}:${p.oid}`);
+    const start = p.kind === 'method' ? startFromFormula(def, p.item) : null;
+    if (start) {
+      constants.push([p.item, start]);
+      if (startExpressionIn(aliasesOf(p.item))) outdated(p.item);
+      p.item.readOnly = true;
+      p.item.extension.push(odmExt('method', { def, start }));
+      note('info', p.item.linkId, `The calculation "${def.oid}" of "${p.item.linkId}" is a fixed value: the question starts with it and is read-only.`);
+      continue;
+    }
+    const never = p.kind === 'condition' ? unhidden(def) : null;
+    if (never) {
+      p.item.extension.push({ url: FHIR.hidden, valueBoolean: true });
+      note('info', p.item.linkId, `The collection condition "${def.oid}" always holds, so "${p.item.linkId}" is hidden.`);
+      if (!never.rest) { p.item.extension.push(odmExt('condition', { whole: def })); continue; }
+      never.whole = def;
+      def = never.rest;
+    }
     const ctx = known(p.item);
     const r = p.kind === 'method' ? methodPath(def, p.item.type, ctx) : conditionPath(def, ctx);
-    p.item.extension.push(odmExt(p.kind, { def, fp: r.fp ?? null }));
+    p.item.extension.push(odmExt(p.kind, { def, fp: r.fp ?? null, ...(never ? { whole: never.whole } : {}) }));
     const what = p.kind === 'method' ? `calculation "${def.oid}"` : `collection condition "${def.oid}"`;
+    const starts = p.kind === 'method' ? startExpressionIn(aliasesOf(p.item)) : null;
+    if (starts) {
+      p.item.readOnly = true;
+      if (!r.fp || !isSameFormula(r.fp, starts.expression)) outdated(p.item);
+    }
     if (!r.fp) { keepInputs(def.formal); note('warning', p.item.linkId, `The ${what} of "${p.item.linkId}" is kept but not applied: ${r.reason}.`); continue; }
+    // the calculation of a question that only starts with it; an edited one is a calculation
+    if (starts && isSameFormula(r.fp, starts.expression)) {
+      p.item.extension.at(-1).valueString = JSON.stringify({ def, fp: starts.expression });
+      p.item.extension.push({ url: FHIR.initialExpression, valueExpression: starts });
+      continue;
+    }
     if (p.kind === 'method') { p.item.extension.push({ url: FHIR.calculatedExpression, valueExpression: { language: 'text/fhirpath', expression: r.fp } }); p.item.readOnly = true; }
     else p.item.extension.push({ url: FHIR.enableWhenExpression, valueExpression: { language: 'text/fhirpath', expression: r.fp } });
-    note('info', p.item.linkId, `The ${what} of "${p.item.linkId}" is applied${p.kind === 'condition' ? ': the question is shown unless the condition holds' : ''}.`);
+    if (!never) note('info', p.item.linkId, `The ${what} of "${p.item.linkId}" is applied${p.kind === 'condition' ? ': the question is shown unless the condition holds' : ''}.`);
   }
+  // the calculation of a starting expression was taken out of the file: the expression is still known
+  const calculated = new Set(pending.filter((p) => p.kind === 'method' && odm.methods.has(p.oid)).map((p) => p.item));
+  for (const { item, aliases } of set) {
+    const starts = item.type !== 'group' && !calculated.has(item) && startExpressionIn(aliases);
+    if (starts) { item.readOnly = true; item.extension.push({ url: FHIR.initialExpression, valueExpression: starts }); }
+  }
+  for (const { item, aliases } of set) applySettings(item, aliases, (a) => note('warning', item.linkId, `The alias "${a.context}" of "${item.linkId}" (${settingName(a)}) does not fit it, or is there twice, and is left out.`));
+  // a question that is hidden only because its group is says nothing of its own
+  for (const { item: group, aliases } of set) {
+    if (group.type !== 'group' || !aliases.some(isHiddenAlias)) continue;
+    for (const i of group.item) if (i.type !== 'group' && !aliasesOf(i).some(isHiddenAlias)) i.extension = i.extension.filter((e) => !HIDDEN_URLS.includes(e.url));
+  }
+  for (const [item, start] of constants) putConstant(item, start);
   for (const [kind, defs] of [['method', odm.methods], ['condition', odm.conditions]]) {
     const unused = [...defs.keys()].filter((oid) => !used.has(`${kind}:${oid}`));
     if (unused.length) note('info', '', `The ${kind === 'method' ? 'MethodDef' : 'ConditionDef'} ${unused.map((o) => `"${o}"`).join(', ')} is not used by any item and is not converted.`);
@@ -195,11 +244,11 @@ export function toFHIR(odm, opts = {}) {
   // what the variables were when the formula was read: another value makes its XPath out of date
   const definitions = new Map([...definitionsOf(q)].filter(([, value]) => value.trim() !== '{}')); // one without a value is asked for
   for (const { item } of pending) {
-    for (const [kind, url] of [['method', FHIR.calculatedExpression], ['condition', FHIR.enableWhenExpression]]) {
+    for (const [kind, url] of [['method', FHIR.calculatedExpression], ['method', FHIR.initialExpression], ['condition', FHIR.enableWhenExpression]]) {
       const held = item.extension.find((e) => e.url === NS + kind);
       const formula = item.extension.find((e) => e.url === url)?.valueExpression.expression;
       const read = formula ? variablesRead(formula, definitions) : {};
-      if (held && Object.keys(read).length) held.valueString = JSON.stringify({ ...JSON.parse(held.valueString), variables: read });
+      if (held && Object.keys(read).length && JSON.parse(held.valueString).fp === formula) held.valueString = JSON.stringify({ ...JSON.parse(held.valueString), variables: read });
     }
   }
   for (const { item } of checked) {

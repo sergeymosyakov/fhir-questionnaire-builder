@@ -17,6 +17,8 @@ const SAME_KIND = (itemType, result) => (NUMERIC.includes(itemType) ? NUMERIC.in
 export const bindOids = (text, linkIdOf) => text.replace(SCAN, (m, lit, id, call) => (lit ?? (!call && linkIdOf(id) ? `\${${linkIdOf(id)}}` : m)));
 
 const FHIRPATH = /^fhirpath$/i;
+export const isXPath = (f) => XPATH.test(f.context);
+export const isFhirPath = (f) => FHIRPATH.test(f.context);
 /** Formal expressions about the item `from` for its copy `to`; those in other languages that name it are left out. */
 export function formalFor(formal, from, to) {
   const ref = refText(to);

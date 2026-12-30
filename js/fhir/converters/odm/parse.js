@@ -38,6 +38,7 @@ function namespacesOf(el, out = {}) {
   return out;
 }
 
+const aliasesIn = (el) => kids(el, 'Alias').map((a) => ({ context: attr(a, 'Context') || '', name: attr(a, 'Name') || '' }));
 // formal expressions, each in the language named by Context
 const formalOf = (el) => kids(el, 'FormalExpression').map((f) => ({ context: (attr(f, 'Context') || '').trim(), text: (f.textContent || '').trim() })).filter((f) => f.text);
 const definitionOf = (el) => ({
@@ -74,7 +75,7 @@ export function parseOdm(text, opts = {}) {
         comparator: (attr(r, 'Comparator') || '').trim().toUpperCase(), softHard: (attr(r, 'SoftHard') || 'Soft').trim(),
         values: kids(r, 'CheckValue').map((v) => (v.textContent || '').trim()), formal: formalOf(r), messages: textsOf(kid(r, 'ErrorMessage')),
       })),
-      aliases: kids(el, 'Alias').map((a) => ({ context: attr(a, 'Context') || '', name: attr(a, 'Name') || '' })),
+      aliases: aliasesIn(el),
       units: kids(el, 'MeasurementUnitRef').map((u) => attr(u, 'MeasurementUnitOID')).filter(Boolean),
       attrs: extraAttrs(el, 'ItemDef'),
     });
@@ -111,7 +112,7 @@ export function parseOdm(text, opts = {}) {
     itemGroups.set(oid, {
       oid, name: attr(el, 'Name') || oid, repeating: yes(attr(el, 'Repeating')), description: textsOf(kid(el, 'Description')),
       itemRefs: kids(el, 'ItemRef').map((r) => ({ oid: attr(r, 'ItemOID'), order: order(r), mandatory: yes(attr(r, 'Mandatory')), methodOid: attr(r, 'MethodOID'), conditionOid: attr(r, 'CollectionExceptionConditionOID') })).sort(byOrder),
-      attrs: extraAttrs(el, 'ItemGroupDef'),
+      aliases: aliasesIn(el), attrs: extraAttrs(el, 'ItemGroupDef'),
     });
   }
 

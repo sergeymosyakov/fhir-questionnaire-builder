@@ -2,6 +2,10 @@
 
 Notable new features and fixes, newest first. Small changes are not listed.
 
+## 31 December 2026
+
+- **Starting values, hidden and read-only questions are kept in ODM**. A hidden question without a value is not asked in other clinical systems, and a value nobody can change is filled in there. A starting value people can change comes back when the file is loaded here.
+
 ## 30 December 2026
 
 - **More calculations work in ODK and KoboToolbox**: a date plus days or weeks, `upper()` and `lower()`, and scores added across questions. `sum()` over a repeating group now stays empty until something is answered, instead of showing 0.

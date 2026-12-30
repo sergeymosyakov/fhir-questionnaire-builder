@@ -36,6 +36,8 @@
         <ItemRef ItemOID="I.WEIGHT" OrderNumber="5" Mandatory="No"/>
         <ItemRef ItemOID="I.CONSENT" OrderNumber="6" Mandatory="Yes"/>
         <ItemRef ItemOID="I.AGEMONTHS" OrderNumber="7" Mandatory="No" MethodOID="M.AGEMONTHS"/>
+        <ItemRef ItemOID="I.COUNTRY" OrderNumber="8" Mandatory="No" MethodOID="M.COUNTRY"/>
+        <ItemRef ItemOID="I.PROTVER" OrderNumber="9" Mandatory="No" CollectionExceptionConditionOID="C.NEVER"/>
       </ItemGroupDef>
       <ItemGroupDef OID="IG.AE" Name="AE" Repeating="Yes" Domain="AE">
         <Description>
@@ -97,6 +99,12 @@
       <ItemDef OID="I.AGEMONTHS" Name="AGEMONTHS" DataType="integer">
         <Question><TranslatedText xml:lang="en">Age (months)</TranslatedText></Question>
       </ItemDef>
+      <ItemDef OID="I.COUNTRY" Name="COUNTRY" DataType="text" Length="3">
+        <Question><TranslatedText xml:lang="en">Country of the site</TranslatedText></Question>
+      </ItemDef>
+      <ItemDef OID="I.PROTVER" Name="PROTVER" DataType="text" Length="10">
+        <Question><TranslatedText xml:lang="en">Protocol version</TranslatedText></Question>
+      </ItemDef>
       <ItemDef OID="I.AETERM" Name="AETERM" DataType="text" Length="200">
         <Question><TranslatedText xml:lang="en">Adverse event (term)</TranslatedText></Question>
         <RangeCheck SoftHard="Hard">
@@ -137,6 +145,14 @@
         <Description><TranslatedText xml:lang="en">A mild event needs no notes.</TranslatedText></Description>
         <FormalExpression Context="XPath">I.AESEV = 'MILD'</FormalExpression>
       </ConditionDef>
+      <ConditionDef OID="C.NEVER" Name="Never collected">
+        <Description><TranslatedText xml:lang="en">Filled in by the study team, not asked.</TranslatedText></Description>
+        <FormalExpression Context="XPath">true()</FormalExpression>
+      </ConditionDef>
+      <MethodDef OID="M.COUNTRY" Name="Country of the site" Type="Computation">
+        <Description><TranslatedText xml:lang="en">The study has one site.</TranslatedText></Description>
+        <FormalExpression Context="XPath">'USA'</FormalExpression>
+      </MethodDef>
       <MethodDef OID="M.AGEMONTHS" Name="Age in months" Type="Computation">
         <Description><TranslatedText xml:lang="en">The age in years times twelve.</TranslatedText></Description>
         <FormalExpression Context="XPath">I.AGE * 12</FormalExpression>

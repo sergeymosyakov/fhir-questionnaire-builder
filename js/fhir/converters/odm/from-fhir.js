@@ -9,11 +9,14 @@ import { APP_URL } from '../../urls/app.js';
 import { xpathOf, checkPath, conditionPath, methodPath } from './expression.js';
 import { limitsOf, writeChecks } from './checks.js';
 import { translationsIn } from './translations.js';
+import { hiding, HIDDEN_URLS, isHidden } from './hidden.js';
+import { computedStart, constantOf, fixedStart, isSameStart, settingsOf } from './settings.js';
 import { formulaContext, linkIdsOf, refText, renameLinkIds, spelledOut, tiedTo, variablesRead, xpathFromFhirPath, xpathLanguage } from './xpath.js';
 import { parseXml } from './xml.js';
 import { fingerprintOf, ORIGINAL_ELEMENT } from './fingerprint.js';
 import { propertiesOf, isMetadataExtension } from '../metadata-properties.js';
 import { storable } from '../stored-original.js';
+import { cqfExpressionExt, cqfExpressionOf } from '../../cqf-expression.js';
 import { isHelp } from '../help-item.js';
 import { aliasesOf, isWritableCode } from './codes.js';
 import { weightOf, hasMoreThanWeight } from '../formula/questions.js';
@@ -81,13 +84,22 @@ const FHIR_OF = { text: 'string', string: 'string', integer: 'integer', float: '
 const translationsOf = (node, target = '_text') => translationsIn(target === '_text' ? node?._text : node?._valueCoding?._display);
 
 // extensions the exporter turns into ODM, or reports with a message of their own
-const HANDLED = new Set([FHIR.constraint, FHIR.calculatedExpression, FHIR.enableWhenExpression, FHIR.maxDecimalPlaces, FHIR.minValue, FHIR.maxValue, FHIR.minLength, FHIR.regex, FHIR.minOccurs, FHIR.maxOccurs]);
-const HANDLED_GROUP = new Set([FHIR.enableWhenExpression, FHIR.minOccurs, FHIR.maxOccurs]); // a group has no calculation or range check in ODM
-const NAMED = new Map([[FHIR.hidden, 'the hidden flag'], [FHIR.hiddenSdc, 'the hidden flag'], [FHIR.itemControl, 'the item control'], [FHIR.initialExpression, 'the initial value'], [FHIR.minLength, 'the minimum length'], [FHIR.regex, 'the pattern']]);
+const HANDLED = new Set([FHIR.constraint, FHIR.calculatedExpression, FHIR.enableWhenExpression, FHIR.maxDecimalPlaces, FHIR.minValue, FHIR.maxValue, FHIR.minLength, FHIR.regex, FHIR.minOccurs, FHIR.maxOccurs, FHIR.initialExpression, ...HIDDEN_URLS]); // settingsOf() tells of the last ones
+const HANDLED_GROUP = new Set([FHIR.enableWhenExpression, ...HIDDEN_URLS, FHIR.minOccurs, FHIR.maxOccurs]); // a group has no calculation or range check in ODM
+const NAMED = new Map([[FHIR.itemControl, 'the item control'], [FHIR.initialExpression, 'the initial value'], [FHIR.minLength, 'the minimum length'], [FHIR.regex, 'the pattern']]);
+
+const cqfOf = (p) => (p?.extension || []).find((e) => e?.url === FHIR.cqfExpression);
+/** Read-only while either condition holds; undefined when the two cannot be joined. */
+function eitherOf(a, b) {
+  if (!cqfOf(a)) return b ?? {};
+  if (!cqfOf(b)) return { extension: [cqfOf(a), ...(b?.extension ?? [])] };
+  const [x, y] = [a, b].map((p) => cqfExpressionOf(p));
+  return x && y ? { extension: [cqfExpressionExt(`(${x}\n) or (${y}\n)`)] } : undefined;
+}
 
 /** The settings of an item or group that ODM has no place for, in words. */
-function unheld(node, { calculated, group = false }) {
-  const out = new Set();
+function unheld(node, { settings = [], group = false }) {
+  const out = new Set(settings);
   const handled = group ? HANDLED_GROUP : HANDLED;
   for (const e of node.extension || []) {
     if (!e?.url || e.url.startsWith(NS) || handled.has(e.url)) continue;
@@ -111,10 +123,9 @@ function unheld(node, { calculated, group = false }) {
   if (node._text?.extension?.some((e) => e.url !== FHIR.translation)) out.add('the text formatting');
   if (node.modifierExtension?.length) out.add('the modifier extensions');
   if (node.answerConstraint && node.answerConstraint !== 'optionsOnly') out.add('the answer constraint'); // a code list already means only its entries
-  if (node.initial?.length || node.answerOption?.some((o) => o.initialSelected)) out.add('the initial value');
+  if (group && node.initial?.length) out.add('the initial value');
   if (node.answerOption?.some(hasMoreThanWeight)) out.add('the extra settings of the answer options');
   if ([FHIR.minOccurs, FHIR.maxOccurs].some((url) => fhirExt(node, url).some((e) => !e._valueInteger))) out.add('the limits on the number of entries');
-  if (node.readOnly && !calculated) out.add('the read-only setting');
   for (const [field, what] of [['prefix', 'the prefix'], ['definition', 'the definition'], ['disabledDisplay', 'the disabled display']]) if (node[field]?.length) out.add(what);
   if (group && node.code?.length) out.add('the code');
   return [...out];
@@ -196,28 +207,39 @@ function write(q, opts, file) {
   // the XPath holds the values the variables had when it was read
   const isStale = (held, expression, item) => !!expression && stable(held.variables ?? {}) !== stable(variablesRead(expression, file.formulas.of(item).definitions));
   const staleFormula = (linkId, def, why = `A variable read by the formula of "${linkId}" was changed`) => { const other = [...new Set((def?.formal ?? []).map((f) => f.context).filter((c) => c && !/^(xpath|fhirpath)/i.test(c)))]; if (other.length) warn(linkId, `${why}, so what the file said of it in ${other.join(', ')} is not exported.`); };
-  // the calculation an item brought from ODM, while the questionnaire still says what it said
-  const methodFor = (item, sameKind) => {
+  // → { oid, computed: it gives what the item starts with }, or null: the calculation an item brought from ODM, while the questionnaire still says what it said
+  const methodFor = (item, sameKind, within) => {
     const m = stored(item, 'method', null);
-    const calc = fhirExt(item, FHIR.calculatedExpression)[0]?.valueExpression?.expression;
-    if (m?.def && !sameKind) warn(item.linkId, `The type of "${item.linkId}" was changed, so its imported calculation is not exported.`);
-    else if (m?.def && (m.fp ? calc === m.fp : !calc) && !isStale(m, calc, item)) return defOid('method', m.def);
-    else if (m?.def && calc && calc !== m.fp) warn(item.linkId, `The imported calculation of "${item.linkId}" was replaced in the builder: the calculation made there is exported instead.`);
+    const starts = computedStart(item, within, inWords(item).spelled);
+    const calc = starts ?? fhirExt(item, FHIR.calculatedExpression)[0]?.valueExpression?.expression;
+    const fixed = fixedStart(item, within);
+    if (m?.start && fixed && sameKind && isSameStart(fixed, m.start)) return { oid: defOid('method', m.def), computed: true };
+    const constant = constantOf(item, within);
+    if (m?.start) staleFormula(item.linkId, m.def, `The fixed value of "${item.linkId}" or its type was changed`);
+    if (constant !== null) {
+      if (m?.def && !m.start) { warn(item.linkId, `The imported calculation of "${item.linkId}" was replaced in the builder: the value set there is exported instead.`); staleFormula(item.linkId, m.def, `The calculation of "${item.linkId}" was replaced`); }
+      const named = m?.start ? m.def : { name: `${item.linkId} value`, type: 'Computation', description: [{ lang: defLang, text: `The fixed value of "${item.linkId}".` }] };
+      return { oid: defOid('method', { ...named, oid: m?.def?.oid ?? id(`M.${item.linkId}`), formal: [{ context: 'XPath', text: constant }] }), computed: true };
+    }
+    if (m?.start && !calc) return null;
+    if (m?.def && !m.start && !sameKind) warn(item.linkId, `The type of "${item.linkId}" was changed, so its imported calculation is not exported.`);
+    else if (m?.def && (m.fp ? calc === m.fp : !calc) && !isStale(m, calc, item)) return { oid: defOid('method', m.def), computed: starts !== undefined };
+    else if (m?.def && !m.start && calc && calc !== m.fp) warn(item.linkId, `The imported calculation of "${item.linkId}" was replaced in the builder: the calculation made there is exported instead.`);
     if (!calc) return null;
     // a calculation made in the builder: XPath for other programs, and the FHIRPath it was, with the questions named by OID
     file.asked = true;
     const again = !!m?.def && sameKind && calc === m.fp;
     if (again) staleFormula(item.linkId, m.def);
-    const named = again ? m.def : { oid: id(`M.${item.linkId}`), name: `${item.linkId} calculation`, type: 'Computation', description: [{ lang: defLang, text: `The calculation of "${item.linkId}".` }] };
+    const named = again ? m.def : { oid: id(`M.${item.linkId}`), name: `${item.linkId} calculation`, type: 'Computation', description: [{ lang: defLang, text: starts === undefined ? `The calculation of "${item.linkId}".` : `The value "${item.linkId}" starts with.` }] };
     const ctx = file.formulas.of(item);
-    return defOid('method', { ...named, formal: [{ context: 'FHIRPath', text: calc }] }, () => {
+    return { computed: starts !== undefined, oid: defOid('method', { ...named, formal: [{ context: 'FHIRPath', text: calc }] }, () => {
       const xpath = xpathFromFhirPath(calc, engine, { ...ctx, own: item.linkId }, oidOf);
       const said = () => inFile(calc, ctx, item.linkId);
       if (xpath === null) return [{ context: 'FHIRPath', text: said() }];
-      const beside = runsThere(calc, ctx) || !reads('method', item, xpath);
+      const beside = starts !== undefined || runsThere(calc, ctx) || !reads('method', item, xpath);
       if (!beside) spelled(calc, ctx, (names) => unspoken.push([item.linkId, names]));
       return [{ context: xpathLanguage(xpath), text: xpath }, ...(beside ? [{ context: 'FHIRPath', text: tiedTo(xpath, said()) }] : [])];
-    });
+    }) };
   };
   // the linkId of each question a FHIRPath names, as the OID it was exported with; a question that is not exported is reported
   const oidsIn = (fp, linkId) => renameLinkIds(fp, (name) => { const oid = named(name); if (!oid) unresolved.push([linkId, name]); return oid ?? null; });
@@ -225,8 +247,11 @@ function write(q, opts, file) {
   const unresolved = [];
   // The collection condition. Its parts (the imported one while unchanged, a show-when expression, the show-when rules) each
   // have an XPath, a FHIRPath or both; the file gets both when they say all of them, else the language that says more.
-  const conditionFor = (item, what) => {
+  // `hide`: the question is hidden, which the condition says as well
+  const conditionFor = (item, what, hide = false) => {
     const c = stored(item, 'condition', null);
+    const seen = hide ? hiding : (formal) => formal;
+    const others = (whole) => { if (whole) staleFormula(item.linkId, whole, `The condition of "${item.linkId}" or whether it is hidden was changed`); };
     const expression = fhirExt(item, FHIR.enableWhenExpression)[0]?.valueExpression;
     const ewe = expression?.expression;
     const moved = ewe && anywhere(ewe);
@@ -236,13 +261,21 @@ function write(q, opts, file) {
     const imported = stale ? null : kept;
     if (stale) staleFormula(item.linkId, stale);
     const authored = imported ? null : moved;
-    if (!has && !authored) return imported ? defOid('cond', imported) : null;
+    if (!has && !authored) {
+      if (hide && c?.whole && !c.def === !imported) return defOid('cond', c.whole);
+      others(c?.whole ?? (hide ? imported : null));
+      if (imported) return defOid('cond', { ...imported, formal: seen(imported.formal ?? []) });
+      if (!hide) return null;
+      return defOid('cond', { oid: 'CD.HIDDEN', name: 'Hidden', type: '', description: [{ lang: defLang, text: 'Never collected: hidden in the questionnaire.' }], formal: hiding([]) });
+    }
+    others(c?.whole ?? (hide ? imported : null));
     file.asked = true;
     const joinable = imported && (xpathOf(imported) || c.fp) ? imported : stale; // a part of the formula, so it gives its name
     const about = `${what[0].toUpperCase()}${what.slice(1)} "${item.linkId}"`;
     const def = { oid: joinable?.oid ?? id(`CD.${item.linkId}`), name: joinable?.name ?? `${item.linkId} not shown`, type: '', description: joinable ? joinable.description : [{ lang: defLang, text: `${about} is not collected unless its show-when condition holds.` }] };
     const left = [];
-    const oid = defOid('cond', { ...def, formal: [{ context: 'parts', text: stable([item.linkId, imported && c.def.formal, authored, item.enableWhen]) }] }, () => {
+    const oid = defOid('cond', { ...def, formal: [{ context: 'parts', text: stable([item.linkId, imported && c.def.formal, authored, item.enableWhen, hide]) }] }, () => seen(shownWhen() ?? []));
+    const shownWhen = () => {
       const parts = []; // xpath is true while not collected, shown is FHIRPath true while shown
       const only = (rest) => (rest ? 'only the rest is exported' : 'nothing is exported');
       if (imported) parts.push({ imported: true, xpath: xpathOf(imported) && `(${xpathOf(imported).text})`, shown: c.fp, byLinkId: true, lost: (rest) => `The imported collection condition of ${what} "${item.linkId}" is written in ${imported.formal?.[0]?.context || 'another language'} and cannot be joined to the show-when condition made in the builder: ${only(rest)}.` });
@@ -274,7 +307,7 @@ function write(q, opts, file) {
       const asItCame = !chosen.length && !!imported;
       left.push(...parts.filter((x) => !chosen.includes(x) && !(asItCame && x.imported)).map((x) => x.lost(chosen.length > 0 || asItCame)));
       if (asItCame) return imported.formal || [];
-      if (!chosen.length) { unwritten.add(oid); return []; }
+      if (!chosen.length) { if (!hide) unwritten.add(oid); return []; }
       const inOur = () => {
         const shownOf = (x) => (x.byLinkId ? oidsIn(anywhere(x.shown), item.linkId) : x.shown);
         const closed = (text) => (text.includes('//') ? `${text}\n` : text); // a comment must not swallow what follows
@@ -293,7 +326,7 @@ function write(q, opts, file) {
         return [{ context: xpathLanguage(text), text }, ...((whole(inFhirPath) ? exact : unread.length && inFhirPath.length) ? [{ context: 'FHIRPath', text: tiedTo(text, inOur()) }] : [])];
       }
       return [{ context: 'FHIRPath', text: inOur() }];
-    });
+    };
     deferredChecks.push(() => left.forEach((message) => warn(item.linkId, message)));
     return oid;
   };
@@ -366,7 +399,12 @@ function write(q, opts, file) {
     return oid;
   };
 
-  const emitItem = (item, ref) => {
+  const aliasXml = (context, name) => `      <Alias Context="${esc(context)}" Name="${esc(name).replace(/\n/g, '&#10;')}"/>`;
+  const onlyHere = []; // what other programs do not read
+  const noted = (item, { aliases }) => { if (aliases.some((a) => !a.computed)) onlyHere.push(`"${item.linkId}"`); };
+  const inWords = (item) => { const ctx = file.formulas.of(item); return { spelled: (fp) => spelledOut(fp, ctx.local), inFile: (fp) => inFile(fp, ctx, item.linkId) }; };
+  // `within`: the item is in a hidden group whose condition is not written, as something in it is computed
+  const emitItem = (item, ref, within = false) => {
     const m = stored(item, 'item', null);
     const type = item.type;
     if (type === 'display') { warn(item.linkId, isHelp(item) ? `"${item.linkId}" is a help text of no question (the help of a group, for example): ODM has no place for it, so it is not exported.` : `"${item.linkId}" is a note: ODM has no static text, so it is not exported.`); return; }
@@ -382,11 +420,14 @@ function write(q, opts, file) {
     const length = sameKind && m.length !== undefined && (item.maxLength === undefined || Number(m.length) === item.maxLength) ? m.length : item.maxLength;
     const digits = fhirExt(item, FHIR.maxDecimalPlaces)[0]?.valueInteger ?? (sameKind ? m?.significantDigits : undefined);
     const dropped = [];
-    const methodOid = methodFor(item, sameKind);
-    const conditionOid = conditionFor(item, 'the question');
-    if (item._readOnly?.extension?.length) dropped.push('the read-only condition');
+    const { oid: methodOid, computed } = methodFor(item, sameKind, within) ?? {};
+    // a calculation of a question that is never collected might not run: that it is hidden is then only noted
+    const hide = (isHidden(item) || within) && (!methodOid || (!!stored(item, 'condition')?.whole && !!stored(item, 'method')));
+    const conditionOid = conditionFor(item, 'the question', hide);
+    const settings = settingsOf(item, { computed, hidden: hide && !within, ...inWords(item) });
+    noted(item, settings);
     if (item.repeats) dropped.push(choice ? 'the possibility to give several answers' : 'the repetition of the question');
-    dropped.push(...unheld(item, { calculated: !!methodOid }));
+    dropped.push(...unheld(item, { settings: settings.lost }));
     if (dropped.length) warn(item.linkId, nowhere(`"${item.linkId}"`, dropped));
 
     const stored1 = stored(item, 'rangechecks', []);
@@ -411,30 +452,39 @@ function write(q, opts, file) {
       ...(sameKind ? (m?.units || []) : []).filter((u) => units.some((x) => x.oid === u)).map((u) => `      <MeasurementUnitRef MeasurementUnitOID="${esc(u)}"/>`),
       ...checks(),
       listOid ? `      <CodeListRef CodeListOID="${esc(listOid)}"/>` : '',
-      ...(aliasesOf(item.code || [], m).map((a) => `      <Alias Context="${esc(a.context)}" Name="${esc(a.name)}"/>`)),
+      ...aliasesOf(item.code || [], m).map((a) => aliasXml(a.context, a.name)),
+      ...settings.aliases.map((a) => aliasXml(a.context, a.text())),
     ].filter(Boolean);
     const attrs = `OID="${esc(oid)}" Name="${esc(m?.name ?? id(item.linkId))}" DataType="${esc(dataType)}"${length !== undefined && length !== null && length !== '' ? ` Length="${esc(length)}"` : ''}${digits !== undefined && digits !== null ? ` SignificantDigits="${esc(digits)}"` : ''}${attrsOf(m?.attrs)}`;
     itemDefs.push(() => { const parts = body(); return parts.length ? `    <ItemDef ${attrs}>\n${parts.join('\n')}\n    </ItemDef>` : `    <ItemDef ${attrs}/>`; });
     return `        <ItemRef ItemOID="${esc(oid)}" OrderNumber="${ref.n}" Mandatory="${item.required ? 'Yes' : 'No'}"${methodOid ? ` MethodOID="${esc(methodOid)}"` : ''}${conditionOid ? ` CollectionExceptionConditionOID="${esc(conditionOid)}"` : ''}/>`;
   };
 
-  // a group and, after it, the groups nested in it (ODM item groups do not nest)
-  const emitGroup = (g, fallbackName, out) => {
+  // a group and, after it, the groups nested in it (ODM item groups do not nest);
+  // those take over what the outer one says of all its questions: hidden, read-only
+  const emitGroup = (node, fallbackName, out, outer = {}) => {
+    const all1 = { hidden: isHidden(node) || !!outer.hidden, readOnly: !!node.readOnly || !!outer.readOnly, _readOnly: eitherOf(outer._readOnly, node._readOnly) };
+    if (!all1._readOnly) { all1._readOnly = node._readOnly; warn(node.linkId, `The read-only condition of the group around "${node.linkId}" cannot be joined to its own (one of them is not FHIRPath), so it does not apply to it any more.`); }
+    const g = { ...node, readOnly: all1.readOnly, _readOnly: all1._readOnly, extension: [...(node.extension || []), ...(all1.hidden && !isHidden(node) ? [{ url: FHIR.hidden, valueBoolean: true }] : [])] };
     const m = stored(g, 'itemgroup', null);
-    const conditionOid = conditionFor(g, 'the group');
-    const missing = unheld(g, { calculated: false, group: true });
+    const computes = (c) => { const m1 = stored(c, 'method'); return !!(m1?.def && !m1.fp && (!m1.start || fixedStart(c, true))) || constantOf(c, true) !== null || computedStart(c, true, inWords(c).spelled) !== undefined || fhirExt(c, FHIR.calculatedExpression).length > 0; };
+    const hide = all1.hidden && (!!stored(g, 'condition')?.whole || !(g.item || []).some((c) => c.type !== 'group' && computes(c)));
+    const conditionOid = conditionFor(g, 'the group', hide);
+    const settings = settingsOf(g, { group: true, hidden: hide, ...inWords(node) });
+    noted(g, settings);
+    const missing = unheld(g, { settings: settings.lost, group: true });
     if (missing.length) warn(g.linkId, nowhere(`the group "${g.linkId}"`, missing));
     if ([FHIR.minOccurs, FHIR.maxOccurs].some((url) => fhirExt(g, url).some((e) => e._valueInteger))) warn(g.linkId, `The calculated number of entries of "${g.linkId}" has no ODM form and is not exported.`);
     const oid = unique('group', m?.oid ?? `IG.${g.linkId}`, !!m?.oid);
     groupOids.set(g.linkId, oid);
     const own = []; const nested = [];
     for (const c of g.item || []) (c.type === 'group' ? nested : own).push(c);
-    const refs = own.map((c) => emitItem(c, { n: 0 })).filter(Boolean).map((x, i) => x.replace(/OrderNumber="\d+"/, `OrderNumber="${i + 1}"`));
+    const refs = own.map((c) => emitItem(c, { n: 0 }, all1.hidden && !hide)).filter(Boolean).map((x, i) => x.replace(/OrderNumber="\d+"/, `OrderNumber="${i + 1}"`));
     const description = (m ? m.hasDescription : g.text && g.text !== fallbackName) ? wrap('Description', texts(g.text, g), '      ') : '';
     // refMandatory: kept for an empty group, and by imports made before `required` was set
-    out.push({ oid, conditionOid, mandatory: !!(g.required || m?.refMandatory), xml: `    <ItemGroupDef OID="${esc(oid)}" Name="${esc(m?.name ?? fallbackName ?? id(g.linkId))}" Repeating="${g.repeats ? 'Yes' : 'No'}"${attrsOf(m?.attrs)}>\n${[description, ...refs].filter((x) => x !== '').join('\n')}\n    </ItemGroupDef>` });
+    out.push({ oid, conditionOid, mandatory: !!(g.required || m?.refMandatory), xml: () => `    <ItemGroupDef OID="${esc(oid)}" Name="${esc(m?.name ?? fallbackName ?? id(g.linkId))}" Repeating="${g.repeats ? 'Yes' : 'No'}"${attrsOf(m?.attrs)}>\n${[description, ...refs, ...settings.aliases.map((a) => aliasXml(a.context, a.text()))].filter((x) => x !== '').join('\n')}\n    </ItemGroupDef>` });
     const gated = g.enableWhen?.length || fhirExt(g, FHIR.enableWhenExpression).length ? ` (the condition of "${g.linkId}" does not apply to it any more)` : '';
-    for (const n of nested) { warn(n.linkId, `The group "${n.linkId}" is nested in "${g.linkId}"; ODM item groups do not nest, so it is exported as a group of its own${gated}.`); emitGroup(n, undefined, out); }
+    for (const n of nested) { warn(n.linkId, `The group "${n.linkId}" is nested in "${g.linkId}"; ODM item groups do not nest, so it is exported as a group of its own${gated}.`); emitGroup(n, undefined, out, all1); }
     return out;
   };
 
@@ -448,7 +498,9 @@ function write(q, opts, file) {
   const inputs = file.formulas.inputs.map(({ name, kind: type }) => ({ linkId: name, text: was[name]?.text || name, ...(was[name]?._text ? { _text: was[name]._text } : {}), type: typeAsWas(type, was[name]?.type), extension: [{ url: `${NS}item`, valueString: stable({ oid: was[name]?.oid ?? `V.${name}`, name, hasQuestion: true, aliases: [{ context: VARIABLE_ALIAS, name }] }) }] }));
   const pushed = [];
   const buildForm = (meta1, items, node) => {
-    const lost = node ? unheld(node, { calculated: false, group: true }) : [];
+    // hidden and read-only are said of each group of the form
+    const outer = node ? { hidden: isHidden(node), readOnly: node.readOnly, _readOnly: node._readOnly } : {};
+    const lost = node ? unheld(node, { group: true, settings: settingsOf(node, { group: true }).lost }) : [];
     if (node?.enableWhen?.length || fhirExt(node, FHIR.enableWhenExpression).length) lost.push('the show-when condition');
     if (node?.required) lost.push('the required flag'); // a FormRef's Mandatory comes from the study events
     if (lost.length) warn(node.linkId, nowhere(`the form "${node.linkId}"`, lost));
@@ -465,9 +517,9 @@ function write(q, opts, file) {
     if (!forms.length && inputs.length) emitGroup({ linkId: 'Variables', text: 'Variables', type: 'group', item: inputs }, undefined, pushed);
     let n = 0;
     for (const run of runs) {
-      if (!run.loose) emitGroup(run, undefined, pushed);
+      if (!run.loose) emitGroup(run, undefined, pushed, outer);
       else if (run.loose.every((i) => i.type === 'display')) run.loose.forEach((i) => emitItem(i, { n: 0 })); // notes alone make no group; each is reported
-      else emitGroup({ linkId: `${oid}.main${++n > 1 ? n : ''}`, text: 'Questions', type: 'group', required: run.loose.some((i) => i.required), item: run.loose }, 'Questions', pushed);
+      else emitGroup({ linkId: `${oid}.main${++n > 1 ? n : ''}`, text: 'Questions', type: 'group', required: run.loose.some((i) => i.required), item: run.loose }, 'Questions', pushed, outer);
     }
     if (pushed.length === first) emitGroup({ linkId: `${oid}.main`, text: 'Questions', type: 'group', item: [] }, 'Questions', pushed); // a form needs a group
     const refs = pushed.slice(first);
@@ -499,8 +551,9 @@ function write(q, opts, file) {
   const eventsOut = events.length ? events : [{ oid: 'SE.1', name: 'Visit', repeating: 'No', type: 'Common', formRefs: forms.map((f) => ({ oid: f.oid, mandatory: 'Yes' })) }];
 
   const itemXml = itemDefs.map((make) => make());
+  const groupXml = itemGroups.map((g) => g.xml());
   // the declarations the written-back vendor attributes need
-  const body = [...forms.map((f) => attrsOf(f.attrs)), ...itemGroups.map((g) => g.xml), ...itemXml, ...codeLists].join('');
+  const body = [...forms.map((f) => attrsOf(f.attrs)), ...groupXml, ...itemXml, ...codeLists].join('');
   const declarations = Object.entries(meta.namespaces || {}).filter(([p]) => /^[A-Za-z_][\w.-]*$/.test(p) && body.includes(` ${p}:`)).map(([p, uri]) => ` xmlns:${p}="${esc(uri)}"`).join('');
 
   // the formulas of the variables name the questions as the file does
@@ -534,7 +587,7 @@ function write(q, opts, file) {
       ...f.refs.map((g, i) => `        <ItemGroupRef ItemGroupOID="${esc(g.oid)}" OrderNumber="${i + 1}" Mandatory="${g.mandatory ? 'Yes' : 'No'}"${g.conditionOid ? ` CollectionExceptionConditionOID="${esc(g.conditionOid)}"` : ''}/>`),
       '      </FormDef>',
     ]),
-    ...[...itemGroups.map((g) => g.xml), ...itemXml, ...codeLists, ...[...defs.cond.values()].map((d) => defXml('cond', d)), ...[...defs.method.values()].map((d) => defXml('method', d))].filter(Boolean).map(indent),
+    ...[...groupXml, ...itemXml, ...codeLists, ...[...defs.cond.values()].map((d) => defXml('cond', d)), ...[...defs.method.values()].map((d) => defXml('method', d))].filter(Boolean).map(indent),
     '    </MetaDataVersion>',
     '  </Study>',
     '</ODM>',
@@ -542,13 +595,14 @@ function write(q, opts, file) {
   ];
   deferredChecks.forEach((check) => check());
   for (const [linkId, names] of unspoken) warn(linkId, `The formula of "${linkId}" reads a question that has another type in ODM, so it is written in XPath only, with the variable ${names} written out: loaded here, it does not read the variable any more.`);
-  for (const [from, name] of unresolved) warn(from, `A FHIRPath formula of ${from ? `"${from}"` : 'a variable'} reads the question "${name}", which is not exported (a note, or not in the questionnaire): that reference is written as it is and finds no answer.`);
+  for (const [from, name] of new Map(unresolved.map((u) => [stable(u), u])).values()) warn(from, `A FHIRPath formula of ${from ? `"${from}"` : 'a variable'} reads the question "${name}", which is not exported (a note, or not in the questionnaire): that reference is written as it is and finds no answer.`);
   const extras = [...new Set((q.extension || []).map((e) => e?.url).filter((u) => u && !u.startsWith(NS) && !u.endsWith('builder-target-version') && !isMetadataExtension(u) && u !== FHIR.variable))];
   if (extras.length) warn('', `Questionnaire extension(s) ${extras.map((u) => `"${u.split('/').pop()}"`).join(', ')} have no ODM form and are not exported.`);
   const metadata = ['contained', 'modifierExtension'].filter((f) => q[f]?.length);
   if (q.text?.div && q.text.status !== 'generated') metadata.push('narrative');
   if (metadata.length) warn('', `Questionnaire ${metadata.join(', ')} ${metadata.length > 1 ? 'have' : 'has'} no ODM form and ${metadata.length > 1 ? 'are' : 'is'} not exported.`);
   const xml = [...unwritten].reduce((text, oid) => text.split(` CollectionExceptionConditionOID="${esc(oid)}"`).join(''), lines.join('\n'));
+  if (onlyHere.length) issues.push({ severity: 'info', nodeId: '', message: `ODM has no place for some settings (a starting value that can be changed, read-only without a value, a hidden calculation and the like): for ${onlyHere.join(', ')} they are written as aliases, which this builder reads back and other programs do not.` });
   if (!opts.embedOriginal) return xml;
   // a vendor extension comes last in its MetaDataVersion
   const vendor = `      <fqb:${ORIGINAL_ELEMENT} xmlns:fqb="${esc(NS)}" fingerprint="${fingerprintOf(parseXml(xml))}">${esc(storable(q))}</fqb:${ORIGINAL_ELEMENT}>\n`;

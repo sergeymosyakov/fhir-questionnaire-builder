@@ -12,24 +12,22 @@ const q = (extra) => [{ linkId: 'a', type: 'string', text: 'A', ...extra }];
 
 describe('export', () => {
   it.each([
-    ['the hidden flag', { extension: [ext(FHIR.hidden, { valueBoolean: true })] }],
     ['the item control', { extension: [ext(FHIR.itemControl, { valueCodeableConcept: { coding: [{ code: 'text-box' }] } })] }],
-    ['the initial value', { initial: [{ valueString: 'x' }] }],
-    ['the initial value', { extension: [ext(FHIR.initialExpression, { valueExpression: { expression: '1' } })] }],
+    ['the initial value', { initial: [{ valueString: 'x' }, { valueString: 'y' }] }],
+    ['the initial value', { extension: [ext(FHIR.initialExpression, { valueExpression: { language: 'text/fhirpath' } })] }],
     ['the minimum length', { type: 'integer', extension: [ext(FHIR.minLength, { valueInteger: 2 })] }],
     ['the pattern', { extension: [ext(FHIR.regex, { valueString: '(' })] }],
     ['the prefix', { prefix: '1.' }],
     ['the definition', { definition: 'http://x' }],
     ['the codes without a code system address', { code: [{ code: 'c' }] }],
     ['the display names', { code: [{ system: 'http://loinc.org', code: '1', display: 'One' }] }],
-    ['the read-only setting', { readOnly: true }],
     ['the "entryFormat" extension', { extension: [ext('http://hl7.org/fhir/StructureDefinition/entryFormat', { valueString: 'x' })] }],
   ])('says %s', (what, extra) => {
     expect(said(exportIssues(q(extra)), 'a', new RegExp(what.replace(/"/g, '.')))).toBe(true);
   });
-  it('says the initial selection and extra settings of options, and the limits of a repeating group', () => {
+  it('says several initial selections and the extra settings of options, and the limits of a repeating group', () => {
     const issues = exportIssues([
-      { linkId: 'c', type: 'choice', text: 'C', answerOption: [{ valueCoding: { code: '1' }, initialSelected: true, extension: [ext('http://hl7.org/fhir/StructureDefinition/valueset-label', { valueString: 'a' })] }] },
+      { linkId: 'c', type: 'choice', text: 'C', answerOption: [{ valueCoding: { code: '1' }, initialSelected: true, extension: [ext('http://hl7.org/fhir/StructureDefinition/valueset-label', { valueString: 'a' })] }, { valueCoding: { code: '2' }, initialSelected: true }] },
       { linkId: 'g', type: 'group', text: 'G', repeats: true, extension: [ext(FHIR.maxOccurs, { valueInteger: 3 })], item: q({}) },
     ]);
     expect(said(issues, 'c', /initial value/)).toBe(true);
