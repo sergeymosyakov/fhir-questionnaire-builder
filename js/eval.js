@@ -5,7 +5,7 @@ import { fhirModel } from './fhir/fhir-model.js';
 import { scopedQR } from './fhir/form-checks.js';
 import { splitCodes } from './fhir/checklist-codec.js';
 import { isCoded } from './fhir/open-choice-value.js';
-import { carriesAnswer } from './fhir/qr-builder.js';
+import { carriesAnswer, hasValue } from './fhir/qr-builder.js';
 import { hasEntries, isSubEntries, entriesKey, entryCount, countEntries, subKey, answerRow } from './fhir/entries.js';
 
 // Marks every node in a subtree as visible-but-disabled.
@@ -33,14 +33,14 @@ function compareNumbers(a, b, op) {
   return false;
 }
 
-// Compare a single value against one enableWhen condition.
-// Exported so that base-node.js can reuse it for the condition audit tooltip.
-// One ticked box, already decoded: compareValue must not split it again (a code may hold a comma).
+// One ticked box of a checklist, already decoded.
 class TickedCode {
   constructor(code) { this.code = code; }
   toJSON() { return this.code; }
 }
 
+// Compare a single value against one enableWhen condition; a checklist comes here code by code (see answersRead).
+// Exported so that base-node.js can reuse it for the condition audit tooltip.
 export function compareValue(val, ew) {
   if (ew.operator === 'exists') {
     const hasVal = val !== undefined && val !== null && val !== '' && !val.incomplete; // a quantity entered in part is no answer
@@ -66,8 +66,7 @@ export function compareValue(val, ew) {
     }
     return false;
   }
-  // A picked option compares by its code; a ticked one is already a single code, not an encoded list
-  const ticked = val instanceof TickedCode;
+  // A picked option or a ticked box compares by its code
   if (isCoded(val)) val = val.code;
   const temporalKey = ['answerDate', 'answerDateTime', 'answerTime'].find(k => ew[k] !== undefined);
   if (temporalKey) {
@@ -99,13 +98,7 @@ export function compareValue(val, ew) {
   }
   // Coerce for consistent comparison (user values may be booleans or strings)
   const coerced = String(answer);
-  let current = val !== undefined && val !== null ? String(val) : '';
-  // A checklist keeps its selections in one encoded string: compare decoded codes, any selection may satisfy
-  if (ew.answerCoding && !ticked && typeof val === 'string') {
-    const codes = splitCodes(val);
-    if (codes.length === 1) current = codes[0];
-    else if (codes.length > 1 && current !== coerced) return codes.some(c => compareText(c, coerced, ew.operator));
-  }
+  const current = val !== undefined && val !== null ? String(val) : '';
   return compareText(current, coerced, ew.operator);
 }
 
@@ -291,7 +284,7 @@ export function pruneDisabled(qr, ctx, entry = []) {
       if (node.type === 'group') {
         found.forEach((item, i) => {
           if (!item.item) return;
-          walk(item.item, node.children, under(i));
+          walk(item.item, node.children, under(answerRow.get(item) ?? i));
           if (!item.item.length) delete item.item; // FHIR JSON has no empty arrays
         });
         continue;
@@ -304,7 +297,7 @@ export function pruneDisabled(qr, ctx, entry = []) {
           if (!answer.item.length) delete answer.item;
         });
         // a question whose only content was a switched-off sub-item is unanswered, not answered with nothing
-        item.answer = answers.filter(a => Object.keys(a).some(k => k.startsWith('value')) || a.item?.some(carriesAnswer));
+        item.answer = answers.filter(a => hasValue(a) || a.item?.some(carriesAnswer));
         if (!item.answer.length) delete item.answer;
       }
     }

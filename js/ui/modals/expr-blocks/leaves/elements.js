@@ -30,13 +30,14 @@ export class ElementsLeaf extends LeafKind {
     super(items);
     this.ctx = ctx;
     this.conditionText = conditionText;
+    this.unfinished = false;
     this.reduce = reduce;
     this.cmp = cmp ?? { op: '>=', value: '1' };
   }
 
   // What the controls do not model stays as written (a raw block, so it is never lost); no condition yet, or one that is not FHIRPath, is incomplete.
   _condition() {
-    if (!this.conditionText.trim()) return null;
+    if (this.unfinished || !this.conditionText.trim()) return null;
     try { this.ctx.fp.parse(this.conditionText); } catch { return null; }
     return parseExpressionIn(ELEMENT_SCOPE, this.conditionText, this.ctx.fp);
   }
@@ -65,6 +66,16 @@ export class ElementsLeaf extends LeafKind {
     where.className = 'eb-pipe-lbl';
     where.textContent = 'the condition:';
     head.append(where);
+    this._notify = notify;
+    this.tree ??= this._createTree(); // kept over redraws, so a row still being filled in is not lost
+    const col = document.createElement('div');
+    col.className = 'eb-repeat eb-elements';
+    col.dataset.testid = 'eb-elements';
+    col.append(head, this.tree.el);
+    host.append(col);
+  }
+
+  _createTree() {
     let ready = false; // the tree reports once while it is built; that is not an edit
     const tree = this.ctx.createTree({
       initialExpr: this.conditionText,
@@ -72,14 +83,10 @@ export class ElementsLeaf extends LeafKind {
       fp: this.ctx.fp,
       results: false,
       createLeaf: (opts) => new ElementLeafEditor(opts),
-      onChange: () => { if (!ready) return; this.conditionText = tree.getCompleteExpr(); notify(); }, // an empty row means nothing yet
+      onChange: () => { if (!ready) return; this.conditionText = tree.getCompleteExpr(); this.unfinished = tree.isIncomplete(); this.changed(); }, // an empty row means nothing yet
     });
     ready = true;
-    const col = document.createElement('div');
-    col.className = 'eb-repeat eb-elements';
-    col.dataset.testid = 'eb-elements';
-    col.append(head, tree.el);
-    host.append(col);
+    return tree;
   }
 
   _countControls(notify) {

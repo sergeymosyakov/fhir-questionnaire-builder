@@ -1,3 +1,5 @@
+import { joinCodes } from './checklist-codec.js';
+
 // Open-choice answers: a picked option is { code, display, system? }; typed text is a plain string.
 // A Quantity also has a code (its unit), so a value means "not a picked option"
 export const isCoded = v => v !== null && typeof v === 'object' && v.code !== undefined && v.value === undefined;
@@ -23,6 +25,13 @@ export function initialAnswerValue(node, initial) {
   if (kept) return { code: kept.code ?? kept.display, ...(kept.display ? { display: kept.display } : {}), ...(kept.system ? { system: kept.system } : {}) };
   const raw = (node._rawAnswerOptions || []).find(o => o.valueCoding && (o.valueCoding.code || o.valueCoding.display) === v);
   return raw ? pickedValue({ code: v, display: raw.valueCoding.display || v }, raw) : v;
+}
+
+/** The rows a node's default is stored as: a checklist keeps all its codes in one encoded row. */
+export function initialRows(node) {
+  const all = node._initialValues?.length ? node._initialValues : node._initialValue !== undefined ? [node._initialValue] : [];
+  if (node.itemType === 'checklist') return all.length ? [joinCodes(all)] : [];
+  return (node.repeats ? all : all.slice(0, 1)).map(v => initialAnswerValue(node, v));
 }
 
 /** A default left over from another answer type (or copied from it) as the plain value it carries. */

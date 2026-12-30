@@ -14,6 +14,7 @@ import { buildFHIRObject } from './fhir/export.js';
 import { titlesOf } from './fhir/expr-builder/describe-expression.js';
 import { calcFormOk, isMandatory, evalConstraints, hasEnforceableRule, showsCheckIcon, scopedQR, saysSomething } from './fhir/form-checks.js';
 import { importQRAnswers } from './fhir/qr-import.js';
+import { mergeCodings } from './fhir/coding-resolver.js';
 import { populateFromServer, populateSummary } from './fhir/sdc-populate.js';
 import { exploreLinksHtml } from './ui/explore-links.js';
 import { structureMapPopulate } from './fhir/sdc-structuremap-populate.js';
@@ -795,7 +796,7 @@ export class PreviewForm {
       const values = this._answerStore.toValueMap();
       const { loaded, codings } = importQRAnswers(qr, values, this._tree);
       if (loaded) {
-        this._answerStore.replaceAll(values, codings);
+        this._answerStore.replaceAll(values, mergeCodings(this._answerStore.codings, codings));
         this._bus.dispatch(AppEvents.REINIT_FORM);
       }
       this._notify.info(populateSummary(loaded, 'from the server'));
@@ -840,7 +841,7 @@ export class PreviewForm {
       const values = this._answerStore.toValueMap();
       const { loaded, codings } = importQRAnswers(qr, values, this._tree);
       if (loaded) {
-        this._answerStore.replaceAll(values, codings);
+        this._answerStore.replaceAll(values, mergeCodings(this._answerStore.codings, codings));
         this._bus.dispatch(AppEvents.REINIT_FORM);
       }
       this._notify.info(populateSummary(loaded, 'via StructureMap'));

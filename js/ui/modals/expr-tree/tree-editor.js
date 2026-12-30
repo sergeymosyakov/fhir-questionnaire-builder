@@ -49,6 +49,9 @@ export function createExprTreeEditor({ initialExpr, items, fp, onChange, createC
   const getExpr = () => emitExprTree(root);
   const getCompleteExpr = () => { const done = withoutEmpty(root); return done ? emitExprTree(done) : ''; };
 
+  // A begun or cleared row is left out of getCompleteExpr, which changes what the whole means: the host has to say so.
+  const isIncomplete = () => { let found = false; walk(root, (n) => { if (n._unfinished) found = true; }); return found; };
+
   const notify = () => onChange && onChange();
 
   let leafEditors = [];
@@ -79,8 +82,9 @@ export function createExprTreeEditor({ initialExpr, items, fp, onChange, createC
     applyAllBtn.dataset.testid = 'eb-apply-all';
     applyAllBtn.style.display = 'none';
     applyAllBtn.addEventListener('click', () => {
-      // Re-parse the whole (edited) expression at once.
-      root = normalizeRoot(expandTree(parseExprTree((getExpr() || '').trim() || ''), fp));
+      // Only the edited leaves are read again: the others keep what they know about being unfinished.
+      const edited = new Set(leafEditors.filter((e) => e.isDirty()).map((e) => e.node));
+      root = normalizeRoot(mapLeaves(root, (leaf) => (edited.has(leaf) ? reparsed(leaf) : leaf)));
       rebuild();
     });
     el.appendChild(applyAllBtn);
@@ -152,6 +156,19 @@ export function createExprTreeEditor({ initialExpr, items, fp, onChange, createC
   function renderLeaf(node, parentChildren) {
     const box = document.createElement('div');
     box.className = 'eb-node eb-leaf-row';
+    const sync = () => {
+      node.expr = editor.getExpr();
+      node._row = editor.getRow();
+      node._had ||= !!node.expr.trim();
+      node._unfinished = editor.isUnfinished(node._had);
+    };
+    let removable = false;
+    // the only condition of the tree can be cleared, unless nothing was done with it yet
+    const offerRemove = () => {
+      if (removable || !parentChildren || !(parentChildren.length > 1 || (parentChildren === root.children && (node._had || node._unfinished)))) return;
+      removable = true;
+      box.prepend(mkRemove(node, parentChildren));
+    };
     const editor = createLeaf({
       expr: node.expr,
       items,
@@ -159,22 +176,24 @@ export function createExprTreeEditor({ initialExpr, items, fp, onChange, createC
       createChain,
       createTree: createExprTreeEditor, // lets a leaf kind nest a tree of its own (a condition about the elements of the response)
       initialRow: node.expr.trim() ? null : node._row,
-      onChange: () => { node.expr = editor.getExpr(); node._row = editor.getRow(); onLeafChange(); },
+      onChange: () => { sync(); offerRemove(); onLeafChange(); },
       onApply: () => reparseLeaf(node, parentChildren),
       onDirtyChange: updateApplyAll,
     });
-    leafEditors.push(editor);
-    node.expr = editor.getExpr();
-    node._row = editor.getRow();
+    leafEditors.push({ node, isDirty: () => editor.isDirty() });
+    sync();
     node._chip = results ? mkChip() : null;
     box.append(editor.el, ...(node._chip ? [node._chip] : []));
-    if (parentChildren && (parentChildren.length > 1 || (parentChildren === root.children && node.expr.trim()))) box.prepend(mkRemove(node, parentChildren)); // the only condition of the tree can be cleared, unless it is empty already
+    offerRemove();
     return box;
   }
 
+  // An emptied leaf stays the same node, so it still counts as a condition that has to be finished or removed.
+  const reparsed = (node) => (node.expr?.trim() ? expandTree(parseExprTree(node.expr.trim()), fp) : node);
+
   // Re-parse an edited leaf so new and/or/sets restructure the tree in place.
   function reparseLeaf(node, parentChildren) {
-    const parsed = expandTree(parseExprTree((node.expr || '').trim() || ''), fp);
+    const parsed = reparsed(node);
     if (!parentChildren) { root = normalizeRoot(parsed); rebuild(); return; }
     const i = parentChildren.indexOf(node);
     if (i < 0) return;
@@ -207,13 +226,20 @@ export function createExprTreeEditor({ initialExpr, items, fp, onChange, createC
   }
 
   rebuild();
-  return { el, getExpr, getCompleteExpr, refresh: refreshResults };
+  return { el, getExpr, getCompleteExpr, isIncomplete, refresh: refreshResults };
 }
 
 function walk(node, fn) {
   fn(node);
   if (node.children) node.children.forEach((c) => walk(c, fn));
   if (node.child) walk(node.child, fn);
+}
+
+function mapLeaves(node, fn) {
+  if (node.type === 'LEAF') return fn(node);
+  if (node.children) node.children = node.children.map((c) => mapLeaves(c, fn));
+  if (node.child) node.child = mapLeaves(node.child, fn);
+  return node;
 }
 
 function mkChip() {

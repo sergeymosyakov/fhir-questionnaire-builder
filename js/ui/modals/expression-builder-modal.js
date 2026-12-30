@@ -256,7 +256,7 @@ class ExpressionBuilderModal extends Modal {
   // ── Result ──────────────────────────────────────────────────────────────────
   _currentExpr() {
     if (this._strategy === 'raw') return (this._rawText || '').trim();
-    if (this._treeEditor) return this._treeEditor.getCompleteExpr(); // an unfinished row is not part of the result
+    if (this._treeEditor) return this._treeEditor.getCompleteExpr(); // the preview shows what is finished so far
     if (this._pipelineEditor) return this._pipelineEditor.getExpr();
     if (this._valueEditor) return this._valueEditor.getExpr();
     return '';
@@ -264,11 +264,12 @@ class ExpressionBuilderModal extends Modal {
 
   _apply() {
     const expr = this._currentExpr();
-    // A condition tree drops its unfinished rows, so an empty result there is a deliberate clear, and so is empty raw text.
+    // A condition tree without unfinished rows that yields nothing was cleared on purpose, and so was empty raw text.
     // A value or pipeline editor yields nothing while an operand is unfilled: that must not erase the expression already there.
     const clears = this._strategy === 'raw' || this._strategy === 'tree';
-    if (!expr && !clears && typeof this._onInsert === 'function') {
-      showWarn('The expression is incomplete, so nothing was inserted and the existing one is unchanged. Finish it, or Cancel; to remove it, clear the text in the Expression box.');
+    const incomplete = this._treeEditor && this._strategy === 'tree' ? this._treeEditor.isIncomplete() : !expr && !clears;
+    if (incomplete && typeof this._onInsert === 'function') {
+      showWarn('The expression is incomplete, so nothing was inserted and the existing one is unchanged. Finish the empty part or remove it, or Cancel; to remove the whole expression, clear the text in the Expression box.');
       return; // the modal stays open: the work so far is not thrown away
     }
     if (typeof this._onInsert === 'function') this._onInsert(expr);

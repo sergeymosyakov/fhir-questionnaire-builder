@@ -44,6 +44,7 @@ export class LeafEditorBase {
   parseRow() { return null; }      // the row the text reads as, null when the controls cannot show it
   rowToExpr() { return ''; }       // the FHIRPath of a row ('' while incomplete)
   blankRow() { return null; }      // the row of an empty leaf, so it can be built from scratch
+  rowStarted(row) { return JSON.stringify(row) !== JSON.stringify(this.blankRow()); } // whether the author has begun to fill it in
   rowAvailable() { return true; }  // whether the controls can be offered at all
   renderRow() {}                   // fills this.el with the controls of this.row
 
@@ -59,6 +60,8 @@ export class LeafEditorBase {
   // Dirty only in text mode: friendly-control edits apply live.
   isDirty() { return this.mode === 'text' && this.text.trim() !== this.baseline.trim(); }
   getExpr() { return this.mode === 'text' ? (this.text || '').trim() : this.rowToExpr(this.row); }
+  /** Says nothing now although it was begun, or held a condition before (`had`). */
+  isUnfinished(had) { return !this.getExpr().trim() && (had || (this.mode === 'row' && this.rowStarted(this.row))); }
   getRow() { return this.mode === 'row' ? this.row : null; }
 
   render() {

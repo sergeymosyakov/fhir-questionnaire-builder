@@ -9,6 +9,7 @@ import { fhirModel } from './fhir-model.js';
 import { regexMatches } from './safe-regex.js';
 import { referenceTypesOf } from './reference-types.js';
 import { splitCodes } from './checklist-codec.js';
+import { answeredByHand, isBlank, subKey } from './entries.js';
 import { TEMPORAL_BOUND_KEY } from './item-extensions/bound-extension.js';
 
 // Item types that have form-value validation logic in the preview.
@@ -158,6 +159,12 @@ export function hasEnforceableRule(node) {
 // and a quantity (a value without a unit is wrong). An empty optional one still passes, so it is not group-relevant.
 export const showsCheckIcon = (node) => hasEnforceableRule(node) || node.itemType === 'url' || node.itemType === 'quantity';
 
+/** The rows a check looks at. "Required" asks for one answer: an empty row beside an answered one is missing only when its sub-questions were begun. */
+export function judgedRows(node, rows, get) {
+  if (rows.every(isBlank)) return [undefined];
+  return rows.filter((v, i) => !isBlank(v) || answeredByHand(node.children, get(subKey(node.id) + (i ? '$$' + i : '')) || {}));
+}
+
 /**
  * Check whether a node's current answer satisfies all validation rules.
  * @param {object} node  — tree node
@@ -170,17 +177,14 @@ export function calcFormOk(node, store, path, min = node._minOccurs) {
     store = { get: id => base.get(id, path) };
   }
   const extra = node.repeats ? Number(store.get(node.id + '$$n')) || 0 : 0;
-  for (let i = 1; i <= extra; i++) {                       // rows 1..n; row 0 is checked below
-    const rowStore = { get: id => store.get(id === node.id ? node.id + '$$' + i : id) };
-    if (!rowOk(node, rowStore)) return false;
-  }
-  if (node.type !== 'group' && node.repeats && min > 0) {
-    const rows = [store.get(node.id), ...Array.from({ length: extra }, (_, i) => store.get(node.id + '$$' + (i + 1)))]
-      .filter(v => v !== undefined && v !== null && v !== '');
+  if (!extra && !(node.repeats && min > 0)) return rowOk(node, store);
+  const all = Array.from({ length: extra + 1 }, (_, i) => store.get(i ? node.id + '$$' + i : node.id));
+  const rows = all.filter(v => !isBlank(v));
+  if (node.type !== 'group' && min > 0) {
     const given = node.itemType === 'checklist' && rows.length ? splitCodes(rows[0]).length : rows.length;
     if (given < min && (given > 0 || isMandatory(node))) return false; // an optional question left empty is fine
   }
-  return rowOk(node, store);
+  return judgedRows(node, all, id => store.get(id)).every(v => rowOk(node, { get: id => (id === node.id ? v : store.get(id)) }));
 }
 
 function rowOk(node, store) {

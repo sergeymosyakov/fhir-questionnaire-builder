@@ -1,7 +1,8 @@
 // Parse and load answers from a FHIR R4 QuestionnaireResponse into the plain values object
 import { joinCodes } from './checklist-codec.js';
 import { collectResponseCodings } from './coding-resolver.js';
-import { hasEntries, isSubEntries, entriesKey, subKey, subOwner } from './entries.js';
+import { hasEntries, isSubEntries, entriesKey, subKey, subOwner, realignEntries } from './entries.js';
+import { carriesAnswer, hasValue } from './qr-builder.js';
 
 // Collect all builder node linkIds recursively from tree
 function _collectLinkIds(nodes, set = new Set()) {
@@ -64,9 +65,11 @@ function _flattenQR(items, out = Object.create(null), repeatGroups = new Set(), 
       };
       if (parents.has(item.linkId)) {
         // one value and one map of sub-answers per answer, kept in step (an answer may hold sub-items only)
+        const given = item.answer.filter(ans => hasValue(ans) || ans.item?.some(carriesAnswer));
+        if (!given.length) continue;
         const values = (out[item.linkId] ||= []);
         const maps = (out[subKey(item.linkId)] ||= []);
-        for (const ans of item.answer) {
+        for (const ans of given) {
           values.push(extractVal(ans));
           maps.push(_flattenQR(ans.item, Object.create(null), repeatGroups, openChoiceIds, skipped, parents));
         }
@@ -113,6 +116,22 @@ function _collectRepeatGroupIds(nodes, set = new Set()) {
   return set;
 }
 
+// Whether an answer map read from a response holds an answer (the maps are null-prototype, answers are not)
+const holdsAnswer = map => Object.values(map).some(rows => rows.some(v => (v && Object.getPrototypeOf(v) === null ? holdsAnswer(v) : v !== undefined)));
+
+// Adds to the maps read from a response what it does not mention: sub-answers stay with their value,
+// and a repeating group sent as an outline, with no answer in any entry, says nothing about the entries already there.
+function keepUnmentioned(brought, stored, groupIds) {
+  for (const key of Object.keys(brought)) {
+    if (!Object.hasOwn(stored, key)) continue;
+    const owner = subOwner(key);
+    if (owner !== null) {
+      const kept = realignEntries([stored[owner]].flat(), brought[owner], stored[key]);
+      brought[key] = brought[key].map((map, i) => { keepUnmentioned(map, kept[i], groupIds); return { ...kept[i], ...map }; });
+    } else if (groupIds.has(key) && !brought[key].some(holdsAnswer)) delete brought[key];
+  }
+}
+
 /**
  * Load QR answers into the plain `values` object.
  * Only loads answers for linkIds that exist in the current questionnaire tree.
@@ -129,20 +148,10 @@ export function importQRAnswers(qrJson, values, tree) {
 
   const knownIds  = _collectLinkIds(tree);
   const skipped   = [];
-  const extracted = _flattenQR(qrJson.item || [], undefined, _collectRepeatGroupIds(tree), _collectOpenChoiceIds(tree), skipped, _collectParentIds(tree));
+  const groupIds  = _collectRepeatGroupIds(tree);
+  const extracted = _flattenQR(qrJson.item || [], undefined, groupIds, _collectOpenChoiceIds(tree), skipped, _collectParentIds(tree));
   const unmatched = [];
   let loaded = 0;
-
-  for (const [linkId, arr] of Object.entries(extracted)) {
-    if (subOwner(linkId) !== null && knownIds.has(subOwner(linkId))) {
-      values[linkId] = arr; // counted with its question
-    } else if (knownIds.has(linkId) && linkId !== '__proto__') {
-      values[linkId] = arr;
-      loaded++;
-    } else {
-      unmatched.push(linkId);
-    }
-  }
 
   // Merge multi-answer QR entries for checklist items into a single encoded row (also inside repeating-group instances)
   const mergeChecklists = (nodes, scope) => {
@@ -160,7 +169,20 @@ export function importQRAnswers(qrJson, values, tree) {
       } else mergeChecklists(n.children, scope);
     }
   };
-  mergeChecklists(tree, values);
+  mergeChecklists(tree, extracted); // only what the response brought: stored checklists are encoded already
+
+  keepUnmentioned(extracted, values, groupIds);
+
+  for (const [linkId, arr] of Object.entries(extracted)) {
+    if (subOwner(linkId) !== null && knownIds.has(subOwner(linkId))) {
+      values[linkId] = arr; // counted with its question
+    } else if (knownIds.has(linkId) && linkId !== '__proto__') {
+      values[linkId] = arr;
+      loaded++;
+    } else {
+      unmatched.push(linkId);
+    }
+  }
 
   return { ok: true, loaded, unmatched, skipped: [...new Set(skipped)], questionnaire: qrJson.questionnaire || '', codings: collectResponseCodings(qrJson.item),
     meta: {

@@ -1,0 +1,181 @@
+// ── E2E: answers of repeats and checklists stay with their entry, row and value ──
+// Run: npx playwright test tests/e2e/answer-rows.spec.js
+//
+// data-testid used:
+//   fhir-file-input / preview-search-input / preview-panel    load a form, commit a value, the preview
+//   repeat-add-btn                                            "Add another" of a repeating question
+//   export-btn / export-qr-item / qrExportModal(+Apply)       Export → QuestionnaireResponse
+//   answers-btn / sdc-populate-btn / sdc-populate-patient-ref-input / sdcPopulateApply   pre-fill from the server
+//   notif-ok                                                  closes the message after a pre-fill
+//   display-control-select                                    how a display item is shown (Help button)
+//   prompt-save / saveFormatModal                             export of the form (exportFHIR)
+//   action-type / answerTypeModal(+Apply) / atable-toggle     answer type of a question, shown as an answer table
+//   node-gear-btn / node-copy-btn / node-paste-after-btn      copy and paste in the gear menu
+// Preview controls (radio buttons, check boxes, text boxes) carry no testids.
+
+import { test, expect } from '@playwright/test';
+import { freshStart, clickBoolOption } from './helpers/builder.js';
+import { openDropdownItem, openMenu } from './helpers/dropdown.js';
+import { loadFixtureFile } from './helpers/load-fixture.js';
+import { exportFHIR } from './helpers/metadata.js';
+import { commitInput, commitInputAndRender, clickAndRender, exportResponse } from './helpers/preview.js';
+
+const HL7 = 'http://hl7.org/fhir/StructureDefinition/';
+const control = (code) => ({ url: HL7 + 'questionnaire-itemControl', valueCodeableConcept: { coding: [{ system: 'http://hl7.org/fhir/questionnaire-item-control', code }] } });
+const options = (...codes) => codes.map((code) => ({ valueCoding: { code, display: code } }));
+const preview = (page, id) => page.locator(`[data-preview-id="${id}"]`);
+
+async function load(page, item, serverUrl) {
+  await page.addInitScript((url) => { localStorage.clear(); if (url) localStorage.setItem('fhirqb.server.fhirBaseUrl', url); }, serverUrl);
+  await freshStart(page);
+  const form = { resourceType: 'Questionnaire', status: 'draft', title: 'Answer rows', item };
+  await loadFixtureFile(page, { name: 'form.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(form)) });
+  await expect(preview(page, item[0].linkId).first()).toBeVisible();
+}
+
+async function type(page, box, value) {
+  await box.fill(value);
+  await commitInput(page);
+}
+
+test('the answers of the second entry are exported when the first is left empty', async ({ page }) => {
+  await load(page, [{ linkId: 'g', type: 'group', text: 'Visits', repeats: true, required: true, extension: [{ url: HL7 + 'questionnaire-minOccurs', valueInteger: 2 }], item: [
+    { linkId: 'b', type: 'boolean', text: 'Pain' },
+    { linkId: 'd', type: 'string', text: 'Where', enableWhen: [{ question: 'b', operator: '=', answerBoolean: true }] },
+  ] }]);
+  const second = page.locator('[data-rg-group="g"] > .rg-inst').nth(1);
+  await clickBoolOption(second, 'b', 'Yes');
+  await type(page, second.locator('[data-preview-id="d"]').getByRole('textbox'), 'knee');
+
+  const qr = await exportResponse(page);
+  expect(JSON.stringify(qr)).toContain('knee');
+});
+
+test.describe('pre-fill from the server', () => {
+  const FORM = [
+    { linkId: 'q', type: 'string', text: 'Drug', repeats: true, item: [{ linkId: 's', type: 'string', text: 'Dose' }] },
+    { linkId: 'c', type: 'choice', text: 'Signs', repeats: true, extension: [control('check-box')], answerOption: options('fever', 'cough') },
+    { linkId: 'o', type: 'string', text: 'Other' },
+    { linkId: 'g', type: 'group', text: 'Visits', repeats: true, item: [{ linkId: 'x', type: 'string', text: 'Reason' }] },
+  ];
+
+  test('keeps sub-answers with their value, ticked boxes and entries the server says nothing about', async ({ page }) => {
+    await page.route((url) => decodeURIComponent(url.href).includes('/Questionnaire/$populate'), (route) => route.fulfill({
+      status: 200, contentType: 'application/fhir+json', body: JSON.stringify({ resourceType: 'Parameters', parameter: [{ name: 'response', resource: {
+        resourceType: 'QuestionnaireResponse', status: 'in-progress', item: [
+          { linkId: 'q', answer: [{ valueString: 'ibuprofen' }, { valueString: 'warfarin' }, { valueString: 'aspirin' }] },
+          { linkId: 'o', answer: [{ valueString: 'from the server' }] },
+          { linkId: 'g', item: [{ linkId: 'x' }] },
+        ],
+      } }] }),
+    }));
+    await load(page, FORM, 'https://populate.test/fhir');
+    const panel = page.getByTestId('preview-panel');
+    const drugs = panel.getByRole('textbox', { name: 'Drug' });
+    const doses = panel.getByRole('textbox', { name: 'Dose' });
+    await drugs.first().fill('aspirin');
+    await commitInputAndRender(page);
+    await type(page, doses.first(), '10 mg');
+    await clickAndRender(page, preview(page, 'q').first().getByTestId('repeat-add-btn'));
+    await type(page, drugs.nth(1), 'ibuprofen');
+    await type(page, doses.nth(1), '400 mg');
+    await preview(page, 'c').getByLabel('fever').check();
+    await preview(page, 'c').getByLabel('cough').check();
+    await type(page, panel.getByRole('textbox', { name: 'Reason' }).first(), 'check-up');
+
+    await openDropdownItem(page, 'answers-btn', 'sdc-populate-btn');
+    await page.getByTestId('sdc-populate-patient-ref-input').fill('Patient/1');
+    await page.getByTestId('sdcPopulateApply').click();
+    await expect(panel.getByRole('textbox', { name: 'Other' })).toHaveValue('from the server');
+    await page.getByTestId('notif-ok').click();
+
+    await expect(preview(page, 'c').getByLabel('fever')).toBeChecked();
+    await expect(preview(page, 'c').getByLabel('cough')).toBeChecked();
+    const { item } = await exportResponse(page);
+    const of = (id) => item.find((i) => i.linkId === id);
+    expect(of('q').answer.map((a) => [a.valueString, a.item?.[0].answer?.[0].valueString])).toEqual([['ibuprofen', '400 mg'], ['warfarin', undefined], ['aspirin', '10 mg']]);
+    expect(of('c').answer.map((a) => a.valueCoding.code)).toEqual(['fever', 'cough']);
+    expect(of('g').item[0].answer).toEqual([{ valueString: 'check-up' }]);
+  });
+});
+
+test('a repeating radio shown as an answer table exports every row with its sub-answer', async ({ page }) => {
+  await load(page, [{ linkId: 'r', type: 'choice', text: 'Side', repeats: true, extension: [control('radio-button')], answerOption: options('left', 'right'), item: [{ linkId: 's', type: 'string', text: 'Note' }] }]);
+  await page.locator('[data-node-id="r"]').getByTestId('action-type').first().click();
+  await expect(page.getByTestId('answerTypeModal')).toBeVisible();
+  await page.getByTestId('atable-toggle').check();
+  await page.getByTestId('answerTypeModalApply').click();
+  await expect(page.getByTestId('answerTypeModal')).toBeHidden();
+
+  const row = preview(page, 'r').first();
+  const notes = page.getByTestId('preview-panel').getByRole('textbox', { name: 'Note' });
+  await clickAndRender(page, row.locator('input[type="radio"][value="left"]').first());
+  await type(page, notes.first(), 'one');
+  await clickAndRender(page, row.getByTestId('repeat-add-btn'));
+  await clickAndRender(page, row.locator('input[type="radio"][value="right"]').nth(1));
+  await type(page, notes.nth(1), 'two');
+
+  const { item } = await exportResponse(page);
+  expect(item[0].answer.map((a) => [a.valueCoding.code, a.item[0].answer[0].valueString])).toEqual([['left', 'one'], ['right', 'two']]);
+});
+
+test('a condition on "No" is not met by the option "No, never"', async ({ page }) => {
+  await load(page, [
+    { linkId: 'r', type: 'choice', text: 'Smoking', extension: [control('radio-button')], answerOption: options('No', 'No, never') },
+    { linkId: 'd', type: 'string', text: 'Since when', enableWhen: [{ question: 'r', operator: '=', answerCoding: { code: 'No' } }] },
+  ]);
+  const since = preview(page, 'd').getByRole('textbox');
+  await clickAndRender(page, preview(page, 'r').locator('input[value="No"]'));
+  await expect(since).toBeEnabled();
+  await clickAndRender(page, preview(page, 'r').locator('input[value="No, never"]'));
+  await expect(since).toHaveCount(0);
+});
+
+test('an empty row added to an answered mandatory question is no error until its sub-question is filled in', async ({ page }) => {
+  await load(page, [{ linkId: 'q', type: 'string', text: 'Drug', required: true, repeats: true, item: [{ linkId: 's', type: 'string', text: 'Dose' }] }]);
+  const row = preview(page, 'q').first();
+  const icon = (kind) => row.locator(`.icon-${kind}`).first(); // the pass / fail mark of the preview
+  await expect(icon('fail')).toBeVisible();
+  await type(page, row.getByRole('textbox', { name: 'Drug' }).first(), 'aspirin');
+  await expect(icon('fail')).toHaveCount(0);
+  await expect(icon('ok')).toBeVisible();
+  await clickAndRender(page, row.getByTestId('repeat-add-btn'));
+  await expect(row.getByRole('textbox', { name: 'Drug' })).toHaveCount(2);
+  await expect(icon('ok')).toBeVisible();
+  await expect(icon('fail')).toHaveCount(0);
+  await row.getByRole('textbox', { name: 'Dose' }).nth(1).fill('10 mg');
+  await commitInputAndRender(page);
+  await expect(icon('fail')).toBeVisible();
+});
+
+test('an initial expression replaces the ticked defaults of a checklist', async ({ page }) => {
+  await load(page, [{ linkId: 'c', type: 'choice', text: 'Signs', repeats: true, answerOption: options('a', 'b', 'c'), initial: [{ valueCoding: { code: 'a' } }, { valueCoding: { code: 'b' } }],
+    extension: [control('check-box'), { url: 'http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression', valueExpression: { language: 'text/fhirpath', expression: "'c'" } }] }]);
+  await expect(preview(page, 'c').locator('input[value="c"]')).toBeChecked();
+  await expect(preview(page, 'c').locator('input[value="a"]')).not.toBeChecked();
+});
+
+test('a copy keeps each translation with its own text', async ({ page }) => {
+  const translated = (content) => ({ extension: [{ url: HL7 + 'translation', extension: [{ url: 'lang', valueCode: 'fr' }, { url: 'content', valueString: content }] }] });
+  await load(page, [{ linkId: 'q', type: 'string', text: 'Drug', _text: translated('Produit'), item: [
+    // gets the Help control in the builder: read from a file it would become the help text of q at once
+    { linkId: 'i', type: 'display', text: 'hint', _text: translated('indice') },
+    { linkId: 's', type: 'string', text: 'Dose', _text: translated('Posologie') },
+  ] }]);
+  await page.locator('[data-node-id="i"]').getByTestId('action-type').click();
+  await expect(page.getByTestId('answerTypeModal')).toBeVisible();
+  await openMenu(page.getByTestId('display-control-select'), page.locator('[data-testid="csel-drop"] [data-val="help"]'));
+  await page.locator('[data-testid="csel-drop"] [data-val="help"]').click();
+  await page.getByTestId('answerTypeModalApply').click();
+  await expect(page.getByTestId('answerTypeModal')).toBeHidden();
+
+  const node = page.locator('[data-node-id="q"]').first();
+  for (const action of ['node-copy-btn', 'node-paste-after-btn']) {
+    await openMenu(node.getByTestId('node-gear-btn').first(), node.getByTestId(action).first());
+    await node.getByTestId(action).first().click();
+  }
+  await expect(page.locator('[data-node-id="q-copy"]')).toBeVisible();
+  const { item } = await exportFHIR(page);
+  const french = (i) => i._text?.extension?.[0].extension.find((e) => e.url === 'content').valueString;
+  expect(item[1].item.map((i) => [i.text, french(i)])).toEqual([['hint', 'indice'], ['Dose', 'Posologie']]);
+});

@@ -15,6 +15,7 @@ const { loadFhirpath } = await import('./helpers/fhirpath-node.js');
 const { _rc } = await import('../js/preview/render-ctx.js');
 
 const fp = loadFhirpath();
+Element.prototype.scrollIntoView ||= () => {}; // jsdom has none
 const items = [
   { id: 'n', label: 'n', itemType: 'integer', segments: ['n'], answerAt: [] },
   { id: 'b', label: 'b', itemType: 'checkbox', segments: ['b'], answerAt: [] },
@@ -92,6 +93,104 @@ describe('builder modal Apply', () => {
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn.mock.calls[0][0]).toMatch(/clear the text/);
     expect(expressionBuilderModal._valueEditor).not.toBeNull(); // still open, work kept
+  });
+
+  describe('a condition whose number was cleared', () => {
+    const both = [...numItems, ...treeItems];
+    const LIMIT = `${R('n', 'valueInteger')} > 5`;
+    const open = (initialExpr, resultKind = 'boolean') => {
+      const onInsert = vi.fn();
+      expressionBuilderModal.open({ tree: both, resultKind, initialExpr, onInsert });
+      return onInsert;
+    };
+    const click = (testid, at = 0) => expressionBuilderModal.body.querySelectorAll(`[data-testid=${testid}]`)[at].click();
+    const setNumber = (v) => {
+      const input = expressionBuilderModal.body.querySelector('[data-testid=eb-leaf-value-input]');
+      input.value = v;
+      input.dispatchEvent(new Event('input'));
+    };
+    const expectWarned = (onInsert) => {
+      expressionBuilderModal._apply();
+      expect(onInsert).not.toHaveBeenCalled();
+      expect(warn).toHaveBeenCalledTimes(1);
+    };
+
+    it.each([['beside another', `${LIMIT} and ${COND}`], ['alone', LIMIT]])('is not dropped in silence: %s', (_name, expr) => {
+      const onInsert = open(expr);
+      setNumber('');
+      expectWarned(onInsert);
+      setNumber('7');
+      expressionBuilderModal._apply();
+      expect(onInsert).toHaveBeenCalledWith(expr.replace('> 5', '> 7'));
+    });
+
+    it('nor after a look at it as text and a redraw of the tree', () => {
+      const onInsert = open(`${LIMIT} and ${COND}`);
+      setNumber('');
+      click('eb-leaf-to-text');
+      click('eb-add-condition');
+      expectWarned(onInsert);
+    });
+
+    it.each([[false], [true]])('nor inside a condition about the elements of the response (outer tree redrawn: %s)', (redraw) => {
+      const onInsert = open("%resource.repeat(item).where(linkId = 'a' and answer.where(valueInteger = 3).exists()).exists()");
+      const input = [...expressionBuilderModal.body.querySelectorAll('[data-testid=eb-elements] input')].find((i) => i.value === '3');
+      input.value = '';
+      input.dispatchEvent(new Event('input'));
+      if (redraw) click('eb-add-condition');
+      expectWarned(onInsert);
+    });
+
+    it('nor inside an If', () => {
+      const onInsert = open(`iif(${LIMIT} and ${COND}, 1, 2)`, 'value');
+      setNumber('');
+      expectWarned(onInsert);
+    });
+
+    it('nor in a new row where a question was picked', () => {
+      const onInsert = open(COND);
+      click('eb-add-condition');
+      const editorRow = expressionBuilderModal.body.querySelectorAll('[data-testid=eb-leaf]')[1];
+      editorRow.querySelector('[data-testid=eb-leaf-item]').click();
+      document.querySelector('[data-testid=csel-drop] [data-val="n"]').dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+      expectWarned(onInsert);
+    });
+
+    it('nor when the text of another condition is applied', () => {
+      const onInsert = open(`${LIMIT} and ${COND}`);
+      setNumber('');
+      click('eb-leaf-to-text', 1);
+      const text = expressionBuilderModal.body.querySelector('[data-testid=eb-leaf-text]');
+      text.value = COND.replace('true', 'false');
+      text.dispatchEvent(new Event('input'));
+      click('eb-apply-all');
+      expectWarned(onInsert);
+      setNumber('7');
+      expressionBuilderModal._apply();
+      expect(onInsert).toHaveBeenCalledWith(`${LIMIT.replace('5', '7')} and ${COND.replace('true', 'false')}`);
+    });
+
+    it('a new, only condition can be removed once it was begun', () => {
+      const onInsert = open('');
+      const remove = () => expressionBuilderModal.body.querySelector('[data-testid=eb-remove-node]');
+      expect(remove()).toBeNull();
+      expressionBuilderModal.body.querySelector('[data-testid=eb-leaf-item]').click();
+      document.querySelector('[data-testid=csel-drop] [data-val="n"]').dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+      expect(remove()).not.toBeNull();
+      expectWarned(onInsert);
+      remove().click();
+      expressionBuilderModal._apply();
+      expect(onInsert).toHaveBeenCalledWith('');
+    });
+
+    it('can be removed, which clears the expression', () => {
+      const onInsert = open(LIMIT);
+      setNumber('');
+      click('eb-remove-node');
+      expressionBuilderModal._apply();
+      expect(onInsert).toHaveBeenCalledWith('');
+      expect(warn).not.toHaveBeenCalled();
+    });
   });
 
   it('a condition tree emptied on purpose clears the expression', () => {

@@ -13,6 +13,7 @@ import { answerText, isCoded } from '../fhir/open-choice-value.js';
 import { sourceOpts, translateOpts, _getColDisplayLabel } from './choice-helpers.js';
 import { splitCodes } from '../fhir/checklist-codec.js';
 import { addLimitNote } from './limit-note.js';
+import { judgedRows } from '../fhir/form-checks.js';
 import { isSubEntries, entriesKey } from '../fhir/entries.js';
 import { pruneEntryIcons } from './group-icons.js';
 
@@ -379,7 +380,7 @@ export class ItemNode extends BaseNode {
     vb.dataset.testid = 'preview-readonly-value';
     vb.textContent = this._answersText(values, rc);
     row.appendChild(vb);
-    addLimitNote(this, row, () => values, { required: !res.hidden });
+    addLimitNote(this, row, () => judgedRows(this, values, rc.getValue), { required: !res.hidden });
   }
 
   // Every answer of the question where it is being rendered, one per repeat row.

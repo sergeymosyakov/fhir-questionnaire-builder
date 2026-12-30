@@ -1,7 +1,8 @@
 // ── FHIRPath calculatedExpression evaluation ──────────────────────────────────
 // Evaluates all readOnly calc nodes in the tree and writes results to values[].
 
-import { hasEntries, entriesKey, subOwner, answerRow, isGroupEntries, subKey, isSubEntries } from './entries.js';
+import { hasEntries, entriesKey, subOwner, answerRow, isGroupEntries, subKey, isSubEntries, realignEntries, rowsKey } from './entries.js';
+import { initialRows } from './open-choice-value.js';
 import { buildDepGraph, topoOrder } from './dep-graph.js';
 import { buildAnswer, buildQR } from './qr-builder.js';
 import { fhirModel } from './fhir-model.js';
@@ -141,7 +142,7 @@ function qrItemAt(qr, path, id) {
     const owner = subOwner(g);
     const entry = owner
       ? findQrItems(items, owner)[0]?.answer?.find((a, i) => (answerRow.get(a) ?? i) === idx)
-      : findQrItems(items, g)[idx];
+      : findQrItems(items, g).find((it, i) => (answerRow.get(it) ?? i) === idx);
     if (!entry) return null;
     items = entry.item;
   }
@@ -162,19 +163,10 @@ function trimSubEntries(node, map, value) {
   if (isSubEntries(node) && map[key]) map[key] = map[key].slice(0, [value].flat().length);
 }
 
-// Pre-filling other rows: sub-answers stay with the value they were given for, not with its position.
+// Pre-filling other rows: sub-answers stay with the value they were given for.
 function realignSubEntries(node, map, value) {
   const key = subKey(node.id);
-  if (!isSubEntries(node) || !map[key]) return;
-  const before = [map[node.id]].flat();
-  const blank = (v) => v === undefined || v === null || v === '';
-  const taken = new Set();
-  map[key] = [value].flat().map((v, i) => {
-    let at = before.findIndex((old, j) => !taken.has(j) && JSON.stringify(old) === JSON.stringify(v));
-    if (at < 0 && blank(before[i])) at = i;
-    taken.add(at);
-    return map[key][at] || {};
-  });
+  if (isSubEntries(node) && map[key]) map[key] = realignEntries([map[node.id]].flat(), [value].flat(), map[key]);
 }
 
 // A repeating question gets one row per result; anything else takes what coerceResult makes of them.
@@ -301,7 +293,6 @@ export function evalCalcNodes(nodes, qr, fp, values, envVars = {}, base = null, 
 // `cqlValues` (nodeId -> value) carries pre-resolved text/cql-identifier results —
 // see js/fhir/sdc-cql-eval.js; CQL execution is async and runs before this (sync) pass.
 const hasInitialExpr = (nodes) => nodes.some(n => n._initialExpr || n._initialExprLanguage === 'text/cql-identifier' || hasInitialExpr(n.children || []));
-const rowsKey = (v) => JSON.stringify((Array.isArray(v) ? v : [v]).filter(x => x !== undefined && x !== null && x !== ''));
 
 // `written` (linkId → what this pass put there last) keeps it from overwriting an answer the form got from elsewhere:
 // typed, loaded or populated. Without it every result is written.
@@ -311,7 +302,7 @@ export function evalInitialExprNodes(nodes, qr, fp, values, envVars = {}, cqlVal
       const at = entry + node.id;
       const now = rowsKey(values[node.id]);
       const ownRows = written.has(at) ? now === written.get(at)
-        : now === '[]' || now === rowsKey(node._initialValues ?? node._initialValue);
+        : now === '[]' || now === rowsKey(initialRows(node));
       if (!ownRows) return;
       written.set(at, rowsKey(value));
     }

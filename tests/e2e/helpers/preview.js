@@ -1,4 +1,15 @@
 // Preview-panel helpers shared by the e2e specs.
+import { readFileSync } from 'node:fs';
+import { expect } from '@playwright/test';
+import { openDropdownItem } from './dropdown.js';
+
+// The answers as exported: Export → QuestionnaireResponse.
+export async function exportResponse(page) {
+  await openDropdownItem(page, 'export-btn', 'export-qr-item');
+  await expect(page.getByTestId('qrExportModal')).toBeVisible();
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('qrExportModalApply').click()]);
+  return JSON.parse(readFileSync(await download.path(), 'utf8'));
+}
 
 // Commits a value typed in a preview input: blur → RESPONSE_CHANGED. Clicks the search input, a real <input>, so focus always moves.
 export async function commitInput(page) {
