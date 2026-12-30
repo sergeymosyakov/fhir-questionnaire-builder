@@ -1,6 +1,6 @@
 // ── Variables that are inputs: a constant, or a name the form reads without declaring it. A format without variables asks for them ──
 import { FHIR } from '../../urls/fhir.js';
-import { parseBool } from './text.js';
+import { parseBool, codeOf } from './text.js';
 import { unquote } from './ast.js';
 
 // variables FHIRPath and SDC define themselves
@@ -15,13 +15,17 @@ function literal(expression) {
   return /^'(\\[^]|[^'\\])*'$/.test(e) ? { kind: 'string', value: unquote(e) } : null;
 }
 
+const NUMBER_ANSWER = '%resource(?:[\\w.]|\\([^()]*\\))*\\.value(?:Integer|Decimal)\\b';
 /** The type of an undeclared name, from what the form compares it with. */
 function kindFromUse(name, texts, conditions) {
   const v = `%${name}(?![A-Za-z0-9_])`;
   const used = (pattern) => texts.some((t) => new RegExp(pattern).test(t));
+  if (used(`${v}\\s*[+-]\\s*\\d+\\s+(day|week|month|year|'')`) || used(`${v}\\s*(=|!=|<=?|>=?)\\s*(@[\\d-]+(?![\\dT-])|today\\(\\))`) || used(`(@[\\d-]+(?![\\dT-])|today\\(\\))\\s*(=|!=|<=?|>=?)\\s*${v}`)) return 'date';
   if (used(`${v}\\s*(=|!=|<=?|>=?)\\s*-?\\d`) || used(`\\d\\s*(=|!=|<=?|>=?)\\s*${v}`)) return 'decimal';
+  // `+` joins texts too: it adds only beside a number
+  if (used(`${v}\\s*[-*/]`) || used(`[-*/]\\s*${v}`) || used(`${v}\\s*\\+\\s*(\\d|${NUMBER_ANSWER})`) || used(`(\\b\\d+(\\.\\d+)?|${NUMBER_ANSWER})\\s*\\+\\s*${v}`)) return 'decimal';
   // a name by itself is a yes/no only where it is read as a condition: as a value it is any text
-  const bare = used(`${v}\\s*(=|!=)\\s*(true|false)`) || used(`\\b(and|or)\\s+\\(*${v}`) || used(`${v}\\)*\\s+(and|or)\\b`) || used(`${v}\\.not\\(\\)`)
+  const bare = used(`${v}\\s*(=|!=)\\s*(true|false)`) || used(`\\b(and|or)\\s+\\(*${v}(?!\\s*([=!<>~+*/&-]|(in|contains|is|as)\\b))(?!\\)*\\s*\\.(?!not\\b))`) || used(`(?<![=<>~+*/&-]\\s*)${v}\\)*\\s+(and|or)\\b`) || used(`${v}\\)*\\.not\\(\\)`)
     || used(`\\biif\\(\\s*${v}\\s*,`) || conditions.some((t) => new RegExp(`^[\\s(]*${v}[\\s)]*$`).test(t));
   return bare ? 'boolean' : 'string';
 }
@@ -46,8 +50,7 @@ export function inputVariables(q, taken) {
   const declared = new Set();
   const conditions = [];
   scan(q, texts, declared, conditions);
-  // strings are emptied first: a % inside one is not a variable
-  const code = texts.map((t) => t.replace(/'(\\.|[^'\\])*'/g, "''"));
+  const code = texts.map(codeOf); // a % inside a string or a comment is not a variable
   const found = new Map();
   for (const e of q.extension || []) {
     const v = e.url === FHIR.variable ? e.valueExpression : null;

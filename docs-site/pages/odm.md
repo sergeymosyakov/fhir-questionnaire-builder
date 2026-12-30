@@ -31,7 +31,8 @@ pick your file. The converter maps ODM concepts to FHIR:
   digits the number of decimal places. Types with no counterpart (partial dates,
   intervals, binary data) become text questions and are reported.
 - **Code lists** — a question that refers to a code list becomes a choice question with
-  one option per entry; the decoded text is the label and the coded value the code. A
+  one option per entry; the decoded text is the label, the coded value the code and the
+  `Rank`, when there is one, the score of the option. A
   list kept in an external dictionary that gives a web address (`href`) becomes a
   choice question that takes its answers from the value set at that address. An
   external list with only a dictionary name and no address has no options here: the
@@ -46,8 +47,10 @@ pick your file. The converter maps ODM concepts to FHIR:
   `concat`, `not`). A formula in another language (Python, SAS), one that names
   a question the file does not define, or one whose result is not the type of the
   question is not applied: it is kept, reported, and written back as it was. A formula
-  whose language is named **FHIRPath** (the builder writes its own calculations that
-  way, see below) is used as it is.
+  whose language is named **FHIRPath** is used as it is. When a definition holds both,
+  the XPath is read, or the FHIRPath when the XPath cannot be read. When this builder
+  wrote the two together, the FHIRPath counts while the XPath is as it was written, and
+  only the XPath once it was edited (see below).
 - **Collection conditions** — a question or group with a collection condition
   (`ConditionDef`, written in XPath) is shown **unless** the condition holds: ODM says
   when a question is *not* collected, FHIR says when it is shown. While an answer the
@@ -79,7 +82,8 @@ lists what ODM cannot hold; you can export anyway.
   group (other than one that stands for a whole form) is written as mandatory, and so is the group made for loose questions when one of
   them is required.
 - **Questions** — each question becomes an item with its data type, length and mandatory
-  flag; a choice question gets a code list (identical lists are written once). Limits set
+  flag; a choice question gets a code list (identical lists are written once), with the
+  score of an option as its `Rank`. Limits set
   in the builder (minimum and maximum) become hard range checks. A rule from an imported
   range check is written back as that check while it still says what it said; a rule you
   added yourself has no ODM form and is reported.
@@ -98,23 +102,39 @@ lists what ODM cannot hold; you can export anyway.
   collection condition: ODM text that says when the question is *not* collected
   (`not(...)`, with the questions named by their identifiers). A condition that came
   from an ODM file is written back as it was while it is unchanged; conditions added in
-  the builder are joined to it. A show-when condition written as FHIRPath (the
-  "show when" expression) is written as a condition in FHIRPath, in the same way.
-  Conditions that compare a date, a date-time or a time are written too, as FHIRPath, because
-  XPath has no dates or times that systems agree on. A structured
+  the builder are joined to it. A show-when expression is written as XPath in the same
+  way, with its FHIRPath beside it, as calculations are (see below); so are conditions
+  that compare a date. Which of two times or date-times is earlier is written in
+  FHIRPath only: XPath cannot put them in order. A yes/no answer is compared with the
+  text ODM keeps, `'true'` or `'false'`. A structured
   condition that compares a quantity, a reference, an incomplete date or time (a year and
   month, a time without seconds), a choice without a code or a text holding both kinds of
   quotes, is
   reported and not written. Several conditions on one question (imported, built as rules,
-  written as an expression) are joined in one formula, in XPath or in FHIRPath, whichever
-  says more of them (FHIRPath for dates and times). A part that cannot be said in it is
-  reported: an expression that is not FHIRPath or reads a variable, for example.
+  written as an expression) are joined in one formula, in XPath, or in FHIRPath when that
+  says more of them. A part that cannot be said in it is
+  reported: an expression that is not FHIRPath, for example.
 - **Calculations** — a calculation that came from an ODM file is written back as its
   `MethodDef` while the calculation is unchanged. A calculation made in the builder (or
-  one you changed) is written as a `MethodDef` whose formal expression is **FHIRPath**
-  (`Context="FHIRPath"`), with the questions it reads named by their identifiers (written as `linkId = '…'`, also `linkId = 'a' or 'b'`; a question that is not exported is reported). ODM
-  allows any language there; software that does not understand FHIRPath will not run
-  it, but this builder reads it back as the same calculation.
+  one you changed) is written as a `MethodDef` in **XPath**, for example
+  `if(I.AGE = '', '', I.AGE * 12)`, so
+  that other software can read it: sums, comparisons, scores from option weights, counts
+  of answers, dates and texts. ODM does not say which functions a system has to know; the
+  ones written here are those ODK uses in its forms: XPath 1.0 with `if`, `today`, `date`,
+  `selected`, `count-selected`, `substr`, `int`, `pow`, `format-date` and the like. ODM lets one definition hold the same formula in
+  several languages, so the FHIRPath you made is written beside the XPath, with a mark
+  that says which XPath it belongs to: loaded here, you get your own formula back, and
+  if the XPath was edited in another program, the edited XPath is used. (The FHIRPath is
+  left out when it could not work on the file, because a question it reads has another
+  type there, such as a quantity; then the XPath is what you get back.) A formula XPath
+  cannot say is written in FHIRPath only (`Context="FHIRPath"`), which this builder reads
+  back. A question the formula reads that is not exported is reported.
+- **Variables** — a variable the form defines (a constant or a calculated one) is written
+  out inside the XPath of every formula that reads it, so other software needs to know
+  nothing about it; the definition itself travels with the form details and comes back.
+  A variable the form reads without giving it a value (such as `%gender`, which another
+  system would supply) becomes a question in a group called "Variables" at the start of the first
+  form: a person fills it in there. Loaded back here, it is a variable again.
 - **Value sets** — a choice question that takes its answers from a value set on a
   server (a web address) is written with an external code list pointing there.
 - **Not exported** — notes (ODM has no static text) and attachment, reference and

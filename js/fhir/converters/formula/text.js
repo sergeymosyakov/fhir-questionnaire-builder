@@ -6,6 +6,9 @@ export const parseBool = (v) => { const t = String(v ?? '').trim().toLowerCase()
 export const TODAY = 'today()';
 export const WHOLE_NUMBER = /^\d+$/;
 
+/** A FHIRPath with its strings emptied and its comments removed: only names and operators are left. */
+export const codeOf = (fp) => fp.replace(/'(?:[^'\\]|\\[^])*'|\/\*[^]*?\*\/|\/\/[^\n]*/g, (m) => (m[0] === "'" ? "''" : ' '));
+
 /** A linkId as written between the quotes of a FHIRPath string. */
 export const quotedId = (id) => String(id).replace(/[\\']/g, '\\$&');
 

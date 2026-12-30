@@ -63,8 +63,11 @@ describe('values as the builder stores them', () => {
 });
 
 describe('the language of the formula', () => {
-  it('is FHIRPath for a rule on a date or time, XPath for the others', () => {
-    expect(fromFHIR(form('date', [rule('=', 'answerDate', '2020-01-01')]))).not.toContain('Context="XPath"');
+  it('is XPath, with the FHIRPath beside it for a rule on a date or time', () => {
+    const dated = fromFHIR(form('date', [rule('=', 'answerDate', '2020-01-01')]));
+    expect(dated).toContain("Context=\"XPath\">not((I.d = date('2020-01-01')))");
+    expect(dated).toContain('Context="FHIRPath">/* as the XPath ');
+    expect(fromFHIR(form('integer', [rule('=', 'answerInteger', 1)]))).not.toContain('Context="FHIRPath"');
     expect(fromFHIR(form('integer', [rule('=', 'answerInteger', 1)]))).toContain('Context="XPath">not((I.d = 1))');
   });
   it('keeps an imported condition inside the FHIRPath when a date rule is added to it', () => {
@@ -150,7 +153,6 @@ describe('a date rule next to other conditions', () => {
   const withExpression = (expression, language = 'text/fhirpath') => withOther({}, [other], { extension: [{ url: EWE, valueExpression: { language, expression } }] });
   it.each([
     ['in another language', 'Is Adult', 'text/cql'],
-    ['reading a variable', '%limit = 1', 'text/fhirpath'],
     ['walking the items in another way', '%resource.item.item.exists()', 'text/fhirpath'],
     ['that does not parse', '%resource.repeat(item).where(', 'text/fhirpath'],
     ['calling what does not exist', 'foo()', 'text/fhirpath'],
@@ -172,10 +174,14 @@ describe('a date rule next to other conditions', () => {
   it.each([
     ['a quantity', { type: 'quantity' }, 'valueQuantity.value > 1'],
     ['a choice from a contained value set', { type: 'choice', answerValueSet: '#vs' }, "valueCoding.code = 'x'"],
-  ])('does not join an expression reading %s, which is text in the file', (_name, extra, path) => {
+  ])('joins an expression reading %s, which is text in the file, in XPath only', (_name, extra, path) => {
     const q = withOther({}, [other], { extension: [{ url: EWE, valueExpression: { language: 'text/fhirpath', expression: `%resource.repeat(item).where(linkId='w').answer.${path}` } }] });
     q.item[0].item.push({ linkId: 'w', text: 'W', ...extra });
-    expect(fromFHIR(q, { fhirpath: fp })).toContain('Context="XPath">not((I.n &gt; 5))');
+    const xml = fromFHIR(q, { fhirpath: fp });
+    expect(xml).toContain(' or not((I.n &gt; 5))');
+    expect(xml).not.toContain('Context="FHIRPath"');
+    const [yes, no] = extra.type === 'quantity' ? ['2', '1'] : ['x', 'y'];
+    expect([run(xml, { n: nine, w: { valueString: yes } }), run(xml, { n: nine, w: { valueString: no } }), run(xml, { n: { valueInteger: 1 }, w: { valueString: yes } })]).toEqual([true, false, false]);
   });
   it('joins an expression over a text question without a length limit', () => {
     const q = withOther({}, [other], { extension: [{ url: EWE, valueExpression: { language: 'text/fhirpath', expression: "%resource.repeat(item).where(linkId='w').answer.valueString = 'abc'" } }] });
@@ -183,9 +189,12 @@ describe('a date rule next to other conditions', () => {
     const xml = fromFHIR(q, { fhirpath: fp });
     expect([run(xml, { n: nine, w: { valueString: 'abc' } }), run(xml, { n: nine, w: { valueString: 'zzz' } })]).toEqual([true, false]);
   });
-  it('does not join an expression that names its questions as a list', () => {
+  it('joins an expression that names its questions as a list', () => {
     const q = withExpression("%resource.repeat(item).where(linkId in ('n')).answer.valueInteger > 0");
-    expect(fromFHIR(q, { fhirpath: fp })).toContain('Context="XPath">not((I.n &gt; 5))');
+    const xml = fromFHIR(q, { fhirpath: fp });
+    expect(xml).toMatch(/Context="XPath">not\(.* &gt; 0\) or not\(\(I\.n &gt; 5\)\)/);
+    expect(xml).toContain("linkId in ('I.n')");
+    expect([run(xml, { n: nine }), run(xml, { n: { valueInteger: 1 } })]).toEqual([true, false]);
   });
   it('still writes the file when the draft cannot be read back', () => {
     const q = withOther({ type: 'choice', answerOption: [{ valueCoding: { code: 'x', display: 'y'.repeat(70000) } }] }, [date]);
@@ -222,7 +231,7 @@ describe('a date rule next to other conditions', () => {
     expect(xml).not.toContain('Skip for men');
   });
   it('keeps the imported date condition when the two have no language in common', () => {
-    const imported = toFHIR(parseOdm(fromFHIR(withOther({ type: 'string' }, [date]))));
+    const imported = toFHIR(parseOdm(fromFHIR(withOther({ type: 'string' }, [date])).replace(/<FormalExpression Context="XPath">.*?<\/FormalExpression>/, '')));
     find(imported.item, 'I.a').enableWhen = [{ question: 'I.n', operator: '>', answerString: 'b' }];
     const issues = [];
     expect(fromFHIR(imported, { issues })).toContain('Context="FHIRPath"');
@@ -301,11 +310,14 @@ describe('what the review found', () => {
   it.each([
     ['plain options', 'c', { type: 'choice', answerOption: [{ valueString: 'x' }] }, "answer.valueString = 'x'"],
     ['a quantity, under a name with an apostrophe', "it's", { type: 'quantity' }, 'answer.valueQuantity.value > 1'],
-  ])('does not join an expression that reads %s', (_, linkId, more, tail) => {
+  ])('joins an expression that reads %s, in XPath only: its type is another one in the file', (_, linkId, more, tail) => {
     const expression = `%resource.repeat(item).where(linkId='${quotedId(linkId)}').${tail}`;
     const q = two([{ linkId, text: 'C', ...more }, { linkId: 'n', type: 'integer', text: 'N' },
       { linkId: 'a', type: 'string', text: 'A', enableWhen: [{ question: 'n', operator: '>', answerInteger: 5 }], extension: [{ url: 'http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-enableWhenExpression', valueExpression: { language: 'text/fhirpath', expression } }] }]);
-    expect(messages(q)).toContain('cannot be joined');
+    expect(messages(q)).not.toContain('cannot be joined');
+    const xml = fromFHIR(q);
+    expect(xml).toContain(' or not((I.n &gt; 5))');
+    expect(xml).not.toContain('Context="FHIRPath"');
   });
 
   it('joins an expression over an integer question that offers options', () => {

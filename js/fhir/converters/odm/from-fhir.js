@@ -2,18 +2,20 @@
 // toOdm(questionnaire, { issues?, now?, embedOriginal? }) → XML text. Stored originals (see to-fhir.js) are written back while the questionnaire still says what they said.
 // ODM has forms, item groups (not nested), items and code lists; whatever it cannot hold is reported in opts.issues.
 import { FHIR } from '../../urls/fhir.js';
-import { defaultRangeMessage, toFHIR, typesOf } from './to-fhir.js';
+import { defaultRangeMessage, toFHIR, typesOf, VARIABLE_ALIAS } from './to-fhir.js';
 import { parseOdm } from './parse.js';
 import { getFhirpath } from '../../../core/fhirpath.js';
 import { APP_URL } from '../../urls/app.js';
-import { xpathOf, conditionPath } from './expression.js';
+import { xpathOf, conditionPath, methodPath } from './expression.js';
+import { formulaContext, linkIdsOf, refText, renameLinkIds, spelledOut, tiedTo, variablesRead, xpathFromFhirPath } from './xpath.js';
 import { parseXml } from './xml.js';
 import { fingerprintOf, ORIGINAL_ELEMENT } from './fingerprint.js';
 import { propertiesOf, isMetadataExtension } from '../metadata-properties.js';
 import { storable } from '../stored-original.js';
 import { isHelp } from '../help-item.js';
 import { aliasesOf, isWritableCode } from './codes.js';
-import { linkIdsIn } from '../xlsform/kept.js';
+import { weightOf, hasMoreThanWeight } from '../formula/questions.js';
+import { codeOf } from '../formula/text.js';
 
 const NS = APP_URL.odmNs;
 const ODM_NS = 'http://www.cdisc.org/ns/odm/v1.3';
@@ -23,12 +25,13 @@ const ILLEGAL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g;
 const wellFormed = (s) => s.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDFFF]/g, (m) => (m.length === 2 ? m : '')); // keeps a surrogate pair, drops a lone half
 const esc = (s) => wellFormed(String(s ?? '')).replace(ILLEGAL, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/\r/g, '&#13;');
 // a path through the groups breaks once the file has renamed and flattened them: the question itself is named instead
-const anywhere = (fp) => fp.replace(/%resource(?:\.item\.where\(linkId\s*=\s*'[^']*'\))*\.item\.where\((linkId\s*=\s*'[^']*')\)/g, '%resource.repeat(item).where($1)');
+const anywhere = (fp) => fp.replace(/^\s*item\./, '%resource.item.').replace(/%resource(?:\.item\.where\(linkId\s*=\s*'[^']*'\))*\.item\.where\((linkId\s*=\s*'[^']*')\)/g, '%resource.repeat(item).where($1)');
 // what ODM has no element for, as aliases of the protocol; a title or description is there only to tell an edit of it from its translations
 // (parts keep a start tag within what xml.js reads)
-const detailsOf = (q) => propertiesOf(q, { chunk: 8000, extra: ['version'] })
+const detailsOf = (q) => propertiesOf(q, { chunk: 8000, extra: ['version'], extensions: [FHIR.variable] })
   .filter(([name]) => !name.startsWith('fhir.description') || q._description)
   .map(([name, text]) => `        <Alias Context="${esc(name)}" Name="${esc(text).replace(/\n/g, '&#10;').replace(/\t/g, '&#9;')}"/>`);
+const inline = (s) => esc(s).replace(/\n/g, '&#10;'); // the lines of a text are not indented with the XML
 const oneLine = (s) => String(s ?? '').replace(/\s+/g, ' ').trim(); // a name is one line
 const id = (s) => { const t = String(s).replace(/[^A-Za-z0-9_.-]/g, '_'); return /^[A-Za-z_]/.test(t) ? t : `_${t}`; };
 const stable = (v) => JSON.stringify(v);
@@ -46,7 +49,7 @@ const realDay = (t) => { const day = t.slice(0, 10); const d = new Date(`${day}T
 function whenValue(w) {
   const number = w.answerInteger ?? w.answerDecimal;
   if (number !== undefined) return String(number);
-  if (w.answerBoolean !== undefined) return `${w.answerBoolean}()`;
+  if (w.answerBoolean !== undefined) return `'${w.answerBoolean}'`; // the text an ODM file holds: XPath reads any text as true()
   const dated = Object.keys(DATED).find((k) => w[k] !== undefined);
   if (dated) return !DATED[dated].test(w[dated]) || (dated !== 'answerTime' && !realDay(w[dated])) ? null : dated === 'answerDate' ? `date('${w[dated]}')` : `'${w[dated]}'`;
   const text = w.answerString ?? w.answerCoding?.code;
@@ -55,8 +58,8 @@ function whenValue(w) {
 // one enableWhen condition as ODM text (item OIDs by name), or null when it has no such form
 function whenPart(w, oidOf) {
   const oid = oidOf.get(w.question);
-  if (!oid) return null;
-  const ref = /^[A-Za-z_][A-Za-z0-9_.]*$/.test(oid) ? oid : `\${${oid}}`;
+  const ref = oid && refText(oid);
+  if (!ref) return null;
   if (w.operator === 'exists') return `${ref} ${w.answerBoolean === false ? '=' : '!='} ''`;
   if (!ODM_OPS.has(w.operator)) return null;
   const value = whenValue(w);
@@ -66,6 +69,8 @@ const whenText = (item, oidOf) => {
   const parts = (item.enableWhen || []).map((w) => whenPart(w, oidOf));
   return parts.length && parts.every((p) => p !== null) ? parts.map((p) => `(${p})`).join(item.enableBehavior === 'any' ? ' or ' : ' and ') : null;
 };
+// XPath puts numbers in order (and date() dates), not the text of a time
+const ordersTimes = (item) => item.enableWhen.some((w) => /[<>]/.test(w.operator) && (w.answerDateTime ?? w.answerTime) !== undefined);
 
 // FHIR type → ODM data type
 const DATA_TYPE = { string: 'text', text: 'text', integer: 'integer', decimal: 'float', date: 'date', time: 'time', dateTime: 'datetime', boolean: 'boolean', url: 'URI' };
@@ -113,7 +118,7 @@ function unheld(node, { calculated, group = false }) {
   if (node.modifierExtension?.length) out.add('the modifier extensions');
   if (node.answerConstraint && node.answerConstraint !== 'optionsOnly') out.add('the answer constraint'); // a code list already means only its entries
   if (node.initial?.length || node.answerOption?.some((o) => o.initialSelected)) out.add('the initial value');
-  if (node.answerOption?.some((o) => o.extension?.length)) out.add('the extra settings of the answer options');
+  if (node.answerOption?.some(hasMoreThanWeight)) out.add('the extra settings of the answer options');
   if ([FHIR.minOccurs, FHIR.maxOccurs].some((url) => fhirExt(node, url).some((e) => !e._valueInteger))) out.add('the limits on the number of entries');
   if (node.readOnly && !calculated) out.add('the read-only setting');
   for (const [field, what] of [['prefix', 'the prefix'], ['definition', 'the definition'], ['disabledDisplay', 'the disabled display']]) if (node[field]?.length) out.add(what);
@@ -124,18 +129,24 @@ const nowhere = (what, list) => `For ${what}: no ODM form here for ${list.join('
 
 // FHIRPath the re-imported questionnaire can evaluate: no other variables, no paths through groups, and it runs
 function runsInFile(fp, engine) {
-  const code = fp.replace(/'(?:[^'\\]|\\.)*'/g, "''");
+  const code = codeOf(fp);
   if (/%(?!(resource|context|ucum|sct|loinc)\b)[A-Za-z_`']/.test(code) || /(?<!repeat\(\s*)\bitem\b/.test(code)) return false;
   const empty = { resourceType: 'QuestionnaireResponse' };
-  try { engine?.evaluate(empty, fp, { resource: empty, context: empty }); return true; } catch { return false; }
+  // a score needs the FHIR model, which the engine is not given here; the options keep theirs in the file
+  const runs = fp.replace(/\.(weight|ordinal)\(\)/g, '.count()');
+  try { engine?.evaluate(empty, runs, { resource: empty, context: empty }); return true; } catch { return false; }
 }
 
 export function toOdm(q, opts = {}) {
   // Conditions are told in the types the file has, so a first writing is read back by the importer itself.
-  const file = { asked: false, read: null };
+  const file = { asked: false, read: null, formulas: formulaContext(q) };
   const draft = write(q, { ...opts, issues: [], embedOriginal: false }, file);
   if (file.asked) {
-    try { file.read = typesOf(toFHIR(parseOdm(draft)).item); } catch { /* a file the reader refuses: conditions stay in XPath */ }
+    try {
+      const asked = new Map();
+      file.read = typesOf(toFHIR(parseOdm(draft), { asked }).item);
+      for (const [oid, v] of asked) file.read.typeAt.set(oid, v);
+    } catch { /* a file the reader refuses: conditions stay in XPath */ }
   }
   return write(q, opts, file);
 }
@@ -149,7 +160,7 @@ function write(q, opts, file) {
   const hasTr = all(q.item).some((i) => translationsOf(i).length || (i.answerOption || []).some((o) => translationsOf(o, 'coding').length));
   const defLang = meta.defaultLanguage ?? q.language ?? (hasTr ? 'en' : '');
   const texts = (text, node, target = '_text') => [...(text ? [{ lang: defLang, text }] : []), ...translationsOf(node, target)];
-  const tt = (list, pad) => list.map((t) => `${pad}<TranslatedText${t.lang ? ` xml:lang="${esc(t.lang)}"` : ''}>${esc(t.text)}</TranslatedText>`).join('\n');
+  const tt = (list, pad) => list.map((t) => `${pad}<TranslatedText${t.lang ? ` xml:lang="${esc(t.lang)}"` : ''}>${inline(t.text)}</TranslatedText>`).join('\n');
   const wrap = (tag, list, pad, attrs = '') => (list.length ? `${pad}<${tag}${attrs}>\n${tt(list, pad + '  ')}\n${pad}</${tag}>` : '');
 
   const used = { form: new Set(), group: new Set(), item: new Set(), list: new Set(), method: new Set(), cond: new Set() };
@@ -159,6 +170,15 @@ function write(q, opts, file) {
 
   const itemDefs = []; const codeLists = []; const listKeys = new Map();
   const oidOf = new Map(); // linkId → the OID its ItemDef got
+  const engine = opts.fhirpath ?? getFhirpath();
+  // FHIRPath that means here and in the file the same: only variables the file carries, no paths through groups, the same types
+  // without the FHIRPath beside it, what comes back has the values of the variables in their place
+  const spelled = (fp, ctx, say) => { const names = Object.keys(variablesRead(fp, ctx.definitions)); if (file.read && names.length) say(names.map((n) => `"${n}"`).join(', ')); };
+  const unspoken = [];
+  const NOTHING = new Map(file.formulas.inputs.map((v) => [v.name, '{}'])); // an input has no value yet
+  const runsThere = (fp, ctx) => { const whole = anywhere(spelledOut(fp, new Map([...NOTHING, ...ctx.definitions]))); return runsInFile(whole, engine) && keepsTypes(whole); };
+  // the variables of an item are not in the file: they are written out
+  const inFile = (fp, ctx, linkId) => oidsIn(anywhere(spelledOut(fp, ctx.local)), linkId);
   const defs = { method: new Map(), cond: new Map() }; // key → { oid, xml: () => text }
   // a MethodDef or ConditionDef as one definition per distinct content; its text is made at the end (a condition may name an item exported later)
   const defOid = (kind, def, text = () => def.formal) => {
@@ -174,43 +194,57 @@ function write(q, opts, file) {
     const description = def.description?.length ? def.description : [{ lang: defLang, text: def.name || oid }];
     const texts = text() || [];
     if (kind === 'cond' && unwritten.has(oid)) return '';
-    const formal = texts.map((f) => `      <FormalExpression Context="${esc(f.context || 'XPath')}">${esc(f.text)}</FormalExpression>`);
+    const formal = texts.map((f) => `      <FormalExpression Context="${esc(f.context || 'XPath')}">${inline(f.text)}</FormalExpression>`);
     const type = kind === 'method' ? ` Type="${esc(def.type || 'Computation')}"` : '';
     return `    <${tag} OID="${esc(oid)}" Name="${esc(oneLine(def.name || oid))}"${type}>\n${wrap('Description', description, '      ')}${formal.length ? `\n${formal.join('\n')}` : ''}\n    </${tag}>`;
   };
 
+  // the XPath holds the values the variables had when it was read
+  const isStale = (held, expression, item) => !!expression && stable(held.variables ?? {}) !== stable(variablesRead(expression, file.formulas.of(item).definitions));
+  const dropped = (linkId, def) => { const other = [...new Set((def?.formal ?? []).map((f) => f.context).filter((c) => c && !/^(xpath|fhirpath)/i.test(c)))]; if (other.length) warn(linkId, `A variable read by the formula of "${linkId}" was changed, so what the file said of it in ${other.join(', ')} is not exported.`); };
   // the calculation an item brought from ODM, while the questionnaire still says what it said
   const methodFor = (item, sameKind) => {
     const m = stored(item, 'method', null);
     const calc = fhirExt(item, FHIR.calculatedExpression)[0]?.valueExpression?.expression;
     if (m?.def && !sameKind) warn(item.linkId, `The type of "${item.linkId}" was changed, so its imported calculation is not exported.`);
-    else if (m?.def && (m.fp ? calc === m.fp : !calc)) return defOid('method', m.def);
-    else if (m?.def && calc) warn(item.linkId, `The imported calculation of "${item.linkId}" was replaced in the builder: the calculation made there is exported instead.`);
+    else if (m?.def && (m.fp ? calc === m.fp : !calc) && !isStale(m, calc, item)) return defOid('method', m.def);
+    else if (m?.def && calc && calc !== m.fp) warn(item.linkId, `The imported calculation of "${item.linkId}" was replaced in the builder: the calculation made there is exported instead.`);
     if (!calc) return null;
-    // a calculation made in the builder: its FHIRPath, with the questions it reads named by OID
-    return defOid('method', { oid: id(`M.${item.linkId}`), name: `${item.linkId} calculation`, type: 'Computation', description: [{ lang: defLang, text: `The calculation of "${item.linkId}".` }], formal: [{ context: 'FHIRPath', text: calc }] }, () => [{ context: 'FHIRPath', text: oidsIn(calc, item.linkId) }]);
+    // a calculation made in the builder: XPath for other programs, and the FHIRPath it was, with the questions named by OID
+    file.asked = true;
+    const again = !!m?.def && sameKind && calc === m.fp;
+    if (again) dropped(item.linkId, m.def);
+    const named = again ? m.def : { oid: id(`M.${item.linkId}`), name: `${item.linkId} calculation`, type: 'Computation', description: [{ lang: defLang, text: `The calculation of "${item.linkId}".` }] };
+    const ctx = file.formulas.of(item);
+    return defOid('method', { ...named, formal: [{ context: 'FHIRPath', text: calc }] }, () => {
+      const xpath = xpathFromFhirPath(calc, engine, { ...ctx, own: item.linkId }, oidOf);
+      const said = () => inFile(calc, ctx, item.linkId);
+      if (xpath === null) return [{ context: 'FHIRPath', text: said() }];
+      const beside = runsThere(calc, ctx) || !reads('method', item, xpath);
+      if (!beside) spelled(calc, ctx, (names) => unspoken.push([item.linkId, names]));
+      return [{ context: 'XPath', text: xpath }, ...(beside ? [{ context: 'FHIRPath', text: tiedTo(xpath, said()) }] : [])];
+    });
   };
-  // the linkId of each question a FHIRPath names (`linkId = 'a'`, or `linkId = 'a' or 'b'`), as the OID it was exported with; a question that is not exported is reported
-  const LIT = "'((?:[^'\\\\]|\\\\.)*)'";
-  const oidsIn = (fp, linkId) => fp.replace(new RegExp(`linkId\\s*=\\s*${LIT}(?:\\s+or\\s+${LIT})*`, 'g'), (whole) => whole.replace(new RegExp(LIT, 'g'), (m, name) => {
-    const o = oidOf.get(name.replace(/\\(.)/g, '$1'));
-    if (!o) { unresolved.push([linkId, name]); return m; }
-    return `'${o.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
-  }));
+  // the linkId of each question a FHIRPath names, as the OID it was exported with; a question that is not exported is reported
+  const oidsIn = (fp, linkId) => renameLinkIds(fp, (name) => { const oid = named(name); if (!oid) unresolved.push([linkId, name]); return oid ?? null; });
+  const named = (linkId) => oidOf.get(linkId) ?? groupOids.get(linkId);
   const unresolved = [];
   // The collection condition. Its parts (the imported one while unchanged, a show-when expression, the show-when rules) each
-  // have an XPath, a FHIRPath or both; the file gets the language that says more of them, and FHIRPath for dates and times.
+  // have an XPath, a FHIRPath or both; the file gets both when they say all of them, else the language that says more.
   const conditionFor = (item, what) => {
     const c = stored(item, 'condition', null);
     const expression = fhirExt(item, FHIR.enableWhenExpression)[0]?.valueExpression;
     const ewe = expression?.expression;
     const moved = ewe && anywhere(ewe);
     const has = !!item.enableWhen?.length;
-    const imported = c?.def && (c.fp ? ewe === c.fp : !ewe) ? c.def : null;
+    const kept = c?.def && (c.fp ? ewe === c.fp : !ewe) ? c.def : null;
+    const stale = kept && isStale(c, ewe, item) ? kept : null;
+    const imported = stale ? null : kept;
+    if (stale) dropped(item.linkId, stale);
     const authored = imported ? null : moved;
     if (!has && !authored) return imported ? defOid('cond', imported) : null;
-    if (has) file.asked = true;
-    const joinable = imported && (xpathOf(imported) || c.fp) ? imported : null; // a part of the formula, so it gives its name
+    file.asked = true;
+    const joinable = imported && (xpathOf(imported) || c.fp) ? imported : stale; // a part of the formula, so it gives its name
     const about = `${what[0].toUpperCase()}${what.slice(1)} "${item.linkId}"`;
     const def = { oid: joinable?.oid ?? id(`CD.${item.linkId}`), name: joinable?.name ?? `${item.linkId} not shown`, type: '', description: joinable ? joinable.description : [{ lang: defLang, text: `${about} is not collected unless its show-when condition holds.` }] };
     const left = [];
@@ -220,36 +254,51 @@ function write(q, opts, file) {
       if (imported) parts.push({ imported: true, xpath: xpathOf(imported) && `(${xpathOf(imported).text})`, shown: c.fp, byLinkId: true, lost: (rest) => `The imported collection condition of ${what} "${item.linkId}" is written in ${imported.formal?.[0]?.context || 'another language'} and cannot be joined to the show-when condition made in the builder: ${only(rest)}.` });
       if (authored) {
         // beside other parts, only what the file can run: FHIRPath without the variables it does not carry
-        const runs = (!expression.language || expression.language === 'text/fhirpath') && runsInFile(authored, opts.fhirpath ?? getFhirpath()) && keepsTypes(authored);
-        parts.push({ authored: true, shown: runs || (!imported && !has) ? authored : null, byLinkId: true, lost: (rest) => `For ${what} "${item.linkId}" the show-when expression cannot be joined to the other show-when conditions (it is not FHIRPath, fails to run, reads a variable, a path or an answer type the file does not carry, or they have no FHIRPath): ${only(rest)}.` });
+        const own = !expression.language || expression.language === 'text/fhirpath';
+        const ctx = file.formulas.of(item);
+        const runs = own && runsThere(ewe, ctx);
+        const xpath = own ? xpathFromFhirPath(ewe, engine, ctx, oidOf, { condition: true }) : null;
+        const comesBack = !!xpath && reads('condition', item, xpath);
+        if (comesBack && !runs) spelled(ewe, ctx, (names) => unspoken.push([item.linkId, names]));
+        parts.push({ authored: true, xpath, comesBack, shown: runs || (!comesBack && !has) ? spelledOut(ewe, ctx.local) : null, byLinkId: true, lost: (rest) => `For ${what} "${item.linkId}" the show-when expression cannot be joined to the other show-when conditions (it is not FHIRPath, fails to run, reads a variable, a path or an answer type the file does not carry, or they have no FHIRPath): ${only(rest)}.` });
       }
       if (has) {
         const when = whenText(item, oidOf);
         parts.push(when === null
           ? { lost: () => `For ${what} "${item.linkId}" the show-when condition has no ODM form here (a question it reads is not exported, or it compares with a value ODM text cannot say: a quantity, a reference, an incomplete date or time, a choice without a code, text holding both kinds of quotes, or no value at all): it is not exported.` }
-          : { rules: true, xpath: `not(${when})`, shown: shownBy(item, `not(${when})`), lost: (rest) => `For ${what} "${item.linkId}" the show-when rules cannot be joined to the other show-when conditions: ${only(rest)}.` });
+          : { rules: true, ...rulesOf(item, `not(${when})`), lost: (rest) => `For ${what} "${item.linkId}" the show-when rules cannot be joined to the other show-when conditions: ${only(rest)}.` });
       }
       const inXPath = parts.filter((x) => x.xpath);
       const inFhirPath = parts.filter((x) => x.shown);
+      const whole = (side) => side.length === parts.length;
       const dated = parts.some((x) => x.rules) && item.enableWhen.some((w) => Object.keys(DATED).some((k) => w[k] !== undefined));
       const keeps = (side) => side.some((x) => x.imported);
       const tie = inXPath.length === inFhirPath.length;
       const xpath = tie ? (keeps(inXPath) !== keeps(inFhirPath) ? keeps(inXPath) : !dated) : inXPath.length > inFhirPath.length;
-      const chosen = xpath ? inXPath : inFhirPath;
+      const chosen = xpath || whole(inXPath) ? inXPath : inFhirPath;
       // nothing to join with: an imported condition goes back as it came
       const asItCame = !chosen.length && !!imported;
       left.push(...parts.filter((x) => !chosen.includes(x) && !(asItCame && x.imported)).map((x) => x.lost(chosen.length > 0 || asItCame)));
       if (asItCame) return imported.formal || [];
       if (!chosen.length) { unwritten.add(oid); return []; }
-      if (xpath) {
-        if (file.read && chosen.some((x) => x.rules && !x.shown)) left.push(`For ${what} "${item.linkId}" the show-when rules are written, but this builder cannot read them back from the ODM text: without the original questionnaire the question is always shown.`);
+      const inOur = () => {
+        const shownOf = (x) => (x.byLinkId ? oidsIn(anywhere(x.shown), item.linkId) : x.shown);
+        const closed = (text) => (text.includes('//') ? `${text}\n` : text); // a comment must not swallow what follows
+        const shown = inFhirPath.length === 1 ? closed(shownOf(inFhirPath[0])) : inFhirPath.map((x) => (x.byLinkId ? `((${closed(shownOf(x))}) = true)` : `(${shownOf(x)})`)).join(' and ');
+        return `((${shown}) ~ true).not()`;
+      };
+      if (chosen === inXPath) {
+        const unread = file.read ? chosen.filter((x) => !x.shown && !x.comesBack) : [];
+        const own = unread.filter((x) => !x.imported); // the imported one was not applied before either
+        const rest = inFhirPath.length ? 'only the other conditions apply' : `${what} is always shown`;
+        if (own.length) left.push(`For ${what} "${item.linkId}" the show-when ${own.map((x) => (x.rules ? 'rules' : 'expression')).join(' and ')} ${own.length > 1 || own[0].rules ? 'are' : 'is'} written, but this builder cannot read ${own.length > 1 || own[0].rules ? 'them' : 'it'} back from the ODM text: without the original questionnaire ${rest}.`);
         const alone = chosen.length === 1 && chosen[0].imported;
-        return [{ context: 'XPath', text: alone ? xpathOf(imported).text : chosen.map((x) => x.xpath).join(' or ') }];
+        const text = alone ? xpathOf(imported).text : chosen.map((x) => x.xpath).join(' or ');
+        // rules read back from the XPath as they were; the rest is kept word for word beside it
+        const exact = dated || !!authored || !!imported?.formal.some((f) => f.context === 'FHIRPath');
+        return [{ context: 'XPath', text }, ...((whole(inFhirPath) ? exact : unread.length && inFhirPath.length) ? [{ context: 'FHIRPath', text: tiedTo(text, inOur()) }] : [])];
       }
-      const shownOf = (x) => (x.byLinkId ? oidsIn(x.shown, item.linkId) : x.shown);
-      const closed = (text) => (text.includes('//') ? `${text}\n` : text); // a comment must not swallow what follows
-      const shown = chosen.length === 1 ? closed(shownOf(chosen[0])) : chosen.map((x) => (x.authored ? `((${closed(shownOf(x))}) = true)` : `(${shownOf(x)})`)).join(' and ');
-      return [{ context: 'FHIRPath', text: `((${shown}) ~ true).not()` }];
+      return [{ context: 'FHIRPath', text: inOur() }];
     });
     deferredChecks.push(() => left.forEach((message) => warn(item.linkId, message)));
     return oid;
@@ -259,16 +308,18 @@ function write(q, opts, file) {
   // the file codes every option of a choice, so an answer of its plain options is another value there
   const plain = (i) => ['choice', 'open-choice'].includes(i.type) && (i.answerOption ?? []).some((a) => !a.valueCoding);
   const builderTypes = new Map(all(q.item).map((i) => [i.linkId, plain(i) ? 'plain option' : kind(i.type)]));
-  // only `linkId = '…'` names are checked, so any other use of linkId is not joined
-  const keepsTypes = (fp) => !file.read || ([...fp.matchAll(/\blinkId\b(?!\s*=)/g)].length === 0
-    && linkIdsIn(fp).every((name) => kind(file.read.typeAt.get(oidOf.get(name))?.type) === builderTypes.get(name)));
-  // XPath text made of the rules as FHIRPath, by the reader's own translation; null when it has none
-  const shownBy = (item, text) => {
+  const keepsTypes = (fp) => !file.read || !!linkIdsOf(fp)?.every((name) => kind(file.read.typeAt.get(named(name))?.type) === builderTypes.get(name));
+  // an XPath of this file as FHIRPath, by the reader's own translation; null when it has none
+  const read = (as, item, text) => {
     if (!file.read) return null;
     const { typeAt, chainAt } = file.read;
-    const ctx = { linkIdOf: (oid) => (typeAt.has(oid) ? oid : undefined), typeOf: (oid) => typeAt.get(oid), repeatChain: chainAt.get(oidOf.get(item.linkId) ?? groupOids.get(item.linkId)) ?? [] };
-    return conditionPath({ formal: [{ context: 'XPath', text }] }, ctx).fp ?? null;
+    const oid = named(item.linkId);
+    const ctx = { linkIdOf: (x) => (typeAt.has(x) ? x : undefined), typeOf: (x) => typeAt.get(x), repeatChain: chainAt.get(oid) ?? [], self: oid };
+    const def = { formal: [{ context: 'XPath', text }] };
+    return (as === 'method' ? methodPath(def, typeAt.get(oid)?.type, ctx) : conditionPath(def, ctx)).fp ?? null;
   };
+  const reads = (...formula) => !file.read || read(...formula) !== null;
+  const rulesOf = (item, text) => { const shown = read('condition', item, text); return { shown, xpath: shown && ordersTimes(item) ? null : text }; };
   const deferredChecks = [];
   const groupOids = new Map(); // linkId → the OID of its item group
   const unwritten = new Set(); // conditions that turned out to have no formula: neither written nor referred to
@@ -276,7 +327,7 @@ function write(q, opts, file) {
 
   const listFor = (item, dt) => {
     const meta1 = stored(item, 'codelist', null);
-    const opts1 = (item.answerOption || []).map((o) => ({ code: String(o.valueCoding?.code ?? o.valueString ?? o.valueInteger ?? ''), display: String(o.valueCoding?.display ?? o.valueCoding?.code ?? o.valueString ?? o.valueInteger ?? ''), tr: translationsOf(o, 'coding') })).filter((o) => o.code !== '');
+    const opts1 = (item.answerOption || []).map((o) => ({ code: String(o.valueCoding?.code ?? o.valueString ?? o.valueInteger ?? ''), display: String(o.valueCoding?.display ?? o.valueCoding?.code ?? o.valueString ?? o.valueInteger ?? ''), tr: translationsOf(o, 'coding'), rank: weightOf(o) })).filter((o) => o.code !== '');
     const href = typeof item.answerValueSet === 'string' && /^https?:\/\//i.test(item.answerValueSet) ? item.answerValueSet : null;
     const dictionary = !item.answerOption && meta1?.external && !meta1.external.href?.match(/^https?:/i) ? meta1.external : null;
     if (!opts1.length && (href || dictionary)) { // a value set on a server, or a named dictionary: an external code list
@@ -298,7 +349,8 @@ function write(q, opts, file) {
     const allEnumerated = Array.isArray(meta1?.enumerated) && opts1.every((o) => meta1.enumerated.includes(o.code) && o.display === o.code && !o.tr.length);
     const entries = opts1.map((o) => {
       const enumerated = allEnumerated;
-      return enumerated ? `      <EnumeratedItem CodedValue="${esc(o.code)}"/>` : `      <CodeListItem CodedValue="${esc(o.code)}">\n${wrap('Decode', [{ lang: defLang, text: o.display }, ...o.tr], '        ')}\n      </CodeListItem>`;
+      const rank = o.rank === undefined ? '' : ` Rank="${esc(o.rank)}"`;
+      return enumerated ? `      <EnumeratedItem CodedValue="${esc(o.code)}"${rank}/>` : `      <CodeListItem CodedValue="${esc(o.code)}"${rank}>\n${wrap('Decode', [{ lang: defLang, text: o.display }, ...o.tr], '        ')}\n      </CodeListItem>`;
     });
     codeLists.push(`    <CodeList OID="${esc(oid)}" Name="${esc(oneLine(meta1?.name || item.text || item.linkId))}" DataType="${esc(dt)}"${attrsOf(meta1?.attrs)}>\n${entries.join('\n')}\n    </CodeList>`);
     return oid;
@@ -395,6 +447,10 @@ function write(q, opts, file) {
   const formMeta = stored(q, 'form', null);
   const formGroups = (q.item || []).filter((i) => stored(i, 'formdef'));
   const forms = [];
+  // a variable the form reads and does not define is asked for before the questions that read it
+  const was = stored(q, 'variables', {});
+  const typeAsWas = (type, before) => (before && (type === 'string' || (type === 'decimal' && before === 'integer')) ? before : type);
+  const inputs = file.formulas.inputs.map(({ name, kind: type }) => ({ linkId: name, text: was[name]?.text || name, ...(was[name]?._text ? { _text: was[name]._text } : {}), type: typeAsWas(type, was[name]?.type), extension: [{ url: `${NS}item`, valueString: stable({ oid: was[name]?.oid ?? `V.${name}`, name, hasQuestion: true, aliases: [{ context: VARIABLE_ALIAS, name }] }) }] }));
   const pushed = [];
   const buildForm = (meta1, items, node) => {
     const lost = node ? unheld(node, { calculated: false, group: true }) : [];
@@ -410,6 +466,7 @@ function write(q, opts, file) {
       else if (runs.at(-1)?.loose) runs.at(-1).loose.push(i);
       else runs.push({ loose: [i] });
     }
+    if (!forms.length && inputs.length) emitGroup({ linkId: 'Variables', text: 'Variables', type: 'group', item: inputs }, undefined, pushed);
     let n = 0;
     for (const run of runs) {
       if (!run.loose) emitGroup(run, undefined, pushed);
@@ -449,6 +506,9 @@ function write(q, opts, file) {
   const body = [...forms.map((f) => attrsOf(f.attrs)), ...itemGroups.map((g) => g.xml), ...itemDefs, ...codeLists].join('');
   const declarations = Object.entries(meta.namespaces || {}).filter(([p]) => /^[A-Za-z_][\w.-]*$/.test(p) && body.includes(` ${p}:`)).map(([p, uri]) => ` xmlns:${p}="${esc(uri)}"`).join('');
 
+  // the formulas of the variables name the questions as the file does
+  const variableText = (e) => (e.url === FHIR.variable && file.formulas.definitions.has(e.valueExpression?.name) ? { ...e, valueExpression: { ...e.valueExpression, expression: oidsIn(anywhere(e.valueExpression.expression), '') } } : e);
+  const withVariables = { ...q, extension: (q.extension || []).map(variableText) };
   const mdvOid = meta.mdv?.oid || 'MDV.1';
   const mdvName = meta.mdv?.name || studyName;
   const lines = [
@@ -464,7 +524,7 @@ function write(q, opts, file) {
     `    <MetaDataVersion OID="${esc(mdvOid)}" Name="${esc(mdvName)}"${meta.mdv?.description ? ` Description="${esc(meta.mdv.description)}"` : ''}>`,
     '      <Protocol>',
     ...eventsOut.map((e, i) => `        <StudyEventRef StudyEventOID="${esc(e.oid)}" OrderNumber="${i + 1}" Mandatory="Yes"/>`),
-    ...detailsOf(q),
+    ...detailsOf(withVariables),
     '      </Protocol>',
     ...eventsOut.flatMap((e) => [
       `      <StudyEventDef OID="${esc(e.oid)}" Name="${esc(e.name)}" Repeating="${esc(e.repeating)}" Type="${esc(e.type)}">`,
@@ -484,8 +544,9 @@ function write(q, opts, file) {
     '',
   ];
   deferredChecks.forEach((check) => check());
-  for (const [from, name] of unresolved) warn(from, `A FHIRPath formula of "${from}" reads the question "${name}", which is not exported (a note, or not in the questionnaire): that reference is written as it is and finds no answer.`);
-  const extras = [...new Set((q.extension || []).map((e) => e?.url).filter((u) => u && !u.startsWith(NS) && !u.endsWith('builder-target-version') && !isMetadataExtension(u)))];
+  for (const [linkId, names] of unspoken) warn(linkId, `The formula of "${linkId}" reads a question that has another type in ODM, so it is written in XPath only, with the variable ${names} written out: loaded here, it does not read the variable any more.`);
+  for (const [from, name] of unresolved) warn(from, `A FHIRPath formula of ${from ? `"${from}"` : 'a variable'} reads the question "${name}", which is not exported (a note, or not in the questionnaire): that reference is written as it is and finds no answer.`);
+  const extras = [...new Set((q.extension || []).map((e) => e?.url).filter((u) => u && !u.startsWith(NS) && !u.endsWith('builder-target-version') && !isMetadataExtension(u) && u !== FHIR.variable))];
   if (extras.length) warn('', `Questionnaire extension(s) ${extras.map((u) => `"${u.split('/').pop()}"`).join(', ')} have no ODM form and are not exported.`);
   const metadata = ['contained', 'modifierExtension'].filter((f) => q[f]?.length);
   if (q.text?.div && q.text.status !== 'generated') metadata.push('narrative');

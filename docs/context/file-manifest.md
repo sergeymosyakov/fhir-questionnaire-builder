@@ -373,6 +373,7 @@ Split out of `docs/CONTEXT.md` (see that file for the rest of the architecture d
 | `js/fhir/converters/odm/fingerprint.js` | `fingerprintOf(root)` — a hash of what an ODM file says: whether it was edited since the export |
 | `schema/odm-1-3-2-fhirqb.xsd`, `schema/fhirqb-odm.xsd` | XSD of the builder's ODM vendor extension (`OriginalQuestionnaire`); used next to the CDISC ODM 1.3.2 files |
 | `js/fhir/converters/odm/expression.js` | `methodPath` / `conditionPath` — an ODM `FormalExpression` in XPath (items named by OID) as FHIRPath, through the XLSForm translator |
+| `js/fhir/converters/odm/xpath.js` | `xpathFromFhirPath(expression, fp, ctx, oidOf)` — a builder formula as XPath with items named by OID; `tiedTo` / `untied` — the mark that ties the FHIRPath beside it to that XPath; `formulaContext(q)`, `spelledOut` — variables; `renameLinkIds`, `linkIdsOf` — the questions a FHIRPath names |
 | `js/ui/modals/odm-version-modal.js` | `odmVersionModal.open(versions) → Promise<oid\|null>` — which MetaDataVersion of an ODM file to import |
 | `js/fhir/converters/odm/from-fhir.js` | `toOdm(q, { issues?, now? }) → ODM 1.3.2 XML` (exported as `fromFHIR`) — one study/event/form, item groups (nested groups flattened), items, code lists; stored originals written back while they still hold |
 | `js/fhir/converters/odm/index.js` | Re-exports the converter and registers `OdmCompatValidator` |
@@ -783,6 +784,7 @@ Split out of `docs/CONTEXT.md` (see that file for the rest of the architecture d
 | `tests/xlsform-choice-filter.test.js` | Unit tests — choice_filter → answer-option toggles (parsing with column names, binding, grouping, export) |
 | `tests/answer-options-toggle.test.js` | Unit tests — the answerOptionsToggleExpression item extension and the options the preview offers |
 | `tests/item-media-roundtrip.test.js` | Unit tests — itemMedia kept on questions, notes and groups |
+| `tests/odm-xpath.test.js` | Unit tests — builder formulas in ODM as XPath: same results as the FHIRPath, edited XPath wins, variables |
 | `tests/odm-show-when.test.js` | Unit tests — Show When rules in ODM: dates and times, "not equal" as in the builder, rules ODM cannot say |
 | `tests/odm-xml.test.js` | Unit tests — the XML reader (attributes, entities, CDATA, namespaces, refused input, DOCTYPE) |
 | `tests/odm-help-codes.test.js` | Unit tests — ODM Description ↔ help text, Alias ↔ question code |

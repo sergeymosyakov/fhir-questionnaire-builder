@@ -11,7 +11,7 @@ import { TODAY, quotedId } from '../formula/text.js';
 import { relevantFromFhirPath } from './relevant.js';
 import { formulaFromFhirPath } from './formula.js';
 import { TO_UPPER, TO_LOWER } from '../formula/case-map.js';
-import { listQuestions } from '../formula/questions.js';
+import { listQuestions, questionTypes } from '../formula/questions.js';
 import { variableRows, VARIABLE_COLUMN } from './variables.js';
 import { cqlReader, CQL, PATIENT } from './cql.js';
 import { optionExtras, withPrefix, exclusiveParts, computedChoices, keptAnswers, stampOption, OPTION_COLUMN, ANSWERS_COLUMN } from './options.js';
@@ -185,9 +185,7 @@ export function toSheets(q, opts = {}) {
   const issues = opts.issues || [];
   const note = (severity, nodeId, message) => issues.push({ severity, nodeId: nodeId || '', message });
 
-  const types = new Map();
-  const mark = (items, chain, parents) => { for (const i of items || []) { types.set(i.linkId, { type: i.type, repeats: !!i.repeats, ack: classifyType(xlExt(i, 'type') || '').scalar === 'acknowledge', inRepeat: chain.length > 0, chain, parents, textOptions: !!i.answerOption?.length && i.answerOption.every((o) => o.valueString !== undefined), codes: (i.answerOption || []).map((o) => String(o.valueCoding?.code ?? '')) }); mark(i.item, i.type === 'group' && i.repeats ? [...chain, i.linkId] : chain, [...parents, i.linkId]); } };
-  mark(q.item, [], []);
+  const types = questionTypes(q.item, (i) => ({ ack: classifyType(xlExt(i, 'type') || '').scalar === 'acknowledge' }));
   const typeOf = (n) => types.get(n);
   const questions = () => listQuestions(q.item);
 

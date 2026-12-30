@@ -3,9 +3,10 @@
 // (valueString, JSON) so the export can write it back: study (study, events, form), itemgroup, item, codelist, rangechecks.
 import { isKnownType, isPartialType } from './validate.js';
 import { langColumn } from '../xlsform/lang.js';
-import { methodPath, conditionPath } from './expression.js';
+import { methodPath, conditionPath, bindOids } from './expression.js';
 import { FHIR } from '../../urls/fhir.js';
 import { APP_URL } from '../../urls/app.js';
+import { definitionsOf, variablesRead } from './xpath.js';
 import { helpItem } from '../help-item.js';
 import { isCodeAlias } from './codes.js';
 import { applyProperties } from '../metadata-properties.js';
@@ -16,6 +17,9 @@ const translationExt = (code, text) => ({ url: FHIR.translation, extension: [{ u
 
 const TYPES = { text: 'string', string: 'string', integer: 'integer', float: 'decimal', double: 'decimal', date: 'date', time: 'time', datetime: 'dateTime', boolean: 'boolean', uri: 'url' };
 const LONG_TEXT = 255; // a `text` longer than this is a multi-line box
+/** The Alias of a question that stands for a variable the form reads: `%name`. */
+export const VARIABLE_ALIAS = 'fhir.variable';
+const variableOf = (d) => { const name = d?.aliases.find((a) => a.context === VARIABLE_ALIAS)?.name; return /^[A-Za-z_]\w*$/.test(name ?? '') ? name : null; };
 const quote = (s) => `'${String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
 const rows = (item) => `%resource.repeat(item).where(linkId=${quote(item)}).answer`;
 const VALUE = { integer: 'first().valueInteger', decimal: 'first().select(valueDecimal | valueInteger)', date: 'first().valueDate.toDate()', dateTime: 'first().valueDateTime.toDateTime()', time: 'first().valueTime.toTime()', boolean: 'first().valueBoolean', string: 'first().valueString', text: 'first().valueString', url: 'first().select(valueUri | valueString)', choice: 'first().valueCoding.code' };
@@ -92,9 +96,16 @@ export function toFHIR(odm, opts = {}) {
   const firstLink = new Map(); // item OID → the linkId of its first copy: what a formula means by the OID
   const pending = []; // calculations and collection conditions, translated once every question has its type
   const shared = (oid, what) => { if (usedIds.has(oid)) note('info', oid, `The ${what} "${oid}" is used more than once: each use becomes a copy of its own.`); };
+  const asked = opts.asked ?? new Map(); // item OID → the variable it asks for: no question here
   const buildItem = (ref) => {
     const d = odm.items.get(ref.oid);
     if (!d) return null;
+    const variable = variableOf(d);
+    if (variable) {
+      asked.set(d.oid, { type: TYPES[d.dataType.toLowerCase()] ?? 'string', variable, repeats: false, inRepeat: false, chain: [], text: pick(d.question), more: withText(d.question) });
+      if (ref.methodOid || ref.conditionOid || d.rangeChecks.length || d.codeListOid) note('warning', '', `"${d.oid}" stands for the variable "${variable}", which is not a question here, so its calculation, condition, checks and options are not kept.`);
+      return null;
+    }
     shared(d.oid, 'item');
     const linkId = uniqueId(d.oid);
     if (!firstLink.has(d.oid)) firstLink.set(d.oid, linkId);
@@ -115,7 +126,10 @@ export function toFHIR(odm, opts = {}) {
       item.answerOption = list.items.map((x) => {
         const display = pick(x.decode) || x.coded;
         const tr = trExts(x.decode);
-        return { valueCoding: { code: x.coded, display }, ...(tr.length ? { _valueCoding: { _display: { extension: tr } } } : {}) };
+        const score = String(x.rank ?? '').trim();
+        if (score && !Number.isFinite(Number(score))) note('info', linkId, `The Rank "${score}" of "${x.coded}" is not a number, so the option has no score.`);
+        const rank = score && Number.isFinite(Number(score)) ? { extension: [{ url: FHIR.ordinalValue, valueDecimal: Number(score) }] } : {}; // its score
+        return { valueCoding: { ...rank, code: x.coded, display }, ...(tr.length ? { _valueCoding: { _display: { extension: tr } } } : {}) };
       });
       extension.push(odmExt('codelist', { oid: list.oid, name: list.name, dataType: list.dataType, enumerated: list.items.filter((x) => x.enumerated).map((x) => x.coded), attrs: list.attrs }));
     }
@@ -159,6 +173,7 @@ export function toFHIR(odm, opts = {}) {
     const g = odm.itemGroups.get(ref.oid);
     if (!g) return null;
     shared(g.oid, 'group');
+    if (g.itemRefs.length && g.itemRefs.every((r) => variableOf(odm.items.get(r.oid)))) { g.itemRefs.forEach(buildItem); if (ref.conditionOid) note('warning', '', `The group "${g.oid}" stands for the variables of the form, so its collection condition is not kept.`); return null; }
     const linkId = uniqueId(g.oid);
     const item = { linkId, text: pick(g.description) || g.name, type: 'group', item: g.itemRefs.map(buildItem).filter(Boolean) };
     Object.assign(item, withText(g.description));
@@ -190,14 +205,17 @@ export function toFHIR(odm, opts = {}) {
   // calculations and collection conditions: FHIRPath where the formula can be told, else kept to write back
   const { typeAt, chainAt } = typesOf(q.item);
   const used = new Set();
+  const needed = new Set();
   for (const p of pending) {
     const def = (p.kind === 'method' ? odm.methods : odm.conditions).get(p.oid);
     if (!def) continue;
     used.add(`${p.kind}:${p.oid}`);
-    const ctx = { linkIdOf: (oid) => firstLink.get(oid), typeOf: (n) => typeAt.get(n), repeatChain: chainAt.get(p.item.linkId) ?? [], self: p.item.linkId };
+    const ctx = { linkIdOf: (oid) => firstLink.get(oid) ?? (asked.has(oid) ? oid : undefined), typeOf: (n) => typeAt.get(n) ?? asked.get(n), repeatChain: chainAt.get(p.item.linkId) ?? [], self: p.item.linkId };
     const r = p.kind === 'method' ? methodPath(def, p.item.type, ctx) : conditionPath(def, ctx);
     p.item.extension.push(odmExt(p.kind, { def, fp: r.fp ?? null }));
     const what = p.kind === 'method' ? `calculation "${def.oid}"` : `collection condition "${def.oid}"`;
+    // a formula that is only kept still needs the question it reads when it is written back
+    if (!r.fp) for (const [oid, v] of asked) if (def.formal.some((f) => bindOids(f.text, (x) => (x === oid ? '\u0000' : undefined)).includes('\u0000'))) needed.add(v.variable);
     if (!r.fp) { note('warning', p.item.linkId, `The ${what} of "${p.item.linkId}" is kept but not applied: ${r.reason}.`); continue; }
     if (p.kind === 'method') { p.item.extension.push({ url: FHIR.calculatedExpression, valueExpression: { language: 'text/fhirpath', expression: r.fp } }); p.item.readOnly = true; }
     else p.item.extension.push({ url: FHIR.enableWhenExpression, valueExpression: { language: 'text/fhirpath', expression: r.fp } });
@@ -207,8 +225,20 @@ export function toFHIR(odm, opts = {}) {
     const unused = [...defs.keys()].filter((oid) => !used.has(`${kind}:${oid}`));
     if (unused.length) note('info', '', `The ${kind === 'method' ? 'MethodDef' : 'ConditionDef'} ${unused.map((o) => `"${o}"`).join(', ')} is not used by any item and is not converted.`);
   }
+  if (asked.size) q.extension.push(odmExt('variables', Object.fromEntries([...asked].map(([oid, v]) => [v.variable, { oid, type: v.type, text: v.text, ...v.more }])))); // written back under the same OIDs
   // the title and description are read from the study, which other programs edit
-  applyProperties(q, odm.properties, issues, { what: 'metadata entry', native: ['title', 'description'], extra: ['version'] });
+  applyProperties(q, odm.properties, issues, { what: 'metadata entry', native: ['title', 'description'], extra: ['version'], extensions: [FHIR.variable] });
+  for (const name of needed) if (!q.extension.some((e) => e.url === FHIR.variable && e.valueExpression?.name === name)) q.extension.push({ url: FHIR.variable, valueExpression: { name, language: 'text/fhirpath', expression: '{}' } });
+  // what the variables were when the formula was read: another value makes its XPath out of date
+  const definitions = definitionsOf(q);
+  for (const { item } of pending) {
+    for (const [kind, url] of [['method', FHIR.calculatedExpression], ['condition', FHIR.enableWhenExpression]]) {
+      const held = item.extension.find((e) => e.url === NS + kind);
+      const formula = item.extension.find((e) => e.url === url)?.valueExpression.expression;
+      const read = formula ? variablesRead(formula, definitions) : {};
+      if (held && Object.keys(read).length) held.valueString = JSON.stringify({ ...JSON.parse(held.valueString), variables: read });
+    }
+  }
   if (!q.extension.length) delete q.extension;
   return q;
 }

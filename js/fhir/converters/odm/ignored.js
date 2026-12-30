@@ -27,7 +27,6 @@ export function ignoredContent(root, mdv) {
   for (const a of ['Role', 'RoleCodeListOID', 'KeySequence', 'ImputationMethodOID']) count(refs.filter((r) => has(r, a)).length, `${a} of a question in a group`);
   count([...all(mdv, 'FormRef'), ...all(mdv, 'StudyEventRef')].filter((r) => has(r, 'CollectionExceptionConditionOID')).length, 'a collection condition of a form or study event reference');
   const entries = [...all(mdv, 'CodeListItem'), ...all(mdv, 'EnumeratedItem')];
-  count(entries.filter((e) => has(e, 'Rank')).length, 'the Rank of code-list entries');
   count(entries.filter((e) => kids(e, 'Alias').length).length, 'the Alias of code-list entries');
   count(['FormDef', 'ItemGroupDef', 'CodeList', 'StudyEventDef'].reduce((n, tag) => n + kids(mdv, tag).filter((d) => kids(d, 'Alias').length).length, 0), 'the Alias of forms, groups, code lists and study events');
   count(kids(mdv, 'CodeList').filter((d) => kids(d, 'Description').length).length, 'the Description of code lists');

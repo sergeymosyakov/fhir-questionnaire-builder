@@ -44,10 +44,10 @@ function chunksOf(text, size) {
   return out;
 }
 
-/** The questionnaire's metadata as [name, text] pairs; `chunk` is the longest text the file keeps in one, `extra` are text fields it has no other place for. */
-export function propertiesOf(q, { chunk = CHUNK, extra = [] } = {}) {
+/** The questionnaire's metadata as [name, text] pairs; `chunk` is the longest text the file keeps in one, `extra` are text fields and `extensions` extensions it has no other place for. */
+export function propertiesOf(q, { chunk = CHUNK, extra = [], extensions = [] } = {}) {
   const values = [...FIELDS, ...extra].map((field) => [field, q[field]]);
-  values.push(['extension', (q.extension || []).filter((e) => isMetadataExtension(e?.url))]);
+  values.push(['extension', (q.extension || []).filter((e) => isMetadataExtension(e?.url) || extensions.includes(e?.url))]);
   if (q._title) values.push(['title', q.title]); // which title the translations are of
   return values.flatMap(([field, value]) => {
     if (value === undefined || value === null || value === '' || (Array.isArray(value) && !value.length)) return [];
@@ -98,7 +98,7 @@ function valueOf(field, text, extra) {
  * Puts the metadata found in a file onto `q`; what cannot be read is reported in `issues`, as `what`.
  * `native` are fields the file has a place of its own for: that place wins, and their translations hold only while it is unchanged.
  */
-export function applyProperties(q, properties = [], issues = [], { what = 'document property', native = [], extra = [] } = {}) {
+export function applyProperties(q, properties = [], issues = [], { what = 'document property', native = [], extra = [], extensions = [] } = {}) {
   const found = joined(properties, issues, what);
   for (const [field, text] of found) {
     if (text === '' || field === 'title' || native.includes(field)) continue;
@@ -107,7 +107,7 @@ export function applyProperties(q, properties = [], issues = [], { what = 'docum
     const bad = () => issues.push({ severity: 'warning', nodeId: '', message: `The ${what} "${PREFIX}${field}" cannot be read and is left out.` });
     if (field === 'extension') {
       const list = parsed(text);
-      if (isObjects(list)) q.extension = [...(q.extension || []), ...list.filter((e) => isMetadataExtension(e.url))];
+      if (isObjects(list)) q.extension = [...(q.extension || []), ...list.filter((e) => isMetadataExtension(e.url) || extensions.includes(e.url))];
       else bad();
       continue;
     }
