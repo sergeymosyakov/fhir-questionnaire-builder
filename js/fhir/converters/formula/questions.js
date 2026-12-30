@@ -1,4 +1,6 @@
 // ── Which question a FHIRPath names: `%resource…where(linkId='x').answer` → 'x' ──
+import { FHIR } from '../../urls/fhir.js';
+
 // A question inside a repeat is read per entry only from a row that sits in the same repeat (or deeper): from anywhere else it would be ambiguous.
 export const refusesRepeat = (q, ctx) => !!q?.inRepeat && (!!ctx.noRepeatRefs || (!!ctx.repeatChain && !(Array.isArray(q.chain) && q.chain.every((g, i) => ctx.repeatChain[i] === g))));
 
@@ -85,3 +87,15 @@ export function questionOf(node, ctx) {
 }
 
 const isResource = (node) => { const n = bare(node); return n?.type === 'ExternalConstantTerm' && nameOf(n) === 'resource'; };
+
+/** Every question with what a filter over items can ask about it. */
+export function listQuestions(items, out = []) {
+  for (const i of items || []) {
+    if (i.type !== 'group' && i.type !== 'display') {
+      out.push({ linkId: i.linkId, text: i.text, type: i.type, repeats: !!i.repeats,
+        options: (i.answerOption || []).filter((o) => o.valueCoding?.code !== undefined).map((o) => ({ code: String(o.valueCoding.code), weight: [...(o.valueCoding.extension || []), ...(o.extension || [])].find((e) => e.url === FHIR.ordinalValue || e.url === FHIR.itemWeight)?.valueDecimal })) });
+    }
+    listQuestions(i.item, out);
+  }
+  return out;
+}

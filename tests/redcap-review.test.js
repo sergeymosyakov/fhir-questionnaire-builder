@@ -39,7 +39,7 @@ describe('REDCap branching logic follows the type of the question it reads', () 
     expect(exported(q)[1].branchingLogic).toBe("[a(-1)] = '1'");
   });
 
-  it.each(['[a] = [c]', "[nobody] = '1'", "[a] = '1' and ([c] = '1' or [a] <> '')", "datediff([c],'today','y') > 5", "[a] > 'x'"])('reports and keeps what it cannot apply: %s', (branch) => {
+  it.each(["[nobody] = '1'", '[a] = [event_1_arm_1][c]', "datediff([c],'today','y') > 5", "[a] > 'x'"])('reports and keeps what it cannot apply: %s', (branch) => {
     const { item, q, issues } = load(row('a', 'radio', { choices: CHOICES }), row('c', 'text'), row('b', 'text', { branch }));
     expect(item('b').enableWhen).toBeUndefined();
     expect(issues).toHaveLength(1);
@@ -65,7 +65,7 @@ describe('REDCap formulas', () => {
     expect(run(expression, { a: { valueCoding: { code: '2' } }, b: { valueBoolean: true } }).map(Number)).toEqual([13]);
   });
 
-  it.each(["datediff([a],'today','y')", '[record-name] + 1', '[a(1)] + [a(2)]', 'contains([a], 3)'])('reports what has no FHIRPath form: %s', (formula) => {
+  it.each(["datediff([a],'today','y')", '[record-name] + 1', '[a(1)] + [a(2)]', 'stdev([a], 3)'])('reports what has no FHIRPath form: %s', (formula) => {
     expect(canTranspile(formula)).toBe(false);
     const { item, q, issues } = load(row('a', 'text'), row('s', 'calc', { choices: formula }));
     expect(item('s').extension.some((e) => e.url === FHIR.calculatedExpression)).toBe(false);
@@ -111,21 +111,21 @@ describe('REDCap export of a questionnaire imported by an earlier version', () =
 
   it('writes a comparison of two fields back', () => {
     const { q, item } = load(row('a', 'text'), row('c', 'text'), row('b', 'text', { branch: '[a] = [c]' }));
-    item('b').extension = item('b').extension.filter((e) => !e.url.endsWith('branching-kept'));
+    item('b').extension = item('b').extension.filter((e) => e.url.endsWith('branching-logic'));
     item('b').enableWhen = [{ question: 'a', operator: '=', answerCoding: { code: '[c]' } }];
     expect(exported(q)[2].branchingLogic).toBe('[a] = [c]');
   });
 
   it('writes an edit made next to a comparison of two fields', () => {
     const { q, item } = load(row('a', 'text'), row('c', 'text'), row('y', 'text'), row('b', 'text', { branch: "[a] = [c] AND [y] = '1'" }));
-    item('b').extension = item('b').extension.filter((e) => !e.url.endsWith('branching-kept'));
+    item('b').extension = item('b').extension.filter((e) => e.url.endsWith('branching-logic'));
     item('b').enableWhen = [{ question: 'a', operator: '=', answerCoding: { code: '[c]' } }, { question: 'y', operator: '=', answerCoding: { code: '0' } }];
     expect(exported(q)[3].branchingLogic).toBe("([a] = [c]) AND ([y] = '0')");
   });
 
   it('leaves a field of another event unquoted', () => {
     const { q, item } = load(row('a', 'text'), row('b', 'text', { branch: "[a] = [ev_arm_1][c]" }));
-    item('b').extension = item('b').extension.filter((e) => !e.url.endsWith('branching-kept'));
+    item('b').extension = item('b').extension.filter((e) => e.url.endsWith('branching-logic'));
     item('b').enableWhen = [{ question: 'a', operator: '!=', answerCoding: { code: '[ev_arm_1][c]' } }];
     expect(exported(q)[1].branchingLogic).toBe('[a] <> [ev_arm_1][c]');
   });

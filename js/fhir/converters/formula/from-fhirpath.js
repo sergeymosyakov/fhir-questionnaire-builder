@@ -1,6 +1,7 @@
 // ── FHIRPath → the expression tree: { k: 'ref' | 'str' | 'num' | 'neg' | 'call' | 'bin', … } ──
 // The function names of the tree are those of XPath; parse-xpath.js reads the same tree back from text.
-// ctx: { typeOf, repeatChain, variables: Map(name → type), questions(), own: the computed question }
+// ctx: { typeOf, repeatChain, variables: Map(name → type), questions(), own: the computed question,
+//        definitions?: Map(name → FHIRPath) of variables to be spelled out in place, blankCompares?: a comparison with a missing value may hold (see leaks() in truth.js) }
 import { questionOf, refusesRepeat } from './questions.js';
 import { isBoolean } from './to-fhirpath.js';
 import { ref, str, num, bin, call, EMPTY, VALUE, CODED, NUMBER_TYPES, bare, kids, nameOf, functionOf, step, literal, no } from './ast.js';
@@ -119,7 +120,7 @@ function read(node, ctx) {
       if (n.type === 'InequalityExpression' && !ordered(l, r, ctx)) no();
       [l, r] = [yesNo(l, r, ctx), yesNo(r, l, ctx)];
       if (n.text === 'and' || n.text === 'or') return bin(OPS[n.text], truth(l, ctx), truth(r, ctx));
-      return bin(OPS[n.text], l, r);
+      return ctx.blankCompares ? { ...bin(OPS[n.text], l, r), explicit: true } : bin(OPS[n.text], l, r);
     }
     case 'MembershipExpression': {
       const [item, list] = kids(n);
@@ -138,7 +139,12 @@ function read(node, ctx) {
   }
 }
 
-const variable = (name, ctx) => (ctx.variables?.has(name) ? ref(name) : no());
+function variable(name, ctx) {
+  if (ctx.variables?.has(name)) return ref(name);
+  const definition = ctx.definitions?.get(name);
+  if (!definition || ctx.within?.includes(name)) return no();
+  return read(ctx.parse(definition), { ...ctx, thisValue: undefined, self: undefined, within: [...(ctx.within ?? []), name] });
+}
 
 const typeOfRef = (a, ctx) => (a.k === 'ref' ? ctx.variables?.get(a.name) ?? ctx.typeOf(a.name)?.type : null);
 // XLSForm keeps a yes/no answer as 'yes' / 'no'
@@ -286,7 +292,8 @@ const logical = (x) => isBoolean(x) || (x.k === 'call' && x.name === 'if' && x.a
 
 /** { tree, boolean (it yields true or false), textual }; throws Refused for what the tree cannot say. */
 export function treeFromFhirPath(expression, fp, ctx) {
-  const tree = read(fp.parse(expression.replace(/^\s*item\./, '%resource.item.')), ctx); // a form variable may start at the response
+  const parse = (text) => fp.parse(text.replace(/^\s*item\./, '%resource.item.')); // a form variable may start at the response
+  const tree = read(parse(expression), { ...ctx, parse });
   return { tree, boolean: logical(tree), textual: textual(tree, ctx) };
 }
 

@@ -35,8 +35,10 @@
 //   sql         → choice  (stored as redcap/sql-query; options empty)
 
 import { branchingToEnableWhen, typeConditions } from './branching-logic.js';
-import { applyTags } from './action-tags.js';
-import { transpileCalc, canTranspile } from './calc-transpiler.js';
+import { applyTags, calcTag, scanTags, TYPE_TAG } from './action-tags.js';
+import { canTranspile } from './calc-transpiler.js';
+import { formulaOf, conditionToFhirPath, holdsType } from './parse-logic.js';
+import { liftShared } from './shared-conditions.js';
 import { FHIR } from '../../urls/fhir.js';
 import { APP_URL } from '../../urls/app.js';
 import { textValidationToFhirType, validationForFhirType, TEXT_VALIDATION_EXT } from './validation-types.js';
@@ -77,7 +79,7 @@ function parseChoices(choices) {
 }
 
 /** Build a FHIR item from a single REDCap row. */
-function buildItem(row, typeOf) {
+function buildItem(row) {
   const extensions = [];
 
   // ── Determine FHIR type ──────────────────────────────────────────────────
@@ -129,20 +131,7 @@ function buildItem(row, typeOf) {
       fhirType = 'decimal';
       // Always store original formula for lossless round-trip
       if (row.choices.trim()) {
-        extensions.push(ext(RC + 'calc-expression', 'String', row.choices));
-        // Attempt to transpile REDCap formula to FHIRPath
-        if (canTranspile(row.choices)) {
-          const fhirpath = transpileCalc(row.choices, typeOf);
-          if (fhirpath) {
-            extensions.push({
-              url: CALC_EXPR_URL,
-              valueExpression: {
-                language: 'text/fhirpath',
-                expression: fhirpath,
-              },
-            });
-          }
-        }
+        extensions.push(ext(RC + 'calc-expression', 'String', row.choices)); // what it calculates here is added by applyLogic
       }
       break;
     }
@@ -228,16 +217,39 @@ function buildItem(row, typeOf) {
   return item;
 }
 
-// branching logic as enableWhen once every question has its type; what cannot be applied is reported (the text stays for export)
+/** What earlier versions only kept is noted as applied: without it, a formula or condition that is gone was never there. */
+function mark(item, what) {
+  const noted = item.extension.find((e) => e.url === RC + 'applied');
+  if (noted) noted.valueString += `,${what}`; else item.extension.push(ext(RC + 'applied', 'String', what));
+}
+
+const expression = (url, text) => ({ url, valueExpression: { language: 'text/fhirpath', expression: text } });
+
+// formulas, and branching logic as enableWhen or as an expression, once every question has its type; what cannot be applied is reported (the text stays for export)
 function applyLogic(rows, byId, issues) {
+  const typeOf = (name) => byId.get(name);
   const warn = (nodeId, message) => issues.push({ severity: 'warning', nodeId, message });
   for (const row of rows) {
     const item = byId.get(row.variable);
-    if (row.fieldType === 'calc' && row.choices.trim() && !canTranspile(row.choices)) warn(row.variable, `"${row.variable}": the formula "${row.choices}" cannot be converted, so nothing is calculated. It is kept for REDCap export.`);
+    const tag = row.fieldType === 'text' ? calcTag(row.annotation) : undefined;
+    const formula = row.fieldType === 'calc' ? row.choices : tag?.args;
+    if (formula?.trim()) {
+      const type = scanTags(row.annotation).find((t) => t.name === TYPE_TAG)?.value;
+      const typedAs = row.fieldType === 'calc' && type && holdsType(formula, type, typeOf) ? type : undefined; // a formula rewritten in REDCap may hold any number
+      const fhirpath = formulaOf(formula, tag?.name, typeOf, typedAs);
+      if (fhirpath) {
+        (item.extension ??= []).push(expression(CALC_EXPR_URL, fhirpath));
+        item.readOnly = true; // REDCap does not let anybody type into it
+        if (tag || !canTranspile(formula)) mark(item, 'CALC');
+        if (typedAs) { item.type = typedAs; mark(item, TYPE_TAG); }
+      } else warn(row.variable, `"${row.variable}": the formula "${formula}" cannot be converted, so nothing is calculated. It is kept for REDCap export.`);
+    }
     if (!row.branchingLogic.trim()) continue;
     const parsed = branchingToEnableWhen(row.branchingLogic);
     const enableWhen = parsed && typeConditions(parsed.enableWhen, byId);
     if (enableWhen) { Object.assign(item, { enableWhen, enableBehavior: parsed.enableBehavior }); continue; }
+    const fhirpath = conditionToFhirPath(row.branchingLogic, typeOf);
+    if (fhirpath) { (item.extension ??= []).push(expression(FHIR.enableWhenExpression, fhirpath)); mark(item, 'LOGIC'); continue; }
     (item.extension ??= []).push(ext(RC + 'branching-kept', 'Boolean', true)); // never applied: an empty enableWhen does not mean "removed"
     warn(row.variable, `"${row.variable}": the branching logic "${row.branchingLogic}" cannot be converted, so the question is always shown. It is kept for REDCap export.`);
   }
@@ -271,8 +283,6 @@ export function toFHIR(rows, opts = {}) {
   const rootItems = [];
   const usedIds = new Set(rows.map((r) => r.variable)); // a form or section id never takes a variable's linkId
   const byId = new Map(); // variable → item: conditions and formulas follow the type of what they read
-  const rowTypes = new Map(rows.map((r) => [r.variable, r.fieldType]));
-  const typeOf = (name) => (['radio', 'checkbox', 'dropdown'].includes(rowTypes.get(name)) ? 'choice' : ['yesno', 'truefalse'].includes(rowTypes.get(name)) ? 'boolean' : undefined);
 
   for (const formName of formOrder) {
     const { rows: formRows } = formMap.get(formName);
@@ -290,7 +300,7 @@ export function toFHIR(rows, opts = {}) {
 
     const formChildren = [];
     for (const { header, rows: sectionRows } of sections) {
-      const items = sectionRows.map((row) => { const item = buildItem(row, typeOf); byId.set(row.variable, item); return item; });
+      const items = sectionRows.map((row) => { const item = buildItem(row); byId.set(row.variable, item); return item; });
 
       if (header === NO_SECTION) {
         formChildren.push(...items);
@@ -319,6 +329,7 @@ export function toFHIR(rows, opts = {}) {
   }
 
   applyLogic(rows, byId, opts.issues ?? []);
+  liftShared(rootItems);
 
   return {
     resourceType: 'Questionnaire',

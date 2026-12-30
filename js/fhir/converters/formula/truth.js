@@ -46,7 +46,9 @@ export function needs(x) {
 // does the XPath comparison pass on a missing value? "" = "", "" != "a", 0 = 0 for the length of nothing
 const zeroes = (x) => !!x.present || (x.k === 'call' && x.name === 'string-length') || (through(x) && x.args.some(zeroes)) || (x.k === 'call' && x.name === 'if' && x.args.slice(1).some(zeroes)) || (x.k === 'bin' && (divides(x) || zeroes(x.l) || zeroes(x.r))) || (x.k === 'neg' && zeroes(x.e));
 const literal = (x) => x.k === 'num' || (x.k === 'str' && x.v !== '');
-const leaks = (x) => x.op === '!=' || (x.op === '=' && !literal(x.l) && !literal(x.r)) || zeroes(x.l) || zeroes(x.r);
+// `explicit`: the format may take a missing value for 0 or "" (REDCap does in some versions), so only `ref = literal` is safe
+const plain = (x) => x.k === 'ref' || literal(x);
+const leaks = (x) => (x.explicit && !(x.op === '=' && plain(x.l) && plain(x.r))) || x.op === '!=' || (x.op === '=' && !literal(x.l) && !literal(x.r)) || zeroes(x.l) || zeroes(x.r);
 
 /** The XPath that holds exactly when the FHIRPath is true. */
 export function isTrue(x) {

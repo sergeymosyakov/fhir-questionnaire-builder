@@ -17,11 +17,16 @@ FHIR:
 - **Branching logic** → `enableWhen` visibility conditions, including "is answered" / "is not answered"
   (`[field] <> ''` / `[field] = ''`) and a single ticked checkbox option (`[field(3)] = '1'`). A
   comparison follows the type of the field it reads: `[smoker] = '1'` on a yes/no field means "yes".
-  Logic that cannot be converted (two fields compared, `AND` mixed with `OR`, functions, a field
-  that is not in the file) is reported; the question is then always shown.
-- **Calculated fields** → FHIRPath `calculatedExpression` where the formula can be
-  translated; radio and dropdown answers count as their codes, yes/no as 1 or 0. A formula that
-  cannot be translated (`datediff`, smart variables, checkbox options, …) is reported and kept.
+  Other logic (two fields compared, `AND` mixed with `OR`, functions such as `datediff` or `contains`)
+  becomes a show-when expression in FHIRPath (`enableWhenExpression`). Logic that cannot be converted
+  (smart variables, fields of another event, a field that is not in the file) is reported; the question is then always shown.
+  A condition that all fields of a section share is set on the section instead.
+- **Calculated fields** → a calculation in FHIRPath (`calculatedExpression`), read-only as in REDCap. Radio and dropdown
+  answers count as their codes, yes/no as 1 or 0, and `sum`, `mean`, `min` and `max` skip blank fields. The date functions
+  (`datediff`, `year`, `month`, `day`), the text functions (`concat`, `left`, `mid`, `right`, `upper`, `lower`, `length`, `trim`,
+  `replace_text`) and ticked checkbox options work too. A formula that cannot be translated (`stdev`, `median`, smart variables, `datediff`
+  of a date with a time, …) is reported and kept.
+- **`@CALCTEXT(…)` and `@CALCDATE(…, n, 'd')`** on a text field → the same kind of calculation, for a text or a date.
 - **Section headers** → groups inside the form. As in REDCap, a header sits on the
   first field of a section and covers the fields after it until the next header.
 - **Date limits** (minimum / maximum of a date field) → date limits on the item.
@@ -53,11 +58,30 @@ warns about anything in the FHIR questionnaire that REDCap cannot represent
 exactly — so you can decide whether to adjust the form or accept the loss.
 
 What you change in the builder is what gets exported: an imported condition, formula,
-form or section name is written back as it was only while it is unchanged. A calculation
-or condition you write in the builder that has no REDCap form is named in the report (a
-FHIRPath formula is written as it is, and REDCap cannot run it). The report also names
+form or section name is written back as it was only while it is unchanged.
+
+A condition or calculation made in the builder is written in REDCap's own language:
+
+| In the builder | In REDCap |
+|---|---|
+| a show-when expression | branching logic |
+| a calculated number | a calc field |
+| a calculated yes/no | a calc field that holds 1 or 0 |
+| a calculated text | a text field with `@CALCTEXT(…)` |
+| a date plus or minus days or weeks | a text field with `@CALCDATE(…, n, 'd')` |
+| a score from option weights | `if([question] = 'code', weight, 0) + …` |
+| a variable of the form | its formula, written out where it is used |
+| a condition of a group | the same condition on each field of the group, joined with the field's own |
+| a hidden or read-only group | `@HIDDEN` or `@READONLY` on each of its fields |
+
+Where a question has no answer yet, a calculation in the builder has no result. REDCap versions differ here, so the
+formula says it itself: `if([a] = '' or [b] = '', '', [a] + [b])`. A calc field gets the note `@FHIR-TYPE="integer"` or
+`"boolean"` in its annotation: plain text to REDCap, it tells the builder which kind of question it was.
+
+What REDCap has no words for (a date plus months, a pattern test, data of the patient record) is named in the report
+with its formula, and the field is written without it. The report also names
 the settings the Data Dictionary export does not write, such as minimum length and
-pattern rules, the show condition of a group, and hidden or read-only groups.
+pattern rules. These formulas follow REDCap's published function reference; try the instrument in REDCap before you use it.
 
 A question id that is not a valid REDCap variable name (lower-case letters, digits and `_`, at
 most 100) is rewritten to at most 26, also in branching logic, imported REDCap formulas and text that pipes it. REDCap separates choices with `|` and a code from

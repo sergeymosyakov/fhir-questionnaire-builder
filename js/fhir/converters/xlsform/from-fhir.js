@@ -11,6 +11,7 @@ import { TODAY, quotedId } from '../formula/text.js';
 import { relevantFromFhirPath } from './relevant.js';
 import { formulaFromFhirPath } from './formula.js';
 import { TO_UPPER, TO_LOWER } from '../formula/case-map.js';
+import { listQuestions } from '../formula/questions.js';
 import { variableRows, VARIABLE_COLUMN } from './variables.js';
 import { cqlReader, CQL, PATIENT } from './cql.js';
 import { optionExtras, withPrefix, exclusiveParts, computedChoices, keptAnswers, stampOption, OPTION_COLUMN, ANSWERS_COLUMN } from './options.js';
@@ -96,18 +97,6 @@ export const calculatedCountHolds = (item) => {
 // what this release and the earlier ones made of a cell, to recognise the text behind a stored FHIRPath
 const fhirPathsOf = (text, ctx) => (text ? [{ legacy: false }, { legacy: true }, { legacy: false, before: true }].map((way) => toFhirPath(parseExpr(text), { ...ctx, ...way })) : []);
 const sameFhirPath = (text, stored, ctx) => !!stored && fhirPathsOf(text, ctx).includes(stored);
-
-/** Every question with what a filter over items can ask about it. */
-function listQuestions(items, out = []) {
-  for (const i of items || []) {
-    if (i.type !== 'group' && i.type !== 'display') {
-      out.push({ linkId: i.linkId, text: i.text, type: i.type, repeats: !!i.repeats,
-        options: (i.answerOption || []).filter((o) => o.valueCoding?.code !== undefined).map((o) => ({ code: String(o.valueCoding.code), weight: [...(o.valueCoding.extension || []), ...(o.extension || [])].find((e) => e.url === FHIR.ordinalValue || e.url === FHIR.itemWeight)?.valueDecimal })) });
-    }
-    listQuestions(i.item, out);
-  }
-  return out;
-}
 
 function relevantFrom(item, types) {
   const parts = (item.enableWhen || []).map((w) => {

@@ -10,7 +10,7 @@ import { dayNumber } from '../../expr-builder/gallery/date-math.js';
 
 // ctx: { typeOf, self?, yesNo? (the result is a yes/no answer written as 'yes' / 'no'), noRepeatRefs? (refuse a question inside a repeat: a default is not evaluated per entry),
 //        repeatChain? (the repeats around the row this is for: it may read a question of those repeats, not of another one),
-//        legacy? (the first release's output, to recognise text stored by it) }
+//        functions? (name → (args as FHIRPath, args as nodes) → FHIRPath: functions of one format only), legacy? (the first release's output, to recognise text stored by it) }
 const TEXT_TYPES = ['string', 'text', 'url', 'choice'];
 export const DATE_TYPES = ['date', 'dateTime', 'time'];
 const rowsOf = (name) => `%resource.repeat(item).where(linkId='${quotedId(name)}')`;
@@ -95,7 +95,7 @@ const dayCount = (n) => (n?.k === 'call' && n.name === 'decimal-date-time' && n.
 const isDayZero = (n) => n?.k === 'call' && n.name === 'date' && n.args[0]?.v === DAY_ZERO;
 // `date(round(decimal-date-time(x) - decimal-date-time(date('1970-01-01'))) ± n)`, blank where the first date is: the export's `x ± n days`.
 // Returns that addition, else null.
-function shiftOf(n) {
+export function shiftOf(n) {
   if (n.k !== 'call') return null;
   const test = blankTest(n);
   if (test?.k === 'bin' && test.op === '=' && isEmptyText(test.r)) {
@@ -297,7 +297,7 @@ export function toFhirPath(ast, ctx) {
       default:
         if (Object.hasOwn(STR2, n.name)) return a.length === 2 ? `(${a[0]}).${STR2[n.name]}(${a[1]})` : null;
         if (Object.hasOwn(MATH1, n.name)) return a.length === 1 ? `(${a[0]}).${MATH1[n.name]}` : null;
-        return null;
+        return ctx.functions && Object.hasOwn(ctx.functions, n.name) ? ctx.functions[n.name](a, n.args) : null;
     }
   };
   return ast ? go(modern ? unshift(ast) : ast) : null;

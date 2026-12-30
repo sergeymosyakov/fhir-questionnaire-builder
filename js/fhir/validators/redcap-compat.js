@@ -9,7 +9,7 @@
 import { Validator } from './base.js';
 import { FHIR } from '../urls/fhir.js';
 import { APP_URL } from '../urls/app.js';
-import { branchingOf, calcOf, choiceOf, contextOf, recoded, unwritableCondition } from '../converters/redcap/from-fhir.js';
+import { branchingOf, calcOf, choiceOf, contextOf, lostConditions, recoded, withGroupFlags } from '../converters/redcap/from-fhir.js';
 import { tagsOf } from '../converters/redcap/action-tags.js';
 import { canTranspile } from '../converters/redcap/calc-transpiler.js';
 import { TEXT_VALIDATION_EXT } from '../converters/redcap/validation-types.js';
@@ -25,16 +25,14 @@ const METADATA = ['url', 'name', 'version', 'identifier', 'publisher', 'descript
 const isDropDown = (item) => !!item.extension?.some((e) => e?.url === _ITEM_CTRL && e.valueCodeableConcept?.coding?.[0]?.code === 'drop-down');
 
 /** Settings of an item or group that the Data Dictionary export does not write, in words. */
-function unwritten(item, ctx) {
+function unwritten(item, ctx, above) {
   const has = (...urls) => (item.extension || []).some((e) => urls.includes(e?.url));
   const group = item.type === 'group';
   const out = [];
-  const tagged = group ? null : tagsOf(recoded(item, ctx), !!calcOf(item, ctx)); // a field says these with action tags
+  const tagged = group ? null : tagsOf(withGroupFlags(recoded(item, ctx), above), calcOf(item, ctx)?.field ?? false); // a field says these with action tags
   if (tagged) out.push(...tagged.unwritten);
-  if (group && has(FHIR.hidden, FHIR.hiddenSdc)) out.push('the hidden flag');
-  if (has(FHIR.enableWhenExpression)) out.push('the FHIRPath show-when condition (no branching logic for it)');
+  out.push(...lostConditions(item, ctx));
   if (group && (item.initial?.length || has(FHIR.initialExpression))) out.push('the initial value');
-  if (group && item.readOnly) out.push('the read-only setting');
   if (item._readOnly?.extension?.length) out.push('the read-only condition');
   if (group && item.maxLength) out.push('the maximum length');
   if (has(FHIR.minLength)) out.push('the minimum length');
@@ -47,17 +45,15 @@ function unwritten(item, ctx) {
   if (item.answerOption?.some((o) => o.extension?.length || o._valueCoding?._display || o._valueString)) out.push('the extra settings of the answer options (scores, translations)');
   if (item.answerConstraint && item.answerConstraint !== 'optionsOnly') out.push('the answer constraint');
   if (item.disabledDisplay) out.push('the disabled display');
-  if (!group && unwritableCondition(item)) out.push('the current show-when condition (it compares a quantity or a reference)');
-  if (group && item.enableWhen?.length) out.push('the show-when condition of the group (its fields are always shown)');
   if (group && item.required) out.push('the required flag');
   return out;
 }
 
-/** Recursively walk FHIR item array. cb(item, depth) called for each item. */
-function walk(items, cb, depth = 0) {
+/** Recursively walk FHIR item array. cb(item, depth, above) called for each item; above: the items it lies in. */
+function walk(items, cb, depth = 0, above = []) {
   for (const item of items || []) {
-    cb(item, depth);
-    if (item.item) walk(item.item, cb, depth + 1);
+    cb(item, depth, above);
+    if (item.item) walk(item.item, cb, depth + 1, [...above, item]);
   }
 }
 
@@ -83,7 +79,7 @@ export class REDCapCompatValidator extends Validator {
 
     // Track max group nesting depth
     let maxGroupDepth = 0;
-    const ctx = contextOf(questJson.item);
+    const ctx = contextOf(questJson.item, questJson.extension);
     // a REDCap section runs until the next header, so a field after a sub-group is read as part of it
     const sectionEnds = (items, depth) => {
       let section = null;
@@ -94,7 +90,7 @@ export class REDCapCompatValidator extends Validator {
     };
     sectionEnds(questJson.item, 0);
 
-    walk(questJson.item, (item, depth) => {
+    walk(questJson.item, (item, depth, above) => {
       const id = item.linkId || '(unknown)';
 
       // ── Group nesting depth ───────────────────────────────────────────
@@ -108,7 +104,7 @@ export class REDCapCompatValidator extends Validator {
         }
       }
 
-      const lost = unwritten(item, ctx);
+      const lost = unwritten(item, ctx, above);
       const extra = [...new Set((item.extension || []).map((e) => e?.url).filter((u) => u && !u.startsWith(RC) && !HANDLED_EXTS.has(u)))];
       for (const url of extra) issues.push({ severity: 'warning', nodeId: id, message: `"${item.text || id}": extension "${url.split('/').pop()}" has no REDCap equivalent and will be dropped.` });
       if (lost.length) issues.push({ severity: 'warning', nodeId: id, message: `"${item.text || id}": not written to REDCap: ${lost.join(', ')}.` });
@@ -175,10 +171,10 @@ export class REDCapCompatValidator extends Validator {
       if (formula && !calc && !canTranspile(formula)) {
         issues.push({ severity: 'warning', nodeId: id, message: `"${item.text || id}": the imported formula is not written, because the question is not a decimal number any more.` });
       }
-      if (calc?.fhirpath) {
-        issues.push({ severity: 'warning', nodeId: id, message: `"${item.text || id}": the calculation is written as a FHIRPath formula, which REDCap cannot run. Rewrite it in REDCap.` });
+      if (calc?.lost) {
+        issues.push({ severity: 'warning', nodeId: id, message: `"${item.text || id}": REDCap cannot say the calculation, so the field is written without it, to be filled in by hand: ${calc.lost}` });
       }
-      if (branchingOf(item, ctx).replaced) {
+      if (branchingOf(item, ctx, above).replaced) {
         issues.push({ severity: 'warning', nodeId: id, message: `"${item.text || id}": the imported branching logic, which was never applied here, is replaced by the conditions set in the builder.` });
       }
     });
