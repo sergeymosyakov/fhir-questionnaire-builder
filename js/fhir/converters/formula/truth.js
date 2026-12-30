@@ -8,7 +8,7 @@ const COMPARE = new Set(['=', '!=', '<', '>', '<=', '>=']);
 const THROUGH = new Set(['round', 'pow', 'int', 'string', 'substr', 'string-length', 'number', 'abs', 'sqrt', 'floor', 'ceiling', 'exp', 'log', 'log10', 'log-of']);
 const TEXT_PART = new Set(['substr', 'translate', 'string', 'trimmed', 'replace-text']); // of a missing text: '' too
 const LOGS = new Set(['log', 'log10', 'log-of']);
-const TESTS = new Set(['starts-with', 'contains']);
+const TESTS = new Set(['starts-with', 'contains', 'regex']);
 
 export const total = (node) => ({ ...node, total: true });
 const compares = (x) => x.k === 'bin' && COMPARE.has(x.op);

@@ -152,7 +152,7 @@
             },
             {
               "url": "http://fhir-qb.app/odm/rangechecks",
-              "valueString": "[{\"comparator\":\"GE\",\"softHard\":\"Hard\",\"values\":[\"18\"],\"messages\":[{\"lang\":\"en\",\"text\":\"Participants must be 18 or older.\"}],\"key\":\"odm-rc-1-I.AGE\",\"fp\":\"%resource.repeat(item).where(linkId='I.AGE').answer.empty() or (%resource.repeat(item).where(linkId='I.AGE').answer.first().valueInteger >= 18)\"},{\"comparator\":\"LE\",\"softHard\":\"Soft\",\"values\":[\"100\"],\"messages\":[{\"lang\":\"en\",\"text\":\"An age above 100 is unusual: please check.\"}],\"key\":\"odm-rc-2-I.AGE\",\"fp\":\"%resource.repeat(item).where(linkId='I.AGE').answer.empty() or (%resource.repeat(item).where(linkId='I.AGE').answer.first().valueInteger <= 100)\"}]"
+              "valueString": "[{\"comparator\":\"GE\",\"softHard\":\"Hard\",\"values\":[\"18\"],\"messages\":[{\"lang\":\"en\",\"text\":\"Participants must be 18 or older.\"}],\"key\":\"odm-rc-1-I.AGE\",\"fp\":\"%resource.repeat(item).where(linkId='I.AGE').answer.empty() or (%resource.repeat(item).where(linkId='I.AGE').answer.first().valueInteger >= 18)\",\"said\":[{\"lang\":\"\",\"text\":\"Participants must be 18 or older.\"}]},{\"comparator\":\"LE\",\"softHard\":\"Soft\",\"values\":[\"100\"],\"messages\":[{\"lang\":\"en\",\"text\":\"An age above 100 is unusual: please check.\"}],\"key\":\"odm-rc-2-I.AGE\",\"fp\":\"%resource.repeat(item).where(linkId='I.AGE').answer.empty() or (%resource.repeat(item).where(linkId='I.AGE').answer.first().valueInteger <= 100)\",\"said\":[{\"lang\":\"\",\"text\":\"An age above 100 is unusual: please check.\"}]}]"
             }
           ]
         },
@@ -313,7 +313,7 @@
             },
             {
               "url": "http://fhir-qb.app/odm/rangechecks",
-              "valueString": "[{\"comparator\":\"GT\",\"softHard\":\"Hard\",\"values\":[\"0\"],\"messages\":[{\"lang\":\"en\",\"text\":\"The weight must be above zero.\"}],\"key\":\"odm-rc-1-I.WEIGHT\",\"fp\":\"%resource.repeat(item).where(linkId='I.WEIGHT').answer.empty() or (%resource.repeat(item).where(linkId='I.WEIGHT').answer.first().select(valueDecimal | valueInteger) > 0)\"}]"
+              "valueString": "[{\"comparator\":\"GT\",\"softHard\":\"Hard\",\"values\":[\"0\"],\"messages\":[{\"lang\":\"en\",\"text\":\"The weight must be above zero.\"}],\"key\":\"odm-rc-1-I.WEIGHT\",\"fp\":\"%resource.repeat(item).where(linkId='I.WEIGHT').answer.empty() or (%resource.repeat(item).where(linkId='I.WEIGHT').answer.first().select(valueDecimal | valueInteger) > 0)\",\"said\":[{\"lang\":\"\",\"text\":\"The weight must be above zero.\"}]}]"
             }
           ]
         },
@@ -393,6 +393,14 @@
             {
               "url": "http://fhir-qb.app/odm/item",
               "valueString": "{\"oid\":\"I.AETERM\",\"name\":\"AETERM\",\"dataType\":\"text\",\"length\":\"200\",\"attrs\":{},\"aliases\":[],\"units\":[],\"hasQuestion\":true}"
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/minLength",
+              "valueInteger": 3
+            },
+            {
+              "url": "http://fhir-qb.app/odm/rangechecks",
+              "valueString": "[{\"comparator\":\"\",\"softHard\":\"Hard\",\"values\":[],\"messages\":[],\"formal\":[{\"context\":\"XPath\",\"text\":\"string-length(I.AETERM) >= 3\"}],\"about\":\"I.AETERM\",\"limit\":{\"url\":\"http://hl7.org/fhir/StructureDefinition/minLength\",\"value\":3}}]"
             }
           ]
         },
@@ -440,6 +448,31 @@
             {
               "url": "http://fhir-qb.app/odm/item",
               "valueString": "{\"oid\":\"I.AESTDTC\",\"name\":\"AESTDTC\",\"dataType\":\"date\",\"attrs\":{},\"aliases\":[],\"units\":[],\"hasQuestion\":true}"
+            },
+            {
+              "url": "http://hl7.org/fhir/StructureDefinition/questionnaire-constraint",
+              "extension": [
+                {
+                  "url": "key",
+                  "valueId": "odm-rc-1-I.AESTDTC"
+                },
+                {
+                  "url": "severity",
+                  "valueCode": "error"
+                },
+                {
+                  "url": "expression",
+                  "valueString": "%resource.repeat(item).where(linkId='I.AESTDTC').answer.empty() or (%resource.repeat(item).where(linkId='I.AESTDTC').answer.first().valueDate.toDate() <= today())"
+                },
+                {
+                  "url": "human",
+                  "valueString": "The event cannot start in the future."
+                }
+              ]
+            },
+            {
+              "url": "http://fhir-qb.app/odm/rangechecks",
+              "valueString": "[{\"comparator\":\"\",\"softHard\":\"Hard\",\"values\":[],\"messages\":[{\"lang\":\"en\",\"text\":\"The event cannot start in the future.\"}],\"formal\":[{\"context\":\"XPath\",\"text\":\"I.AESTDTC <= today()\"}],\"about\":\"I.AESTDTC\",\"key\":\"odm-rc-1-I.AESTDTC\",\"fp\":\"%resource.repeat(item).where(linkId='I.AESTDTC').answer.empty() or (%resource.repeat(item).where(linkId='I.AESTDTC').answer.first().valueDate.toDate() <= today())\",\"said\":[{\"lang\":\"\",\"text\":\"The event cannot start in the future.\"}]}]"
             }
           ]
         },

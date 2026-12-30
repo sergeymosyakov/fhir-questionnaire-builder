@@ -99,6 +99,9 @@
       </ItemDef>
       <ItemDef OID="I.AETERM" Name="AETERM" DataType="text" Length="200">
         <Question><TranslatedText xml:lang="en">Adverse event (term)</TranslatedText></Question>
+        <RangeCheck SoftHard="Hard">
+          <FormalExpression Context="XPath">string-length(I.AETERM) &gt;= 3</FormalExpression>
+        </RangeCheck>
       </ItemDef>
       <ItemDef OID="I.AESEV" Name="AESEV" DataType="text" Length="8">
         <Question><TranslatedText xml:lang="en">Severity</TranslatedText></Question>
@@ -106,6 +109,10 @@
       </ItemDef>
       <ItemDef OID="I.AESTDTC" Name="AESTDTC" DataType="date">
         <Question><TranslatedText xml:lang="en">Start date</TranslatedText></Question>
+        <RangeCheck SoftHard="Hard">
+          <FormalExpression Context="XPath">I.AESTDTC &lt;= today()</FormalExpression>
+          <ErrorMessage><TranslatedText xml:lang="en">The event cannot start in the future.</TranslatedText></ErrorMessage>
+        </RangeCheck>
       </ItemDef>
       <ItemDef OID="I.AENOTE" Name="AENOTE" DataType="text" Length="1000">
         <Question><TranslatedText xml:lang="en">Notes</TranslatedText></Question>

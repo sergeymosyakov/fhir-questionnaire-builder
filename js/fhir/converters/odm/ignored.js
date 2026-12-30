@@ -34,7 +34,7 @@ export function ignoredContent(root, mdv) {
   count(all(mdv, 'ImputationMethod').length, 'imputation methods');
   count(all(mdv, 'ExternalQuestion').length, 'references to external questions');
   const checks = all(mdv, 'RangeCheck');
-  count(checks.filter((r) => kids(r, 'FormalExpression').length).length, 'the formula of a range check');
+  count(checks.filter((r) => kids(r, 'FormalExpression').length && kids(r, 'CheckValue').length).length, 'the formula of a range check that has values as well');
   count(checks.filter((r) => kids(r, 'MeasurementUnitRef').length).length, 'the unit of a range check');
   count(kids(mdv, 'StudyEventDef').filter((d) => kids(d, 'Description').length).length, 'the Description of study events');
   count(kids(mdv, 'Protocol').filter((d) => kids(d, 'Description').length || kids(d, 'Alias').some((a) => !a.getAttribute('Context')?.startsWith('fhir.'))).length, 'the Description or Alias of the protocol');

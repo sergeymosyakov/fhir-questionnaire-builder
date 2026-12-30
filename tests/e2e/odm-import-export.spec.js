@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url';
 import { test, expect } from '@playwright/test';
 import { openDropdownItem, pickCustomSelect } from './helpers/dropdown.js';
 import { loadFixtureFile } from './helpers/load-fixture.js';
-import { commitInputAndRender } from './helpers/preview.js';
+import { clickAndRender, commitInputAndRender } from './helpers/preview.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SAMPLE_XML = path.resolve(__dirname, '../../sampledata/odm-demographics.xml');
@@ -83,8 +83,7 @@ test.describe('ODM import', () => {
     const notes = page.locator('[data-preview-id="I.AENOTE"]').first();
     await expect(notes).not.toHaveClass(/lform-waiting/);
     await page.locator('[data-preview-id="I.AESEV"] .sc-trigger').first().click();
-    await page.locator('.oc-opt', { hasText: 'MILD' }).click();
-    await commitInputAndRender(page);
+    await clickAndRender(page, page.locator('.oc-opt', { hasText: 'MILD' }));
     await expect(notes).toHaveClass(/lform-waiting/); // the builder preview shows an excluded question dimmed
   });
 
@@ -112,8 +111,7 @@ test.describe('ODM import', () => {
     await expect(page.locator('[data-rg-group="IG.AE"] > .rg-inst')).toHaveCount(2);
     const second = page.locator('[data-rg-group="IG.AE"] > .rg-inst').nth(1);
     await second.locator('[data-preview-id="I.AESEV"] .sc-trigger').click();
-    await page.locator('.oc-opt', { hasText: 'MILD' }).click();
-    await commitInputAndRender(page);
+    await clickAndRender(page, page.locator('.oc-opt', { hasText: 'MILD' }));
     await expect(page.locator('[data-rg-group="IG.AE"] > .rg-inst').nth(1).locator('[data-preview-id="I.AENOTE"]')).toHaveClass(/lform-waiting/);
     await expect(page.locator('[data-rg-group="IG.AE"] > .rg-inst').nth(0).locator('[data-preview-id="I.AENOTE"]')).not.toHaveClass(/lform-waiting/);
   });
@@ -191,6 +189,45 @@ test.describe('ODM export', () => {
     await w.locator('input').first().fill('5');
     await commitInputAndRender(page);
     await expect(page.locator('[data-preview-id="I.x"]')).toContainText('15');
+  });
+
+  test('a rule and a pattern made in the builder are range checks, and judge answers when the file is loaded', async ({ page }) => {
+    await start(page);
+    const answer = (id) => `%resource.repeat(item).where(linkId='${id}').answer`;
+    await loadFixtureFile(page, { name: 'q.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({
+      resourceType: 'Questionnaire', status: 'draft',
+      item: [
+        { linkId: 'w', type: 'integer', text: 'W', extension: [{ url: 'http://hl7.org/fhir/StructureDefinition/questionnaire-constraint', extension: [
+          { url: 'key', valueId: 'k' }, { url: 'severity', valueCode: 'error' }, { url: 'expression', valueString: `${answer('w')}.empty() or ${answer('w')}.first().valueInteger > 5` }, { url: 'human', valueString: 'Above five.' }] }] },
+        { linkId: 'c', type: 'string', text: 'Code', extension: [{ url: 'http://hl7.org/fhir/StructureDefinition/regex', valueString: '^[A-Z]{2}$' }] },
+      ],
+    })) });
+    await expect(page.locator('[data-preview-id="w"]')).toBeVisible({ timeout: 10_000 });
+    await openDropdownItem(page, 'export-btn', 'export-quest-item');
+    await pickCustomSelect(page, 'save-format-select', 'odm');
+    await page.getByTestId('saveFormatModalApply').click();
+    const download = page.waitForEvent('download', { timeout: 15_000 });
+    await expect(page.getByTestId('prompt-save')).toBeVisible({ timeout: 10_000 });
+    await page.getByTestId('prompt-save').click();
+    const xml = readFileSync(await (await download).path(), 'utf8');
+    expect(xml).toContain("matches(I.c, '^[A-Z]{2}$')");
+    const above = 'I.w &gt; 5';
+    expect(xml).toContain(above);
+
+    await start(page);
+    await loadOdm(page, { name: 'edited.xml', mimeType: 'application/xml', buffer: Buffer.from(xml.replace(above, 'I.w &gt; 7')) });
+    const w = page.locator('[data-preview-id="I.w"]');
+    await expect(w).toBeVisible({ timeout: 15_000 });
+    await w.locator('input').first().fill('6');
+    await commitInputAndRender(page);
+    await expect(w.locator('.preview-constraint-badge').first()).toHaveClass(/preview-constraint-badge--fail/);
+    await w.locator('input').first().fill('8');
+    await commitInputAndRender(page);
+    await expect(w.locator('.preview-constraint-badge').first()).not.toHaveClass(/preview-constraint-badge--fail/);
+    const code = page.locator('[data-preview-id="I.c"]');
+    await code.locator('textarea').first().fill('a1');
+    await commitInputAndRender(page);
+    await expect(code.getByTestId('regex-err')).toBeVisible();
   });
 
   test('exporting something ODM cannot hold shows the compatibility report', async ({ page }) => {

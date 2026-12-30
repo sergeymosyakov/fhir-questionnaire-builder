@@ -4,6 +4,7 @@
 import { isKnownType, isPartialType } from './validate.js';
 import { langColumn } from '../xlsform/lang.js';
 import { methodPath, conditionPath, bindOids } from './expression.js';
+import { readChecks, withVariables } from './checks.js';
 import { FHIR } from '../../urls/fhir.js';
 import { APP_URL } from '../../urls/app.js';
 import { definitionsOf, variablesRead } from './xpath.js';
@@ -20,39 +21,6 @@ const LONG_TEXT = 255; // a `text` longer than this is a multi-line box
 /** The Alias of a question that stands for a variable the form reads: `%name`. */
 export const VARIABLE_ALIAS = 'fhir.variable';
 const variableOf = (d) => { const name = d?.aliases.find((a) => a.context === VARIABLE_ALIAS)?.name; return /^[A-Za-z_]\w*$/.test(name ?? '') ? name : null; };
-const quote = (s) => `'${String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
-const rows = (item) => `%resource.repeat(item).where(linkId=${quote(item)}).answer`;
-const VALUE = { integer: 'first().valueInteger', decimal: 'first().select(valueDecimal | valueInteger)', date: 'first().valueDate.toDate()', dateTime: 'first().valueDateTime.toDateTime()', time: 'first().valueTime.toTime()', boolean: 'first().valueBoolean', string: 'first().valueString', text: 'first().valueString', url: 'first().select(valueUri | valueString)', choice: 'first().valueCoding.code' };
-const OPS = { LT: '<', LE: '<=', GT: '>', GE: '>=', EQ: '=', NE: '!=' };
-
-/** FHIRPath literal of a check value for an answer of `type`, or null when the text is not a value of that type. */
-function literal(type, v) {
-  const t = String(v).trim();
-  if (type === 'integer' || type === 'decimal') return /^-?(\d+(\.\d*)?|\.\d+)$/.test(t) ? String(Number(t)) : null;
-  if (type === 'date') return /^\d{4}-\d{2}-\d{2}$/.test(t) ? `@${t}` : null;
-  if (type === 'dateTime') return /^\d{4}-\d{2}-\d{2}T[\d:.]+(Z|[+-]\d{2}:\d{2})$/.test(t) ? `@${t}` : null;
-  if (type === 'time') return /^\d{2}:\d{2}(:\d{2})?$/.test(t) ? `@T${t.length === 5 ? `${t}:00` : t}` : null;
-  if (type === 'boolean') return /^(true|false)$/i.test(t) ? t.toLowerCase() : null;
-  return quote(t);
-}
-
-/** A RangeCheck as a FHIRPath rule over the item's own answer; an empty answer passes. Null when it cannot be one. */
-export const defaultRangeMessage = (c) => `The value is outside the range (${c.comparator} ${c.values.join(', ')}).`;
-
-// numericCode: the code list holds numbers, so its codes are compared as numbers (10 is above 5)
-export function rangeCheckPath(linkId, type, check, numericCode = false) {
-  const numeric = numericCode && type === 'choice';
-  const value = numeric ? `${rows(linkId)}.first().valueCoding.code.toDecimal()` : `${rows(linkId)}.${VALUE[type] ?? VALUE.string}`;
-  const lits = check.values.map((v) => literal(numeric ? 'decimal' : type, v));
-  if (!lits.length || lits.some((l) => l === null)) return null;
-  let test;
-  if (check.comparator === 'IN' || check.comparator === 'NOTIN') {
-    const any = lits.map((l) => `(${value} = ${l})`).join(' or ');
-    test = check.comparator === 'IN' ? `(${any})` : `((${any}).not())`;
-  } else if (OPS[check.comparator] && lits.length === 1) test = `(${value} ${OPS[check.comparator]} ${lits[0]})`;
-  else return null;
-  return `${rows(linkId)}.empty() or ${numeric ? `${value}.empty() or ` : ''}${test}`; // an answer that is no number (a code like UNK in a numeric list) is not judged
-}
 
 /** What the formulas of a condition or calculation know about each question: its type and the repeats around it. */
 export function typesOf(items) {
@@ -95,6 +63,7 @@ export function toFHIR(odm, opts = {}) {
 
   const firstLink = new Map(); // item OID → the linkId of its first copy: what a formula means by the OID
   const pending = []; // calculations and collection conditions, translated once every question has its type
+  const checked = []; // questions with range checks, the same
   const shared = (oid, what) => { if (usedIds.has(oid)) note('info', oid, `The ${what} "${oid}" is used more than once: each use becomes a copy of its own.`); };
   const asked = opts.asked ?? new Map(); // item OID → the variable it asks for: no question here
   const buildItem = (ref) => {
@@ -142,20 +111,8 @@ export function toFHIR(odm, opts = {}) {
     if ((item.type === 'string' || item.type === 'text') && Number.isFinite(length) && length > 0) item.maxLength = length;
     if (list?.external && !item.answerValueSet) extension.push(odmExt('codelist', { oid: list.oid, name: list.name, dataType: list.dataType, external: list.external, attrs: list.attrs }));
     if (item.type === 'decimal' && d.significantDigits !== undefined && Number.isFinite(Number(d.significantDigits))) extension.push({ url: FHIR.maxDecimalPlaces, valueInteger: Number(d.significantDigits) });
-    // RangeCheck → a rule over the answer (a Soft check is a warning); the originals are kept to write back
-    const checks = d.rangeChecks.map((c, i) => {
-      const fp = rangeCheckPath(linkId, item.type, c, !!list && ['integer', 'float', 'double'].includes(list.dataType.toLowerCase()));
-      const key = `odm-rc-${i + 1}-${linkId}`.replace(/[^A-Za-z0-9\-.]/g, '-').slice(0, 64);
-      if (fp) {
-        extension.push({ url: FHIR.constraint, extension: [
-          { url: 'key', valueId: key }, { url: 'severity', valueCode: c.softHard.toLowerCase() === 'hard' ? 'error' : 'warning' }, { url: 'expression', valueString: fp },
-          { url: 'human', valueString: pick(c.messages) || defaultRangeMessage(c) },
-        ] });
-      } else note('warning', linkId, `The range check ${c.comparator} ${c.values.join(', ')} of "${linkId}" could not be converted: it is kept but not checked.`);
-      return { ...c, key: fp ? key : null, fp };
-    });
-    if (checks.length) extension.push(odmExt('rangechecks', checks));
     item.extension = extension;
+    if (d.rangeChecks.length) checked.push({ item, oid: d.oid, rangeChecks: d.rangeChecks, numericCode: !!list && ['integer', 'float', 'double'].includes(list.dataType.toLowerCase()) });
     if (d.description.length) { // the description of a question is its help text
       let helpId = `${linkId}-help`;
       while (usedIds.has(helpId) || odm.items.has(helpId) || odm.itemGroups.has(helpId)) helpId += '_h';
@@ -206,17 +163,23 @@ export function toFHIR(odm, opts = {}) {
   const { typeAt, chainAt } = typesOf(q.item);
   const used = new Set();
   const needed = new Set();
+  const known = (item) => ({ linkIdOf: (oid) => firstLink.get(oid) ?? (asked.has(oid) ? oid : undefined), typeOf: (n) => typeAt.get(n) ?? asked.get(n), repeatChain: chainAt.get(item.linkId) ?? [], self: item.linkId });
+  // a formula that is only kept still needs the question it reads when it is written back
+  const keepInputs = (formal) => { for (const [oid, v] of asked) if (formal.some((f) => bindOids(f.text, (x) => (x === oid ? '\u0000' : undefined)).includes('\u0000'))) needed.add(v.variable); };
+  for (const one of checked) {
+    const { extension, checks } = readChecks({ ...one, ctx: known(one.item), pick, withText, note });
+    one.item.extension.push(...extension, odmExt('rangechecks', checks));
+    for (const c of checks) if (!c.fp && !c.limit) keepInputs(c.formal ?? []);
+  }
   for (const p of pending) {
     const def = (p.kind === 'method' ? odm.methods : odm.conditions).get(p.oid);
     if (!def) continue;
     used.add(`${p.kind}:${p.oid}`);
-    const ctx = { linkIdOf: (oid) => firstLink.get(oid) ?? (asked.has(oid) ? oid : undefined), typeOf: (n) => typeAt.get(n) ?? asked.get(n), repeatChain: chainAt.get(p.item.linkId) ?? [], self: p.item.linkId };
+    const ctx = known(p.item);
     const r = p.kind === 'method' ? methodPath(def, p.item.type, ctx) : conditionPath(def, ctx);
     p.item.extension.push(odmExt(p.kind, { def, fp: r.fp ?? null }));
     const what = p.kind === 'method' ? `calculation "${def.oid}"` : `collection condition "${def.oid}"`;
-    // a formula that is only kept still needs the question it reads when it is written back
-    if (!r.fp) for (const [oid, v] of asked) if (def.formal.some((f) => bindOids(f.text, (x) => (x === oid ? '\u0000' : undefined)).includes('\u0000'))) needed.add(v.variable);
-    if (!r.fp) { note('warning', p.item.linkId, `The ${what} of "${p.item.linkId}" is kept but not applied: ${r.reason}.`); continue; }
+    if (!r.fp) { keepInputs(def.formal); note('warning', p.item.linkId, `The ${what} of "${p.item.linkId}" is kept but not applied: ${r.reason}.`); continue; }
     if (p.kind === 'method') { p.item.extension.push({ url: FHIR.calculatedExpression, valueExpression: { language: 'text/fhirpath', expression: r.fp } }); p.item.readOnly = true; }
     else p.item.extension.push({ url: FHIR.enableWhenExpression, valueExpression: { language: 'text/fhirpath', expression: r.fp } });
     note('info', p.item.linkId, `The ${what} of "${p.item.linkId}" is applied${p.kind === 'condition' ? ': the question is shown unless the condition holds' : ''}.`);
@@ -230,7 +193,7 @@ export function toFHIR(odm, opts = {}) {
   applyProperties(q, odm.properties, issues, { what: 'metadata entry', native: ['title', 'description'], extra: ['version'], extensions: [FHIR.variable] });
   for (const name of needed) if (!q.extension.some((e) => e.url === FHIR.variable && e.valueExpression?.name === name)) q.extension.push({ url: FHIR.variable, valueExpression: { name, language: 'text/fhirpath', expression: '{}' } });
   // what the variables were when the formula was read: another value makes its XPath out of date
-  const definitions = definitionsOf(q);
+  const definitions = new Map([...definitionsOf(q)].filter(([, value]) => value.trim() !== '{}')); // one without a value is asked for
   for (const { item } of pending) {
     for (const [kind, url] of [['method', FHIR.calculatedExpression], ['condition', FHIR.enableWhenExpression]]) {
       const held = item.extension.find((e) => e.url === NS + kind);
@@ -238,6 +201,10 @@ export function toFHIR(odm, opts = {}) {
       const read = formula ? variablesRead(formula, definitions) : {};
       if (held && Object.keys(read).length) held.valueString = JSON.stringify({ ...JSON.parse(held.valueString), variables: read });
     }
+  }
+  for (const { item } of checked) {
+    const held = item.extension.find((e) => e.url === `${NS}rangechecks`);
+    held.valueString = JSON.stringify(withVariables(JSON.parse(held.valueString), definitions));
   }
   if (!q.extension.length) delete q.extension;
   return q;

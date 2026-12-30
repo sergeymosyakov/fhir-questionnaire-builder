@@ -209,9 +209,13 @@ or one that is not a true/false test, is kept and reported, and the question is
 always shown.</li>
 <li><strong>Range checks</strong> — each check (<code>GE</code>, <code>GT</code>, <code>LE</code>, <code>LT</code>, <code>EQ</code>, <code>NE</code>, <code>IN</code>, <code>NOTIN</code>)
 becomes a rule on the answer, with the error message of the check. A <strong>hard</strong> check is
-an error that fails the form; a <strong>soft</strong> check is a warning. An empty answer passes.</li>
+an error that fails the form; a <strong>soft</strong> check is a warning. An empty answer passes.
+A check written as a formula (in XPath or FHIRPath) becomes a rule in the same way, for
+example <code>I.END &gt;= I.START</code>; a hard one without a message that only tests the length of
+the text or its pattern becomes the minimum length or the pattern of the question. A formula in another
+language is kept, reported and written back.</li>
 <li><strong>Languages</strong> — the texts of the first language are shown; the texts of other languages
-(questions, help texts, group descriptions, decoded answers) become translations, so the preview&#39;s
+(questions, help texts, group descriptions, decoded answers, error messages) become translations, so the preview&#39;s
 language menu can switch to them.</li>
 <li><strong>What is kept</strong> — study, form, group and item attributes the builder has no field for,
 aliases (such as SDTM names) and the study events are stored with the form so an
@@ -234,8 +238,13 @@ them is required.</li>
 flag; a choice question gets a code list (identical lists are written once), with the
 score of an option as its <code>Rank</code>. Limits set
 in the builder (minimum and maximum) become hard range checks. A rule from an imported
-range check is written back as that check while it still says what it said; a rule you
-added yourself has no ODM form and is reported.</li>
+range check is written back as that check while it still says what it said.</li>
+<li><strong>Rules, patterns and minimum lengths</strong> — a validation rule becomes a range check with a
+formula that is true for a valid answer, written like a calculation (see below): hard for
+an error, soft for a warning, with the message in every language it has. A minimum length
+and a pattern are checks too. A pattern needs the function <code>matches</code>, which XPath has since
+version 2.0, so the file names that version; a pattern XPath cannot say (one that looks
+ahead, for example) is written in FHIRPath only. A rule on a group is not written.</li>
 <li><strong>Help texts and codes</strong> — the help text of a question is written as its
 description, and each code of a question as an <code>Alias</code> (the code system as <code>Context</code>,
 the code as <code>Name</code>). The display name of a code is not written, and a code without a

@@ -2,10 +2,11 @@
 import { treeFromFhirPath, asCondition } from '../formula/from-fhirpath.js';
 import { printExpr } from '../formula/print-xpath.js';
 import { isTrue, guarded, yesNoValue } from '../formula/truth.js';
-import { bin, call, no, str, unquote } from '../formula/ast.js';
+import { bin, call, literal, no, step, str, unquote } from '../formula/ast.js';
 import { codeOf, quotedId } from '../formula/text.js';
 import { questionTypes, listQuestions } from '../formula/questions.js';
 import { inputVariables } from '../formula/inputs.js';
+import { xpathPattern } from './pattern.js';
 import { fingerprintOfValue } from '../stored-original.js';
 import { FHIR } from '../../urls/fhir.js';
 
@@ -48,7 +49,7 @@ const truthOf = (x) => (x.k === 'str' && Object.hasOwn(TRUTH, x.v) ? call(TRUTH[
 function asInFile(x, ctx) {
   const deep = (n) => asInFile(n, ctx);
   if (x.k === 'neg') return { ...x, e: deep(x.e) };
-  if (x.k === 'call') return { ...x, args: x.args.map(deep) };
+  if (x.k === 'call') return { ...x, name: x.name === 'regex' ? 'matches' : x.name, args: x.args.map(deep) };
   if (x.k !== 'bin') return x;
   const typeOf = (n) => (n.k === 'ref' ? ctx.variables.get(n.name) ?? ctx.typeOf(n.name)?.type : undefined);
   const types = [typeOf(x.l), typeOf(x.r)];
@@ -76,13 +77,25 @@ function truthValue(x) {
   return a.v === 'yes' && b.v === 'no' ? test : call('if', test, truthValue(a), truthValue(b));
 }
 
-/** FHIRPath → XPath, or null. `condition`: the text holds while the FHIRPath is not true, as an exception to collection does. */
-export function xpathFromFhirPath(expression, fp, ctx, oidOf, { condition = false } = {}) {
+/** `text.matches('pattern')`, which XPath has since 2.0. */
+function matching(node, read) {
+  const s = step(node);
+  if (s?.name !== 'matches' || s.args?.length !== 1) return null;
+  const pattern = literal(s.args[0]);
+  return call('regex', read(s.base), str((typeof pattern === 'string' && xpathPattern(pattern)) || no()));
+}
+/** The language of an XPath text, as its Context. */
+export const xpathLanguage = (xpath) => (/\bmatches\(/.test(xpath.replace(/'[^']*'|"[^"]*"/g, '')) ? 'XPath 2.0' : 'XPath');
+
+/** FHIRPath → XPath, or null. `as`: a 'method' gives the value, a 'condition' holds while the FHIRPath is not true (an exception
+ *  to collection), a 'check' while it is true. */
+export function xpathFromFhirPath(expression, fp, ctx, oidOf, as = 'method') {
   if (!fp || typeof expression !== 'string') return null;
   const ref = (name) => { const oid = oidOf.get(name); return (oid && refText(oid)) || no(); };
   try {
-    const { tree, boolean } = treeFromFhirPath(expression, fp, ctx);
-    const said = condition ? call('not', isTrue(asCondition(tree, ctx))) : boolean ? truthValue(yesNoValue(tree)) : guarded(tree);
+    const { tree, boolean } = treeFromFhirPath(expression, fp, { ...ctx, more: matching });
+    const holds = as === 'method' ? null : isTrue(asCondition(tree, ctx));
+    const said = as === 'condition' ? call('not', holds) : holds ?? (boolean ? truthValue(yesNoValue(tree)) : guarded(tree));
     const text = printExpr(asInFile(said, ctx), ref);
     return text.length > MAX_LENGTH ? null : text;
   } catch { return null; }
@@ -122,9 +135,9 @@ export function linkIdsOf(fp) {
 }
 
 // The same formula in two languages: other programs edit the XPath only, and then the FHIRPath does not count any more
-const MARK = /^\/\* as the XPath (\w+) \*\/\s*/;
+const MARK = /^\/\* (?:as the XPath (\w+)|not in XPath) \*\/\s*/;
 const markOf = (xpath) => fingerprintOfValue(xpath.replace(/('[^']*'|"[^"]*")|\s+/g, (_, text) => text ?? ' ').trim()); // white space outside texts does not count
-export const tiedTo = (xpath, own) => `/* as the XPath ${markOf(xpath)} */ ${own}`;
+export const tiedTo = (xpath, own) => `/* ${xpath === null ? 'not in XPath' : `as the XPath ${markOf(xpath)}`} */ ${own}`;
 /** { text: the FHIRPath without its mark, holds: it still belongs to this XPath, marked } */
 export function untied(own, xpath) {
   const mark = MARK.exec(own);
