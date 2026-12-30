@@ -7,7 +7,9 @@ import { buildQR } from '../js/fhir/qr-builder.js';
 import { entryQR } from '../js/fhir/calc.js';
 import { toSheets } from '../js/fhir/converters/xlsform/from-fhir.js';
 import { calculatesText } from '../js/fhir/converters/xlsform/types.js';
-import { parseExpr, toFhirPath, toEnableWhen, isExpression, isBoolean, resultType, requiredKey } from '../js/fhir/converters/xlsform/expr.js';
+import { parseExpr } from '../js/fhir/converters/formula/parse-xpath.js';
+import { toFhirPath, isBoolean, resultType } from '../js/fhir/converters/formula/to-fhirpath.js';
+import { toEnableWhen, isExpression, requiredKey } from '../js/fhir/converters/xlsform/expr.js';
 
 const types = { age: { type: 'integer' }, w: { type: 'decimal' }, name: { type: 'string' }, sex: { type: 'choice' }, code: { type: 'choice' }, numtext: { type: 'string' }, flagq: { type: 'boolean' }, mc: { type: 'choice', repeats: true }, d: { type: 'date' }, e: { type: 'date' }, dt: { type: 'dateTime' }, nick: { type: 'string' }, sym: { type: 'choice', repeats: true }, meds: { type: 'group' }, dose: { type: 'integer' }, ok: { type: 'boolean', ack: true } };
 const ctx = { typeOf: (n) => types[n], self: 'name' };

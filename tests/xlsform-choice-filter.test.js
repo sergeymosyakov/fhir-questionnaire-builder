@@ -5,7 +5,8 @@ import fhirpath from 'fhirpath';
 import { writeWorkbook } from '../js/fhir/converters/xlsform/xlsx.js';
 import { parseXlsform, toFHIR } from '../js/fhir/converters/xlsform/index.js';
 import { toSheets } from '../js/fhir/converters/xlsform/from-fhir.js';
-import { parseExpr, bindColumns, choiceToggles } from '../js/fhir/converters/xlsform/expr.js';
+import { parseExpr } from '../js/fhir/converters/formula/parse-xpath.js';
+import { bindColumns, choiceToggles } from '../js/fhir/converters/xlsform/expr.js';
 import { FHIR } from '../js/fhir/urls/fhir.js';
 
 const types = { region: { type: 'choice' }, pre: { type: 'string' }, min: { type: 'integer' }, count: { type: 'integer', repeats: false } };

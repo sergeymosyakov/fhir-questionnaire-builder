@@ -1,7 +1,7 @@
 // ── Several answers at once (filters, multi-select codes, scores): a list of values, each present under a condition ──
 // An entry is { when, value } in the expression object of expr.js; count, sum, exists and join fold the list into one formula.
-import { linkIdOf } from './relevant.js';
-import { ref, str, num, bin, call, EMPTY, VALUE, CODED, bare, kids, nameOf, step, literal, no } from './formula-ast.js';
+import { linkIdOf } from './questions.js';
+import { ref, str, num, bin, call, EMPTY, VALUE, CODED, bare, kids, nameOf, step, literal, no } from './ast.js';
 import { total } from './truth.js';
 
 const YES = call('true');

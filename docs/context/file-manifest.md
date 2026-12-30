@@ -329,7 +329,9 @@ Split out of `docs/CONTEXT.md` (see that file for the rest of the architecture d
 | `js/fhir/converters/xlsform/types.js` | XLSForm row type ↔ FHIR item type classification |
 | `js/fhir/converters/metadata-properties.js` | `propertiesOf(q)` / `applyProperties(q, properties, issues)` — form metadata ↔ named texts `fhir.<field>`: XLSForm custom document properties, ODM protocol aliases |
 | `js/fhir/converters/xlsform/relevant.js` | `relevantFromFhirPath` — FHIRPath condition → XLSForm `relevant`, only where both show the question in the same cases |
-| `js/fhir/converters/xlsform/formula.js`, `formula-ast.js`, `collections.js`, `calendar.js`, `case-map.js`, `truth.js` | `formulaFromFhirPath` — a FHIRPath expression as an XLSForm formula; `truth.js` keeps FHIRPath's empty (unanswered) in XPath |
+| `js/fhir/converters/formula/ast.js`, `from-fhirpath.js`, `to-fhirpath.js`, `parse-xpath.js`, `print-xpath.js` | The expression tree every format shares: FHIRPath → tree → XPath text, and XPath text → tree → FHIRPath |
+| `js/fhir/converters/formula/truth.js`, `collections.js`, `calendar.js`, `case-map.js`, `questions.js`, `text.js` | Its parts: FHIRPath's empty (unanswered) in XPath, lists of answers, shifted dates, upper / lower case, which question a path names, shared words |
+| `js/fhir/converters/xlsform/formula.js` | `formulaFromFhirPath` — a FHIRPath expression as the text of an XLSForm cell |
 | `js/fhir/converters/xlsform/variables.js`, `inputs.js` | Questionnaire variables as `calculate` rows; fixed and undeclared ones as questions |
 | `js/fhir/converters/xlsform/behaviour.js` | Constraints, limits and initial expressions of a row, and their return |
 | `js/fhir/converters/xlsform/options.js` | Option prefixes, pictures, exclusivity and computed lists |
@@ -338,7 +340,7 @@ Split out of `docs/CONTEXT.md` (see that file for the rest of the architecture d
 | `js/fhir/converters/xlsform/kept.js` | The FHIRPath kept beside a cell, renamed linkIds, option scores |
 | `js/fhir/converters/xlsform/cql.js` | CQL of a contained library (ELM) as XLSForm formulas; patient fields become questions |
 | `js/fhir/converters/xlsform/edited.js` | `withOriginal` — an edited workbook merged with its stored original |
-| `js/fhir/converters/xlsform/expr.js` | XLSForm (XPath subset) expression parser → `toEnableWhen` / `toFhirPath` |
+| `js/fhir/converters/xlsform/expr.js` | XLSForm rules (`toEnableWhen`), choice filters and constraint keys over the shared expression tree |
 | `js/fhir/converters/xlsform/lang.js` | `langCode(suffix)` / `langColumn(col)` — the BCP 47 code of a translation column (`label::French (fr)` → `fr`) |
 | `js/fhir/converters/xlsform/media.js` | `mediaOf(row)` / `contentTypeOf(kind, file)` / `columnFor(contentType)` — the media columns of a row and the MIME type of a file name |
 | `js/fhir/converters/xlsform/validate.js` | `validateXlsform(parsed) → Issue[]` — missing sheets/columns, unknown lists, duplicate names, unclosed groups |
@@ -529,6 +531,7 @@ Split out of `docs/CONTEXT.md` (see that file for the rest of the architecture d
 | `tests/xlsform-to-fhir.test.js` | Unit tests — XLSForm → FHIR mapping, validation |
 | `tests/xlsform-roundtrip.test.js` | Unit tests — XLSForm ↔ FHIR round trip through the builder, export fallbacks, compatibility validator |
 | `tests/xlsform-relevant-from-fhirpath.test.js` | Unit tests — translated `relevant` evaluated against the FHIRPath on every answered/unanswered combination |
+| `tests/formula-tree.test.js` | Unit tests — the shared expression tree depends on no format |
 | `tests/xlsform-formula-shapes.test.js` | Unit tests — sums, weights, shifted dates, upper / lower case and text built with `&` as XLSForm formulas, and read back |
 | `tests/xlsform-expressions.test.js` | Unit tests — XLSForm expressions: generated FHIRPath evaluated with fhirpath.js, `relevant` → `enableWhenExpression`, `repeat_count`, expression defaults, export of stored data |
 | `tests/redcap-branching.test.js` | Unit tests — REDCap branching logic ↔ FHIR `enableWhen` |

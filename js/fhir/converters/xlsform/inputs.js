@@ -1,6 +1,6 @@
 // ── Variables that are inputs ⇄ XLSForm questions: a constant, or a name the form reads without declaring it ──
 import { FHIR } from '../../urls/fhir.js';
-import { parseBool } from './types.js';
+import { parseBool } from '../formula/text.js';
 
 export const EXTERNAL = 'external';
 

@@ -32,18 +32,11 @@
 //
 // Not supported (canTranspile returns false):
 //   datediff, age, stdev, getdate, now, contains (string)
+import { varRef } from '../formula/text.js';
 
 const FHIRPATH_WORDS = new Set(['repeat', 'where', 'first', 'select', 'iif', 'power', 'round', 'ceiling', 'floor', 'sqrt', 'abs', 'ln', 'log', 'exp', 'today', 'aggregate', 'empty', 'toDecimal', 'and', 'or', 'xor']);
 const RC_VAR_RE = /\[([a-z][a-z0-9_]*)\]/gi;
 const UNSUPPORTED_RE = /\b(datediff|age-years|age|stdev|getdate)\s*\(/i;
-
-// a choice counts as its code, a yes/no as 1 or 0, as REDCap stores them
-const ANSWER_AS_NUMBER = { code: 'valueCoding.code', choice: 'valueCoding.code.toDecimal() | valueInteger', boolean: 'valueBoolean.select(iif($this, 1, 0))' };
-
-/** FHIRPath navigation to a numeric answer on a QR item by linkId. */
-export function varRef(name, type) {
-  return `%resource.repeat(item).where(linkId='${name}').answer.first().select(${ANSWER_AS_NUMBER[type] ?? 'valueDecimal | valueInteger'})`;
-}
 
 /** Return position of the closing ')' matching the '(' at openPos. */
 function closeParen(s, openPos) {

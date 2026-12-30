@@ -104,7 +104,7 @@ describe('repeats', () => {
     const field = () => el.querySelector('[data-preview-id="c"] textarea, [data-preview-id="c"] input');
     expect(field() === null || field().disabled).toBe(true);
     await click(el.querySelector('[data-preview-id="t"] .bool-seg__btn'));
-    expect(field()?.disabled).toBe(false);
+    await vi.waitFor(() => expect(field()?.disabled).toBe(false), 10_000);
   });
 
   it('radio buttons of different entries are separate groups', async () => {

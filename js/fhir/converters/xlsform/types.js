@@ -2,14 +2,9 @@
 // Shared by the importer, the exporter and the validator.
 
 import { FHIR } from '../../urls/fhir.js';
+import { parseBool } from '../formula/text.js';
 
-const TRUE_WORDS  = new Set(['yes', 'true', 'true()', '1', 'y']);
-const FALSE_WORDS = new Set(['no', 'false', 'false()', '0', 'n']);
-/** XLSForm yes/no cell → true | false | null (null: something else, e.g. an expression). */
-export const parseBool = (v) => { const t = String(v ?? '').trim().toLowerCase(); return TRUE_WORDS.has(t) ? true : FALSE_WORDS.has(t) ? false : null; };
 export const isTrue = (v) => parseBool(v) === true;
-export const TODAY = 'today()';
-export const WHOLE_NUMBER = /^\d+$/;
 export const MAX_FIXED_REPEAT = 100; // a larger count would render that many entries at once
 const occurs = (item, url) => item.extension?.find((e) => e.url === url)?.valueInteger;
 /** The number of entries of a repeating group whose minOccurs equals its maxOccurs (1 to MAX_FIXED_REPEAT), else undefined. */
@@ -31,9 +26,6 @@ export const MAX_NAME = /^[A-Za-z_][\w.-]*$/; // an XLSForm question name
 const SCALAR = { text: 'string', integer: 'integer', int: 'integer', decimal: 'decimal', date: 'date', time: 'time', datetime: 'dateTime', note: 'display', acknowledge: 'boolean', image: 'attachment', audio: 'attachment', video: 'attachment', file: 'attachment', barcode: 'string', range: 'integer', calculate: 'decimal', hidden: 'string' };
 const METADATA = new Set(['start', 'end', 'today', 'deviceid', 'subscriberid', 'simserial', 'phonenumber', 'username', 'email', 'audit', 'start-geopoint']);
 const UNSUPPORTED = new Set(['geopoint', 'geotrace', 'geoshape', 'osm', 'rank', 'select_one_from_file', 'select_multiple_from_file', 'select_one_external', 'xml-external', 'csv-external', 'trigger']);
-
-/** A linkId as written between the quotes of a FHIRPath string. */
-export const quotedId = (id) => String(id).replace(/[\\']/g, '\\$&');
 
 /** A row that closes a group or a repeat: it names nothing. */
 export const isEndRow = (row) => classifyType(row.type).kind.startsWith('end-');

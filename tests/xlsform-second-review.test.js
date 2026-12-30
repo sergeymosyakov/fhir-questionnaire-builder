@@ -7,7 +7,8 @@ import { toFHIR } from '../js/fhir/converters/xlsform/to-fhir.js';
 import { parseXlsform } from '../js/fhir/converters/xlsform/parse.js';
 import { withOriginal } from '../js/fhir/converters/xlsform/edited.js';
 import { readWorkbook, writeWorkbook, readProperties } from '../js/fhir/converters/xlsform/xlsx.js';
-import { parseExpr, toFhirPath } from '../js/fhir/converters/xlsform/expr.js';
+import { parseExpr } from '../js/fhir/converters/formula/parse-xpath.js';
+import { toFhirPath } from '../js/fhir/converters/formula/to-fhirpath.js';
 import { FHIR } from '../js/fhir/urls/fhir.js';
 
 const fhirpath = loadFhirpath();

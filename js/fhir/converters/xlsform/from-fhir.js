@@ -2,12 +2,15 @@
 // toSheets(questJson, { issues? }) → { survey, choices, settings } as rows; fromFHIR(questJson) → .xlsx bytes.
 // A stored original (see to-fhir.js) is written back only while it still means what the questionnaire says,
 // or when it never had a FHIR form; a field the user removed in the builder stays removed.
-import { parseExpr, toEnableWhen, toFhirPath, requiredWhenPath, requiredKey, constraintKey, togglesOf, isExpression } from './expr.js';
+import { parseExpr } from '../formula/parse-xpath.js';
+import { toEnableWhen, requiredWhenPath, requiredKey, constraintKey, togglesOf, isExpression } from './expr.js';
+import { toFhirPath } from '../formula/to-fhirpath.js';
 import { cqfExpressionOf } from '../../cqf-expression.js';
-import { classifyType, xlsTypeFor, COLUMNS, TODAY, MAX_NAME, fixedRepeatCount, quotedId } from './types.js';
+import { classifyType, xlsTypeFor, COLUMNS, MAX_NAME, fixedRepeatCount } from './types.js';
+import { TODAY, quotedId } from '../formula/text.js';
 import { relevantFromFhirPath } from './relevant.js';
 import { formulaFromFhirPath } from './formula.js';
-import { TO_UPPER, TO_LOWER } from './case-map.js';
+import { TO_UPPER, TO_LOWER } from '../formula/case-map.js';
 import { variableRows, VARIABLE_COLUMN } from './variables.js';
 import { cqlReader, CQL, PATIENT } from './cql.js';
 import { optionExtras, withPrefix, exclusiveParts, computedChoices, keptAnswers, stampOption, OPTION_COLUMN, ANSWERS_COLUMN } from './options.js';

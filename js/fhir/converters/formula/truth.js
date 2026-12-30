@@ -1,6 +1,6 @@
 // ── FHIRPath is empty when a value is missing; XPath answers anyway: "true", "false" and the guards are spelled out ──
 // Works on the expression object of expr.js. A node marked `total` is never empty and is read as it stands.
-import { ref, num, bin, call, EMPTY, blankGuard } from './formula-ast.js';
+import { ref, num, bin, call, EMPTY, blankGuard } from './ast.js';
 
 const ARITHMETIC = new Set(['+', '-', '*', 'div', 'mod']);
 const COMPARE = new Set(['=', '!=', '<', '>', '<=', '>=']);
