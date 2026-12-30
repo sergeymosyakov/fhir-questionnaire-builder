@@ -35,9 +35,10 @@
 //   sql         → choice  (stored as redcap/sql-query; options empty)
 
 import { branchingToEnableWhen, typeConditions } from './branching-logic.js';
-import { applyTags, calcTag, scanTags, TYPE_TAG } from './action-tags.js';
+import { applyTags, calcTag, scanTags, TYPE_TAG, VARIABLE_TAG } from './action-tags.js';
 import { canTranspile } from './calc-transpiler.js';
 import { formulaOf, conditionToFhirPath, holdsType } from './parse-logic.js';
+import { inputExpression } from '../formula/inputs.js';
 import { liftShared } from './shared-conditions.js';
 import { FHIR } from '../../urls/fhir.js';
 import { APP_URL } from '../../urls/app.js';
@@ -226,8 +227,8 @@ function mark(item, what) {
 const expression = (url, text) => ({ url, valueExpression: { language: 'text/fhirpath', expression: text } });
 
 // formulas, and branching logic as enableWhen or as an expression, once every question has its type; what cannot be applied is reported (the text stays for export)
-function applyLogic(rows, byId, issues) {
-  const typeOf = (name) => byId.get(name);
+function applyLogic(rows, byId, issues, variables) {
+  const typeOf = (name) => variables.get(name) ?? byId.get(name);
   const warn = (nodeId, message) => issues.push({ severity: 'warning', nodeId, message });
   for (const row of rows) {
     const item = byId.get(row.variable);
@@ -255,6 +256,25 @@ function applyLogic(rows, byId, issues) {
   }
 }
 
+/** The fields the export made of variables, taken out of the rows: name → { type, variable }, and the declarations. */
+function takeVariables(rows) {
+  const variables = new Map();
+  const extension = [];
+  const kept = rows.filter((row) => {
+    const tags = scanTags(row.annotation);
+    const tag = tags.find((t) => Object.values(VARIABLE_TAG).includes(t.name) && t.value);
+    if (!tag) return true;
+    const { type } = buildItem(row);
+    variables.set(row.variable, { type, variable: tag.value });
+    if (tag.name === VARIABLE_TAG.named) return false;
+    const value = tags.find((t) => t.name === 'DEFAULT')?.value ?? '';
+    const expression = inputExpression(type, type === 'boolean', value) ?? (type === 'string' ? "''" : '{}');
+    extension.push({ url: FHIR.variable, valueExpression: { name: tag.value, language: 'text/fhirpath', expression } });
+    return false;
+  });
+  return kept.length || !rows.length ? { rows: kept, variables, extension } : { rows, variables: new Map(), extension: [] };
+}
+
 /**
  * Convert parsed REDCap Data Dictionary rows to a FHIR R4 Questionnaire.
  *
@@ -262,7 +282,8 @@ function applyLogic(rows, byId, issues) {
  * @param {{ title?: string, status?: string, issues?: Array }} [opts]  what could not be applied is added to issues
  * @returns {object}  FHIR Questionnaire JSON.
  */
-export function toFHIR(rows, opts = {}) {
+export function toFHIR(allRows, opts = {}) {
+  const { rows, variables, extension } = takeVariables(allRows);
   const title  = opts.title  || 'REDCap Import';
   const status = opts.status || 'draft';
 
@@ -328,13 +349,14 @@ export function toFHIR(rows, opts = {}) {
     rootItems.push(formGroup);
   }
 
-  applyLogic(rows, byId, opts.issues ?? []);
+  applyLogic(rows, byId, opts.issues ?? [], variables);
   liftShared(rootItems);
 
   return {
     resourceType: 'Questionnaire',
     title,
     status,
+    ...(extension.length ? { extension } : {}),
     item: rootItems,
   };
 }

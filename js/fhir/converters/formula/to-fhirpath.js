@@ -19,7 +19,7 @@ const VALUE_OF = { string: 'valueString', text: 'valueString', url: 'valueString
 const AS_DATE = { date: '.toDate()', dateTime: '.toDateTime()', time: '.toTime()' };
 const refPath = (name, q, ctx) => {
   if (!q) return null;
-  if (q.variable) return `%${name}`;
+  if (q.variable) return `%${typeof q.variable === 'string' ? q.variable : name}`; // a text: its name in the questionnaire
   if (!ctx.legacy) {
     if (q.ack || q.repeats) return null; // an acknowledge holds "OK", a select_multiple several codes
     if (refusesRepeat(q, ctx)) return null;
@@ -167,6 +167,7 @@ export function toFhirPath(ast, ctx) {
     if (modern && eq && (isEmptyText(n.l) || isEmptyText(n.r))) {
       const name = selfName(isEmptyText(n.l) ? n.r : n.l);
       const test = n.op === '=' ? 'empty()' : 'exists()';
+      if (name && ctx.typeOf(name)?.variable) return `(${go({ k: 'ref', name })}).${test}`;
       if (name && ctx.typeOf(name)) return inRepeat(name) ? null : `${answerPath(name)}.${test}`;
       const other = isEmptyText(n.l) ? n.r : n.l;
       const entries = entriesOf(other);

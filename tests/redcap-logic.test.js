@@ -98,6 +98,24 @@ describe('a calculation written for a calc field or @CALCTEXT', () => {
     expect(row(fromFHIR(form({ type: 'integer', extension: ext(FHIR.calculatedExpression, '%loop') }, [own]))).fieldType).toBe('text');
   });
 
+  it('asks for a variable that is an input, and reads the field back as the variable', async () => {
+    const variable = (name, expression) => ({ url: FHIR.variable, valueExpression: { name, language: 'text/fhirpath', expression } });
+    const declared = [variable('ageYears', '30'), variable('smoker', 'false'), variable('from', '@2020-01-01'), variable('note', "''"), variable('score', '{}')];
+    const q = form({ type: 'integer', extension: [...ext(FHIR.calculatedExpression, `%ageYears * 2 + ${A('a')}`), ...ext(FHIR.enableWhenExpression, "%smoker = true or %weight > 5 or %ageYears >= 18 or %score.exists()")] }, declared);
+    const csv = fromFHIR(q);
+    const rows = parseCSV(csv);
+    expect(rows.at(-1).form).toBe('Variables');
+    expect(row(csv).choices).toBe("if([ageyears] = '' or [a] = '', '', [ageyears] * 2 + [a])");
+    expect([row(csv, 'ageyears').annotation, row(csv, 'weight').annotation, row(csv, 'smoker').fieldType]).toEqual(['@FHIR-VARIABLE="ageYears" @DEFAULT="30"', '@FHIR-EXTERNAL="weight"', 'yesno']);
+    const { item, q: again } = back(csv);
+    expect(again.extension).toEqual(declared);
+    expect(again.item.some((g) => g.text === 'Variables')).toBe(false);
+    expect(expressionOf(item, FHIR.calculatedExpression)).toContain('%ageYears * 2');
+    for (const name of ['%smoker = true', '%weight > 5', '(%score).exists()']) expect(expressionOf(item, FHIR.enableWhenExpression)).toContain(name);
+    expect(fromFHIR(again)).toBe(csv);
+    expect((await new REDCapCompatValidator()._run(q)).filter((i) => i.message.includes('is asked for as a field')).length).toBe(6);
+  });
+
   it.each([['date', `${A('d')} + 1 month`], ['decimal', `${A('s')}.matches('a')`], ['string', "'it''s \"[a]\"'"], ['integer', '%patient.age']])('says so when REDCap has no words for it, and leaves the field to be typed: %s %s', async (type, expression) => {
     const q = form({ type, readOnly: true, extension: ext(FHIR.calculatedExpression, expression) });
     const r = row(fromFHIR(q));

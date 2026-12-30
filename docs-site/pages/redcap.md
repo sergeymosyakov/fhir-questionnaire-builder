@@ -70,7 +70,8 @@ A condition or calculation made in the builder is written in REDCap's own langua
 | a calculated text | a text field with `@CALCTEXT(…)` |
 | a date plus or minus days or weeks | a text field with `@CALCDATE(…, n, 'd')` |
 | a score from option weights | `if([question] = 'code', weight, 0) + …` |
-| a variable of the form | its formula, written out where it is used |
+| a variable that is calculated | its formula, written out where it is used |
+| a variable that is a fixed value, or that the program around the form gives | a field of the last form, "Variables", with that value as `@DEFAULT`; loaded back, it is the variable again |
 | a condition of a group | the same condition on each field of the group, joined with the field's own |
 | a hidden or read-only group | `@HIDDEN` or `@READONLY` on each of its fields |
 

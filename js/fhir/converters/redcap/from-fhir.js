@@ -12,12 +12,13 @@
 //   - Groups nested deeper than 2 levels → flattened with a warning comment in fieldLabel
 
 import { enableWhenToBranching, branchingToEnableWhen, typeConditions } from './branching-logic.js';
-import { writeAnnotation, isHelp, calcTag, APPLIED_EXT } from './action-tags.js';
+import { writeAnnotation, isHelp, calcTag, APPLIED_EXT, VARIABLE_TAG } from './action-tags.js';
 import { canTranspile } from './calc-transpiler.js';
 import { conditionToFhirPath, formulasOf } from './parse-logic.js';
 import { conditionFromFhirPath, calculationFromFhirPath } from './logic.js';
 import { conditionsOf, expressionOf } from './shared-conditions.js';
 import { listQuestions } from '../formula/questions.js';
+import { inputVariables } from '../formula/inputs.js';
 import { FHIR } from '../../urls/fhir.js';
 import { APP_URL } from '../../urls/app.js';
 import { textValidationToFhirType, validationForFhirType } from './validation-types.js';
@@ -190,8 +191,25 @@ export function variableNamesOf(items) {
   return names;
 }
 
+const INITIAL = { boolean: (v) => ({ valueBoolean: v === 'yes' }), decimal: (v) => ({ valueDecimal: Number(v) }), date: (v) => ({ valueDate: v }), string: (v) => ({ valueString: v }) };
+/** The variables a person has to give, as questions of a form of their own; it is the last one, since the first field of a dictionary names the record. */
+function variablesForm(questJson, items) {
+  const ids = new Set();
+  const walk = (list) => { for (const it of list || []) { ids.add(it.linkId); walk(it.item); } };
+  walk(items);
+  const fields = inputVariables(questJson, (name) => ids.has(name)).map((v) => ({
+    linkId: v.name, text: v.name, type: v.kind, ...(v.value === '' ? {} : { initial: [INITIAL[v.kind](v.value)] }),
+    extension: [{ url: RC + 'annotation', valueString: `@${v.source === undefined ? VARIABLE_TAG.named : VARIABLE_TAG.declared}="${v.name}"` }],
+  }));
+  return fields.length ? [{ linkId: '__variables__', text: 'Variables', type: 'group', item: fields }] : [];
+}
+
 /** What branching logic and formulas need to know about the other questions. */
-export function contextOf(items, extension = []) {
+export function contextOf(questJson) {
+  const questions = questJson.item || [];
+  const variables = variablesForm(questJson, questions);
+  const inputs = variables.flatMap((form) => form.item);
+  const items = [...questions, ...variables];
   const byId = new Map();
   const codes = new Map();
   const types = new Map();
@@ -205,17 +223,20 @@ export function contextOf(items, extension = []) {
     }
   };
   walk(items, []);
+  for (const v of inputs) types.get(v.linkId).variable = v.linkId;
   const names = variableNamesOf(items);
   // only a form that came from REDCap pipes [name] into its texts; elsewhere brackets are just text
-  const piping = [...byId.values()].some((it) => it.extension?.some((e) => e?.url?.startsWith(RC)));
+  const piping = [...byId.values()].some((it) => !inputs.includes(it) && it.extension?.some((e) => e?.url?.startsWith(RC)));
   const ctx = {
-    byId, names, codes, piping, checkboxIds: checkboxIdsOf(items),
+    items, byId, names, codes, piping, checkboxIds: checkboxIdsOf(items),
     nameOf: (id) => names.get(id) ?? id,
     codeOf: (id, code) => codes.get(id)?.get(code) ?? code,
     typeOf: (id) => types.get(id),
+    fieldOf: (name) => types.get(inputs.find((v) => names.get(v.linkId) === name)?.linkId ?? name), // of stored REDCap text, which names a variable by its field
     repeatChain: [],
-    questions: () => listQuestions(items).map((q) => ({ ...q, repeats: types.get(q.linkId).repeats })),
-    definitions: new Map(extension.filter((e) => e?.url === FHIR.variable && (e.valueExpression?.language ?? 'text/fhirpath') === 'text/fhirpath').map((e) => [e.valueExpression?.name, e.valueExpression?.expression])),
+    questions: () => listQuestions(questions).map((q) => ({ ...q, repeats: types.get(q.linkId).repeats })),
+    variables: new Map(inputs.map((v) => [v.linkId, v.type])),
+    definitions: new Map((questJson.extension || []).filter((e) => e?.url === FHIR.variable && (e.valueExpression?.language ?? 'text/fhirpath') === 'text/fhirpath').map((e) => [e.valueExpression?.name, e.valueExpression?.expression])),
   };
   ctx.condition = (expression, own) => conditionFromFhirPath(expression, ctx, own);
   ctx.calculation = (expression, type, own) => calculationFromFhirPath(expression, type, ctx, own);
@@ -246,7 +267,7 @@ export const unwritableCondition = (item) => !!item.enableWhen?.some((w) => w.op
 function expressionText(item, ctx, own = item.linkId) {
   const expression = expressionOf(item);
   const stored = rcExt(item.extension, 'branching-logic');
-  return stored && conditionToFhirPath(stored, ctx.typeOf) === expression ? stored : ctx.condition(expression, own);
+  return stored && conditionToFhirPath(stored, ctx.fieldOf) === expression ? stored : ctx.condition(expression, own);
 }
 
 /** The item without a condition that branching logic cannot say. */
@@ -282,7 +303,7 @@ export function branchingOf(item, ctx, above = []) {
     const restored = now.replace(/(['"])((?:\[[\w()-]+\])+)\1/g, '$2'); // [event][field] too
     return { text: bare(restored) === bare(stored) ? stored : restored, replaced: false };
   }
-  if (parts.length === 1 && parts[0].expression && conditionToFhirPath(stored, ctx.typeOf) === parts[0].expression) return { text: stored, replaced: false };
+  if (parts.length === 1 && parts[0].expression && conditionToFhirPath(stored, ctx.fieldOf) === parts[0].expression) return { text: stored, replaced: false };
   const was = branchingToEnableWhen(stored);
   const typed = was && typeConditions(was.enableWhen, byId);
   const never = (!was && !appliedTo(item).has('LOGIC')) || rcExt(item.extension, 'branching-kept');
@@ -305,8 +326,8 @@ export function calcOf(item, ctx) {
   const applied = appliedTo(item).has('CALC');
   if (stored !== undefined) {
     // a formula that never became FHIRPath goes with its question only while that is still the number it was imported as
-    if (now ? formulasOf(stored, undefined, ctx.typeOf, item.type).includes(now) : item.type === 'decimal' && !applied && !canTranspile(stored)) return { field: 'calc', text: stored };
-  } else if (tag && (now ? formulasOf(tag.args, tag.name, ctx.typeOf).includes(now) : !applied)) return { field: 'text', tag: annotation.slice(tag.start, tag.stop) };
+    if (now ? formulasOf(stored, undefined, ctx.fieldOf, item.type).includes(now) : item.type === 'decimal' && !applied && !canTranspile(stored)) return { field: 'calc', text: stored };
+  } else if (tag && (now ? formulasOf(tag.args, tag.name, ctx.fieldOf).includes(now) : !applied)) return { field: 'text', tag: annotation.slice(tag.start, tag.stop) };
   if (!now) return null;
   const made = ctx.calculation(now, item.type, item.linkId);
   if (!made) return { lost: now };
@@ -428,7 +449,8 @@ function flattenItems(items, formName, sectionHdr, out, ctx, depth = 0, above = 
  */
 export function fromFHIR(questJson) {
   const rows = [];
-  flattenItems(questJson.item || [], 'my_form', '', rows, contextOf(questJson.item, questJson.extension));
+  const ctx = contextOf(questJson);
+  flattenItems(ctx.items, 'my_form', '', rows, ctx);
 
   const lines = [HEADERS.map(csvCell).join(',')];
   for (const row of rows) lines.push(rowToLine(row));

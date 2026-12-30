@@ -13,6 +13,8 @@ export const calcTag = (annotation) => scanTags(annotation).find((t) => CALCULAT
 
 /** Our own tag, plain text to REDCap: a calc field holds a number, the builder's question a whole one or yes / no. */
 export const TYPE_TAG = 'FHIR-TYPE';
+/** A field that asks for a variable of the questionnaire: one it declares, or one only its formulas name. */
+export const VARIABLE_TAG = { declared: 'FHIR-VARIABLE', named: 'FHIR-EXTERNAL' };
 const CALC_TYPES = new Set(['integer', 'boolean']);
 
 const MANAGED = ['HIDDEN', 'READONLY', 'DEFAULT', 'TODAY', 'CHARLIMIT', TYPE_TAG];

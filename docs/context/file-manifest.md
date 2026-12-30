@@ -334,7 +334,7 @@ Split out of `docs/CONTEXT.md` (see that file for the rest of the architecture d
 | `js/fhir/converters/metadata-properties.js` | `propertiesOf(q)` / `applyProperties(q, properties, issues)` — form metadata ↔ named texts `fhir.<field>`: XLSForm custom document properties, ODM protocol aliases |
 | `js/fhir/converters/xlsform/relevant.js` | `relevantFromFhirPath` — FHIRPath condition → XLSForm `relevant`, only where both show the question in the same cases |
 | `js/fhir/converters/formula/ast.js`, `from-fhirpath.js`, `to-fhirpath.js`, `parse-xpath.js`, `print-xpath.js` | The expression tree every format shares: FHIRPath → tree → XPath text, and XPath text → tree → FHIRPath |
-| `js/fhir/converters/formula/truth.js`, `collections.js`, `calendar.js`, `case-map.js`, `questions.js`, `text.js` | Its parts: FHIRPath's empty (unanswered) in XPath, lists of answers, shifted dates, upper / lower case, which question a path names, shared words |
+| `js/fhir/converters/formula/truth.js`, `collections.js`, `calendar.js`, `case-map.js`, `questions.js`, `inputs.js`, `text.js` | Its parts: FHIRPath's empty (unanswered) in XPath, lists of answers, shifted dates, upper / lower case, which question a path names, variables that are inputs, shared words |
 | `js/fhir/converters/xlsform/formula.js` | `formulaFromFhirPath` — a FHIRPath expression as the text of an XLSForm cell |
 | `js/fhir/converters/xlsform/variables.js`, `inputs.js` | Questionnaire variables as `calculate` rows; fixed and undeclared ones as questions |
 | `js/fhir/converters/xlsform/behaviour.js` | Constraints, limits and initial expressions of a row, and their return |

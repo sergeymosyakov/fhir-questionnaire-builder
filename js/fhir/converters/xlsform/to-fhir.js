@@ -7,7 +7,8 @@
 //   columns whose text could not become FHIR, so the exporter may write them back), settings and choices (on the Questionnaire)
 import { VARIABLE_COLUMN } from './variables.js';
 import { PATIENT, PATIENT_LABELS } from './cql.js';
-import { inputExpression, declares, EXTERNAL } from './inputs.js';
+import { inputExpression } from '../formula/inputs.js';
+import { declares, EXTERNAL } from './inputs.js';
 import { restoredRules, restoredInitial } from './behaviour.js';
 import { readPresentation, restorePresentation, ITEM_COLUMN } from './presentation.js';
 import { applyOption, mediaColumnOf, renamedOption, restoredAnswers, dropClearedExclusives, OPTION_COLUMN, ANSWERS_COLUMN } from './options.js';

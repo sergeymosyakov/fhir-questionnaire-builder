@@ -42,7 +42,7 @@ export function parseLogic(text, typeOf) {
   const typed = (x) => (x.k === 'ref' ? typeOf(x.name)?.type : x.k === 'call' && x.name === 'date' ? 'date' : undefined);
 
   // a yes/no field is 1 or 0 to REDCap; the tree keeps it apart, as the builder does
-  const asValue = (x) => (x.k === 'box' ? call('if', x.test, num(1), num(0)) : isTest(x) ? call('if', x, num(1), num(0)) : typed(x) === 'boolean' ? call('yes-no-number', x) : x);
+  const asValue = (x) => (x.k === 'box' ? call('if', x.test, num(1), num(0)) : isTest(x) ? call('if', x, num(1), num(0)) : typed(x) === 'boolean' ? (typeOf(x.name).variable ? call('if', bin('=', x, str('yes')), num(1), num(0)) : call('yes-no-number', x)) : x);
   const isTest = (x) => (x.k === 'bin' && (COMPARE.includes(x.op) || x.op === 'and' || x.op === 'or')) || (x.k === 'call' && ['not', 'selected', 'contains', 'starts-with', 'ends-with', 'true', 'false'].includes(x.name));
   const asTest = (x) => (x.k === 'box' ? x.test : typed(x) === 'boolean' ? bin('=', x, str('yes')) : isTest(x) ? x : no());
 

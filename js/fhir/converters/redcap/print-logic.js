@@ -80,9 +80,13 @@ export function logicPrinter({ nameOf, codeOf, typeOf }) {
   /** The tree as a condition; `yes` false: as its opposite, since REDCap has no `not`. */
   function condition(x, yes = true) {
     if (x.k === 'bin' && (x.op === 'and' || x.op === 'or')) {
-      const op = yes ? x.op : x.op === 'and' ? 'or' : 'and';
-      const side = (y) => { const text = condition(y, yes); return joined(y) && joiner(y, yes) !== op ? `(${text})` : text; };
-      return `${side(x.l)} ${op} ${side(x.r)}`;
+      const op = joiner(x, yes);
+      const parts = (y, now) => { // `a and (a and b)` says `a` once
+        if (y.k === 'call' && y.name === 'not') return parts(y.args[0], !now);
+        if (joined(y) && joiner(y, now) === op && y.k === 'bin') return [...parts(y.l, now), ...parts(y.r, now)];
+        return [joined(y) ? `(${condition(y, now)})` : condition(y, now)];
+      };
+      return [...new Set(parts(x, yes))].join(` ${op} `);
     }
     if (x.k === 'bin' && COMPARE.has(x.op)) return compare(yes ? x.op : OPPOSITE[x.op], x.l, x.r);
     if (x.k !== 'call') return no();

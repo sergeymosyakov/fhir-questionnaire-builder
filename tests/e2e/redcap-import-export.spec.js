@@ -311,10 +311,10 @@ test.describe('REDCap logic', () => {
     await field('a').locator('input').fill('9');
     await commitInput(page);
     await expect(field('d')).toContainText('high');
-    await expect(field('c').locator('input')).toHaveCount(0);
+    await expect(field('c').locator('textarea')).toHaveCount(0);
     await field('b').locator('input').fill('2');
     await commitInput(page);
-    await expect(field('c').locator('input')).toBeEnabled();
+    await expect(field('c').locator('textarea')).toBeEnabled();
   });
 
   test('a condition and a calculation of the builder are written in REDCap logic', async ({ page }, testInfo) => {

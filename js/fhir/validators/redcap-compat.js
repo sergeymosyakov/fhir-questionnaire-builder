@@ -79,7 +79,8 @@ export class REDCapCompatValidator extends Validator {
 
     // Track max group nesting depth
     let maxGroupDepth = 0;
-    const ctx = contextOf(questJson.item, questJson.extension);
+    const ctx = contextOf(questJson);
+    for (const name of ctx.variables.keys()) issues.push({ severity: 'info', nodeId: '', message: `The variable "${name}" is asked for as a field of the form "Variables": REDCap has no variables.` });
     // a REDCap section runs until the next header, so a field after a sub-group is read as part of it
     const sectionEnds = (items, depth) => {
       let section = null;
