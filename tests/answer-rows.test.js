@@ -9,7 +9,8 @@ import { pruneDisabled, settleEnablement } from '../js/eval.js';
 import { buildQR } from '../js/fhir/qr-builder.js';
 import { calcFormOk, judgedRows } from '../js/fhir/form-checks.js';
 import { mergeCodings } from '../js/fhir/coding-resolver.js';
-import { subKey } from '../js/fhir/entries.js';
+import { createRunner } from '../js/fhir/check/scenario-runner.js';
+import { answeredByHand, subKey } from '../js/fhir/entries.js';
 import { matchAnswers } from '../js/fhir/same-answer.js';
 import { AnswerStore } from '../js/answer-store.js';
 import { _unchanged } from '../js/ui/undo-redo.js';
@@ -253,9 +254,12 @@ describe('a pre-fill of a repeating question with sub-questions', () => {
     expect(values[subKey('q')]).toEqual([{ s: ['of row 2'] }, { t: ['new'] }]);
   });
 
-  it('does not put a typed value where the response has one we cannot read', () => {
-    const { values } = fill({ valueSignature: {}, ...only('t', 'new') });
-    expect(values.q).toEqual([undefined]);
+  it('an answer whose value cannot be read leaves the typed row as it is', () => {
+    const { values, result } = fill({ valueSignature: {}, ...only('t', 'new') });
+    expect(values).toEqual(typed());
+    expect(result).toMatchObject({ loaded: 0, replaced: [] });
+    expect(fill({ valueSignature: {}, ...only('t', 'new') }, { valueString: 'c' }).values).toEqual({ q: ['a', 'c'], [subKey('q')]: [{ s: ['of row 1'] }, {}] });
+    expect(fill({ valueSignature: {}, ...only('t', 'new') }, { valueString: 'a' }).values).toEqual({ q: ['a'], [subKey('q')]: [{ s: ['of row 1'] }] });
   });
 
   it('leaves out an unknown sub-item, and an answer that holds nothing else', () => {
@@ -530,5 +534,465 @@ describe('an initial expression over a static default', () => {
   it('replaces the picked option an open choice starts with', () => {
     const tree = node({ type: 'open-choice', initial: [{ valueCoding: { code: 'a', display: 'A' } }] });
     expect(run(tree, { code: 'a', display: 'A' })).toEqual(['c']);
+  });
+});
+
+describe('sub-answers of a calculated question over several edits', () => {
+  const calc = (linkId, e, more) => ({ linkId, type: 'string', extension: [{ url: SDC + 'calculatedExpression', valueExpression: { language: 'text/fhirpath', expression: e } }], ...more });
+  const all = (id) => `%resource.repeat(item | answer).where(linkId='${id}').answer.value`;
+  const form = [
+    { linkId: 'off', type: 'boolean' },
+    { linkId: 'src', type: 'string', repeats: true, enableWhen: [{ question: 'off', operator: '!=', answerBoolean: true }] },
+    calc('total', `${all('dose')}.count().toString()`),
+    calc('q', all('src'), { repeats: true, item: [{ linkId: 'dose', type: 'string' }, { linkId: 'unit', type: 'string', enableWhen: [{ question: 'dose', operator: 'exists', answerBoolean: true }] }] }),
+  ];
+  // The form at the root, or as an entry of a repeating group; `set` changes answers and calculates as the preview does.
+  const open = (inGroup) => {
+    const items = inGroup ? [{ linkId: 'g', type: 'group', repeats: true, item: form }] : form;
+    const base = { resourceType: 'Questionnaire', item: items };
+    const tree = toTree(items);
+    const store = storeOf(inGroup ? { g: [{}] } : {});
+    const at = inGroup ? entry('g', 0) : [];
+    const recalc = () => {
+      const values = store.toValueMap();
+      const enabled = settleEnablement(tree, store, { fp, response: (path) => entryQR(base, values, undefined, path), variables: () => ({}) });
+      const prune = (q, path) => pruneDisabled(q, enabled, path);
+      evalCalcNodes(tree, enabled.qr, fp, values, {}, base, null, undefined, null, prune);
+      store.merge(values);
+      expect(enabled.qr.item).toEqual(prune(buildQR(base, store.toValueMap(), undefined, { itemText: true })).item); // the live response is the one a fresh build gives
+    };
+    const scope = () => store._scope(at);
+    return {
+      store, tree, at,
+      set: (answers) => { Object.assign(scope(), answers); recalc(); },
+      type: (value, row = 0, id = 'dose') => { store.set(id, value, [...at, ...entry(subKey('q'), row)]); recalc(); },
+      doses: () => scope()[subKey('q')].map((m) => m.dose?.[0]),
+      total: () => scope().total[0],
+    };
+  };
+
+  describe.each([['at the root', false], ['inside a repeating group', true]])('%s', (_where, inGroup) => {
+    it.each([['one row', ['aspirin']], ['several rows', ['aspirin', 'ibuprofen']]])('come back when the source is cleared and typed again: %s', (_name, rows) => {
+      const f = open(inGroup);
+      f.set({ src: rows });
+      rows.forEach((r, i) => f.type('of ' + r, i));
+      const typed = f.doses();
+      f.set({ src: [] });
+      expect(f.doses()).toEqual([undefined]);
+      expect(f.total()).toBe('0');
+      f.set({ src: [...rows].reverse() });
+      expect(f.doses()).toEqual([...typed].reverse());
+      f.set({ src: [undefined] });
+      f.set({ src: rows });
+      expect(f.doses()).toEqual(typed);
+      expect(f.total()).toBe(String(rows.length));
+    });
+    it('come back when the source is switched off and on', () => {
+      const f = open(inGroup);
+      f.set({ src: ['aspirin', 'ibuprofen'] });
+      f.type('100', 0);
+      f.type('400', 1);
+      f.set({ off: [true] });
+      expect(f.doses()).toEqual([undefined]);
+      f.set({ off: [false] });
+      expect(f.doses()).toEqual(['100', '400']);
+    });
+    it('stay with a value that is corrected by way of an empty field', () => {
+      const f = open(inGroup);
+      f.set({ src: ['70'] });
+      f.type('note');
+      f.set({ src: [''] });
+      f.set({ src: ['71'] });
+      expect(f.doses()).toEqual(['note']);
+    });
+    it('are remembered for a value that goes while the others change, and given to no other', () => {
+      const f = open(inGroup);
+      f.set({ src: ['a', 'b'] });
+      f.type('of a', 0);
+      f.type('of b', 1);
+      f.set({ src: ['c'] });
+      expect(f.doses()).toEqual([undefined]);
+      f.type('of c');
+      f.set({ src: ['c', 'b', 'a'] });
+      expect(f.doses()).toEqual(['of c', 'of b', 'of a']);
+    });
+    it('typed while there is no value stay in their row, beside those that come back', () => {
+      const f = open(inGroup);
+      f.set({ src: ['a'] });
+      f.type('of a');
+      f.type('mg', 0, 'unit');
+      f.set({ src: [] });
+      f.type('new');
+      expect(f.total()).toBe('1');
+      f.set({ src: ['a'] });
+      expect(f.doses()).toEqual(['new']);
+      expect(f.store.get('unit', [...f.at, ...entry(subKey('q'), 0)])).toBe('mg');
+    });
+    it('of a loaded response without the source are not lost', () => {
+      const f = open(inGroup);
+      f.set({ q: ['aspirin', 'ibuprofen'], [subKey('q')]: [{ dose: ['100'] }, { dose: ['400'] }] });
+      expect(f.doses()).toEqual([undefined]);
+      f.set({ src: ['ibuprofen'] });
+      expect(f.doses()).toEqual(['400']);
+      f.set({ src: ['ibuprofen', 'aspirin'] });
+      expect(f.doses()).toEqual(['400', '100']);
+    });
+    it('are remembered over an undo, but not in the export', () => {
+      const f = open(inGroup);
+      f.set({ src: ['a'] });
+      f.type('of a');
+      f.set({ src: [] });
+      expect(JSON.stringify(f.store.toValueMap())).not.toContain('of a');
+      const values = f.store.toValueMap();
+      const shapes = new Map(['g', 'off', 'src', 'total', 'q', 'dose', 'unit'].map((id) => [id, id === 'g' ? '["group",true]' : 's']));
+      f.store.clear();
+      f.store.merge(_unchanged(values, shapes, shapes));
+      f.set({ src: ['a'] });
+      expect(f.doses()).toEqual(['of a']);
+    });
+    it('of a question whose type was changed are forgotten', () => {
+      const f = open(inGroup);
+      f.set({ src: ['a'] });
+      f.type('of a');
+      f.set({ src: [] });
+      f.store.removeInEntries('dose', [...(inGroup ? ['g'] : []), subKey('q')]);
+      f.set({ src: ['a'] });
+      expect(f.doses()).toEqual([undefined]);
+    });
+  });
+
+  it('keep their value when the server answers a calculated question differently', () => {
+    const f = open(false);
+    f.set({ src: ['aspirin'] });
+    f.type('100');
+    const values = f.store.toValueMap();
+    importQRAnswers(QR(strings('q', 'warfarin')), values, f.tree);
+    f.store.merge(values);
+    f.set({});
+    expect(f.doses()).toEqual(['100']);
+  });
+
+  it('an untouched repeat inside an entry leaves no value beside the entries', () => {
+    const items = [{ linkId: 'g', type: 'group', repeats: true, item: [{ linkId: 'x', type: 'string' }, { linkId: 'h', type: 'group', repeats: true, item: [calc('len', all('x'))] }] }];
+    const base = { resourceType: 'Questionnaire', item: items };
+    const values = { g: [{ x: ['a'] }] };
+    const qr = buildQR(base, values);
+    evalCalcNodes(toTree(items), qr, fp, values, {}, base);
+    expect(values).toEqual({ g: [{ x: ['a'] }] });
+  });
+
+  it('a calculated checklist is read by other calculations as its separate codes', () => {
+    const items = [calc('list', "'a' | 'b'", { type: 'choice', repeats: true, answerOption: options('a', 'b') }), calc('n', "%resource.item.where(linkId='list').answer.value.code.join('+')")];
+    items[0].extension.push(...control('check-box'));
+    const base = { resourceType: 'Questionnaire', item: items };
+    const values = {};
+    evalCalcNodes(toTree(items), buildQR(base, values), fp, values, {}, base);
+    expect(values).toEqual({ list: 'a,b', n: 'a+b' });
+  });
+});
+
+describe('a checklist ticked in another order', () => {
+  const list = (...expression) => ({ linkId: 's', type: 'choice', repeats: true, answerOption: options('a', 'b'), extension: [...control('check-box'), ...expression] });
+  const initial = { url: SDC + 'initialExpression', valueExpression: { language: 'text/fhirpath', expression: "'a' | 'b'" } };
+
+  it('is not an answer somebody gave', () => {
+    const tree = toTree([{ linkId: 'p', type: 'string', repeats: true, required: true, item: [list(initial)] }]);
+    const store = storeOf({ p: ['x', undefined] });
+    const values = store.toValueMap();
+    evalInitialExprNodes(tree, QR(), fp, values);
+    store.merge(values);
+    expect(calcFormOk(tree[0], store)).toBe(true);
+    store.set('s', 'b,a', entry(subKey('p'), 1));
+    expect(calcFormOk(tree[0], store)).toBe(true);
+    store.set('s', 'b', entry(subKey('p'), 1));
+    expect(calcFormOk(tree[0], store)).toBe(false);
+  });
+
+  it('is still the default, which tells no entries apart', () => {
+    const tree = toTree([{ linkId: 'g', type: 'group', repeats: true, item: [{ ...list(), initial: [{ valueCoding: { code: 'a' } }, { valueCoding: { code: 'b' } }] }, { linkId: 'x', type: 'string' }, { linkId: 'y', type: 'string' }] }]);
+    const values = { g: [{ s: ['b,a'], x: ['1'], y: ['mine'] }] };
+    importQRAnswers(QR({ linkId: 'g', item: [strings('x', '1'), { linkId: 's', answer: [{ valueCoding: { code: 'a' } }] }] }), values, tree);
+    expect(values.g[0].y).toEqual(['mine']);
+  });
+});
+
+describe('a pre-fill over sub-answers', () => {
+  const tree = toTree([{ linkId: 'q', type: 'string', text: 'Drug', repeats: true, item: [{ linkId: 's', type: 'string' }, { linkId: 't', type: 'string' }] }]);
+  const run = (values, ...answer) => ({ ...importQRAnswers(QR({ linkId: 'q', answer }), values, tree), values });
+
+  it('keeps one typed before its question was answered', () => {
+    expect(run({ [subKey('q')]: [{ s: ['10 mg'] }] }, { valueString: 'Aspirin' })).toMatchObject({ replaced: [], values: { q: ['Aspirin'], [subKey('q')]: [{ s: ['10 mg'] }] } });
+    expect(run({ [subKey('q')]: [{ t: ['note'] }] }, { item: [strings('s', '5')] }).values[subKey('q')]).toEqual([{ s: ['5'], t: ['note'] }]);
+  });
+  it('names the question when typed ones find no value', () => {
+    expect(run({ q: ['Aspirin'], [subKey('q')]: [{ s: ['10 mg'] }] }, { valueString: 'Ibuprofen' }).replaced).toEqual(['Drug']);
+    expect(run({ q: ['Aspirin'], [subKey('q')]: [{}] }, { valueString: 'Ibuprofen' }).replaced).toEqual([]);
+  });
+  it('names a group whose entry held a quantity still being typed, not one that was cleared', () => {
+    const visits = toTree([{ linkId: 'g', type: 'group', text: 'Visits', repeats: true, item: [{ linkId: 'x', type: 'string' }, { linkId: 'w', type: 'quantity' }] }]);
+    const replaced = (w) => importQRAnswers(QR({ linkId: 'g', item: [strings('x', '1')] }), { g: [{ w: [w] }] }, visits).replaced;
+    expect(replaced({ incomplete: true, pending: { value: '7', unit: '' } })).toEqual(['Visits']);
+    expect(replaced({ value: '', unit: 'kg' })).toEqual([]);
+  });
+});
+
+describe('remembered sub-answers one level down and in circles', () => {
+  const calc = (linkId, e, more) => ({ linkId, type: 'string', extension: [{ url: SDC + 'calculatedExpression', valueExpression: { language: 'text/fhirpath', expression: e } }], ...more });
+  const all = (id) => `%resource.repeat(item | answer).where(linkId='${id}').answer.value`;
+  const text = (linkId) => ({ linkId, type: 'string' });
+  const many = (linkId) => ({ ...text(linkId), repeats: true });
+  const open = (items, resolve) => {
+    const base = { resourceType: 'Questionnaire', item: items };
+    const tree = toTree(items);
+    const store = storeOf({});
+    const recalc = () => {
+      const values = store.toValueMap();
+      const qr = buildQR(base, values, resolve, { itemText: true });
+      evalCalcNodes(tree, qr, fp, values, {}, base, null, resolve);
+      store.merge(values);
+      expect(qr.item).toEqual(buildQR(base, store.toValueMap(), resolve, { itemText: true }).item);
+    };
+    return { store, tree, recalc, set: (id, rows, path) => { store._scopeOrCreate(path)[id] = rows; recalc(); } };
+  };
+  const row = (i) => entry(subKey('q'), i);
+  const inner = (i) => [...row(i), ...entry(subKey('q2'), 0)];
+
+  it('go with the outer row and come back with it', () => {
+    const f = open([many('src'), calc('q', all('src'), { repeats: true, item: [text('in'), calc('q2', all('in'), { repeats: true, item: [text('s')] })] })]);
+    f.set('src', ['a', 'b']);
+    f.set('in', ['k'], row(1));
+    f.set('s', ['deep'], inner(1));
+    f.set('in', [], row(1));
+    f.set('src', ['a']);
+    f.set('src', ['a', 'b']);
+    f.set('in', ['k'], row(1));
+    expect(f.store.get('s', inner(1))).toBe('deep');
+  });
+
+  it('are named when a pre-fill takes the entry they were in', () => {
+    const f = open([{ linkId: 'g', type: 'group', text: 'Visits', repeats: true, item: [text('k'), calc('q', all('k'), { repeats: true, item: [text('s')] })] }]);
+    const at = entry('g', 0);
+    f.set('k', ['x'], at);
+    f.set('s', ['sx'], [...at, ...row(0)]);
+    f.set('k', [], at);
+    expect(importQRAnswers(QR({ linkId: 'g', item: [strings('k', 'y')] }), f.store.toValueMap(), f.tree).replaced).toEqual(['Visits']);
+  });
+
+  it('do not make a question that reads them change on every calculation', () => {
+    const f = open([calc('q', "iif(%resource.repeat(item | answer).where(linkId='dose').answer.exists(), {}, 'dose missing')", { repeats: true, item: [text('dose')] })]);
+    f.recalc();
+    f.set('dose', ['5'], row(0));
+    f.recalc();
+    const settled = JSON.stringify(f.store.toValueMap());
+    for (let i = 0; i < 2; i++) {
+      f.recalc();
+      expect(JSON.stringify(f.store.toValueMap())).toBe(settled);
+    }
+  });
+
+  it('typed in a nested group of the empty row come before the entries that return', () => {
+    const f = open([many('src'), calc('q', all('src'), { repeats: true, item: [{ linkId: 'h', type: 'group', repeats: true, item: [text('x'), text('y')] }] })]);
+    f.set('src', ['a']);
+    f.set('h', [{ x: ['x0'], y: ['y0'] }, { x: ['x1'] }], row(0));
+    f.set('src', []);
+    f.store.set('x', 'new', [...row(0), ...entry('h', 0)]);
+    f.recalc();
+    f.set('src', ['a']);
+    expect(f.store._scope(row(0)).h.map((m) => [m.x?.[0], m.y?.[0]])).toEqual([['new', undefined], ['x0', 'y0'], ['x1', undefined]]);
+  });
+
+  describe('of a nested repeating question', () => {
+    const meds = [many('src'), calc('q', all('src'), { repeats: true, item: [{ ...many('med'), item: [text('dose'), text('unit')] }] })];
+    // [medicine, dose, unit] of each row after `typed` was put into the empty row and the outer value came back
+    const after = (before, typed) => {
+      const f = open(meds);
+      f.set('src', ['a']);
+      Object.assign(f.store._scopeOrCreate(row(0)), before);
+      f.recalc();
+      f.set('src', []);
+      Object.assign(f.store._scopeOrCreate(row(0)), typed);
+      f.recalc();
+      f.set('src', ['a']);
+      const m = f.store._scope(row(0));
+      return m.med.map((v, i) => [v, m[subKey('med')][i]?.dose?.[0], m[subKey('med')][i]?.unit?.[0]]);
+    };
+    const two = { med: ['aspirin', 'ibuprofen'], [subKey('med')]: [{ dose: ['100'] }, { dose: ['400'] }] };
+
+    it('never get another value', () => {
+      expect(after({ med: ['aspirin'], [subKey('med')]: [{ dose: ['100'] }] }, { med: ['ibuprofen'] })).toEqual([['ibuprofen', undefined, undefined], ['aspirin', '100', undefined]]);
+      expect(after(two, { med: ['ibuprofen'], [subKey('med')]: [{ unit: ['mg'] }] })).toEqual([['ibuprofen', '400', 'mg'], ['aspirin', '100', undefined]]);
+    });
+    it('typed without a value stay in their row', () => {
+      expect(after(two, { [subKey('med')]: [{ unit: ['mg'] }] })).toEqual([['aspirin', '100', 'mg'], ['ibuprofen', '400', undefined]]);
+    });
+  });
+
+  it.each([['with an answer under it', { unit: ['mg'] }], ['alone', {}]])('of a calculated nested question never get another value: one typed %s', (_name, under) => {
+    const f = open([many('src'), calc('q', all('src'), { repeats: true, item: [text('in'), calc('q2', all('in'), { repeats: true, item: [text('dose'), text('unit')] })] })]);
+    f.set('src', ['a']);
+    f.set('in', ['aspirin'], row(0));
+    f.set('dose', ['100'], inner(0));
+    f.set('src', []);
+    f.set('in', ['ibuprofen'], row(0));
+    Object.assign(f.store._scopeOrCreate(inner(0)), under);
+    f.recalc();
+    f.set('src', ['a']);
+    expect(f.store.get('q2', row(0))).toBe('ibuprofen');
+    expect(f.store._scope(inner(0))).toMatchObject(under);
+    expect(f.store.get('dose', inner(0))).toBeUndefined();
+    f.set('in', ['aspirin'], row(0));
+    expect(f.store.get('dose', inner(0))).toBe('100');
+  });
+
+  it('stay with their value when the outer and the inner rows change at once', () => {
+    const f = open([many('src'), many('m'), calc('q', all('src'), { repeats: true, item: [calc('q2', all('m'), { repeats: true, item: [text('dose')] })] })]);
+    f.set('m', ['asp']);
+    f.set('src', ['a']);
+    f.set('dose', ['100'], inner(0));
+    f.set('src', []);
+    f.set('m', ['ibu']);
+    f.set('dose', ['5'], inner(0));
+    f.store.data.m = ['war', 'zin'];
+    f.set('src', ['a']);
+    const doses = () => f.store._scope(row(0))[subKey('q2')].map((map) => map.dose?.[0]);
+    expect(doses()).toEqual(['5', undefined]);
+    f.set('m', ['war', 'asp', 'zin']);
+    expect(doses()).toEqual(['5', '100', undefined]);
+  });
+
+  it('under a value equal to the default stay with it', () => {
+    const f = open([many('src'), calc('q', all('src'), { repeats: true, item: [{ ...many('med'), initial: [{ valueString: 'std' }], item: [text('dose'), text('unit')] }] })]);
+    f.set('src', ['a']);
+    Object.assign(f.store._scopeOrCreate(row(0)), { med: ['aspirin'], [subKey('med')]: [{ dose: ['100'] }] });
+    f.set('src', []);
+    Object.assign(f.store._scopeOrCreate(row(0)), { med: ['std'], [subKey('med')]: [{ unit: ['mg'] }] });
+    f.set('src', ['a']);
+    expect(f.store._scope(row(0))).toMatchObject({ med: ['std', 'aspirin'], [subKey('med')]: [{ unit: ['mg'] }, { dose: ['100'] }] });
+  });
+
+  it('remembered for the same value in both rows are joined', () => {
+    const f = open([many('src'), calc('q', all('src'), { repeats: true, item: [text('in'), calc('q2', all('in'), { repeats: true, item: [text('s'), text('w')] })] })]);
+    f.set('src', ['a']);
+    f.set('in', ['k'], row(0));
+    f.set('w', ['old'], inner(0));
+    f.set('src', []);
+    f.set('in', ['k'], row(0));
+    f.set('s', ['deep2'], inner(0));
+    f.set('in', [], row(0));
+    f.set('src', ['a']);
+    expect(f.store._scope(inner(0))).toMatchObject({ s: ['deep2'], w: ['old'] });
+  });
+
+  it('remembered in the empty row are still there when the outer value returns', () => {
+    const f = open([many('src'), calc('q', all('src'), { repeats: true, item: [text('in'), calc('q2', all('in'), { repeats: true, item: [text('s'), text('w')] })] })]);
+    f.set('src', ['a']);
+    f.set('in', ['k'], row(0));
+    f.set('w', ['old'], inner(0));
+    f.set('src', []);
+    f.set('in', ['k2'], row(0));
+    f.set('s', ['deep2'], inner(0));
+    f.set('in', [], row(0));
+    f.set('src', ['a']);
+    expect(f.store.get('w', inner(0))).toBe('old');
+    f.set('in', ['k2'], row(0));
+    expect(f.store.get('s', inner(0))).toBe('deep2');
+    f.set('in', ['k'], row(0));
+    expect(f.store.get('w', inner(0))).toBe('old');
+  });
+
+  it('typed in two rows without a value wait for the second value', () => {
+    const f = open([many('src'), calc('q', all('src'), { repeats: true, item: [text('dose')] })]);
+    f.store.merge({ q: [undefined, undefined], [subKey('q')]: [{ dose: ['1'] }, { dose: ['2'] }] });
+    f.set('src', ['a']);
+    f.set('src', ['a', 'b']);
+    expect(f.store.data[subKey('q')].map((m) => m.dose?.[0])).toEqual(['1', '2']);
+  });
+
+  it('of an emptied calculation stay remembered when a value is typed over it', () => {
+    const f = open([many('src'), calc('q', all('src'), { repeats: true, item: [text('dose')] })]);
+    f.set('src', ['a']);
+    f.set('dose', ['of a'], row(0));
+    f.set('src', []);
+    f.store.set('q', 'typed');
+    f.set('src', ['a']);
+    expect(f.store.get('dose', row(0))).toBe('of a');
+  });
+
+  it('typed ones win over what an initial expression gives later', () => {
+    const f = open([many('src'), calc('q', all('src'), { repeats: true, item: [{ ...text('s'), extension: [{ url: SDC + 'initialExpression', valueExpression: { language: 'text/fhirpath', expression: '%name' } }] }] })]);
+    const written = new Map();
+    const init = (name) => { const v = f.store.toValueMap(); evalInitialExprNodes(f.tree, QR(), fp, v, { name }, {}, null, written); f.store.merge(v); };
+    f.set('src', ['a']);
+    init([]);
+    f.store.set('s', 'mine', row(0));
+    f.set('src', []);
+    init(['Ann']);
+    expect(f.store.get('s', row(0))).toBe('Ann');
+    f.set('src', ['a']);
+    expect(f.store.get('s', row(0))).toBe('mine');
+  });
+
+  it('typed over an initial value count as typed after they came back', () => {
+    const f = open([many('src'), calc('q', all('src'), { repeats: true, item: [{ ...text('s'), extension: [{ url: SDC + 'initialExpression', valueExpression: { language: 'text/fhirpath', expression: "'std'" } }] }] })]);
+    const init = () => { const v = f.store.toValueMap(); evalInitialExprNodes(f.tree, QR(), fp, v); f.store.merge(v); };
+    f.set('src', ['a']);
+    f.store.data[subKey('q')] = [{}];
+    f.set('src', []);
+    init();
+    f.store.set('s', 'mine', row(0));
+    f.set('src', ['a']);
+    expect(answeredByHand(f.tree[1].children, f.store._scope(row(0)))).toBe(true);
+  });
+
+  it('the code of a value set keeps its display in the live response', () => {
+    const resolve = (id, code) => (id === 'c' ? { system: 'urn:x', display: code.toUpperCase() } : null);
+    const f = open([many('src'), calc('c', all('src'), { type: 'choice', answerValueSet: 'http://example.org/vs' }), calc('n', "%resource.item.where(linkId='c').answer.value.display")], resolve);
+    f.set('src', ['a']);
+    expect(f.store.get('n')).toBe('A');
+  });
+});
+
+it('"Check my form" gives a calculation the sub-answers of a calculated question', () => {
+  const calc = (linkId, e, more) => ({ linkId, type: 'string', extension: [{ url: SDC + 'calculatedExpression', valueExpression: { language: 'text/fhirpath', expression: e } }], ...more });
+  const items = [calc('q', '{}', { item: [{ linkId: 's', type: 'string' }] }), calc('n', "%resource.repeat(item | answer).where(linkId='s').answer.value")];
+  const { run } = createRunner({ tree: toTree(items), base: { resourceType: 'Questionnaire', item: items }, fp });
+  expect(run({ s: 'x' }).gave).toEqual({ q: null, n: 'x' });
+});
+
+describe('an answer that cannot be read and holds nothing else', () => {
+  const tree = toTree([{ linkId: 'q', type: 'choice', text: 'Drug', repeats: true, answerOption: options('a', 'c'), item: [{ linkId: 's', type: 'string' }] }]);
+  const unread = { valueCoding: { display: 'Alpha' } };
+  const c = { valueCoding: { code: 'c' } };
+  const fill = (values, ...answer) => { const { replaced, loaded } = importQRAnswers(QR({ linkId: 'q', answer }), values, tree); return { values, replaced, loaded }; };
+
+  it('leaves the typed row in its place', () => {
+    expect(fill({ q: ['a'], [subKey('q')]: [{ s: ['mine'] }] }, unread, c)).toEqual({ values: { q: ['a', 'c'], [subKey('q')]: [{ s: ['mine'] }, {}] }, replaced: [], loaded: 1 });
+  });
+  it('is left out where nothing was typed', () => {
+    expect(fill({}, unread, c).values).toEqual({ q: ['c'], [subKey('q')]: [{}] });
+    expect(fill({}, unread)).toEqual({ values: {}, replaced: [], loaded: 0 });
+  });
+});
+
+describe('the message after a pre-fill', () => {
+  const SRC = { url: SDC + 'calculatedExpression', valueExpression: { language: 'text/fhirpath', expression: "'aspirin'" } };
+  const replacedOf = (q, s, values, touch = () => {}) => {
+    const tree = toTree([{ linkId: 'q', type: 'string', text: 'Drug', repeats: true, ...q, item: [{ linkId: 's', type: 'string', ...s }] }]);
+    evalInitialExprNodes(tree, QR(), fp, values);
+    const store = storeOf(values);
+    touch(store);
+    return importQRAnswers(QR(strings('q', 'warfarin')), store.toValueMap(), tree).replaced;
+  };
+  const initial = { extension: [{ url: SDC + 'initialExpression', valueExpression: { language: 'text/fhirpath', expression: "'x'" } }] };
+
+  it('does not name a question where only an expression had answered', () => {
+    expect(replacedOf({}, initial, { q: ['aspirin'] })).toEqual([]);
+    expect(replacedOf({}, initial, { q: ['aspirin'] }, (store) => store.set('s', 'typed', entry(subKey('q'), 0)))).toEqual(['Drug']);
+  });
+  it('names a question with an initial expression, which does not take its value back', () => {
+    expect(replacedOf(initial, {}, { q: ['x'], [subKey('q')]: [{ s: ['10 mg'] }] })).toEqual(['Drug']);
+  });
+  it('does not name a calculated question, whose sub-answers come back', () => {
+    expect(replacedOf({ extension: [SRC] }, {}, { q: ['aspirin'], [subKey('q')]: [{ s: ['100'] }] })).toEqual([]);
   });
 });

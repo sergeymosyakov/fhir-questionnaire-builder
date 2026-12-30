@@ -9,7 +9,7 @@ import { showWarn } from '../toast.js';
 import { _rc } from '../../preview/render-ctx.js';
 import { evalFhirpath } from '../../preview/eval-fhirpath.js';
 import { BlockKind } from '../../fhir/expr-builder/model.js';
-import { parseExpression } from '../../fhir/expr-builder/parse.js';
+import { parseForEditing } from '../../fhir/expr-builder/parse.js';
 import { flattenItems, NUMERIC_TYPES, DATE_TYPES } from '../../fhir/expr-builder/flatten-items.js';
 import { parseExprTree } from '../../fhir/explain.js';
 import { createExprTreeEditor } from './expr-tree/tree-editor.js';
@@ -64,7 +64,7 @@ class ExpressionBuilderModal extends Modal {
     if (_isBooleanTree(text)) { this._strategy = 'tree'; return; }
 
     const fp = _rc.ctx?.fp;
-    const block = fp ? parseExpression(text, fp) : null;
+    const block = fp ? parseForEditing(text, fp) : null;
     if (block && block.kind === BlockKind.PIPELINE) { this._strategy = 'pipeline'; this._pipelineBlock = block; return; }
     // Single comparison (e.g. item.answer.valueBoolean = true) — use tree editor
     if (block && block.kind === BlockKind.COMPARE) { this._strategy = 'tree'; return; }

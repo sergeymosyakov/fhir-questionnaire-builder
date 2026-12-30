@@ -22,6 +22,8 @@ class ExplainModal extends Modal {
     try {
       const tree = parseExprTree(expr);
       evaluateExprTree(tree, fp, resource, env);
+      const whole = evaluateExprTree({ type: 'LEAF', expr, asWritten: true }, fp, resource, env);
+      if (whole.result === null) Object.assign(tree, { result: null, error: whole.error }); // written in a way the engine does not know, such as not(a)
       this.body.appendChild(_renderNode(tree, 0));
     } catch (e) {
       const errDiv = document.createElement('div');
@@ -97,17 +99,17 @@ function _renderNode(node, depth) {
     code.className   = 'explain-expr';
     code.textContent = node.expr;
     row.appendChild(code);
-    if (node.error) {
-      const err = document.createElement('span');
-      err.className   = 'explain-error';
-      err.textContent = node.error;
-      row.appendChild(err);
-    }
   } else {
     const lbl = document.createElement('span');
     lbl.className   = 'explain-op explain-op--' + node.type.toLowerCase();
     lbl.textContent = node.type;
     row.appendChild(lbl);
+  }
+  if (node.error) {
+    const err = document.createElement('span');
+    err.className   = 'explain-error';
+    err.textContent = node.error;
+    row.appendChild(err);
   }
 
   frag.appendChild(row);

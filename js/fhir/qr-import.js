@@ -2,7 +2,7 @@
 import { joinCodes } from './checklist-codec.js';
 import { collectResponseCodings } from './coding-resolver.js';
 import { hasEntries, isGroupEntries, isSubEntries, entriesKey, subKey, subOwner } from './entries.js';
-import { isAnswered, keepUnmentioned, unreadValue } from './qr-merge.js';
+import { dropEmptyUnread, isAnswered, keepUnmentioned, unreadValue } from './qr-merge.js';
 import { carriesAnswer, hasValue } from './qr-builder.js';
 
 // All builder nodes of the tree by linkId
@@ -130,7 +130,7 @@ function dropUnknown(map, byId, unmatched) {
     const maps = map[subKey(key)];
     if (!maps) continue;
     maps.forEach((entry) => dropUnknown(entry, byId, unmatched));
-    const holds = map[key].map((v, i) => v !== undefined || isAnswered(node.children, maps[i]));
+    const holds = map[key].map((v, i) => v !== undefined || unreadValue.has(maps[i]) || isAnswered(node.children, maps[i]));
     map[key] = map[key].filter((_, i) => holds[i]);
     map[subKey(key)] = maps.filter((_, i) => holds[i]);
     if (!map[key].length) { delete map[key]; delete map[subKey(key)]; }
@@ -144,7 +144,7 @@ function dropUnknown(map, byId, unmatched) {
  * @param {object} values - Plain values store (modified in-place)
  * @param {Array}  tree   - Current builder tree array
  * @returns {{ ok: boolean, error?: string, loaded: number, unmatched: string[], replaced: string[], questionnaire: string }}
- *   replaced: titles of the repeating groups whose typed entries gave way to those of the response
+ *   replaced: titles of the repeating groups and questions whose typed entries or sub-answers gave way to those of the response
  */
 export function importQRAnswers(qrJson, values, tree) {
   if (!qrJson || qrJson.resourceType !== 'QuestionnaireResponse') {
@@ -180,6 +180,7 @@ export function importQRAnswers(qrJson, values, tree) {
   mergeChecklists(tree, extracted); // only what the response brought: stored checklists are encoded already
 
   keepUnmentioned(extracted, values, tree, replaced);
+  dropEmptyUnread(extracted, tree);
 
   for (const [linkId, arr] of Object.entries(extracted)) {
     values[linkId] = arr;

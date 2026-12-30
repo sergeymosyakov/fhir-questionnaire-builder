@@ -5,6 +5,10 @@ Notable new features and fixes, newest first. Small changes are not listed.
 ## 31 December 2026
 
 - **Starting values, hidden and read-only questions are kept in ODM**. A hidden question without a value is not asked in other clinical systems, and a value nobody can change is filled in there. A starting value people can change comes back when the file is loaded here.
+- **Answers under a calculated question are no longer lost** when its source is cleared and typed again, or hidden and shown: they return with the value they were given for. Totals that read them are right at once.
+- **Pre-filling says more about what it replaced**: a sub-answer that finds no value any more is named in the message, one typed before its question stays, and an answer that cannot be read leaves yours as it is.
+- **NOT conditions edited in the Expression Builder work**: they are now written as `(…).not()`. The older `not(…)` around a condition, which FHIRPath does not know, is still read, and corrected when the tree is applied.
+- The Expression Builder keeps comments in a condition, and warns about a half-filled row also when it is shown as text.
 
 ## 30 December 2026
 

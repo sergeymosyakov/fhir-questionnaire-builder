@@ -8,12 +8,14 @@
 //   eb-leaf-value-input / eb-preview-str   value box of a condition row, the FHIRPath preview
 //   eb-edit-as-text / eb-raw-input / eb-leaf-to-text / eb-leaf-text   the whole expression, or one row, as text
 //   eb-leaf-apply                    applies the text of one row
+//   eb-add-condition / eb-leaf-item   adds a condition row, its question
 //   eb-pipe-cmp-value                the value of a filter
 //   notif-ok                                                   closes the warning
 //   notif-box-warn / notif-body-warn the warning dialog
 
 import { test, expect } from '@playwright/test';
 import { freshStart } from './helpers/builder.js';
+import { pickCustomSelect } from './helpers/dropdown.js';
 import { makeForm, openBuilder, modal } from './helpers/expr-builder.js';
 
 test('Apply with an empty value editor warns and keeps the builder open', async ({ page }) => {
@@ -123,5 +125,26 @@ test('"Apply" of a condition inside NOT keeps the other conditions', async ({ pa
   await modal(page).getByTestId('eb-leaf-apply').click();
   await page.getByTestId('expressionBuilderModalApply').click();
   await expect(modal(page)).toBeHidden();
-  await expect(text).toHaveValue(`${LIMIT} and not(${TICKED.replace('true', 'false')})`);
+  await expect(text).toHaveValue(`${LIMIT} and (${TICKED.replace('true', 'false')}).not()`);
+});
+
+test('a row left half filled in and shown as text is not dropped in silence', async ({ page }) => {
+  const text = await showWhen(page, TICKED);
+  await modal(page).getByTestId('eb-add-condition').click();
+  await pickCustomSelect(page, modal(page).getByTestId('eb-leaf-item').last(), '1.1');
+  await modal(page).getByTestId('eb-leaf-to-text').last().click();
+  await page.getByTestId('expressionBuilderModalApply').click();
+  await closeWarning(page, 'incomplete');
+  await expect(text).toHaveValue(TICKED);
+});
+
+test('a comment keeps its line break in the text of a row', async ({ page }) => {
+  const expr = `${TICKED} // ticked\nand ${LIMIT}`;
+  const text = await showWhen(page, expr);
+  await expect(modal(page).getByTestId('eb-leaf-text')).toHaveValue(expr);
+  await modal(page).getByTestId('eb-leaf-text').fill(expr.replace('> 5', '> 6'));
+  await modal(page).getByTestId('eb-leaf-apply').click();
+  await page.getByTestId('expressionBuilderModalApply').click();
+  await expect(modal(page)).toBeHidden();
+  await expect(text).toHaveValue(expr.replace('> 5', '> 6'));
 });

@@ -6,7 +6,7 @@ import { createCustomSelect } from '../../custom-select.js';
 import { rawOptsToPairs } from '../../../utils.js';
 import { itemRef, literal, compare, exists, BlockKind } from '../../../fhir/expr-builder/model.js';
 import { emit, numberLiteral, numberLiteralText } from '../../../fhir/expr-builder/emit.js';
-import { parseExpression } from '../../../fhir/expr-builder/parse.js';
+import { parseForEditing } from '../../../fhir/expr-builder/parse.js';
 import { valueAccessor } from '../../../fhir/expr-builder/value-paths.js';
 import { findItemBySegments } from '../../../fhir/expr-builder/flatten-items.js';
 import { createQuestionSelect } from '../expr-blocks/question-select.js';
@@ -74,7 +74,7 @@ export class QuestionLeafEditor extends LeafEditorBase {
     this.start();
   }
 
-  parseRow(text) { return blockToRow(this.fp ? parseExpression(text, this.fp) : null, this.items, this.kindCtx); }
+  parseRow(text) { return blockToRow(this.fp ? parseForEditing(text, this.fp) : null, this.items, this.kindCtx); }
 
   rowToExpr(row) {
     const b = rowToBlock(row);

@@ -69,6 +69,10 @@
 <h2 id="31-december-2026">31 December 2026</h2>
 <ul>
 <li><strong>Starting values, hidden and read-only questions are kept in ODM</strong>. A hidden question without a value is not asked in other clinical systems, and a value nobody can change is filled in there. A starting value people can change comes back when the file is loaded here.</li>
+<li><strong>Answers under a calculated question are no longer lost</strong> when its source is cleared and typed again, or hidden and shown: they return with the value they were given for. Totals that read them are right at once.</li>
+<li><strong>Pre-filling says more about what it replaced</strong>: a sub-answer that finds no value any more is named in the message, one typed before its question stays, and an answer that cannot be read leaves yours as it is.</li>
+<li><strong>NOT conditions edited in the Expression Builder work</strong>: they are now written as <code>(…).not()</code>. The older <code>not(…)</code> around a condition, which FHIRPath does not know, is still read, and corrected when the tree is applied.</li>
+<li>The Expression Builder keeps comments in a condition, and warns about a half-filled row also when it is shown as text.</li>
 </ul>
 <h2 id="30-december-2026">30 December 2026</h2>
 <ul>

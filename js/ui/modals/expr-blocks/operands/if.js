@@ -5,7 +5,7 @@ import { OperandKind } from './operand-kind.js';
 import { createExprTreeEditor } from '../../expr-tree/tree-editor.js';
 import { iif, IIF, empty } from '../../../../fhir/expr-builder/blocks/index.js';
 import { emit } from '../../../../fhir/expr-builder/emit.js';
-import { parseExpression } from '../../../../fhir/expr-builder/parse.js';
+import { parseForEditing } from '../../../../fhir/expr-builder/parse.js';
 import { raw } from '../../../../fhir/expr-builder/model.js';
 import { createRemoveButton } from '../remove-button.js';
 
@@ -73,7 +73,7 @@ export class IfOperand extends OperandKind {
     const then = this.thenChain.getBlock();
     const otherwise = this.elseChain ? this.elseChain.getBlock() : null;
     if (!then || (this.elseChain && !otherwise)) return null;
-    return iif(this.ctx.fp ? parseExpression(text, this.ctx.fp) : raw(text), then, otherwise);
+    return iif(this.ctx.fp ? parseForEditing(text, this.ctx.fp) : raw(text), then, otherwise);
   }
 
   // "Otherwise" that is itself a single conditional reads as "Otherwise if" at the same level, not one level deeper;

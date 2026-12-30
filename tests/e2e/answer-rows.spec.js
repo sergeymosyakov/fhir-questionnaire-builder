@@ -106,7 +106,7 @@ test.describe('pre-fill of repeating entries from the server', () => {
     { linkId: 'q', type: 'string', text: 'Drug', repeats: true, item: [{ linkId: 's', type: 'string', text: 'Dose' }] },
   ];
   // Types one visit (and one drug), then pre-fills with `answered`; returns the text of the message.
-  async function prefill(page, answered) {
+  async function prefill(page, answered, dose) {
     await page.route((url) => decodeURIComponent(url.href).includes('/Questionnaire/$populate'), (route) => route.fulfill({
       status: 200, contentType: 'application/fhir+json', body: JSON.stringify({ resourceType: 'QuestionnaireResponse', status: 'in-progress', item: answered }),
     }));
@@ -115,6 +115,7 @@ test.describe('pre-fill of repeating entries from the server', () => {
     await type(page, panel.getByRole('textbox', { name: 'Reason' }), 'check-up');
     await type(page, panel.getByRole('textbox', { name: 'Remark' }), 'mine');
     await type(page, panel.getByRole('textbox', { name: 'Drug' }), 'aspirin');
+    if (dose) await type(page, panel.getByRole('textbox', { name: 'Dose' }), dose);
     await openDropdownItem(page, 'answers-btn', 'sdc-populate-btn');
     await page.getByTestId('sdc-populate-patient-ref-input').fill('Patient/1');
     await page.getByTestId('sdcPopulateApply').click();
@@ -146,6 +147,16 @@ test.describe('pre-fill of repeating entries from the server', () => {
     await prefill(page, [{ linkId: 'q', answer: [{ item: [strings('s', '10 mg')] }] }]);
     const { drugs } = await answers(page);
     expect(drugs).toMatchObject([{ valueString: 'aspirin', item: [{ linkId: 's', answer: [{ valueString: '10 mg' }] }] }]);
+  });
+
+  test('an answer that cannot be read leaves the typed one, and a lost sub-answer is named', async ({ page }) => {
+    const kept = await prefill(page, [{ linkId: 'q', answer: [{ valueCoding: { display: 'Aspirin' }, item: [strings('s', '10 mg')] }] }], '5 mg');
+    expect(kept).not.toContain('replaced');
+    expect((await answers(page)).drugs).toMatchObject([{ valueString: 'aspirin', item: [{ linkId: 's', answer: [{ valueString: '5 mg' }] }] }]);
+  });
+
+  test('the message names a question whose typed sub-answer found no value', async ({ page }) => {
+    expect(await prefill(page, [{ linkId: 'q', answer: [{ valueString: 'warfarin' }] }], '5 mg')).toMatch(/replaced.*Drug/);
   });
 
   test('an answer with an unknown sub-item only changes nothing', async ({ page }) => {
@@ -208,6 +219,36 @@ test('a sub-answer of a calculated question stays with its value', async ({ page
 
   const { item } = await exportResponse(page);
   expect(item.find((i) => i.linkId === 'q').answer.map((a) => [a.valueString, a.item[0].answer?.[0].valueString])).toEqual([['ibuprofen', 'of ibuprofen']]);
+
+  // cleared altogether and typed again
+  const drugs = async () => (await exportResponse(page)).item.find((i) => i.linkId === 'q').answer?.map((a) => [a.valueString, a.item[0].answer?.[0].valueString]);
+  await type(page, sources.nth(1), '');
+  expect(await drugs()).toBeUndefined();
+  await type(page, sources.first(), 'ibuprofen');
+  await type(page, sources.nth(1), 'aspirin');
+  expect(await drugs()).toEqual([['ibuprofen', 'of ibuprofen'], ['aspirin', 'of aspirin']]);
+});
+
+test('sub-answers of a calculated question come back when its source is switched off and on', async ({ page }) => {
+  const calculated = (expression) => [{ url: 'http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression', valueExpression: { language: 'text/fhirpath', expression } }];
+  await load(page, [
+    { linkId: 'b', type: 'boolean', text: 'No drugs' },
+    { linkId: 'src', type: 'string', text: 'Source', enableWhen: [{ question: 'b', operator: '!=', answerBoolean: true }] },
+    { linkId: 'q', type: 'string', text: 'Drug', repeats: true, extension: calculated("%resource.item.where(linkId='src').answer.value"), item: [{ linkId: 'dose', type: 'string', text: 'Dose' }] },
+    { linkId: 'n', type: 'string', text: 'Doses', extension: calculated("%resource.repeat(item | answer).where(linkId='dose').answer.count().toString()") },
+  ]);
+  const panel = page.getByTestId('preview-panel');
+  const dose = panel.getByRole('textbox', { name: 'Dose', exact: true });
+  await panel.getByRole('textbox', { name: 'Source' }).fill('aspirin');
+  await commitInputAndRender(page);
+  await type(page, dose, '100 mg');
+  await clickBoolOption(page, 'b', 'Yes');
+  await expect(panel.getByRole('textbox', { name: 'Source' })).toHaveCount(0);
+  await expect(dose).toHaveValue('');
+  await clickBoolOption(page, 'b', 'No');
+  await expect(dose).toHaveValue('100 mg');
+  const { item } = await exportResponse(page);
+  expect(item.find((i) => i.linkId === 'n').answer).toEqual([{ valueString: '1' }]);
 });
 
 test('typing over a computed sub-answer begins the row of a mandatory question', async ({ page }) => {

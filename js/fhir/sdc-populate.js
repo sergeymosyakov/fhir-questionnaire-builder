@@ -91,9 +91,9 @@ async function _parsePopulateResponse(res) {
   throw new Error(`$populate returned unexpected resourceType: ${result.resourceType}`);
 }
 
-/** Toast text for a finished populate run; zero answers is not a success. `replaced`: groups whose typed entries are gone. */
+/** Toast text for a finished populate run; zero answers is not a success. `replaced`: groups and questions whose typed entries or sub-answers are gone. */
 export const populateSummary = (loaded, via, replaced = []) => {
   if (!loaded) return `Nothing was pre-filled ${via}: no answer matched this form.`;
-  const gone = replaced.length ? ` Earlier entries were replaced, because they could not be matched with the new ones, in: ${replaced.join(', ')}.` : '';
+  const gone = replaced.length ? ` Earlier answers were replaced, because they could not be matched with the new ones, in: ${replaced.join(', ')}.` : '';
   return `Pre-filled ${loaded} answer${loaded !== 1 ? 's' : ''} ${via}.${gone}`;
 };

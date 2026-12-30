@@ -38,7 +38,7 @@ export function createRunner({ tree, base, fp, variables = [] }) {
         envVars = withWhole(buildVarEnv(variables, qr, fp, base), qr);
         for (let pass = 0; pass < passes; pass++) { // results are written back into the response, so a later calculation reads an earlier one
           if (pass && variables.length) envVars = withWhole(buildVarEnv(variables, qr, fp, base), qr);
-          evalCalcNodes(tree, qr, fp, results, envVars, base, cache);
+          evalCalcNodes(tree, qr, fp, results, envVars, base, { ...cache, given: values });
         }
         if (!conditional) break;
         const state = enabledState(tree, { values, results, fp, qr, envVars });

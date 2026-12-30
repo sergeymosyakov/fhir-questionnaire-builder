@@ -2,7 +2,7 @@
 import { LeafEditorBase } from '../expr-tree/leaf-editor-base.js';
 import { createCustomSelect } from '../../custom-select.js';
 import { emit } from '../../../fhir/expr-builder/emit.js';
-import { parseExpressionIn } from '../../../fhir/expr-builder/parse.js';
+import { parseForEditing } from '../../../fhir/expr-builder/parse.js';
 import { ELEMENT_SCOPE } from '../../../fhir/expr-builder/blocks/index.js';
 import { elementRows, elementRowFromBlock } from './element-row.js';
 import { keepFocus } from '../../keep-focus.js';
@@ -13,7 +13,7 @@ export class ElementLeafEditor extends LeafEditorBase {
     this.start();
   }
 
-  parseRow(text) { return this.fp ? elementRowFromBlock(parseExpressionIn(ELEMENT_SCOPE, text, this.fp)) : null; }
+  parseRow(text) { return this.fp ? elementRowFromBlock(parseForEditing(text, this.fp, ELEMENT_SCOPE)) : null; }
 
   rowToExpr(row) {
     const block = row.toBlock();

@@ -2,7 +2,8 @@
 // Renders any boolean FHIRPath as a nested AND/OR/NOT/LEAF tree (reusing
 // explain.js) with per-node live results. Leaves reuse the leaf editor; the
 // whole structure is always visible — no whole-expression raw fallback.
-import { parseExprTree, emitExprTree, evaluateExprTree } from '../../../fhir/explain.js';
+import { parseExprTree, emitExprTree, evaluateExprTree, withoutEmpty } from '../../../fhir/explain.js';
+import { hasComment } from '../../../fhir/expr-text.js';
 import { expandAggregateOverSet } from '../../../fhir/expr-builder/parse.js';
 import { _rc } from '../../../preview/render-ctx.js';
 import { createCustomSelect } from '../../custom-select.js';
@@ -18,21 +19,13 @@ function normalizeRoot(node) {
 // using the real CST parser so nothing stays an opaque text blob.
 function expandTree(node, fp) {
   if (node.type === 'LEAF') {
-    const ex = fp ? expandAggregateOverSet(node.expr, fp) : null;
+    const ex = fp && !hasComment(node.expr) ? expandAggregateOverSet(node.expr, fp) : null;
     if (ex) return { type: ex.op === 'and' ? 'AND' : 'OR', children: ex.leaves.map((e) => ({ type: 'LEAF', expr: e })) };
     return node;
   }
   if (node.children) node.children = node.children.map((c) => expandTree(c, fp));
   if (node.child) node.child = expandTree(node.child, fp);
   return node;
-}
-
-// The tree without its empty conditions and the groups left empty: what a half-built tree means so far.
-function withoutEmpty(node) {
-  if (node.type === 'LEAF') return node.expr?.trim() ? node : null;
-  if (node.type === 'NOT') { const child = withoutEmpty(node.child); return child ? { ...node, child } : null; }
-  const children = node.children.map(withoutEmpty).filter(Boolean);
-  return children.length ? { ...node, children } : null;
 }
 
 // createChain (optional) lets leaves nest a value chain ("<calculation> < 18.5"); the host that owns the chain editor supplies it.
@@ -157,7 +150,7 @@ export function createExprTreeEditor({ initialExpr, items, fp, onChange, createC
     const sync = () => {
       node.expr = editor.getExpr();
       node._row = editor.getRow();
-      node._had ||= !!node.expr.trim();
+      node._had ||= !!node.expr.trim() || editor.begun;
       node._unfinished = editor.isUnfinished(node._had);
     };
     let removable = false;

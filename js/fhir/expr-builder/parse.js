@@ -5,6 +5,7 @@ import { itemRef, variable, literal, compare, logic, arith, exists, aggregate, r
 import { emit, numberLiteral } from './emit.js';
 import { parseWithRegistry } from './blocks/registry.js';
 import './blocks/index.js';
+import { hasComment } from '../expr-text.js';
 
 // Public entry: parse a string via an injected fhirpath instance.
 export function parseExpression(str, fp) {
@@ -27,6 +28,13 @@ export function parseExpressionIn(scope, str, fp) {
   } catch {
     return raw(text);
   }
+}
+
+// The same for an editor: controls have no place for a comment, so text that holds one stays text.
+export function parseForEditing(str, fp, scope = null) {
+  const text = (str || '').trim();
+  if (hasComment(text)) return raw(text);
+  return scope ? parseExpressionIn(scope, text, fp) : parseExpression(text, fp);
 }
 
 // Pure CST → block. Returns null when a subtree is not modeled (caller falls to raw).

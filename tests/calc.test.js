@@ -148,7 +148,7 @@ describe('evalCalcNodes', () => {
       { id: 'p', type: 'item', itemType: 'checkbox', _calculatedExpr: 'true', _readOnly: true,
         children: [{ id: 'c', type: 'item', itemType: 'checkbox', children: [] }] },
     ];
-    const values = {};
+    const values = { c: [true] };
     evalCalcNodes(tree, qr, fpMock, values, {}, base);
     const p = qr.item.find(i => i.linkId === 'p');
     expect(p.answer[0].valueBoolean).toBe(true);                    // value written back

@@ -1,10 +1,10 @@
 // ── FHIRPath calculatedExpression evaluation ──────────────────────────────────
 // Evaluates all readOnly calc nodes in the tree and writes results to values[].
 
-import { hasEntries, entriesKey, subOwner, answerRow, isGroupEntries, subKey, isSubEntries, continuedRows, setBaseline, rowsKey } from './entries.js';
+import { hasEntries, entriesKey, subOwner, answerRow, isGroupEntries, subKey, isSubEntries, realignRows, setBaseline, rowsKey } from './entries.js';
 import { initialRows } from './open-choice-value.js';
 import { buildDepGraph, detectCycles, topoOrder } from './dep-graph.js';
-import { buildAnswer, buildQR, buildSubItems } from './qr-builder.js';
+import { buildQR, buildQRItem } from './qr-builder.js';
 import { fhirModel } from './fhir-model.js';
 import { joinCodes } from './checklist-codec.js';
 
@@ -95,7 +95,7 @@ function entriesOf(values, groupIds) {
 
 // The answer tree with every repeating group on `path` reduced to the one entry, so expressions see only that entry.
 function scopeValues(values, path) {
-  const root = Object.fromEntries(Object.entries(values).map(([k, v]) => [k, Array.isArray(v) ? v : [v]])); // a calc outside the group stored a bare value
+  const root = asRows(values);
   let cur = root;
   for (const { id, idx } of path) {
     const entry = { ...cur[id]?.[idx] };
@@ -149,35 +149,37 @@ function qrItemAt(qr, path, id) {
   return findQrItem(items, id);
 }
 
-// Writes a computed value (one, or one per row) into a QR item. `from`: the earlier row whose nested answers each row keeps (default: the same).
-// Returns whether a new row got sub-items: switched-off ones among them have to be pruned.
-function writeAnswer(qrItem, fhirItem, value, from) {
-  const earlier = new Map((qrItem.answer || []).map((a, i) => [answerRow.get(a) ?? i, a.item]));
-  let grew = false;
-  const answers = [value].flat().flatMap((v, i) => {
-    const answer = buildAnswer(fhirItem, v);
-    if (!answer) return [];
-    // a new row gets its sub-items unanswered: a calculation of the same pass may answer them
-    const kept = earlier.get(from ? from[i] : i);
-    const item = kept ?? buildSubItems(fhirItem, { itemText: true });
-    if (item.length) answer.item = item;
-    if (!kept && item.length) grew = true;
-    answerRow.set(answer, i);
-    return [answer];
-  });
-  if (answers.length) qrItem.answer = answers;
-  else delete qrItem.answer;
-  return grew;
+// The outermost question with sub-items a node stands in (or is), else the node itself: id → { id, anc }, anc = the repeats above it.
+function holders(nodes, repeatAnc, above = null, map = new Map()) {
+  for (const n of nodes) {
+    const holder = above ?? (n.type !== 'group' && n.children?.length ? { id: n.id, anc: repeatAnc.get(n.id) || [] } : null);
+    map.set(n.id, holder ?? { id: n.id, anc: repeatAnc.get(n.id) || [] });
+    if (n.children?.length) holders(n.children, repeatAnc, holder, map);
+  }
+  return map;
 }
 
-// Other rows are about to be written: sub-answers stay with the value they were given for. Returns the earlier row of each.
-function realignSubEntries(node, map, value, computed = false) {
+const asRows = (values) => Object.fromEntries(Object.entries(values).map(([k, v]) => [k, Array.isArray(v) ? v : [v]])); // a calc outside the group stored a bare value
+
+// Brings the live response up to a value just written: the answers of its question are built again from the values, as buildQR does.
+// Returns the item, or null when the response does not hold it (switched off).
+function writeBack(holder, fhirItem, qr, qrMap, values, path, resolve) {
+  const at = path.slice(0, holder.anc.length);
+  const item = at.length ? qrItemAt(qr, at, holder.id) : qrMap.get(holder.id);
+  if (!item || !fhirItem) return null;
+  let scope = values;
+  for (const { id, idx } of at) scope = scope[id][idx];
+  const { answer } = buildQRItem(fhirItem, at.length ? scope : asRows(values), resolve, { itemText: true });
+  if (answer) item.answer = answer;
+  else delete item.answer;
+  return item;
+}
+
+// Other rows are about to be written: sub-answers stay with the value they were given for.
+function realignSubEntries(node, map, value, options) {
   const key = subKey(node.id);
-  if (!isSubEntries(node) || !map[key]) return undefined;
-  const from = continuedRows([map[node.id]].flat(), [value].flat(), computed);
-  const maps = map[key];
-  map[key] = from.map((at) => maps[at] || {});
-  return from;
+  if (!isSubEntries(node) || !map[key]) return;
+  map[key] = realignRows(node, [map[node.id]].flat(), map[key], [value].flat(), options).maps;
 }
 
 // A repeating question gets one row per result; anything else takes what coerceResult makes of them.
@@ -227,19 +229,26 @@ function coerceResult(node, result) {
   return node.itemType === 'checklist' ? joinCodes(scalars) : (scalars[0] ?? '');
 }
 
-// The rows of a calculated repeating question come before the calculations inside them, unless they are made from those or wait for a circle.
+// The rows of a calculated repeating question come before the calculations inside them or reading those, unless they are made from them or wait for a circle.
+// `selfReading`: the ones made from their own sub-answers, which cannot come back without changing the rows again.
 function calcOrder(nodes, variables = []) {
   const graph = buildDepGraph(nodes, variables);
   const reads = (from, to, seen = new Set()) => [...(graph.edges.get(from) || [])].some((id) => id === to || (!seen.has(id) && reads(id, to, seen.add(id))));
   const all = [...indexNodes(nodes).values()];
   const circles = [...new Set(detectCycles(graph).flat())];
   const waits = (id) => circles.some((c) => c === id || reads(id, c));
-  for (const row of all.filter((n) => n._calculatedExpr && isSubEntries(n) && !waits(n.id))) {
-    for (const { id, _calculatedExpr } of indexNodes(row.children).values()) {
-      if (_calculatedExpr && !reads(row.id, id)) graph.edges.get(id).add(row.id);
+  const selfReading = new Set();
+  for (const row of all.filter((n) => n._calculatedExpr && isSubEntries(n))) {
+    const inside = indexNodes(row.children);
+    if ([...inside.keys()].some((id) => reads(row.id, id))) selfReading.add(row.id);
+    if (waits(row.id)) continue;
+    for (const { id, _calculatedExpr } of all) {
+      if (!_calculatedExpr || id === row.id) continue;
+      if (!inside.has(id) && ![...graph.edges.get(id)].some((read) => inside.has(read))) continue;
+      if (!reads(row.id, id)) graph.edges.get(id).add(row.id);
     }
   }
-  return topoOrder(graph).order;
+  return { order: topoOrder(graph).order, selfReading };
 }
 
 // Evaluate all readOnly calculatedExpression nodes and write results to values[].
@@ -253,24 +262,29 @@ function calcOrder(nodes, variables = []) {
 // Pass a `cachedCtx` object (built by `buildCalcCache`) to avoid rebuilding the
 // dependency graph and node index on every call — those are stable as long as
 // the questionnaire structure doesn't change.
-// `subEntries: false` = the values passed to evalCalcNodes hold no answers (Check my form), so sub-items of a repeating question are computed at the root.
+// `subEntries: false` = the values passed to evalCalcNodes hold no answers (Check my form), so sub-items of a repeating question are computed at the root;
+// the answers are passed as `given` beside the cache.
 export function buildCalcCache(nodes, variables = [], { subEntries = true } = {}) {
-  return {
-    nodeMap: indexNodes(nodes),
-    order:   calcOrder(nodes, variables),
-    repeatAnc: repeatAncestors(nodes, subEntries ? hasEntries : isGroupEntries),
-  };
+  const repeatAnc = repeatAncestors(nodes, subEntries ? hasEntries : isGroupEntries);
+  return { nodeMap: indexNodes(nodes), ...calcOrder(nodes, variables), repeatAnc, holderOf: holders(nodes, repeatAnc) };
 }
 
 export function evalCalcNodes(nodes, qr, fp, values, envVars = {}, base = null, cachedCtx = null, resolve = undefined, errors = null, prune = (q) => q) {
   const env = { resource: qr, ...envVars };
-  const nodeMap = cachedCtx?.nodeMap || indexNodes(nodes);
-  const order   = cachedCtx?.order   || calcOrder(nodes);
-  const repeatAnc = cachedCtx?.repeatAnc || repeatAncestors(nodes, hasEntries);
+  const { nodeMap, order, repeatAnc, holderOf, selfReading, given } = cachedCtx || buildCalcCache(nodes);
 
   // Maps used to write computed values back into the live QR (only when base known).
   const fhirMap = base ? indexFhirItems(base.item) : null;
   const qrMap   = fhirMap ? indexQrItems(qr.item) : null;
+  const write = (id, path) => {
+    if (!fhirMap) return;
+    const holder = holderOf.get(id);
+    const fhirItem = fhirMap.get(holder.id);
+    const item = writeBack(holder, fhirItem, qr, qrMap, given ? { ...given, ...values } : values, path, resolve);
+    if (!item || !fhirItem.item?.length) return;
+    prune(qr); // the sub-items are new objects, the switched-off ones among them too
+    indexQrItems([item], qrMap);
+  };
 
   for (const id of order) {
     const node = nodeMap.get(id);
@@ -278,20 +292,17 @@ export function evalCalcNodes(nodes, qr, fp, values, envVars = {}, base = null, 
     // overwritten by the user (validate.js already warns about this).
     if (!node || !node._calculatedExpr) continue;
     // Inside a repeating group the value is computed per entry, from that entry's answers.
-    const entries = base && repeatAnc.has(id) ? entriesOf(values, repeatAnc.get(id)) : [];
+    const above = (base && repeatAnc.get(id)) || [];
+    const entries = above.length ? entriesOf(values, above) : [];
     if (entries.length) {
-      const fhirItem = fhirMap.get(id);
       for (const { path, scope } of entries) {
         try {
           const own = entryQR(base, values, resolve, path, prune); // rebuilt each time so it holds every value written so far
           const value = rowsResult(node, fp.evaluate(own, node._calculatedExpr, { ...env, resource: own }, fhirModel()));
-          const from = realignSubEntries(node, scope, value, true);
+          realignSubEntries(node, scope, value, { computed: true, remember: !selfReading.has(id) });
           scope[id] = [value].flat();
           setBaseline(scope, id, scope[id]);
-          if (fhirItem) {
-            const mainItem = qrItemAt(qr, path, id);
-            if (mainItem && writeAnswer(mainItem, fhirItem, value, from)) prune(qr);
-          }
+          write(id, path);
         } catch (e) {
           errors?.set(id, why(e)); // the value stays as it was; the form shows why
         }
@@ -300,15 +311,11 @@ export function evalCalcNodes(nodes, qr, fp, values, envVars = {}, base = null, 
     }
     try {
       const result = fp.evaluate(qr, node._calculatedExpr, env, fhirModel());
+      if (!entries.length && above.length > 1 && entriesOf(values, above.slice(0, 1)).length) continue; // nobody opened the repeat inside this entry: there is no row to hold it
       const value = rowsResult(node, result);
-      const from = realignSubEntries(node, values, value, true);
+      realignSubEntries(node, values, value, { computed: true, remember: !selfReading.has(id) });
       values[node.id] = value;
-      // Propagate into the live QR so downstream calc nodes see the new value.
-      if (qrMap && fhirMap) {
-        const qrItem = qrMap.get(node.id);
-        const fhirItem = fhirMap.get(node.id);
-        if (qrItem && fhirItem && writeAnswer(qrItem, fhirItem, value, from)) prune(qr);
-      }
+      write(id, []); // so downstream calc nodes see the new value
     } catch (e) {
       errors?.set(id, why(e));
     }
@@ -327,15 +334,15 @@ export function evalInitialExprNodes(nodes, qr, fp, values, envVars = {}, cqlVal
   const put = (node, value) => {
     if (written) {
       const at = entry + node.id;
-      const now = rowsKey(values[node.id]);
+      const now = rowsKey(values[node.id], node);
       const ownRows = written.has(at) ? now === written.get(at)
-        : now === '[]' || now === rowsKey(initialRows(node));
+        : now === '[]' || now === rowsKey(initialRows(node), node);
       if (!ownRows) return;
-      written.set(at, rowsKey(value));
+      written.set(at, rowsKey(value, node));
     }
     // nothing to give and nothing there: rows added by hand, and what was typed under them, stay
     if (isSubEntries(node) && rowsKey(value) === '[]' && rowsKey(values[node.id]) === '[]') return;
-    realignSubEntries(node, values, value);
+    realignSubEntries(node, values, value, { remember: true });
     values[node.id] = entry && !Array.isArray(value) ? [value] : value; // an entry map holds rows
     if (entry) setBaseline(values, node.id, value);
   };

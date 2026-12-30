@@ -5,7 +5,7 @@ import { createCustomSelect } from '../../../custom-select.js';
 import { compare, BlockKind } from '../../../../fhir/expr-builder/model.js';
 import { emit, numberLiteral, numberLiteralText } from '../../../../fhir/expr-builder/emit.js';
 import { keepFocus } from '../../../keep-focus.js';
-import { parseExpressionIn } from '../../../../fhir/expr-builder/parse.js';
+import { parseForEditing } from '../../../../fhir/expr-builder/parse.js';
 import { elements, ELEMENTS, ELEMENTS_REDUCE, ELEMENT_SCOPE } from '../../../../fhir/expr-builder/blocks/index.js';
 import { ElementLeafEditor } from '../../expr-elements/index.js';
 import { OP_LABEL, isNumber } from '../value-text.js';
@@ -39,7 +39,7 @@ export class ElementsLeaf extends LeafKind {
   _condition() {
     if (this.unfinished || !this.conditionText.trim()) return null;
     try { this.ctx.fp.parse(this.conditionText); } catch { return null; }
-    return parseExpressionIn(ELEMENT_SCOPE, this.conditionText, this.ctx.fp);
+    return parseForEditing(this.conditionText, this.ctx.fp, ELEMENT_SCOPE);
   }
 
   toBlock() {

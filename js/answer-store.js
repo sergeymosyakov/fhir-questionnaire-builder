@@ -20,7 +20,7 @@
 import { AppEvents } from './events.js';
 import { defaultBus } from './core/events/bus.js';
 import { makeCodingResolver } from './fhir/coding-resolver.js';
-import { keepBaseline, subKey } from './fhir/entries.js';
+import { allEntries, keepBaseline, subKey } from './fhir/entries.js';
 
 // linkIds are untrusted object keys: read own props only, never assign '__proto__'.
 const own = (obj, k) => (Object.hasOwn(obj, k) ? obj[k] : undefined);
@@ -113,7 +113,7 @@ export class AnswerStore {
   /** Removes a question's answers from every entry of the repeats above it (`keys` = their entry keys, outermost first). */
   removeInEntries(id, keys) {
     let scopes = [this.data];
-    for (const key of keys) scopes = scopes.flatMap(s => [own(s, key) || []].flat().filter(e => e && typeof e === 'object'));
+    for (const key of keys) scopes = scopes.flatMap(s => allEntries(own(s, key)));
     for (const scope of scopes) delete scope[id];
   }
 

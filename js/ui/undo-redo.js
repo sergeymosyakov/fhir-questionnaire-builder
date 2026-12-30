@@ -1,7 +1,7 @@
 // ── Undo / Redo control ───────────────────────────────────────────────────────
 // Wires undo/redo buttons and Ctrl+Z / Ctrl+Y keyboard shortcuts.
 // Initialises the history module with the required build/import/render functions.
-import { copyBaseline, subOwner } from '../fhir/entries.js';
+import { copyBaseline, copyMemory, subOwner } from '../fhir/entries.js';
 import * as history from './history.js';
 import { buildFHIRObject } from '../fhir/export.js';
 import { importFHIR } from '../fhir/import.js';
@@ -25,7 +25,7 @@ export function answerShapes(items = [], out = new Map()) {
 
 // Drop the answers of questions the restore changed, inside repeating-group rows too.
 export function _unchanged(values, before, after) {
-  const kept = copyBaseline(values, {});
+  const kept = copyMemory(values, copyBaseline(values, {}), row => _unchanged(row, before, after));
   for (const [key, rows] of Object.entries(values)) {
     const owner = subOwner(key); // the sub-answers of a repeating question share its fate
     const id = owner ?? key;
