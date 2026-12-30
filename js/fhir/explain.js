@@ -12,40 +12,44 @@ import { fhirModel } from './fhir-model.js';
 // ── Parsing helpers ────────────────────────────────────────────────────────────
 
 /**
- * Split `expr` on top-level occurrences of ` op ` (case-insensitive, word-
- * bounded by surrounding spaces), respecting paren depth and string literals.
+ * Split `expr` on top-level occurrences of the word `op` (case-insensitive),
+ * respecting paren depth, string literals and quoted names.
  * Returns an array of trimmed sub-expressions, or [] if no split found.
  */
 function splitOnOp(expr, op) {
+  if (hasComment(expr)) return []; // it would swallow what is joined after it
   const parts = [];
   let depth = 0;
-  let inStr  = null; // null | "'" | '"'
+  let inStr  = null; // the quote that closes it
   let start  = 0;
-  const kw   = ' ' + op + ' ';
-  const kwl  = kw.length;
-  const len  = expr.length;
 
-  for (let i = 0; i < len; i++) {
+  for (let i = 0; i < expr.length; i++) {
     const ch = expr[i];
     if (inStr) {
-      if (ch === inStr) inStr = null;
+      if (ch === '\\') i++;
+      else if (ch === inStr) inStr = null;
       continue;
     }
-    if (ch === "'" || ch === '"') { inStr = ch; continue; }
+    if (ch === "'" || ch === '"' || ch === '`') { inStr = ch; continue; }
     if (ch === '(' || ch === '[' || ch === '{') { depth++; continue; }
     if (ch === ')' || ch === ']' || ch === '}') { depth--; continue; }
-    if (depth === 0 && expr.slice(i, i + kwl).toLowerCase() === kw) {
-      parts.push(expr.slice(start, i).trim());
-      start = i + kwl;
-      i    += kwl - 1;
-    }
+    if (depth !== 0 || !isWordAt(expr, i, op) || !expr.slice(start, i).trim()) continue;
+    parts.push(expr.slice(start, i).trim());
+    start = i + op.length;
+    i     = start - 1;
   }
-  if (parts.length > 0) {
-    parts.push(expr.slice(start).trim());
-    return parts;
-  }
-  return [];
+  const last = expr.slice(start).trim();
+  return parts.length && last ? [...parts, last] : []; // an operator with nothing after it stays in the text
 }
+
+const QUOTED = /'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`/gs;
+const hasComment = (expr) => /\/[/*]/.test(expr.replace(QUOTED, "''"));
+
+// A whole word, not a part of a name (%or, .or, order): "a or(b)" and a line break beside it count too.
+const isWordAt = (expr, i, word) => expr.slice(i, i + word.length).toLowerCase() === word
+  && !/[\w.%$@]/.test(expr[i - 1] ?? '') && !/\w/.test(expr[i + word.length] ?? '');
+
+const hasLooseOp = (expr) => ['xor', 'implies'].some(op => splitOnOp(expr, op).length > 0);
 
 /**
  * If `expr` is entirely wrapped in one matching outer pair of parens, unwrap.
@@ -82,6 +86,9 @@ export function parseExprTree(rawExpr) {
     const inner = unwrapOuterParens(expr.slice(notHead[0].length)); // "not(a) and not(b)" is an AND, not one NOT
     if (inner !== expr.slice(notHead[0].length)) return { type: 'NOT', child: parseExprTree(inner) };
   }
+
+  // xor and implies bind no tighter than or, and the tree has no node for them: the whole stays one leaf
+  if (hasLooseOp(expr)) return { type: 'LEAF', expr };
 
   // Split on 'or' first (lower precedence in FHIRPath)
   const orParts = splitOnOp(expr, 'or');
@@ -147,15 +154,18 @@ export function emitExprTree(node) {
   switch (node.type) {
     case 'LEAF': return node.expr || '';
     case 'NOT':  return `not(${emitExprTree(node.child)})`;
-    case 'AND':  return node.children.map(c => _wrapChild(c)).join(' and ');
-    case 'OR':   return node.children.map(c => _wrapChild(c)).join(' or ');
+    case 'AND':  return node.children.map(c => _wrapChild(c, node)).join(' and ');
+    case 'OR':   return node.children.map(c => _wrapChild(c, node)).join(' or ');
     default:     return '';
   }
 }
 
-// Parenthesize nested AND/OR groups so structure survives a re-parse.
-function _wrapChild(node) {
-  if (node.type === 'AND' || node.type === 'OR') return `(${emitExprTree(node)})`;
-  return emitExprTree(node);
+// Parenthesize nested AND/OR groups, and leaf text whose own operator binds looser, so structure survives a re-parse.
+function _wrapChild(node, parent) {
+  const text = emitExprTree(node);
+  if (node.type === 'AND' || node.type === 'OR') return `(${text})`;
+  if (node.type === 'LEAF' && parent.children.length > 1 && hasComment(text)) return `(${text}\n)`; // the line break ends a // comment
+  const loose = node.type === 'LEAF' && parent.children.length > 1
+    && (hasLooseOp(text) || (parent.type === 'AND' && splitOnOp(text, 'or').length > 0));
+  return loose ? `(${text})` : text;
 }
-

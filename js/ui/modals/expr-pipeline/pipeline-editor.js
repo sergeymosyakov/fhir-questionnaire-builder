@@ -32,7 +32,7 @@ const REDUCE_OPS = [
   { value: '', label: 'leave as list' },
 ];
 
-// { items: answerable, initialBlock, onChange, defaultReduce, note } → { el, getExpr, getBlock }.
+// { items: answerable, initialBlock, onChange, defaultReduce, note } → { el, getExpr, getBlock, getShape, isUnfinished }.
 export function createPipelineEditor(opts) {
   return new PipelineEditor(opts).mount();
 }
@@ -52,10 +52,12 @@ class PipelineEditor {
       linkId: block?.source?.linkId ?? (first?.id || ''),
       accessor: block?.source?.accessor ?? (first ? accessorFor(first) : ''),
     };
+    this._seeded = !!block;
+    // state: 'read' from an expression (complete as it is), 'new' and not touched yet, or 'edited'
     this._filters = (block?.filters || []).map((f) => {
-      if (f.op === 'distinct') return { op: 'distinct' };
-      if (f.op === 'compare') return { op: 'compare', cmp: f.cmp, value: String(f.value), dataType: f.dataType };
-      return { op: f.op, members: [...(f.set?.members || [])] };
+      if (f.op === 'distinct') return { op: 'distinct', state: 'read' };
+      if (f.op === 'compare') return { op: 'compare', cmp: f.cmp, value: String(f.value), dataType: f.dataType, state: 'read' };
+      return { op: f.op, members: [...(f.set?.members || [])], state: 'read' };
     });
     // A block without a reduce stays a list; only a brand-new pipeline starts as "join".
     const reduce = block ? block.reduce || { fn: '' } : { fn: this._defaultReduce };
@@ -67,25 +69,42 @@ class PipelineEditor {
     return block ? emit(block) : '';
   }
 
-  // The pipeline block, or null while no question is chosen.
+  // The pipeline block, or null while no question is chosen or a filter is unfinished (a filter nobody touched yet is left out).
   getBlock() {
     if (!this._source.linkId) return null;
-    const numeric = this._numericSource();
-    const filters = this._filters
-      .filter((f) => {
-        if (f.op === 'distinct') return true;
-        if (f.op === 'compare') { const dt = f.dataType || (numeric ? 'number' : 'string'); return f.value !== '' && f.value != null && !(dt === 'number' && isNaN(Number(f.value))); }
-        return f.members.length;
-      })
-      .map((f) => {
-        if (f.op === 'distinct') return { op: 'distinct' };
-        if (f.op === 'compare') { const dt = f.dataType || (numeric ? 'number' : 'string'); return { op: 'compare', cmp: f.cmp, value: dt === 'number' ? Number(f.value) : f.value, dataType: dt }; }
-        return { op: f.op, set: setLiteral(f.members) };
-      });
-    const reduce = this._reduce.fn === 'join'
-      ? { fn: 'join', sep: this._reduce.sep }
-      : (this._reduce.fn ? { fn: this._reduce.fn } : null);
-    return pipeline({ linkId: this._source.linkId, accessor: this._source.accessor }, filters, reduce);
+    const filters = this._filters.filter((f) => f.state !== 'new');
+    if (filters.some((f) => f.state === 'edited' && !this._filterDone(f))) return null;
+    return pipeline({ ...this._source }, filters.map((f) => this._filterBlock(f)), this._reduceBlock());
+  }
+
+  // The question and the reduce step alone, known also while a filter is unfinished.
+  getShape() {
+    return this._source.linkId ? pipeline({ ...this._source }, [], this._reduceBlock()) : null;
+  }
+
+  /** Whether something begun yields nothing now, so leaving the editor would lose it. */
+  isUnfinished() { return !this.getBlock() && (this._seeded || !!this._source.linkId); }
+
+  _typeOf(f) { return f.dataType || (this._numericSource() ? 'number' : 'string'); }
+
+  _filterDone(f) {
+    if (f.op === 'distinct') return true;
+    if (f.op !== 'compare') return f.members.length > 0;
+    const text = String(f.value ?? '');
+    return this._typeOf(f) === 'number' ? text.trim() !== '' && Number.isFinite(Number(text)) : text !== '';
+  }
+
+  _filterBlock(f) {
+    if (f.op === 'distinct') return { op: 'distinct' };
+    if (f.op !== 'compare') return { op: f.op, set: setLiteral(f.members) };
+    const dataType = this._typeOf(f);
+    return { op: 'compare', cmp: f.cmp, value: dataType === 'number' ? Number(f.value) : f.value, dataType };
+  }
+
+  _reduceBlock() {
+    const { fn, sep } = this._reduce;
+    if (fn === 'join') return { fn, sep };
+    return fn ? { fn } : null;
   }
 
   mount() {
@@ -113,7 +132,7 @@ class PipelineEditor {
     addBtn.textContent = '+ Add filter';
     addBtn.dataset.testid = 'eb-pipe-add-filter';
     addBtn.addEventListener('click', () => {
-      this._filters.push({ op: 'intersect', members: [] });
+      this._filters.push({ op: 'intersect', members: [], state: 'new' });
       this._renderFilters();
       this._onChange();
     });
@@ -199,13 +218,14 @@ class PipelineEditor {
       if (f.op !== 'compare') continue;
       if (f.dataType !== dataType) {
         f.dataType = dataType;
-        if (dataType === 'number' && (f.value === '' || Number.isNaN(Number(f.value)))) f.value = ''; // a word is not a number
+        if (dataType === 'number' && (f.value === '' || Number.isNaN(Number(f.value)))) { f.value = ''; f.state = 'edited'; } // a word is not a number
       }
       if (!this._orderedSource() && f.cmp !== '=' && f.cmp !== '!=') f.cmp = '=';
     }
   }
 
   _setFilterOp(f, v) {
+    f.state = 'edited';
     if (v.startsWith('cmp:')) {
       f.op = 'compare';
       f.cmp = v.slice(4);
@@ -225,7 +245,7 @@ class PipelineEditor {
     inp.dataset.testid = 'eb-pipe-cmp-value';
     inp.placeholder = 'value';
     inp.value = f.value ?? '';
-    inp.addEventListener('input', () => { f.value = inp.value; this._onChange(); });
+    inp.addEventListener('input', () => { f.value = inp.value; f.state = 'edited'; this._onChange(); });
     return inp;
   }
 
@@ -246,7 +266,7 @@ class PipelineEditor {
       x.textContent = '\u2715';
       x.setAttribute('aria-label', 'Remove');
       x.dataset.testid = 'eb-pipe-set-chip-rm';
-      x.addEventListener('click', () => { f.members.splice(i, 1); this._renderFilters(); this._onChange(); });
+      x.addEventListener('click', () => { f.members.splice(i, 1); f.state = 'edited'; this._renderFilters(); this._onChange(); });
       chip.appendChild(x);
       chips.appendChild(chip);
     });
@@ -261,6 +281,7 @@ class PipelineEditor {
       const v = inp.value.trim();
       if (!v) return;
       f.members.push(v);
+      f.state = 'edited';
       inp.value = '';
       this._renderFilters();
       this._onChange();

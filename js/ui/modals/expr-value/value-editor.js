@@ -12,7 +12,7 @@ import { ChainEditor } from './chain-editor.js';
 import { createMathFnSelect, createDecimalsInput, decimalsArg, decimalsInvalid } from '../expr-blocks/math-controls.js';
 
 // { items: numeric-answerable, allItems: every answerable, variables, fp,
-//   initialExpr, onChange, onEditAsText } → { el, getExpr }.
+//   initialExpr, onChange, onEditAsText } → { el, getExpr, isUnfinished }.
 export function createValueEditor(opts) {
   return new ValueEditor(opts).mount();
 }
@@ -58,6 +58,9 @@ class ValueEditor {
     return root ? emit(root) : '';
   }
 
+  /** Whether something begun yields nothing now, so leaving the editor would lose it. */
+  isUnfinished() { return !this._valueRoot() && (this.seeded || !this._chain.isBlank() || !!this._wrapFn || !!this._keepOp); }
+
   mount() {
     this.el = document.createElement('div');
 
@@ -92,7 +95,7 @@ class ValueEditor {
     textBtn.className = 'eb-text-toggle';
     textBtn.textContent = 'Edit as text';
     textBtn.dataset.testid = 'eb-edit-as-text';
-    textBtn.addEventListener('click', () => this._onEditAsText(this.getExpr()));
+    textBtn.addEventListener('click', () => this._onEditAsText());
 
     const actions = document.createElement('div');
     actions.className = 'eb-actions';

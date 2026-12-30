@@ -8,6 +8,29 @@ import { parseExprTree, evaluateExprTree, emitExprTree } from '../js/fhir/explai
 // ── emitExprTree (round-trip with parseExprTree) ──────────────────────────────
 
 describe('emitExprTree', () => {
+  it.each([
+    ['AND', 'b or c', 'a and (b or c)'], ['AND', 'b xor c', 'a and (b xor c)'], ['AND', 'b and c', 'a and b and c'], ['AND', "f('x or y')", "a and f('x or y')"],
+    ['OR', 'b implies c', 'a or (b implies c)'], ['OR', 'b or c', 'a or b or c'],
+    ['AND', 'b or c // n', 'a and (b or c // n\n)'], ['AND', "b = 'http://x'", "a and b = 'http://x'"],
+  ])('%s keeps the meaning of leaf text "%s"', (type, expr, out) => {
+    expect(emitExprTree({ type, children: [{ type: 'LEAF', expr: 'a' }, { type: 'LEAF', expr }] })).toBe(out);
+  });
+
+  it.each([
+    ['(a\nor b) and c', '(a or b) and c'], ['(a or(b)) and c', '(a or b) and c'], ['c and (a\timplies b)', 'c and (a\timplies b)'],
+    ["%or and b.order and 'it\\'s or that' and `x or y`", "%or and b.order and 'it\\'s or that' and `x or y`"],
+  ])('operators are found by word, whatever stands around them: %j', (expr, out) => {
+    expect(emitExprTree(parseExprTree(expr))).toBe(out);
+  });
+
+  it('a lone leaf needs no parentheses', () => {
+    expect(emitExprTree({ type: 'AND', children: [{ type: 'LEAF', expr: 'b or c' }] })).toBe('b or c');
+  });
+
+  it.each(['a and (b xor c)', 'a xor b and c', 'a implies b or c', 'a or (b implies c)', 'a // note\nor b', '(a // n\nor b) and c', 'a or', 'a and b or'])('%s comes back as it was', (expr) => {
+    expect(emitExprTree(parseExprTree(expr))).toBe(expr);
+  });
+
   const roundtrips = [
     'age > 18',
     'a and b',

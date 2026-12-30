@@ -6,7 +6,7 @@
 //   repeat-add-btn                                            "Add another" of a repeating question
 //   export-btn / export-qr-item / qrExportModal(+Apply)       Export → QuestionnaireResponse
 //   answers-btn / sdc-populate-btn / sdc-populate-patient-ref-input / sdcPopulateApply   pre-fill from the server
-//   notif-ok                                                  closes the message after a pre-fill
+//   notif-body-info / notif-ok                                the message after a pre-fill, and its button
 //   display-control-select                                    how a display item is shown (Help button)
 //   prompt-save / saveFormatModal                             export of the form (exportFHIR)
 //   action-type / answerTypeModal(+Apply) / atable-toggle     answer type of a question, shown as an answer table
@@ -96,6 +96,61 @@ test.describe('pre-fill from the server', () => {
     expect(of('q').answer.map((a) => [a.valueString, a.item?.[0].answer?.[0].valueString])).toEqual([['ibuprofen', '400 mg'], ['warfarin', undefined], ['aspirin', '10 mg']]);
     expect(of('c').answer.map((a) => a.valueCoding.code)).toEqual(['fever', 'cough']);
     expect(of('g').item[0].answer).toEqual([{ valueString: 'check-up' }]);
+  });
+});
+
+test.describe('pre-fill of repeating entries from the server', () => {
+  const strings = (linkId, valueString) => ({ linkId, answer: [{ valueString }] });
+  const FORM = [
+    { linkId: 'g', type: 'group', text: 'Visits', repeats: true, item: [{ linkId: 'x', type: 'string', text: 'Reason' }, { linkId: 'y', type: 'string', text: 'Remark' }] },
+    { linkId: 'q', type: 'string', text: 'Drug', repeats: true, item: [{ linkId: 's', type: 'string', text: 'Dose' }] },
+  ];
+  // Types one visit (and one drug), then pre-fills with `answered`; returns the text of the message.
+  async function prefill(page, answered) {
+    await page.route((url) => decodeURIComponent(url.href).includes('/Questionnaire/$populate'), (route) => route.fulfill({
+      status: 200, contentType: 'application/fhir+json', body: JSON.stringify({ resourceType: 'QuestionnaireResponse', status: 'in-progress', item: answered }),
+    }));
+    await load(page, FORM, 'https://populate.test/fhir');
+    const panel = page.getByTestId('preview-panel');
+    await type(page, panel.getByRole('textbox', { name: 'Reason' }), 'check-up');
+    await type(page, panel.getByRole('textbox', { name: 'Remark' }), 'mine');
+    await type(page, panel.getByRole('textbox', { name: 'Drug' }), 'aspirin');
+    await openDropdownItem(page, 'answers-btn', 'sdc-populate-btn');
+    await page.getByTestId('sdc-populate-patient-ref-input').fill('Patient/1');
+    await page.getByTestId('sdcPopulateApply').click();
+    const body = page.getByTestId('notif-body-info');
+    await expect(body).toContainText('re-filled');
+    const message = await body.textContent();
+    await page.getByTestId('notif-ok').click();
+    return message;
+  }
+  const answers = async (page) => {
+    const { item } = await exportResponse(page);
+    return { visits: item.filter((i) => i.linkId === 'g').map((g) => g.item.map((i) => i.answer?.[0].valueString)), drugs: item.find((i) => i.linkId === 'q').answer };
+  };
+
+  test('an entry that matches keeps the other answers in it', async ({ page }) => {
+    const message = await prefill(page, [{ linkId: 'g', item: [strings('x', 'check-up')] }, { linkId: 'g', item: [strings('x', 'flu')] }]);
+    expect(message).not.toContain('replaced');
+    expect((await answers(page)).visits).toEqual([['check-up', 'mine'], ['flu', undefined]]);
+  });
+
+  test('an entry that does not match is replaced, and the message names the group', async ({ page }) => {
+    const message = await prefill(page, [{ linkId: 'g', item: [strings('x', 'flu')] }]);
+    expect(message).toContain('replaced');
+    expect(message).toContain('Visits');
+    expect((await answers(page)).visits).toEqual([['flu', undefined]]);
+  });
+
+  test('an answer with sub-items only leaves the typed value', async ({ page }) => {
+    await prefill(page, [{ linkId: 'q', answer: [{ item: [strings('s', '10 mg')] }] }]);
+    const { drugs } = await answers(page);
+    expect(drugs).toMatchObject([{ valueString: 'aspirin', item: [{ linkId: 's', answer: [{ valueString: '10 mg' }] }] }]);
+  });
+
+  test('an answer with an unknown sub-item only changes nothing', async ({ page }) => {
+    expect(await prefill(page, [{ linkId: 'q', answer: [{ item: [strings('zzz', 'v')] }] }])).toContain('Nothing was pre-filled');
+    expect((await answers(page)).drugs[0].valueString).toBe('aspirin');
   });
 });
 

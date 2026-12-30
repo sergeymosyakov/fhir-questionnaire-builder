@@ -37,7 +37,7 @@ export class RepeatLeaf extends LeafKind {
     if (cmp?.dataType) cmp.basis = this._derive(); // the shape the literal's type was read with
   }
 
-  firstItem() { return this.items.find((it) => it.id === this.editor.getBlock()?.source.linkId) ?? null; }
+  firstItem() { return this.items.find((it) => it.id === this.editor.getShape()?.source.linkId) ?? null; }
 
   toBlock() {
     const pipe = this.editor.getBlock();
@@ -51,7 +51,7 @@ export class RepeatLeaf extends LeafKind {
 
   // What the pipeline yields: exists → yes/no, count → number, join → text; first / last / a list follow the answer's own type.
   _derive() {
-    const pipe = this.editor.getBlock();
+    const pipe = this.editor.getShape();
     const fn = pipe?.reduce?.fn;
     if (fn === 'exists') return 'boolean';
     if (fn === 'count') return 'number';

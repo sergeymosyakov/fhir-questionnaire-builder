@@ -27,8 +27,11 @@ Open **Answers ▾ → ↧ Fill from FHIR Server…**:
 
 Questions the server says nothing about keep the answers they had. In a
 repeating question, the answers to its sub-questions stay with the value they
-were given for and go when that value is no longer in the response. A repeating
-group the server answers is replaced as a whole.
+were given for and go when that value is no longer in the response. In a
+repeating group, an entry from the server is joined with yours when both have
+the same answer to at least one question and differ in none; your other answers
+in it stay. When the entries cannot be matched, the server's replace yours, and
+the message after the pre-fill names the group.
 
 From there you can review and adjust the answers just as if you had typed them,
 and export the response from the **Save** menu.

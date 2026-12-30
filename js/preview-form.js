@@ -794,12 +794,12 @@ export class PreviewForm {
       const authHeader = await this._resolveAuthHeader();
       const qr = await populateFromServer(fhirBase, questJson, patientRef, { authHeader });
       const values = this._answerStore.toValueMap();
-      const { loaded, codings } = importQRAnswers(qr, values, this._tree);
+      const { loaded, codings, replaced } = importQRAnswers(qr, values, this._tree);
       if (loaded) {
         this._answerStore.replaceAll(values, mergeCodings(this._answerStore.codings, codings));
         this._bus.dispatch(AppEvents.REINIT_FORM);
       }
-      this._notify.info(populateSummary(loaded, 'from the server'));
+      this._notify.info(populateSummary(loaded, 'from the server', replaced));
     } catch (err) {
       this._notify.error(err.message);
     } finally {
@@ -839,12 +839,12 @@ export class PreviewForm {
       const { qr, warnings } = structureMapPopulate(questJson, sourceResource);
       if (!qr) { this._notify.error(warnings.join(' ') || 'StructureMap produced no output.'); return; }
       const values = this._answerStore.toValueMap();
-      const { loaded, codings } = importQRAnswers(qr, values, this._tree);
+      const { loaded, codings, replaced } = importQRAnswers(qr, values, this._tree);
       if (loaded) {
         this._answerStore.replaceAll(values, mergeCodings(this._answerStore.codings, codings));
         this._bus.dispatch(AppEvents.REINIT_FORM);
       }
-      this._notify.info(populateSummary(loaded, 'via StructureMap'));
+      this._notify.info(populateSummary(loaded, 'via StructureMap', replaced));
     } catch (err) {
       this._notify.error(err.message);
     } finally {
