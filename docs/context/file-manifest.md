@@ -366,7 +366,8 @@ Split out of `docs/CONTEXT.md` (see that file for the rest of the architecture d
 | `js/fhir/converters/odm/validate.js` | `validateOdm(model) → Issue[]` — no form, references to undefined groups/items/code lists/methods/conditions, several MetaDataVersions, external lists with no address, unsupported data types |
 | `js/fhir/converters/odm/to-fhir.js` | `toFHIR(model, opts) → Questionnaire` — forms/item groups/items/code lists, range checks (via `checks.js`), other languages as translations, `MethodDef`/`ConditionDef` as calculated/show expressions (via `expression.js`), external code lists as value sets; originals kept in `fhir-qb.app/odm/*` extensions |
 | `js/fhir/converters/odm/checks.js` | `readChecks` / `writeChecks` — `RangeCheck` (values or a formula) ⇄ `questionnaire-constraint`, `regex` and `minLength` of a question; `rangeCheckPath` — a comparison as FHIRPath |
-| `js/fhir/converters/odm/pattern.js` | `xpathPattern(pattern)` — a JavaScript pattern as one of XPath 2.0 `matches()`, or null |
+| `js/fhir/converters/odm/pattern.js` | `xpathPattern` / `patternFromXPath` — a JavaScript pattern as one of XPath 2.0 `matches()` and back, or null |
+| `js/fhir/converters/odm/translations.js` | `translationsIn(element)` — the translation extensions of a FHIR text as `[{ lang, text }]` |
 | `js/fhir/converters/odm/codes.js` | ODM `Alias` whose `Context` is a code-system address ↔ `item.code` (`aliasesOf`, `isCodeAlias`) |
 | `js/fhir/converters/stored-original.js` | `ORIGINAL_OPTION`, `storable`, `fingerprintOfValue`, `restoreOriginal` — the original a converted file may carry, used only while the file is untouched |
 | `js/fhir/converters/merge-original.js` | `mergeOriginal(original, baseline, current)` — a field of the original comes back while the file says the same about it |

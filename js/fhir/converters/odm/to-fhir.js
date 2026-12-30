@@ -163,11 +163,11 @@ export function toFHIR(odm, opts = {}) {
   const { typeAt, chainAt } = typesOf(q.item);
   const used = new Set();
   const needed = new Set();
-  const contextOf = (item) => ({ linkIdOf: (oid) => firstLink.get(oid) ?? (asked.has(oid) ? oid : undefined), typeOf: (n) => typeAt.get(n) ?? asked.get(n), repeatChain: chainAt.get(item.linkId) ?? [], self: item.linkId });
+  const known = (item) => ({ linkIdOf: (oid) => firstLink.get(oid) ?? (asked.has(oid) ? oid : undefined), typeOf: (n) => typeAt.get(n) ?? asked.get(n), repeatChain: chainAt.get(item.linkId) ?? [], self: item.linkId });
   // a formula that is only kept still needs the question it reads when it is written back
   const keepInputs = (formal) => { for (const [oid, v] of asked) if (formal.some((f) => bindOids(f.text, (x) => (x === oid ? '\u0000' : undefined)).includes('\u0000'))) needed.add(v.variable); };
   for (const one of checked) {
-    const { extension, checks } = readChecks({ ...one, ctx: contextOf(one.item), pick, withText, note });
+    const { extension, checks } = readChecks({ ...one, ctx: known(one.item), pick, withText, note });
     one.item.extension.push(...extension, odmExt('rangechecks', checks));
     for (const c of checks) if (!c.fp && !c.limit) keepInputs(c.formal ?? []);
   }
@@ -175,7 +175,7 @@ export function toFHIR(odm, opts = {}) {
     const def = (p.kind === 'method' ? odm.methods : odm.conditions).get(p.oid);
     if (!def) continue;
     used.add(`${p.kind}:${p.oid}`);
-    const ctx = contextOf(p.item);
+    const ctx = known(p.item);
     const r = p.kind === 'method' ? methodPath(def, p.item.type, ctx) : conditionPath(def, ctx);
     p.item.extension.push(odmExt(p.kind, { def, fp: r.fp ?? null }));
     const what = p.kind === 'method' ? `calculation "${def.oid}"` : `collection condition "${def.oid}"`;
@@ -193,7 +193,7 @@ export function toFHIR(odm, opts = {}) {
   applyProperties(q, odm.properties, issues, { what: 'metadata entry', native: ['title', 'description'], extra: ['version'], extensions: [FHIR.variable] });
   for (const name of needed) if (!q.extension.some((e) => e.url === FHIR.variable && e.valueExpression?.name === name)) q.extension.push({ url: FHIR.variable, valueExpression: { name, language: 'text/fhirpath', expression: '{}' } });
   // what the variables were when the formula was read: another value makes its XPath out of date
-  const definitions = definitionsOf(q);
+  const definitions = new Map([...definitionsOf(q)].filter(([, value]) => value.trim() !== '{}')); // one without a value is asked for
   for (const { item } of pending) {
     for (const [kind, url] of [['method', FHIR.calculatedExpression], ['condition', FHIR.enableWhenExpression]]) {
       const held = item.extension.find((e) => e.url === NS + kind);
@@ -204,7 +204,7 @@ export function toFHIR(odm, opts = {}) {
   }
   for (const { item } of checked) {
     const held = item.extension.find((e) => e.url === `${NS}rangechecks`);
-    held.valueString = JSON.stringify(withVariables(JSON.parse(held.valueString), q));
+    held.valueString = JSON.stringify(withVariables(JSON.parse(held.valueString), definitions));
   }
   if (!q.extension.length) delete q.extension;
   return q;

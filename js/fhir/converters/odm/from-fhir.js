@@ -8,7 +8,8 @@ import { getFhirpath } from '../../../core/fhirpath.js';
 import { APP_URL } from '../../urls/app.js';
 import { xpathOf, checkPath, conditionPath, methodPath } from './expression.js';
 import { limitsOf, writeChecks } from './checks.js';
-import { contextOf, formulaContext, linkIdsOf, refText, renameLinkIds, spelledOut, tiedTo, variablesRead, xpathFromFhirPath } from './xpath.js';
+import { translationsIn } from './translations.js';
+import { formulaContext, linkIdsOf, refText, renameLinkIds, spelledOut, tiedTo, variablesRead, xpathFromFhirPath, xpathLanguage } from './xpath.js';
 import { parseXml } from './xml.js';
 import { fingerprintOf, ORIGINAL_ELEMENT } from './fingerprint.js';
 import { propertiesOf, isMetadataExtension } from '../metadata-properties.js';
@@ -77,16 +78,7 @@ const ordersTimes = (item) => item.enableWhen.some((w) => /[<>]/.test(w.operator
 const DATA_TYPE = { string: 'text', text: 'text', integer: 'integer', decimal: 'float', date: 'date', time: 'time', dateTime: 'datetime', boolean: 'boolean', url: 'URI' };
 const FHIR_OF = { text: 'string', string: 'string', integer: 'integer', float: 'decimal', double: 'decimal', date: 'date', time: 'time', datetime: 'dateTime', boolean: 'boolean', uri: 'url' };
 
-const translationsOf = (node, target = '_text') => {
-  const out = [];
-  for (const e of (target === '_text' ? node?._text?.extension : node?._valueCoding?._display?.extension) || []) {
-    if (e.url !== FHIR.translation) continue;
-    const lang = e.extension?.find((x) => x.url === 'lang')?.valueCode;
-    const content = e.extension?.find((x) => x.url === 'content')?.valueString;
-    if (typeof lang === 'string' && lang && content != null) out.push({ lang, text: String(content) });
-  }
-  return out;
-};
+const translationsOf = (node, target = '_text') => translationsIn(target === '_text' ? node?._text : node?._valueCoding?._display);
 
 // extensions the exporter turns into ODM, or reports with a message of their own
 const HANDLED = new Set([FHIR.constraint, FHIR.calculatedExpression, FHIR.enableWhenExpression, FHIR.maxDecimalPlaces, FHIR.minValue, FHIR.maxValue, FHIR.minLength, FHIR.regex, FHIR.minOccurs, FHIR.maxOccurs]);
@@ -203,7 +195,7 @@ function write(q, opts, file) {
 
   // the XPath holds the values the variables had when it was read
   const isStale = (held, expression, item) => !!expression && stable(held.variables ?? {}) !== stable(variablesRead(expression, file.formulas.of(item).definitions));
-  const staleFormula = (linkId, def) => { const other = [...new Set((def?.formal ?? []).map((f) => f.context).filter((c) => c && !/^(xpath|fhirpath)/i.test(c)))]; if (other.length) warn(linkId, `A variable read by the formula of "${linkId}" was changed, so what the file said of it in ${other.join(', ')} is not exported.`); };
+  const staleFormula = (linkId, def, why = `A variable read by the formula of "${linkId}" was changed`) => { const other = [...new Set((def?.formal ?? []).map((f) => f.context).filter((c) => c && !/^(xpath|fhirpath)/i.test(c)))]; if (other.length) warn(linkId, `${why}, so what the file said of it in ${other.join(', ')} is not exported.`); };
   // the calculation an item brought from ODM, while the questionnaire still says what it said
   const methodFor = (item, sameKind) => {
     const m = stored(item, 'method', null);
@@ -224,7 +216,7 @@ function write(q, opts, file) {
       if (xpath === null) return [{ context: 'FHIRPath', text: said() }];
       const beside = runsThere(calc, ctx) || !reads('method', item, xpath);
       if (!beside) spelled(calc, ctx, (names) => unspoken.push([item.linkId, names]));
-      return [{ context: contextOf(xpath), text: xpath }, ...(beside ? [{ context: 'FHIRPath', text: tiedTo(xpath, said()) }] : [])];
+      return [{ context: xpathLanguage(xpath), text: xpath }, ...(beside ? [{ context: 'FHIRPath', text: tiedTo(xpath, said()) }] : [])];
     });
   };
   // the linkId of each question a FHIRPath names, as the OID it was exported with; a question that is not exported is reported
@@ -298,7 +290,7 @@ function write(q, opts, file) {
         const text = alone ? xpathOf(imported).text : chosen.map((x) => x.xpath).join(' or ');
         // rules read back from the XPath as they were; the rest is kept word for word beside it
         const exact = dated || !!authored || !!imported?.formal.some((f) => f.context === 'FHIRPath');
-        return [{ context: contextOf(text), text }, ...((whole(inFhirPath) ? exact : unread.length && inFhirPath.length) ? [{ context: 'FHIRPath', text: tiedTo(text, inOur()) }] : [])];
+        return [{ context: xpathLanguage(text), text }, ...((whole(inFhirPath) ? exact : unread.length && inFhirPath.length) ? [{ context: 'FHIRPath', text: tiedTo(text, inOur()) }] : [])];
       }
       return [{ context: 'FHIRPath', text: inOur() }];
     });
@@ -330,9 +322,9 @@ function write(q, opts, file) {
     const ctx = file.formulas.of(item);
     const xpath = xpathFromFhirPath(expression, engine, ctx, oidOf, 'check');
     const runs = runsThere(expression, ctx); // a rule that finds no answer there would refuse every one
-    if (xpath === null) return runs ? [{ context: 'FHIRPath', text: inFile(expression, ctx, item.linkId) }] : null;
+    if (xpath === null) return runs ? [{ context: 'FHIRPath', text: tiedTo(null, inFile(expression, ctx, item.linkId)) }] : null;
     if (!runs && reads('check', item, xpath)) spelled(expression, ctx, (names) => unspoken.push([item.linkId, names]));
-    return [{ context: contextOf(xpath), text: xpath }, ...(runs ? [{ context: 'FHIRPath', text: tiedTo(xpath, inFile(expression, ctx, item.linkId)) }] : [])];
+    return [{ context: xpathLanguage(xpath), text: xpath }, ...(runs ? [{ context: 'FHIRPath', text: tiedTo(xpath, inFile(expression, ctx, item.linkId)) }] : [])];
   };
   const rangeXml = (c) => `      <RangeCheck${c.comparator ? ` Comparator="${esc(c.comparator)}"` : ''} SoftHard="${esc(c.softHard)}">\n${[
     ...c.values.map((v) => `        <CheckValue>${esc(v)}</CheckValue>`),
@@ -381,8 +373,8 @@ function write(q, opts, file) {
     const oid = unique('item', m?.oid ?? `I.${item.linkId}`, !!m?.oid);
     oidOf.set(item.linkId, oid);
     const choice = type === 'choice' || type === 'open-choice';
-    const was = FHIR_OF[String(m?.dataType).toLowerCase()];
-    const sameKind = m && (was === type || (was === 'string' && type === 'text') || (choice && stored(item, 'codelist'))); // a long text and a short one are both ODM text
+    const was = m?.dataType && (FHIR_OF[String(m.dataType).toLowerCase()] ?? 'string'); // a type without a counterpart is a text here
+    const sameKind = !!was && (was === type || (was === 'string' && type === 'text') || (choice && stored(item, 'codelist'))); // a long text and a short one are both ODM text
     let dataType = sameKind ? m.dataType : choice ? (stored(item, 'codelist')?.dataType ?? 'text') : DATA_TYPE[type];
     if (!dataType) { dataType = 'text'; warn(item.linkId, `The type "${type}" of "${item.linkId}" has no ODM data type and is exported as text.`); }
     if (type === 'open-choice') warn(item.linkId, `"${item.linkId}" accepts a free answer besides the options; ODM cannot say that, so only the options are exported.`);
@@ -403,7 +395,10 @@ function write(q, opts, file) {
     const outdated = sameKind ? [] : origChecks.filter((c) => c.values.length || !(c.key || c.limit));
     if (outdated.length) warn(item.linkId, `The type of "${item.linkId}" was changed, so its imported range check(s) are not exported.`);
     // a rule may read a question that is exported later
-    const checks = () => writeChecks({ item, oid, kept: sameKind ? origChecks : [], outdated, isStale: (c, fp) => isStale(c, fp, item), dropped: (c) => staleFormula(item.linkId, c), formalOf: (fp) => ruleFormal(item, fp), defLang, translationsOf, warn }).map(rangeXml);
+    const checks = () => writeChecks({ item, oid, kept: sameKind ? origChecks : [], outdated, isStale: (c, fp) => isStale(c, fp, item), formalOf: (fp) => ruleFormal(item, fp), defLang, warn, reported: {
+      otherLanguages: (c, why) => staleFormula(item.linkId, c, `A rule of "${item.linkId}" ${why}`),
+      missing: (fp) => oidsIn(fp, item.linkId),
+    } }).map(rangeXml);
 
     const external = !choice && sameKind && !!stored(item, 'codelist')?.external; // a question whose list is in a dictionary
     const listOid = choice || external ? listFor(item, stored(item, 'codelist')?.dataType ?? 'text') : null;

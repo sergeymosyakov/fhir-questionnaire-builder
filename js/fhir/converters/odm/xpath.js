@@ -2,11 +2,10 @@
 import { treeFromFhirPath, asCondition } from '../formula/from-fhirpath.js';
 import { printExpr } from '../formula/print-xpath.js';
 import { isTrue, guarded, yesNoValue } from '../formula/truth.js';
-import { bin, call, no, str, unquote } from '../formula/ast.js';
+import { bin, call, literal, no, step, str, unquote } from '../formula/ast.js';
 import { codeOf, quotedId } from '../formula/text.js';
 import { questionTypes, listQuestions } from '../formula/questions.js';
 import { inputVariables } from '../formula/inputs.js';
-import { literal, step } from '../formula/ast.js';
 import { xpathPattern } from './pattern.js';
 import { fingerprintOfValue } from '../stored-original.js';
 import { FHIR } from '../../urls/fhir.js';
@@ -86,7 +85,7 @@ function matching(node, read) {
   return call('regex', read(s.base), str((typeof pattern === 'string' && xpathPattern(pattern)) || no()));
 }
 /** The language of an XPath text, as its Context. */
-export const contextOf = (xpath) => (/\bmatches\(/.test(xpath.replace(/'[^']*'|"[^"]*"/g, '')) ? 'XPath 2.0' : 'XPath');
+export const xpathLanguage = (xpath) => (/\bmatches\(/.test(xpath.replace(/'[^']*'|"[^"]*"/g, '')) ? 'XPath 2.0' : 'XPath');
 
 /** FHIRPath → XPath, or null. `as`: a 'method' gives the value, a 'condition' holds while the FHIRPath is not true (an exception
  *  to collection), a 'check' while it is true. */
@@ -136,9 +135,9 @@ export function linkIdsOf(fp) {
 }
 
 // The same formula in two languages: other programs edit the XPath only, and then the FHIRPath does not count any more
-const MARK = /^\/\* as the XPath (\w+) \*\/\s*/;
+const MARK = /^\/\* (?:as the XPath (\w+)|not in XPath) \*\/\s*/;
 const markOf = (xpath) => fingerprintOfValue(xpath.replace(/('[^']*'|"[^"]*")|\s+/g, (_, text) => text ?? ' ').trim()); // white space outside texts does not count
-export const tiedTo = (xpath, own) => `/* as the XPath ${markOf(xpath)} */ ${own}`;
+export const tiedTo = (xpath, own) => `/* ${xpath === null ? 'not in XPath' : `as the XPath ${markOf(xpath)}`} */ ${own}`;
 /** { text: the FHIRPath without its mark, holds: it still belongs to this XPath, marked } */
 export function untied(own, xpath) {
   const mark = MARK.exec(own);

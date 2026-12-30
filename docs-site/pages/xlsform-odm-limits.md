@@ -158,7 +158,7 @@ from a file that was not edited.
   a narrative written by hand. These are reported.
 - **Dropped:** hidden flags, item controls, initial values, the prefix and definition of a question, the code of a group, the
   display name of a question's code and a code without a code system, a read-only
-  setting, the extra settings and the code system of answer options, items nested under a
+  setting, the requirements, location and message formatting of a rule, the extra settings and the code system of answer options, items nested under a
   question other than its first help text, the help text of a group, a condition on a
   help text, constraints on a group, text formatting, the limits on
   the number of entries, the questionnaire's contained
@@ -174,13 +174,13 @@ from a file that was not edited.
   written. Conditions on one question are joined; one that cannot be said in the language
   chosen for the others (an imported condition in another language, for example) is not
   written.
-  A FHIRPath rule that is not a range check is not written.
-- Show conditions that compare dates and times are written as **FHIRPath** formulas too:
-  this builder reads them back, another ODM system will not run them.
-  One that reads a question of a repeating group from outside it is written but not applied after
+- A formula XPath cannot say (which of two times is earlier, a pattern that looks ahead)
+  is written in **FHIRPath** only: this builder reads it back, another ODM system will
+  most likely not run it. A show condition that reads a question of a repeating group from outside it is written but not applied after
   import, and the report says so.
-- Calculations and conditions made in the builder are written as **FHIRPath** formulas.
-  This builder reads them back, but another ODM system will not run them.
+- Calculations, conditions and rules made in the builder are written in **XPath**, with
+  the **FHIRPath** beside it. ODM does not say which functions a system has to know, so
+  another one may not run all of them.
 - An imported calculation or range check is not written back once the type of its
   question was changed in the builder.
 

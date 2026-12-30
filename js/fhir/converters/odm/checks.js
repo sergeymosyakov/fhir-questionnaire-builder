@@ -1,8 +1,9 @@
 // ── RangeCheck ⇄ the rules, the pattern and the minimum length of a question ──
 import { FHIR } from '../../urls/fhir.js';
 import { compileRegex } from '../../safe-regex.js';
-import { definitionsOf, refText, tiedTo, variablesRead } from './xpath.js';
+import { refText, tiedTo, variablesRead } from './xpath.js';
 import { xpathPattern } from './pattern.js';
+import { translationsIn } from './translations.js';
 import { checkPath, limitPath, rows, LIMITED } from './expression.js';
 import { quotedId } from '../formula/text.js';
 
@@ -49,7 +50,7 @@ export function readChecks({ item, oid, rangeChecks, numericCode, ctx, pick, wit
   const extension = [];
   const checks = rangeChecks.map(({ formal, ...rest }, i) => {
     const byFormula = !rest.values.length && formal.length > 0; // values come first where a file has both
-    const c = byFormula ? { ...rest, formal } : rest;
+    const c = byFormula ? { ...rest, formal, about: oid } : rest;
     const { fp = null, limit, reason } = byFormula ? checkPath(c, { ...ctx, self: item.linkId, type: item.type, own }) : { fp: rangeCheckPath(item.linkId, item.type, c, numericCode) };
     // a message or a warning needs a rule: a limit has neither
     if (limit && isHard(c) && !c.messages.length && !extension.some((e) => e.url === limit.url)) {
@@ -62,18 +63,18 @@ export function readChecks({ item, oid, rangeChecks, numericCode, ctx, pick, wit
     }
     const key = `odm-rc-${i + 1}-${item.linkId}`.replace(/[^A-Za-z0-9\-.]/g, '-').slice(0, 64);
     const other = withText(c.messages)._text;
+    const human = pick(c.messages) || defaultMessage(c);
     extension.push({ url: FHIR.constraint, extension: [
       { url: 'key', valueId: key }, { url: 'severity', valueCode: isHard(c) ? 'error' : 'warning' }, { url: 'expression', valueString: fp },
-      { url: 'human', valueString: pick(c.messages) || defaultMessage(c), ...(other ? { _valueString: other } : {}) },
+      { url: 'human', valueString: human, ...(other ? { _valueString: other } : {}) },
     ] });
-    return { ...c, key, fp, ...(other ? { translated: true } : {}) };
+    return { ...c, key, fp, said: [{ lang: '', text: human }, ...translationsIn(other)] };
   });
   return { extension, checks };
 }
 
 /** The stored checks with the variables their formulas read, as they are now. */
-export function withVariables(checks, q) {
-  const definitions = definitionsOf(q);
+export function withVariables(checks, definitions) {
   return checks.map((c) => { const read = c.fp && c.formal?.length ? variablesRead(c.fp, definitions) : {}; return Object.keys(read).length ? { ...c, variables: read } : c; });
 }
 
@@ -83,7 +84,7 @@ function limitFormal(oid, type, { url, value }) {
   const own = limitPath(oid, type, { url, value });
   if (ref && url === FHIR.minLength) return [{ context: 'XPath', text: `${ref} = '' or string-length(${ref}) >= ${value}` }];
   const pattern = ref && xpathPattern(value);
-  if (!pattern) return [{ context: 'FHIRPath', text: own }];
+  if (!pattern) return [{ context: 'FHIRPath', text: tiedTo(null, own) }];
   const text = `${ref} = '' or matches(${ref}, '${pattern.replace(/'/g, "''")}')`;
   return [{ context: 'XPath 2.0', text }, ...(pattern === value ? [] : [{ context: 'FHIRPath', text: tiedTo(text, own) }])];
 }
@@ -104,31 +105,37 @@ export function limitsOf(item) {
 
 /** The checks of a question for its ItemDef: [{ comparator?, softHard, values, formal, messages }].
  *  kept: the checks it was imported with; formalOf(expression): a rule as formal expressions, or null. */
-export function writeChecks({ item, oid, kept, outdated, isStale, formalOf, dropped, defLang, translationsOf, warn }) {
+export function writeChecks({ item, oid, kept, outdated, isStale, formalOf, reported, defLang, warn }) {
   const rules = (item.extension || []).filter((e) => e.url === FHIR.constraint
     && !outdated.some((c) => c.key && c.key === partOf(e, 'key')?.valueId && c.fp === partOf(e, 'expression')?.valueString));
   const { limits } = limitsOf(item);
   const out = [];
   const done = new Set();
+  const was = new Map(); // a rule written anew → the check it was
+  const isOwn = (c) => !c.formal || c.about === oid; // a formula names the question it is about
   const messagesOf = (rule, c) => {
     const human = partOf(rule, 'human');
     const text = human?.valueString;
-    const others = translationsOf({ _text: human?._valueString });
-    if (!c) return [...(text ? [{ lang: defLang, text }] : []), ...others];
-    const main = c.messages.find((t) => t.lang === defLang) ?? c.messages.find((t) => !t.lang) ?? c.messages[0];
-    const same = c.translated ? others.length === c.messages.filter((t) => t !== main).length && others.every((o) => c.messages.some((t) => t.lang === o.lang && t.text === o.text)) : !others.length;
-    if (same && (text === defaultMessage(c) || text === main?.text)) return c.messages; // the sentence the import made up, or the message as it was
-    return [...(text ? [{ lang: defLang, text }] : []), ...(c.translated || others.length ? others : c.messages.filter((t) => t.lang !== defLang))];
+    const others = translationsIn(human?._valueString);
+    const main = c?.messages.find((t) => t.lang === defLang) ?? c?.messages.find((t) => !t.lang) ?? c?.messages[0];
+    const said = c && (c.said ?? [{ lang: '', text: main?.text ?? defaultMessage(c) }]);
+    const spoken = (list) => JSON.stringify(list.map((t) => [t.lang, t.text]).sort());
+    if (said && spoken(said) === spoken([{ lang: '', text }, ...others])) return c.messages; // as the import made it
+    // a text the import could not tell as a translation is still there
+    const untold = (c?.messages ?? []).filter((t) => t !== main && t.lang !== defLang && !said.slice(1).some((s) => s.text === t.text) && !others.some((o) => o.lang === t.lang));
+    return [...(text && !(c && text === defaultMessage(c)) ? [{ lang: defLang, text }] : []), ...others, ...untold];
   };
   const hardness = (rule) => (partOf(rule, 'severity')?.valueCode === 'error' ? 'Hard' : 'Soft');
   for (const c of kept) {
     if (c.limit) {
       const now = limits.find((l) => l.url === c.limit.url && l.value === c.limit.value);
-      if (now) { done.add(now); out.push(c); }
+      if (now && isOwn(c)) { done.add(now); out.push(c); }
     } else if (c.key) {
       const rule = rules.find((r) => !done.has(r) && partOf(r, 'key')?.valueId === c.key);
-      if (!rule || partOf(rule, 'expression')?.valueString !== c.fp) continue; // removed or changed in the builder
-      if (c.formal?.length && isStale(c, c.fp)) { dropped(c); continue; }
+      if (!rule) continue; // removed in the builder
+      const why = partOf(rule, 'expression')?.valueString !== c.fp ? 'was changed' : c.formal && isStale(c, c.fp) ? 'reads a variable that was changed' : isOwn(c) ? '' : 'is on a copy of the question';
+      if (why) { was.set(rule, c); reported.otherLanguages(c, why); continue; }
+      reported.missing(c.fp);
       done.add(rule);
       out.push({ ...c, softHard: hardness(rule), messages: messagesOf(rule, c) });
     } else out.push(c); // never a rule: written as it was
@@ -137,8 +144,9 @@ export function writeChecks({ item, oid, kept, outdated, isStale, formalOf, drop
     if (done.has(rule)) continue;
     const formal = formalOf(partOf(rule, 'expression')?.valueString);
     if (!formal) { warn(item.linkId, `A FHIRPath constraint on "${item.linkId}" has no ODM form and is not exported.`); continue; }
-    out.push({ softHard: hardness(rule), values: [], formal, messages: messagesOf(rule) });
+    out.push({ softHard: hardness(rule), values: [], formal, messages: messagesOf(rule, was.get(rule)) });
   }
+  if (rules.some((r) => partOf(r, 'human')?._valueString?.extension?.some((e) => e.url !== FHIR.translation))) warn(item.linkId, `The formatting of a rule's message on "${item.linkId}" has no ODM form and is not exported.`);
   if (rules.some((r) => partOf(r, 'requirements') || partOf(r, 'location'))) warn(item.linkId, `The requirements and the location noted on a rule of "${item.linkId}" have no ODM form and are not exported.`);
   for (const l of limits) if (!done.has(l)) out.push({ softHard: 'Hard', values: [], formal: limitFormal(oid, item.type, l), messages: [] });
   for (const [url, comparator] of [[FHIR.minValue, 'GE'], [FHIR.maxValue, 'LE']]) {

@@ -61,8 +61,8 @@ pick your file. The converter maps ODM concepts to FHIR:
   becomes a rule on the answer, with the error message of the check. A **hard** check is
   an error that fails the form; a **soft** check is a warning. An empty answer passes.
   A check written as a formula (in XPath or FHIRPath) becomes a rule in the same way, for
-  example `I.END >= I.START`; a hard one that only tests the length of the text or its
-  pattern becomes the minimum length or the pattern of the question. A formula in another
+  example `I.END >= I.START`; a hard one without a message that only tests the length of
+  the text or its pattern becomes the minimum length or the pattern of the question. A formula in another
   language is kept, reported and written back.
 - **Languages** — the texts of the first language are shown; the texts of other languages
   (questions, help texts, group descriptions, decoded answers, error messages) become translations, so the preview's

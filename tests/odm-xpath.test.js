@@ -34,6 +34,11 @@ const results = (expression, prefix, env = {}) => ANSWERS.map((set) => {
 });
 
 describe('a calculation', () => {
+  it('that reads an undeclared variable of text says nothing of its type', () => {
+    const issues = [];
+    write(form(calc('string', '%gender')), issues);
+    expect(issues).toEqual([]);
+  });
   it.each([
     ['integer', `${n('a')} + ${n('b')}`], ['decimal', `${n('a')} / ${n('b')}`], ['integer', `iif(${n('a')} > 5, 1, 2)`], ['integer', `iif(${n('a')} > 5, 1)`],
     ['boolean', `${n('a')} > 5`], ['boolean', `${n('a')} > 5 or ${n('b')} > 3`], ['boolean', `${A('a')}.exists()`], ['boolean', `${A('yn')}.first().valueBoolean`], ['boolean', `${A('yn')}.first().valueBoolean.not()`],

@@ -188,7 +188,7 @@ describe('toOdm: edits in the builder', () => {
     const issues = [];
     const s = summary(back(q, issues));
     expect(s.items.find((i) => i[0] === 'I.AGE')[7].map((c) => c[0])).toEqual(['LE', '']);
-    expect(parseOdm(back(q)).items.get('I.AGE').rangeChecks[1].formal[0]).toEqual({ context: 'FHIRPath', text: 'true' });
+    expect(parseOdm(back(q)).items.get('I.AGE').rangeChecks[1].formal[0]).toEqual({ context: 'FHIRPath', text: '/* not in XPath */ true' });
     expect(issues.filter((i) => i.nodeId === 'I.AGE')).toEqual([]);
   });
   it('limits set in the builder are range checks', () => {
