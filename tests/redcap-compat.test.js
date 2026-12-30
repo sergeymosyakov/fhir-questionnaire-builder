@@ -131,14 +131,14 @@ describe('REDCapCompatValidator', () => {
     expect(issues).toContainEqual(expect.objectContaining({ nodeId: 'prac', message: expect.stringContaining('reference') }));
   });
 
-  it('warns on type quantity', async () => {
+  it('says nothing of a quantity: its number and its unit are two fields', async () => {
     const q = makeQ([
       group('f', 'F', [
         item('weight', 'Weight', 'quantity'),
       ]),
     ]);
     const issues = await validator._run(q, [], {});
-    expect(issues).toContainEqual(expect.objectContaining({ nodeId: 'weight', message: expect.stringContaining('quantity') }));
+    expect(issues.filter((i) => i.nodeId === 'weight')).toEqual([]);
   });
 
   it('warns on calculatedExpression (non-rc-origin)', async () => {
@@ -155,6 +155,30 @@ describe('REDCapCompatValidator', () => {
     const issues = await validator._run(q, [], {});
     expect(issues).toContainEqual(expect.objectContaining({ nodeId: 'total', severity: 'warning' }));
   });
+
+  const said = async (items, more = {}) => (await validator._run({ ...makeQ(items), ...more }, [], {})).map((i) => i.message).join('\n');
+  const mg = { system: 'http://unitsofmeasure.org', code: 'mg', display: 'mg' };
+  const variable = (language, expression) => ({ extension: [{ url: FHIR.variable, valueExpression: { name: 'v', language, expression } }] });
+  const control = (code) => ({ extension: [{ url: FHIR.itemControl, valueCodeableConcept: { coding: [{ code }] } }] });
+  const options = { answerOption: [{ valueCoding: { code: '1', display: 'One' } }] };
+
+  it.each([
+    ['the codes of units', [item('q', 'Q', 'quantity', { extension: [{ url: FHIR.unitOption, valueCoding: mg }] })], {}, /"Q": REDCap does not use the codes and code systems of the units/],
+    ['two sections with one title', [group('f', 'F', [group('s1', 'S', [item('a', 'A', 'string')]), group('s2', 'S', [item('b', 'B', 'string')])])], {}, /"S": two sections with this title follow one another/],
+    ['two sections with one title and a question between', [group('f', 'F', [group('s1', 'S', [item('a', 'A', 'string')]), item('q', 'Q', 'string'), group('s2', 'S ', [item('b', 'B', 'string')])])], {}, /"S": two sections with this title/],
+    ['an initial unit that no default holds', [group('f', 'F', [item('w', 'W', 'quantity', { initial: [{ valueQuantity: { value: 5, unit: 'mm[Hg]' } }] })])], {}, /the unit "mm\[Hg\]" of the initial value, which REDCap takes in no default/],
+    ['a group without a title', [group('f', 'F', [group('s', undefined, [item('a', 'A', 'string')], undefined), item('l', 'L', 'url')])], {}, /"L": REDCap does not use the type "url"/],
+    ['a repeating section', [group('f', 'F', [group('s', 'S', [item('a', 'A', 'string')], undefined)].map((g) => ({ ...g, repeats: true })))], {}, /"S": REDCap repeats whole forms only/],
+    ['a question in a question', [group('f', 'F', [item('a', 'A', 'string', { item: [item('b', 'B', 'string')] })])], {}, /"A": REDCap has no questions inside a question/],
+    ['a variable nothing reads', [group('f', 'F', [item('a', 'A', 'string')])], variable('text/fhirpath', '%resource.item.count()'), /no field stands for "v"/],
+    ['a variable that is a query', [group('f', 'F', [item('a', 'A', 'string')])], variable('application/x-fhir-query', 'Observation?code=1'), /no field stands for "v"/],
+  ])('says it of %s', async (_, items, more, message) => { expect(await said(items, more)).toMatch(message); });
+
+  it.each([
+    ['the control that a radio field is', [group('f', 'F', [item('a', 'A', 'choice', { ...options, ...control('radio-button') })])]],
+    ['the control that a checkbox is', [group('f', 'F', [item('a', 'A', 'choice', { ...options, ...control('check-box'), repeats: true })])]],
+    ['a help text', [group('f', 'F', [item('a', 'A', 'string', { item: [item('a_help', 'Help', 'display', control('help'))] })])]],
+  ])('says nothing of %s', async (_, items) => { expect(await said(items)).toBe(''); });
 
   it('returns no issues for null questJson', async () => {
     const issues = await validator._run(null, [], {});

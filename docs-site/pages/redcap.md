@@ -78,6 +78,11 @@ A condition or calculation made in the builder is written in REDCap's own langua
 | a variable that is a fixed value, or that the program around the form gives | a field of the last form, "Variables", with that value as `@DEFAULT` and its description as the label; loaded back, it is the variable again |
 | a condition of a group | the same condition on each field of the group, joined with the field's own |
 | a hidden or read-only group | `@HIDDEN` or `@READONLY` on each of its fields |
+| a choice with a free answer | the choices plus "Other", and a text field beside them that is asked for once "Other" is chosen |
+| a quantity with several units | a number field, and a dropdown of the units beside it |
+| a quantity with one unit | a number field with the unit in its field note |
+| a validation rule, a minimum length, a limit of decimal places | a warning (a descriptive field) that is shown while the answer breaks it |
+| a condition on a quantity | the same comparison of the number field and the unit field |
 
 Where a question has no answer yet, a calculation in the builder has no result. REDCap versions differ here, so the
 formula says it itself: `if([a] = '' or [b] = '', '', [a] + [b])`. A calc field gets the note `@FHIR-TYPE="integer"` or
@@ -86,14 +91,14 @@ formula says it itself: `if([a] = '' or [b] = '', '', [a] + [b])`. A calc field 
 the field starts empty in REDCap.
 
 What REDCap has no words for (a date plus months, a pattern test, data of the patient record) is named in the report
-with its formula, and the field is written without it. The report also names
-the settings the Data Dictionary export does not write, such as minimum length and
-pattern rules. These formulas follow REDCap's published function reference; try the instrument in REDCap before you use it.
+with its formula, and the field is written without it. A pattern and a starting value that is calculated do nothing in REDCap
+either. A Data Dictionary cannot say that a form repeats: turn that on in the project setup of REDCap (repeating
+instruments). A calculation over all entries of a repeating group reads one entry there. These formulas follow REDCap's published function reference; try the instrument in REDCap before you use it.
 
 A question id that is not a valid REDCap variable name (lower-case letters, digits and `_`, at
 most 100) is rewritten to at most 26, also in branching logic, imported REDCap formulas and text that pipes it. REDCap separates choices with `|` and a code from
 its label with `,`, so those characters are replaced, as are brackets in the codes of a checkbox. A section has no end in a Data Dictionary:
-a question after a sub-group becomes part of it. The report names each case.
+in REDCap a question after a sub-group becomes part of it. Groups deeper than a section are flattened there. The report names each case.
 
 Text that a spreadsheet would run as a formula (starting `=`, `+`, `-` or `@`) is written with a leading `'`, which the
 import takes off again.
@@ -104,11 +109,33 @@ that did not come from REDCap.
 
 ## Round-tripping
 
-To make REDCap ↔ FHIR conversions reversible, the converter stores REDCap-specific
-details that have no FHIR equivalent in private extensions (under a
-`fhir-qb.app/redcap/` namespace). Because of differences between the two formats,
-treat a round-trip as **high-fidelity but not always byte-identical** — the
-compatibility report tells you where the two models diverge.
+**From REDCap and back.** REDCap details that FHIR has no place for (alignment, matrix groups, the exact text of a formula)
+are stored in private extensions of the questionnaire (under a `fhir-qb.app/redcap/` namespace) and written out again.
+
+**From the builder, through REDCap, and back.** REDCap has no column for question ids, codes, scores, translations, groups in
+groups or the details of the questionnaire. So the export dialog has a checkbox, **Keep the original questionnaire in the file**,
+which is on by default. The whole questionnaire then travels in the Field Annotation of the first field, as a note
+`@FHIR-ORIGINAL="…"`: a long line of letters and digits that REDCap shows as plain text and does nothing with. A very long one goes on in the
+annotations of the next fields. The last field carries the short note `@FHIR-ORIGINAL`, which shows that there was an original if the first field is deleted.
+
+- **Nothing was edited in REDCap**: loading the dictionary here gives back the questionnaire as it was.
+- **Something was edited**: what you wrote in REDCap wins, and what you left alone comes from the original. An edited label is
+  the new label, and the question keeps its id, codes and scores. A field you added stands where you put it; one you deleted is gone,
+  and the report names the logic and formulas that still read it.
+- **A field was renamed**: it is found by its place and label and keeps its settings. Renamed and given another label at once, it is a new question,
+  and the report says so.
+  When you change the type of a field, the settings of the old type go with it. The report names them, as it does
+  translations of a text that you rewrote.
+- **The sections of a form were changed**: its groups become the sections it has in REDCap now, and the questions keep their settings.
+- **The note was cut or deleted**: the dictionary is read as any other, so what REDCap cannot hold is not there. A damaged or deleted note is reported.
+- **Several dictionaries were joined in one file**: the original that has the most fields there is used, the other fields are read as REDCap has them, and the report says so.
+
+The "Other", unit and warning fields become part of their question again. One that you turned into something else, or copied, is a
+question of its own, and the report says so.
+
+Whoever gets the file can read the whole questionnaire from that note, design notes included. To share a dictionary without it, clear the checkbox.
+A form that came from REDCap and holds nothing REDCap cannot say gets no such note. If a very short form has too much
+stored with it (a large value set, for example), there is no room for the note, and the report says so.
 
 ---
 

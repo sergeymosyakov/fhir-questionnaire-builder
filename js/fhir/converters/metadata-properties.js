@@ -16,7 +16,7 @@ const DAY = String.raw`\d{4}(-(0[1-9]|1[0-2])(-(0[1-9]|[12]\d|3[01]))?)?`;
 const DATE = new RegExp(`^${DAY}$`);
 const DATE_TIME = new RegExp(String.raw`^\d{4}(-(0[1-9]|1[0-2])(-(0[1-9]|[12]\d|3[01])(T[\d:.]+(Z|[+-]\d\d:\d\d))?)?)?$`);
 const PATTERNS = { id: /^[A-Za-z0-9.-]{1,64}$/, date: DATE_TIME, approvalDate: DATE, lastReviewDate: DATE };
-const PLACEHOLDER_ID = 'logic-builder-export'; // what the builder writes when a form has no id
+export const PLACEHOLDER_ID = 'logic-builder-export'; // what the builder writes when a form has no id
 const FIELDS = [...TEXT, 'experimental', ...LISTS, ...OBJECTS];
 
 export const isMetadataExtension = (url) => EXTENSIONS.includes(url);

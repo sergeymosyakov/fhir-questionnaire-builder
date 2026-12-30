@@ -12,7 +12,7 @@ const SIGN = { '+': '+', '-': '-', '*': '*', div: '/' };
 const LEVEL = { '+': 1, '-': 1, '*': 2, div: 2 };
 const TESTS = new Set(['not', 'true', 'false', 'selected', 'contains', 'starts-with']);
 const DATE_PART = { '0-4': 'year', '5-7': 'month', '8-10': 'day' };
-const NO_FIELD = new Set(['quantity', 'reference']);
+const NO_VALUE = new Set(['open-choice', 'reference']); // a free answer is in another field; what a reference names, REDCap does not know
 const YMD = '%Y-%m-%d';
 
 const isLogic = (x) => (x.k === 'bin' && (COMPARE.has(x.op) || x.op === 'and' || x.op === 'or')) || (x.k === 'call' && TESTS.has(x.name));
@@ -30,7 +30,7 @@ const MATH = { abs: 'abs', sqrt: 'sqrt', exp: 'exponential', log: 'log', 'sum-of
 export function logicPrinter({ nameOf, codeOf, typeOf }) {
   const field = (x) => `[${nameOf(x.name)}]`;
   const box = (x, code) => (/[()[\]]/.test(codeOf(x.name, code)) ? no() : `[${nameOf(x.name)}(${codeOf(x.name, code)})]`);
-  const boxes = (x) => { const { codes } = typeOf(x.name); return codes.length ? `sum(0, ${codes.map((c) => box(x, c)).join(', ')})` : no(); };
+  const boxes = (x) => { const { codes, type, otherCode } = typeOf(x.name); const all = otherCode ? [...codes, otherCode] : codes; return all.length && (type !== 'open-choice' || otherCode) ? `sum(0, ${all.map((c) => box(x, c)).join(', ')})` : no(); };
   const typed = (x) => (x.k === 'ref' ? typeOf(x.name) ?? no() : null);
 
   /** A date as { text, days, time }: what datediff() can read, and the days to add to it; null when it is no date. */
@@ -58,11 +58,12 @@ export function logicPrinter({ nameOf, codeOf, typeOf }) {
     if (isBlank(r)) {
       if (op !== '=' && op !== '!=') no();
       if (typed(l)?.repeats) return `${boxes(l)} ${op === '=' ? '=' : '>'} 0`;
-      return `${dateOf(l)?.text ?? value(l, 1)} ${written(op)} ''`;
+      return `${dateOf(l)?.text ?? (typed(l) ? field(l) : value(l, 1))} ${written(op)} ''`;
     }
     if (dateOf(l) || dateOf(r)) return compareDates(op, l, r);
     const side = (x, other) => {
-      if (x.k === 'ref' && other.k === 'str' && !typed(x).repeats && !NO_FIELD.has(typed(x).type)) return field(x);
+      if (x.k === 'ref' && other.k === 'str' && !x.textual && typed(x).otherField && !typed(x).codes.includes(other.v)) return `[${nameOf(typed(x).otherField)}]`; // typed, not picked
+      if (x.k === 'ref' && other.k === 'str' && !typed(x).repeats && (typed(x).type === 'open-choice' ? op === '=' : !NO_VALUE.has(typed(x).type))) return field(x);
       const type = typed(other)?.type;
       if (x.k === 'str' && type === 'boolean') return x.v === 'yes' ? "'1'" : x.v === 'no' ? "'0'" : no();
       return x.k === 'str' && other.k === 'ref' ? quote(codeOf(other.name, x.v)) : value(x, 1);
@@ -129,7 +130,7 @@ export function logicPrinter({ nameOf, codeOf, typeOf }) {
     switch (x.k) {
       case 'ref': { // a code that had to be rewritten is another text here
         const { repeats, type, codes } = typed(x);
-        return repeats || NO_FIELD.has(type) || codes?.some((c) => codeOf(x.name, c) !== c) ? no() : field(x);
+        return repeats || NO_VALUE.has(type) || codes?.some((c) => codeOf(x.name, c) !== c) ? no() : field(x);
       }
       case 'str': return quote(x.v);
       case 'num': return x.v;

@@ -67,7 +67,7 @@ describe('REDCap export and spreadsheets', () => {
   it('leaves choices with negative codes and action tags as they are', () => {
     const csv = fromFHIR({ resourceType: 'Questionnaire', item: [{ linkId: 'a', type: 'choice', readOnly: true, answerOption: [{ valueCoding: { code: '-1', display: 'No (never)' } }] }] });
     expect(csv).toContain('"-1, No (never)"');
-    expect(csv).toContain(',@READONLY');
+    expect(csv).toMatch(/,"?@READONLY/);
   });
   it.each([['choices', "-1, Don't know! | 0, No"], ['choices', '-1, No image (x-ray) | 0, Yes'], ['annotation', '@IF([a]!="1", "@HIDDEN", "")'], ['annotation', '@DEFAULT="Welcome!"'], ['annotation', '@HIDDEN,@READONLY']])('does not guard ordinary %s: %s', (kind, text) => {
     expect(needsGuard('data', text)).toBe(false);

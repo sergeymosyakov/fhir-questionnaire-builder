@@ -12,6 +12,10 @@
 //   5. choices must NOT be present for non-choice types (warn)
 //   6. calc field should have a non-empty choices/formula cell
 //   7. Duplicate variable names
+//   8. Minimum and maximum can be read
+
+import { limitOf } from './field-item.js';
+import { textValidationToFhirType } from './validation-types.js';
 
 /** Known REDCap field types. */
 export const REDCAP_FIELD_TYPES = new Set([
@@ -82,6 +86,16 @@ export function validateCSV(rows) {
       } else {
         seen.set(row.variable, lineNum);
       }
+    }
+
+    // Limits that say nothing here, like a date a spreadsheet wrote its own way
+    const type = row.fieldType === 'slider' ? 'integer' : row.fieldType === 'text' && textValidationToFhirType(row.textValidation);
+    for (const [key, name] of [['textValidationMin', 'minimum'], ['textValidationMax', 'maximum']]) {
+      const text = (row[key] ?? '').trim();
+      if (text && ['date', 'dateTime', 'time', 'integer', 'decimal'].includes(type) && limitOf(text, type) === null) issues.push({
+        severity: 'warning', nodeId: id,
+        message: `Row ${lineNum}: the ${name} "${text}" of "${row.variable}" is not a ${{ date: 'date like 2020-01-31', dateTime: 'date and time like 2020-01-31 10:00', time: 'time like 09:00' }[type] ?? 'number'}, so it is left out.`,
+      });
     }
 
     // Unknown field type

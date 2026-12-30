@@ -69,7 +69,7 @@ export class QuantityNode extends ItemNode {
     if (node._unitOptions && node._unitOptions.length) {
       unitItems = [
         { value: '', label: '\u2014 unit \u2014' },
-        ...node._unitOptions.map(u => ({ value: u.code, label: u.display || u.code })),
+        ...node._unitOptions.map(u => ({ value: u.code || u.display, label: u.display || u.code })),
       ];
     } else if (node._unitValueSet) {
       const cached = node._unitVsCache || [];

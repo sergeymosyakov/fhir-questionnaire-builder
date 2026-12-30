@@ -2,6 +2,12 @@
   "resourceType": "Questionnaire",
   "title": "REDCap Clinical Demo",
   "status": "draft",
+  "extension": [
+    {
+      "url": "http://fhir-qb.app/redcap/title",
+      "valueString": "REDCap Clinical Demo"
+    }
+  ],
   "item": [
     {
       "linkId": "demographics",
@@ -594,6 +600,14 @@
                 {
                   "url": "http://fhir-qb.app/redcap/text-validation",
                   "valueString": "number_1dp"
+                },
+                {
+                  "url": "http://hl7.org/fhir/StructureDefinition/maxDecimalPlaces",
+                  "valueInteger": 1
+                },
+                {
+                  "url": "http://fhir-qb.app/redcap/applied",
+                  "valueString": "PLACES"
                 }
               ]
             },
@@ -925,6 +939,14 @@
                 {
                   "url": "http://fhir-qb.app/redcap/branching-logic",
                   "valueString": "[diagnosis] = '1'"
+                },
+                {
+                  "url": "http://hl7.org/fhir/StructureDefinition/maxDecimalPlaces",
+                  "valueInteger": 1
+                },
+                {
+                  "url": "http://fhir-qb.app/redcap/applied",
+                  "valueString": "PLACES"
                 }
               ],
               "enableWhen": [
@@ -958,6 +980,14 @@
                 {
                   "url": "http://fhir-qb.app/redcap/branching-logic",
                   "valueString": "[diagnosis] = '1'"
+                },
+                {
+                  "url": "http://hl7.org/fhir/StructureDefinition/maxDecimalPlaces",
+                  "valueInteger": 2
+                },
+                {
+                  "url": "http://fhir-qb.app/redcap/applied",
+                  "valueString": "PLACES"
                 }
               ],
               "enableWhen": [

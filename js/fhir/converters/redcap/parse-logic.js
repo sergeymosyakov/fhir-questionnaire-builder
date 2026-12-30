@@ -57,8 +57,14 @@ export function parseLogic(text, typeOf) {
     return moment && typed(other) === 'dateTime' ? str(`${moment[1]}T${moment[2]}${moment[3] ?? ':00'}`) : x;
   }
 
+  // "Other" of a choice is no option here: chosen, it means that the field for the free answer has one
+  const typedOther = (name, op) => bin(op, ref(typeOf(name).otherField), EMPTY);
+
   function compare(op, l, r) {
     for (const [a, b, turned] of [[l, r, false], [r, l, true]]) {
+      const free = a.k === 'ref' && typeOf(a.name)?.otherField && (op === '=' || op === '!=') && (b.k === 'num' || b.k === 'str');
+      if (free && String(b.v) === typeOf(a.name).otherCode) return typedOther(a.name, op === '=' ? '!=' : '=');
+      if (free && isBlank(b)) return bin(op === '=' ? 'and' : 'or', bin(op, a, EMPTY), typedOther(a.name, op));
       const [test, to] = [a.k === 'box' ? a.test : null, String(b.v)];
       if (test && (op === '=' || op === '!=') && (b.k === 'num' || b.k === 'str') && (to === '1' || to === '0')) return (op === '=') === (to === '1') ? test : call('not', test);
       if (typed(a) === 'boolean' && (op === '=' || op === '!=') && (b.k === 'num' || b.k === 'str')) return bin(op, a, isBlank(b) ? b : to === '1' || to === '0' ? str(to === '1' ? 'yes' : 'no') : no());
@@ -150,6 +156,7 @@ export function parseLogic(text, typeOf) {
     if (t.t === 'str') return str(t.v);
     if (t.t === 'field') {
       const q = typeOf(t.name) ?? no();
+      if (t.code !== undefined && q.repeats && q.otherField && t.code === q.otherCode) return { k: 'box', test: typedOther(t.name, '!=') };
       if (t.code !== undefined) return q.repeats ? { k: 'box', test: call('selected', ref(t.name), str(t.code)) } : no();
       return q.repeats ? no() : ref(t.name);
     }

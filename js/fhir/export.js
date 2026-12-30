@@ -19,6 +19,7 @@ import { cqfExpressionExt } from './cqf-expression.js';
 import { joinCodes, splitCodes } from './checklist-codec.js';
 import { W3C_URL } from './urls/w3c.js';
 import { helpKeyOf } from './converters/help-item.js';
+import { PLACEHOLDER_ID } from './converters/metadata-properties.js';
 
 // Escape text for embedding in XHTML
 function _esc(s) {
@@ -276,7 +277,7 @@ export function buildFHIRObject(questDoc = EventState.get(AppEvents.APP_CONTEXT_
   const SDC_VAR_URL = FHIR.variable;
   const q = {
     resourceType: 'Questionnaire',
-    id:     questMeta.id     || 'logic-builder-export',
+    id:     questMeta.id     || PLACEHOLDER_ID,
     status: questMeta.status || 'draft',
     item:   tree.map(nodeToFHIRItem)
   };

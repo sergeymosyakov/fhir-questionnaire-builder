@@ -24,6 +24,8 @@ const refPath = (name, q, ctx) => {
     if (q.ack || q.repeats) return null; // an acknowledge holds "OK", a select_multiple several codes
     if (refusesRepeat(q, ctx)) return null;
   }
+  if (q.path) return q.path; // a part of another question's answer, which the format keeps in a field of its own
+  if (q.quantity) return `${answerPath(name)}.first().valueQuantity.value`;
   if (NUMBER_TYPES.has(q.type)) return varRef(name);
   const value = q.uri ? 'valueUri' : VALUE_OF[q.type]; // XLSForm keeps reading a url as text: it recognises its stored formulas by that
   if (value) return `${answerPath(name)}.first().${value}${ctx.legacy ? '' : AS_DATE[q.type] || ''}`;
@@ -172,7 +174,7 @@ export function toFhirPath(ast, ctx) {
     if (modern && eq && (isEmptyText(n.l) || isEmptyText(n.r))) {
       const name = selfName(isEmptyText(n.l) ? n.r : n.l);
       const test = n.op === '=' ? 'empty()' : 'exists()';
-      if (name && ctx.typeOf(name)?.variable) return `(${go({ k: 'ref', name })}).${test}`;
+      if (name && (ctx.typeOf(name)?.variable || ctx.typeOf(name)?.path)) { const x = go({ k: 'ref', name }); return x && `(${x}).${test}`; }
       if (name && ctx.typeOf(name)) return inRepeat(name) ? null : `${answerPath(name)}.${test}`;
       const other = isEmptyText(n.l) ? n.r : n.l;
       const entries = entriesOf(other);
@@ -238,6 +240,7 @@ export function toFhirPath(ast, ctx) {
       if (inRepeat(arg0.name) || (modern && q0.type !== 'choice' && !TEXT_TYPES.includes(q0.type))) return null;
       const v = modern && numberLiteral(n.args[1]) !== null ? quote(numberLiteral(n.args[1])) : go(n.args[1]);
       if (!v) return null;
+      if (q0.picks) return `(${q0.picks === 'valueInteger' ? v.replace(/^'(-?\d+)'$/, '$1') : v} in ${answerPath(arg0.name)}.${q0.picks})`; // options that are plain values
       return modern && q0.type !== 'choice' ? `(${v} in ${answerPath(arg0.name)}.first().${q0.uri ? 'valueUri' : 'valueString'}.split(' '))` : `(${v} in ${answerPath(arg0.name)}.valueCoding.code)`;
     }
     if (n.name === 'count-selected' && n.args.length === 1 && q0) return inRepeat(arg0.name) || (modern && q0.type !== 'choice') ? null : `${answerPath(arg0.name)}.valueCoding.count()`;

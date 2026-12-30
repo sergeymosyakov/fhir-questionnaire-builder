@@ -81,39 +81,42 @@ describe('REDCap export of an edited import', () => {
   it('writes no condition it cannot say, and says so', async () => {
     const q = load();
     find(q.item, 'b').enableWhen = [{ question: 'a', operator: '=', answerQuantity: { value: 1 } }];
+    expect(out(q).b.branchingLogic).toBe('[a] = 1');
+    find(q.item, 'b').enableWhen = [{ question: 'a', operator: '=', answerAttachment: {} }];
     expect(out(q).b.branchingLogic).toBe('');
-    expect((await issues(q)).join()).toMatch(/b: .*quantity or a reference/);
+    expect((await issues(q)).join()).toMatch(/b: .*show-when condition/);
   });
   it('a formula that never became FHIRPath leaves with a change of type', () => {
     const q = load();
     find(q.item, 'e').type = 'integer';
     expect(out(q).e.fieldType).toBe('text');
   });
-  it('says so when such a formula is left out, and when a dropdown repeats', async () => {
+  it('says so when such a formula is left out; a dropdown that repeats is a checkbox', async () => {
     const q = load();
     find(q.item, 'e').type = 'integer';
-    Object.assign(find(q.item, 'a'), { type: 'choice', repeats: true, extension: [{ url: FHIR.itemControl, valueCodeableConcept: { coding: [{ code: 'drop-down' }] } }] });
+    Object.assign(find(q.item, 'a'), { type: 'choice', repeats: true, answerOption: [{ valueCoding: { code: '1', display: 'One' } }], extension: [{ url: FHIR.itemControl, valueCodeableConcept: { coding: [{ code: 'drop-down' }] } }] });
     const all = (await issues(q)).join('\n');
     expect(all).toMatch(/e: .*formula is not written/);
-    expect(all).toMatch(/a: .*repetition/);
+    expect(all).toMatch(/a: .*does not use .*the control/);
+    expect(out(q).a.fieldType).toBe('checkbox');
   });
   it('reports a value set, a reference and option scores on an imported field', async () => {
     const q = load();
     const a = find(q.item, 'b');
     Object.assign(a, { type: 'choice', answerValueSet: 'http://vs', answerOption: undefined });
     find(q.item, 'd').type = 'reference';
-    Object.assign(find(q.item, 'a'), { answerOption: [{ valueCoding: { code: '1' }, extension: [{ url: 'http://x' }] }] });
+    Object.assign(find(q.item, 'a'), { type: 'choice', answerOption: [{ valueCoding: { code: '1' }, extension: [{ url: 'http://x' }] }] });
     const all = (await issues(q)).join('\n');
     expect(all).toMatch(/b: .*answerValueSet/);
     expect(all).toMatch(/d: .*reference/);
     expect(all).toMatch(/a: .*scores/);
   });
-  it('says what happens to a choice with a free answer', async () => {
+  it('writes a choice with a free answer as a field with an option for it', () => {
     const q = load();
     Object.assign(find(q.item, 'a'), { type: 'open-choice' });
-    expect((await issues(q)).join()).toMatch(/a: .*neither the options/);
+    expect([out(q).a.fieldType, out(q).a.choices, out(q).a_other.branchingLogic]).toEqual(['radio', 'other, Other', "[a] = 'other'"]);
     find(q.item, 'a').extension = [{ url: FHIR.itemControl, valueCodeableConcept: { coding: [{ code: 'drop-down' }] } }];
-    expect((await issues(q)).join()).toMatch(/a: .*free answer is not exported/);
+    expect(out(q).a.fieldType).toBe('dropdown');
   });
   it('names what it does not write, on imported questions too', async () => {
     const q = load();
@@ -124,7 +127,7 @@ describe('REDCap export of an edited import', () => {
     const all = (await issues(q)).join('\n');
     expect(all).toMatch(/a: .*the maximum length/); // a number has no @CHARLIMIT
     expect(all).not.toMatch(/a: .*(hidden flag|read-only|initial value)/);
-    expect(out(q).a.annotation).toBe('@HIDDEN @READONLY @DEFAULT="1"');
+    expect(out(q).a.annotation.replace(/ @FHIR-(ITEM|FORM|GROUP)="[^"]*"/g, '')).toBe('@HIDDEN @READONLY @DEFAULT="1"');
     expect(all).not.toMatch(/intake: /);
     expect(out(q).a.branchingLogic).toBe('[a] > 1');
     expect(all).toMatch(/publisher/);

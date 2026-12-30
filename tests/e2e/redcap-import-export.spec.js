@@ -200,7 +200,7 @@ test.describe('REDCap CSV export', () => {
     await pickCustomSelect(page, 'save-format-select', 'redcap');
     await page.getByTestId('saveFormatModalApply').click();
     await expect(validateModal(page)).toBeVisible({ timeout: 10_000 });
-    await expect(validateModalBody(page)).toContainText('REDCap equivalent');
+    await expect(validateModalBody(page)).toContainText('REDCap does not use');
     await validateModalClose(page).click();
     await expect(validateModal(page)).not.toBeVisible();
 
@@ -336,5 +336,39 @@ test.describe('REDCap logic', () => {
     const rows = Object.fromEntries(parseCSV(readFileSync(await download.path(), 'utf8')).map((r) => [r.variable, r]));
     expect([rows.c.fieldType, rows.c.choices]).toEqual(['calc', "if([a] = '' or [b] = '', '', [a] + [b])"]);
     expect(rows.d.branchingLogic).toBe("[a] <> '' and [b] <> '' and [a] > [b]");
+  });
+
+  test('a questionnaire comes back from REDCap with what a field cannot say, and an edit made there wins', async ({ page }, testInfo) => {
+    const unit = (code) => ({ url: 'http://hl7.org/fhir/StructureDefinition/questionnaire-unitOption', valueCoding: { system: 'http://unitsofmeasure.org', code, display: code } });
+    const file = testInfo.outputPath('whole.json');
+    writeFileSync(file, JSON.stringify({ resourceType: 'Questionnaire', title: 'Whole', status: 'active', publisher: 'Clinic', item: [{ linkId: 'main.1', text: 'Main', type: 'group', item: [
+      { linkId: 'dose', text: 'Dose', type: 'quantity', extension: [unit('mg'), unit('g')] },
+      { linkId: 'via', text: 'Route', type: 'open-choice', answerOption: [{ valueCoding: { system: 'http://s', code: 'po', display: 'By mouth' } }] },
+      { linkId: 'site.url', text: 'Site', type: 'url' },
+    ] }] }));
+    const save = async (format) => {
+      await openDropdownItem(page, 'export-btn', 'export-quest-item');
+      await pickCustomSelect(page, 'save-format-select', format);
+      if (format === 'redcap') await expect(page.getByTestId('save-option-embedOriginal')).toBeChecked(); // on by default
+      await page.getByTestId('saveFormatModalApply').click();
+      if (format === 'redcap') await page.getByTestId('validate-export-btn').click();
+      const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('prompt-save').click()]);
+      return readFileSync(await download.path(), 'utf8');
+    };
+    await freshStart(page);
+    await loadFHIRJSON(page, file);
+    await expect(page.locator('[data-node-id="dose"]').first()).toBeVisible({ timeout: 15_000 });
+    const csv = await save('redcap');
+    const rows = Object.fromEntries(parseCSV(csv).map((r) => [r.variable, r]));
+    expect([rows.dose_unit.choices, rows.via.choices, rows.via_other.branchingLogic]).toEqual(['mg, mg | g, g', 'po, By mouth | other, Other', "[via] = 'other'"]);
+    const edited = testInfo.outputPath('edited.csv');
+    writeFileSync(edited, csv.replace('po, By mouth |', 'po, By mouth | iv, Into a vein |'));
+    await freshStart(page);
+    await loadREDCapCSV(page, edited);
+    await expect(page.locator('[data-node-id="site.url"]').first()).toBeVisible({ timeout: 15_000 });
+    const again = JSON.parse(await save('R4'));
+    const [group] = again.item;
+    expect([again.publisher, again.status, group.linkId, group.item.map((i) => [i.linkId, i.type])]).toEqual(['Clinic', 'active', 'main.1', [['dose', 'quantity'], ['via', 'open-choice'], ['site.url', 'url']]]);
+    expect(group.item[1].answerOption.map((o) => [o.valueCoding.code, o.valueCoding.system])).toEqual([['po', 'http://s'], ['iv', undefined]]);
   });
 });

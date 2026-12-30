@@ -27,6 +27,7 @@ const fieldsOf = (answers) => Object.fromEntries(Object.entries(answers).flatMap
 const evaluate = (expression, answers, q = { resourceType: 'Questionnaire', item: FORM }) => { const qr = responseOf(answers); return fp.evaluate(qr, expression, { resource: qr, questionnaire: q }, fhirModel()).map((v) => (v?.toJSON ? v.toJSON() : v)); };
 const ext = (url, expression) => [{ url, valueExpression: { language: 'text/fhirpath', expression } }];
 const form = (item, extension) => ({ resourceType: 'Questionnaire', status: 'draft', ...(extension ? { extension } : {}), item: [...structuredClone(FORM), { linkId: 'c', text: 'c', ...item }] });
+// without the notes of the builder, so that what is read is the logic of REDCap itself; redcap-kept.test.js reads them
 const row = (csv, id = 'c') => parseCSV(csv).find((r) => r.variable === id);
 const back = (csv, id = 'c') => { const issues = []; const q = toFHIR(parseCSV(csv), { issues }); return { item: q.item.flatMap((g) => g.item).find((i) => i.linkId === id), issues, q }; };
 const expressionOf = (item, url) => item.extension?.find((e) => e.url === url)?.valueExpression?.expression;
@@ -117,11 +118,13 @@ describe('a calculation written for a calc field or @CALCTEXT', () => {
     expect(row(csv).choices).toBe("if([ageyears] = '' or [a] = '', '', [ageyears] * 2 + [a])");
     expect([row(csv, 'ageyears').annotation, row(csv, 'weight').annotation, row(csv, 'smoker').fieldType]).toEqual(['@FHIR-VARIABLE="ageYears" @DEFAULT="30"', '@FHIR-EXTERNAL="weight"', 'yesno']);
     const { item, q: again } = back(csv);
-    expect(again.extension).toEqual(declared);
+    expect(again.extension.slice(0, -1)).toEqual(declared); // the last one is the title of the import
     expect(again.item.some((g) => g.text === 'Variables')).toBe(false);
     expect(expressionOf(item, FHIR.calculatedExpression)).toContain('%ageYears * 2');
     for (const name of ['%smoker = true', '%weight > 5', '(%score).exists()']) expect(expressionOf(item, FHIR.enableWhenExpression)).toContain(name);
     expect(fromFHIR(again)).toBe(csv);
+    const titled = fromFHIR({ ...q, title: 'T' });
+    expect(fromFHIR(toFHIR(parseCSV(titled)))).toBe(titled);
     expect((await new REDCapCompatValidator()._run(q)).filter((i) => i.message.includes('is asked for as a field')).length).toBe(6);
   });
 
@@ -309,7 +312,7 @@ describe('nothing is lost where the builder and REDCap differ', () => {
 
   it('a length that is a question is not cut off a substring', async () => {
     const q = form({ type: 'string', extension: ext(FHIR.calculatedExpression, `${A('s')}.substring(0, ${A('a')})`) });
-    expect(row(fromFHIR(q)).annotation).toBe('');
+    expect(row(fromFHIR(q)).annotation).not.toContain('CALCTEXT');
     expect(await messages(q)).toContain('REDCap cannot say the calculation');
   });
 
@@ -328,7 +331,7 @@ describe('nothing is lost where the builder and REDCap differ', () => {
     const q = form({ type: 'string', extension: ext(FHIR.calculatedExpression, `${A('s')} & %unit & %none`) }, declared);
     const csv = fromFHIR(q);
     expect([row(csv, 'unit').annotation, row(csv, 'named').fieldLabel]).toEqual(['@FHIR-VARIABLE="unit" @FHIR-VALUE="%5BiU%5D%2FL"', 'Weight, kg']);
-    expect(back(csv).q.extension).toEqual(declared);
+    expect(back(csv).q.extension.slice(0, -1)).toEqual(declared);
     const report = await messages(q);
     expect(report.match(/holds square brackets/g)).toHaveLength(3);
     expect(report).not.toContain("questionnaire's extensions");

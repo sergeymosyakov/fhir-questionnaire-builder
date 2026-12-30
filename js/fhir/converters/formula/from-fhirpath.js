@@ -62,17 +62,28 @@ function multiAnswers(node, ctx, anyChoice = false) {
 /** An answer of one question, under .first() / .value* / .code → its type entry, else null. `single`: it went through .first(). */
 function answerOf(node, ctx) {
   let n = bare(node);
+  let last; // the member read last
+  let ofUnit = false;
   let coded = false;
   let single = false;
+  let steps = 0; // of the value: the number of a quantity is two, `.value.value`
   while (n?.type === 'InvocationExpression') {
     const id = underThis(n, ctx) ?? questionOf(n, ctx);
-    if (id !== null) return { id, coded, single, q: ctx.typeOf(id) };
+    if (id !== null) {
+      const q = ctx.typeOf(id);
+      const part = q?.parts?.[last];
+      if (!part && ofUnit) return null;
+      return part ? { id: part, coded: false, single, steps: 1, q: ctx.typeOf(part), part: true } : { id, coded, single, steps, q };
+    }
     const [base, inv] = kids(n);
-    if (ctx.self && bare(base)?.type === 'ThisInvocation' && VALUE.test(nameOf(inv))) return { id: ctx.self, coded, single, q: ctx.typeOf(ctx.self) };
+    if (ctx.self && bare(base)?.type === 'ThisInvocation' && VALUE.test(nameOf(inv))) return ofUnit ? null : { id: ctx.self, coded, single, steps: steps + 1, q: ctx.typeOf(ctx.self) };
     if (inv.type === 'MemberInvocation') {
       const member = nameOf(inv);
+      last ??= member;
       if (member === 'code') coded = true;
+      else if (member === 'unit') ofUnit = true;
       else if (!VALUE.test(member)) return null;
+      else steps += 1;
     } else {
       const f = functionOf(inv);
       const union = f.name === 'select' && f.args.length === 1 ? bare(f.args[0]) : null;
@@ -85,9 +96,14 @@ function answerOf(node, ctx) {
   return null;
 }
 
+/** The field a format keeps a part of an answer in (types with `parts`: the unit of a quantity, the free answer of a choice), or null. */
+const partOf = (node, ctx) => { const a = answerOf(node, ctx); return a?.part && a.id !== ctx.own && !refusesRepeat(a.q, ctx) ? ref(a.id) : null; };
+
 function read(node, ctx) {
   const n = bare(node);
   if (n?.type === 'ThisInvocation') return ctx.thisValue ?? no();
+  const part = partOf(n, ctx);
+  if (part) return part;
   const more = ctx.more?.(n, (x) => read(x, ctx));
   if (more) return more;
   const list = listOf(n, ctx);
@@ -99,6 +115,7 @@ function read(node, ctx) {
   if (answer) {
     if (!answer.q || refusesRepeat(answer.q, ctx) || answer.q.repeats || answer.id === ctx.own) no();
     if (answer.coded && !CODED.has(answer.q.type)) no(); // a typed answer has no code
+    if (answer.q.quantity && answer.steps !== 2) no(); // the quantity itself, with its unit
     return answer.coded ? { ...ref(answer.id), textual: true } : ref(answer.id); // a code is text
   }
   const two = () => kids(n).map((c) => read(c, ctx));
@@ -134,6 +151,7 @@ function read(node, ctx) {
     case 'MembershipExpression': {
       const [item, list] = kids(n);
       const many = answerOf(list, ctx);
+      if (n.text === 'in' && many?.q?.repeats && many.q.codes?.length && !many.coded && !many.single && many.steps === 1) { const code = read(item, ctx); return total(call('selected', ref(many.id), code.k === 'num' ? str(String(code.v)) : code)); } // options that are plain values
       if (n.text !== 'in' || !many?.coded || refusesRepeat(many.q, ctx)) no();
       return total(many.q.repeats ? call('selected', ref(many.id), read(item, ctx)) : bin('=', ref(many.id), read(item, ctx)));
     }
@@ -237,7 +255,7 @@ function firstOr(node, ctx) {
 
 function fn(base, { name, args }, ctx) {
   const rest = () => args.map((a) => read(a, ctx));
-  if (base) {
+  if (base && !partOf(base, ctx)) {
     if (name === 'first' && !args.length) { const x = textOr(base, ctx) ?? firstOr(base, ctx); if (x) return x; }
     const questions = questionsOf(base, ctx);
     if (questions && (name === 'count' || name === 'exists' || name === 'empty')) return FOLDS[name](questions.map((e) => ({ when: e.when, value: EMPTY })));
