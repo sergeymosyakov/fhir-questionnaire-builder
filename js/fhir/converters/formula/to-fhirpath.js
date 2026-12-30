@@ -14,7 +14,7 @@ import { dayNumber } from '../../expr-builder/gallery/date-math.js';
 const TEXT_TYPES = ['string', 'text', 'url', 'choice'];
 export const DATE_TYPES = ['date', 'dateTime', 'time'];
 const rowsOf = (name) => `%resource.repeat(item).where(linkId='${quotedId(name)}')`;
-export const answersOf = (name) => `${rowsOf(name)}.answer`;
+export const answerPath = (name) => `${rowsOf(name)}.answer`;
 const VALUE_OF = { string: 'valueString', text: 'valueString', url: 'valueString', date: 'valueDate', dateTime: 'valueDateTime', time: 'valueTime', boolean: 'valueBoolean' };
 const AS_DATE = { date: '.toDate()', dateTime: '.toDateTime()', time: '.toTime()' };
 const refPath = (name, q, ctx) => {
@@ -26,8 +26,8 @@ const refPath = (name, q, ctx) => {
   }
   if (NUMBER_TYPES.has(q.type)) return varRef(name);
   const value = q.uri ? 'valueUri' : VALUE_OF[q.type]; // XLSForm keeps reading a url as text: it recognises its stored formulas by that
-  if (value) return `${answersOf(name)}.first().${value}${ctx.legacy ? '' : AS_DATE[q.type] || ''}`;
-  if (q.type === 'choice') return `${answersOf(name)}.first().valueCoding.code`;
+  if (value) return `${answerPath(name)}.first().${value}${ctx.legacy ? '' : AS_DATE[q.type] || ''}`;
+  if (q.type === 'choice') return `${answerPath(name)}.first().valueCoding.code`;
   return null;
 };
 const quote = (s) => `'${String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
@@ -167,10 +167,10 @@ export function toFhirPath(ast, ctx) {
     if (modern && eq && (isEmptyText(n.l) || isEmptyText(n.r))) {
       const name = selfName(isEmptyText(n.l) ? n.r : n.l);
       const test = n.op === '=' ? 'empty()' : 'exists()';
-      if (name && ctx.typeOf(name)) return inRepeat(name) ? null : `${answersOf(name)}.${test}`;
+      if (name && ctx.typeOf(name)) return inRepeat(name) ? null : `${answerPath(name)}.${test}`;
       const other = isEmptyText(n.l) ? n.r : n.l;
       const entries = entriesOf(other);
-      if (entries) { const q = ctx.typeOf(entries); return q && q.type !== 'group' ? `${answersOf(entries)}.${test}` : null; }
+      if (entries) { const q = ctx.typeOf(entries); return q && q.type !== 'group' ? `${answerPath(entries)}.${test}` : null; }
       if (dayKind(other)) { const x = go(other); return x && `(${x}).${test}`; }
     }
     if (modern) {
@@ -230,13 +230,13 @@ export function toFhirPath(ast, ctx) {
       if (inRepeat(arg0.name) || (modern && q0.type !== 'choice' && !TEXT_TYPES.includes(q0.type))) return null;
       const v = modern && numberLiteral(n.args[1]) !== null ? quote(numberLiteral(n.args[1])) : go(n.args[1]);
       if (!v) return null;
-      return modern && q0.type !== 'choice' ? `(${v} in ${answersOf(arg0.name)}.first().${q0.uri ? 'valueUri' : 'valueString'}.split(' '))` : `(${v} in ${answersOf(arg0.name)}.valueCoding.code)`;
+      return modern && q0.type !== 'choice' ? `(${v} in ${answerPath(arg0.name)}.first().${q0.uri ? 'valueUri' : 'valueString'}.split(' '))` : `(${v} in ${answerPath(arg0.name)}.valueCoding.code)`;
     }
-    if (n.name === 'count-selected' && n.args.length === 1 && q0) return inRepeat(arg0.name) || (modern && q0.type !== 'choice') ? null : `${answersOf(arg0.name)}.valueCoding.count()`;
-    if (n.name === 'count' && n.args.length === 1 && q0) return modern && q0.repeats ? null :  q0.type === 'group' ? `${rowsOf(arg0.name)}.count()` : `${answersOf(arg0.name)}.count()`;
+    if (n.name === 'count-selected' && n.args.length === 1 && q0) return inRepeat(arg0.name) || (modern && q0.type !== 'choice') ? null : `${answerPath(arg0.name)}.valueCoding.count()`;
+    if (n.name === 'count' && n.args.length === 1 && q0) return modern && q0.repeats ? null :  q0.type === 'group' ? `${rowsOf(arg0.name)}.count()` : `${answerPath(arg0.name)}.count()`;
     if (Object.hasOwn(AGG, n.name) && n.args.length === 1 && q0) {
       if (!NUMBER_TYPES.has(q0.type)) return null;
-      const all = `${answersOf(arg0.name)}.value${q0.type === 'integer' ? 'Integer' : 'Decimal'}`;
+      const all = `${answerPath(arg0.name)}.value${q0.type === 'integer' ? 'Integer' : 'Decimal'}`;
       return n.name === 'sum' ? `iif(${all}.exists(), ${all}.sum(), 0)` : `${all}.${AGG[n.name]}`;
     }
     if (n.name === 'true' && !n.args.length) return 'true';

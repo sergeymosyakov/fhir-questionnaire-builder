@@ -1,4 +1,4 @@
-// ODM FormalExpression (an XPath subset naming items by OID) → FHIRPath, through the XLSForm translator; null when it cannot be told.
+// ODM FormalExpression (an XPath subset naming items by OID) → FHIRPath, through the shared expression tree; null when it cannot be told.
 import { parseExpr } from '../formula/parse-xpath.js';
 import { toFhirPath, isBoolean, resultType } from '../formula/to-fhirpath.js';
 

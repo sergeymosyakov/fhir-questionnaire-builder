@@ -2,6 +2,7 @@
 // A question inside a repeat is read per entry only from a row that sits in the same repeat (or deeper): from anywhere else it would be ambiguous.
 export const refusesRepeat = (q, ctx) => !!q?.inRepeat && (!!ctx.noRepeatRefs || (!!ctx.repeatChain && !(Array.isArray(q.chain) && q.chain.every((g, i) => ctx.repeatChain[i] === g))));
 
+// stricter than those of ast.js: a member of a constant and a name in backticks are not looked through
 export const kids = (n) => n?.children || [];
 // the node without the wrappers that change nothing: the entire expression, a term, brackets
 export const bare = (n) => (n && ['EntireExpression', 'TermExpression', 'ParenthesizedTerm'].includes(n.type) && kids(n).length === 1 ? bare(kids(n)[0]) : n);

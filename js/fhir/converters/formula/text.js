@@ -1,4 +1,4 @@
-// ── Words and names shared by the expression readers and writers ──
+// ── Words, names and paths shared by the expression readers and writers ──
 const TRUE_WORDS  = new Set(['yes', 'true', 'true()', '1', 'y']);
 const FALSE_WORDS = new Set(['no', 'false', 'false()', '0', 'n']);
 /** A yes/no word → true | false | null (null: something else, e.g. an expression). */

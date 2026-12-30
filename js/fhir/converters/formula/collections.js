@@ -1,5 +1,5 @@
 // ── Several answers at once (filters, multi-select codes, scores): a list of values, each present under a condition ──
-// An entry is { when, value } in the expression object of expr.js; count, sum, exists and join fold the list into one formula.
+// An entry is { when, value } in nodes of the expression tree; count, sum, exists and join fold the list into one formula.
 import { linkIdOf } from './questions.js';
 import { ref, str, num, bin, call, EMPTY, VALUE, CODED, bare, kids, nameOf, step, literal, no } from './ast.js';
 import { total } from './truth.js';
@@ -12,7 +12,7 @@ const plus = (list) => (list.length ? list.reduce((l, r) => bin('+', l, r)) : nu
 
 export const FOLDS = {
   count: (list) => total(plus(list.map((e) => pick(e.when, num(1), num(0))))),
-  // FHIRPath's sum of nothing is nothing, not 0: `present` says when there is one (see formula.js)
+  // FHIRPath's sum of nothing is nothing, not 0: `present` says when there is one (see needs() in truth.js)
   sum: (list) => ({ ...plus(list.map((e) => pick(e.when, e.value, num(0)))), present: total(any(list.map((e) => e.when))) }),
   // `.aggregate($this + $total, 0)`: unlike sum(), 0 for nothing
   added: (list) => total(plus(list.map((e) => pick(e.when, e.value, num(0))))),

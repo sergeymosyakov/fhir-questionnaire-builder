@@ -2,7 +2,7 @@
 // toEnableWhen(tree, ctx) → { enableWhen, enableBehavior } | null; the tree is of ../formula/parse-xpath.js
 // ctx.typeOf(name) → { type, repeats } of an already-defined question, or undefined.
 import { parseExpr } from '../formula/parse-xpath.js';
-import { toFhirPath, isBoolean, answersOf, dateLiteral, DATE_TYPES, FULL_DATETIME } from '../formula/to-fhirpath.js';
+import { toFhirPath, isBoolean, answerPath, dateLiteral, DATE_TYPES, FULL_DATETIME } from '../formula/to-fhirpath.js';
 import { parseBool } from '../formula/text.js';
 
 const INVERT = { '=': '!=', '!=': '=', '<': '>=', '>=': '<', '>': '<=', '<=': '>' };
@@ -143,7 +143,7 @@ export const requiredKey = (name) => {
 /** The rule behind a conditional `required`: when the condition holds, the question is answered (FHIR has no required-when). Null when the condition has no FHIRPath form. */
 export function requiredWhenPath(name, ast, ctx) {
   const fp = isBoolean(ast) ? toFhirPath(ast, ctx) : null;
-  return fp && `iif(${fp}, ${answersOf(name)}.exists(), true)`;
+  return fp && `iif(${fp}, ${answerPath(name)}.exists(), true)`;
 }
 
 // functions XLSForm / ODK defines, translated or not: any other name followed by brackets is plain text
