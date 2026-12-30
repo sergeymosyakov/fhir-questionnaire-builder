@@ -87,7 +87,7 @@ export function parseOdm(text, opts = {}) {
     const entries = [...el.children].filter((c) => c.localName === 'CodeListItem' || c.localName === 'EnumeratedItem');
     codeLists.set(oid, {
       oid, name: attr(el, 'Name') || oid, dataType: (attr(el, 'DataType') || 'text').trim(), external: externalOf(kid(el, 'ExternalCodeList')),
-      items: entries.map((c) => ({ coded: attr(c, 'CodedValue') ?? '', order: order(c), decode: c.localName === 'CodeListItem' ? textsOf(kid(c, 'Decode')) : [], enumerated: c.localName === 'EnumeratedItem' })).sort(byOrder),
+      items: entries.map((c) => ({ coded: attr(c, 'CodedValue') ?? '', order: order(c), rank: attr(c, 'Rank'), decode: c.localName === 'CodeListItem' ? textsOf(kid(c, 'Decode')) : [], enumerated: c.localName === 'EnumeratedItem' })).sort(byOrder),
       attrs: extraAttrs(el, 'CodeList'),
     });
   }

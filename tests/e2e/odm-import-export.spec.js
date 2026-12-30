@@ -160,7 +160,7 @@ test.describe('ODM export', () => {
     for (const piece of ['<FormDef OID="F.DM"', '<ItemGroupDef OID="IG.AE" Name="AE" Repeating="Yes"', '<ItemDef OID="I.AGE" Name="AGE" DataType="integer"', '<RangeCheck Comparator="GE" SoftHard="Hard">', '<CodeList OID="CL.SEX"', '<MethodDef OID="M.AGEMONTHS"', '<ConditionDef OID="C.MILD"', 'MethodOID="M.AGEMONTHS"', 'CollectionExceptionConditionOID="C.MILD"', 'xml:lang="fr"', 'The number printed on the enrolment card.', '<Alias Context="http://loinc.org" Name="30525-0"/>']) expect(xml).toContain(piece);
   });
 
-  test('a calculation made in the builder is exported as a FHIRPath formula', async ({ page }) => {
+  test('a calculation made in the builder is exported in XPath, and an edit of that XPath counts when the file is loaded', async ({ page }) => {
     await start(page);
     await loadFixtureFile(page, { name: 'q.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({
       resourceType: 'Questionnaire', status: 'draft',
@@ -181,6 +181,16 @@ test.describe('ODM export', () => {
     expect(xml).toContain('Context="FHIRPath"');
     expect(xml).toContain("linkId='I.w'");
     expect(xml).toContain('MethodOID="M.x"');
+    const doubled = /<FormalExpression Context="XPath">[^<]*I\.w \* 2[^<]*</;
+    expect(xml).toMatch(doubled);
+
+    await start(page);
+    await loadOdm(page, { name: 'edited.xml', mimeType: 'application/xml', buffer: Buffer.from(xml.replace(doubled, (m) => m.replace('* 2', '* 3'))) });
+    const w = page.locator('[data-preview-id="I.w"]');
+    await expect(w).toBeVisible({ timeout: 15_000 });
+    await w.locator('input').first().fill('5');
+    await commitInputAndRender(page);
+    await expect(page.locator('[data-preview-id="I.x"]')).toContainText('15');
   });
 
   test('exporting something ODM cannot hold shows the compatibility report', async ({ page }) => {

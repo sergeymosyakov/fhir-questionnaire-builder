@@ -29,7 +29,7 @@ describe('export', () => {
   });
   it('says the initial selection and extra settings of options, and the limits of a repeating group', () => {
     const issues = exportIssues([
-      { linkId: 'c', type: 'choice', text: 'C', answerOption: [{ valueCoding: { code: '1' }, initialSelected: true, extension: [ext('http://hl7.org/fhir/StructureDefinition/ordinalValue', { valueDecimal: 1 })] }] },
+      { linkId: 'c', type: 'choice', text: 'C', answerOption: [{ valueCoding: { code: '1' }, initialSelected: true, extension: [ext('http://hl7.org/fhir/StructureDefinition/valueset-label', { valueString: 'a' })] }] },
       { linkId: 'g', type: 'group', text: 'G', repeats: true, extension: [ext(FHIR.maxOccurs, { valueInteger: 3 })], item: q({}) },
     ]);
     expect(said(issues, 'c', /initial value/)).toBe(true);
@@ -75,7 +75,7 @@ describe('import', () => {
   });
   it('says which settings of references and code lists are not read, with how many', () => {
     const m = messages('<ItemGroupDef OID="G" Name="G"><ItemRef ItemOID="I" OrderNumber="1" Role="x" KeySequence="1" ImputationMethodOID="m"/></ItemGroupDef><ItemDef OID="I" Name="I" DataType="text"><Description><TranslatedText>d</TranslatedText></Description><CodeListRef CodeListOID="C"/></ItemDef><CodeList OID="C" Name="C" DataType="text"><CodeListItem CodedValue="1" Rank="1"><Decode><TranslatedText>a</TranslatedText></Decode><Alias Context="x" Name="y"/></CodeListItem></CodeList><StudyEventDef OID="E" Name="E" Repeating="No" Type="Common"><FormRef FormOID="F" Mandatory="Yes" CollectionExceptionConditionOID="c"/></StudyEventDef>');
-    for (const re of [/Role of a question in a group \(1\)/, /KeySequence/, /ImputationMethodOID/, /Rank of code-list entries \(1\)/, /Alias of code-list entries/, /form or study event reference \(1\)/]) expect(m).toMatch(re);
+    for (const re of [/Role of a question in a group \(1\)/, /KeySequence/, /ImputationMethodOID/, /Alias of code-list entries/, /form or study event reference \(1\)/]) expect(m).toMatch(re);
   });
   it('is quiet about a file that holds only what is read, including the sample', () => {
     expect(messages(BASE)).toBe('');

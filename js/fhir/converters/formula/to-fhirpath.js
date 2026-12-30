@@ -10,6 +10,7 @@ import { dayNumber } from '../../expr-builder/gallery/date-math.js';
 
 // ctx: { typeOf, self?, yesNo? (the result is a yes/no answer written as 'yes' / 'no'), noRepeatRefs? (refuse a question inside a repeat: a default is not evaluated per entry),
 //        repeatChain? (the repeats around the row this is for: it may read a question of those repeats, not of another one),
+//        blanks? (a choice may end in '' and mean no value: the result is not a text),
 //        functions? (name → (args as FHIRPath, args as nodes) → FHIRPath: functions of one format only), legacy? (the first release's output, to recognise text stored by it) }
 const TEXT_TYPES = ['string', 'text', 'url', 'choice'];
 export const DATE_TYPES = ['date', 'dateTime', 'time'];
@@ -272,7 +273,7 @@ export function toFhirPath(ast, ctx) {
       case 'now': return a.length ? null : 'now()';
       case 'not': return a.length === 1 ? (modern ? `iif(${a[0]}, false, true)` : `(${a[0]}).not()`) : null; // an unanswered comparison is empty: XPath not() of it holds
       // a guard that could not be taken off still means "no value"
-      case 'if': return a.length !== 3 ? null : `iif(${a[0]}, ${modern && isEmptyText(n.args[1]) && isGuardTest(arg0) ? '{}' : a[1]}, ${a[2]})`;
+      case 'if': return a.length !== 3 ? null : `iif(${a[0]}, ${modern && isEmptyText(n.args[1]) && (ctx.blanks || isGuardTest(arg0)) ? '{}' : a[1]}, ${ctx.blanks && isEmptyText(n.args[2]) ? '{}' : a[2]})`;
       case 'round': return a.length === 1 || a.length === 2 ? `(${a[0]}).round(${a[1] ?? ''})` : null;
       case 'number': return a.length !== 1 ? null : modern ? toNum(arg0, a[0], true) : a[0];
       case 'string': return a.length === 1 ? orEmpty(`(${a[0]}).toString()`) : null;
@@ -296,7 +297,7 @@ export function toFhirPath(ast, ctx) {
       case 'date':
         if (a.length !== 1) return null;
         if (n.args[0].k === 'str') return dateLiteral('date', n.args[0].v) ? `@${n.args[0].v.trim()}` : null;
-        return modern && n.args[0].k === 'bin' && dayKind(n.args[0]) === 'date' ? a[0] : null; // date(${d} + 10)
+        return modern && ['bin', 'ref'].includes(n.args[0].k) && dayKind(n.args[0]) === 'date' ? a[0] : null; // date(${d} + 10)
       case 'format-date': return modern && a.length === 2 && n.args[1].v === '%Y-%m-%d' && dayKind(n.args[0]) === 'date' ? `(${a[0]}).toString()` : null;
       case 'translate': { // only a change of case is one FHIRPath can say
         if (!modern || a.length !== 3) return null;

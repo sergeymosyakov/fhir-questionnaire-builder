@@ -88,12 +88,31 @@ export function questionOf(node, ctx) {
 
 const isResource = (node) => { const n = bare(node); return n?.type === 'ExternalConstantTerm' && nameOf(n) === 'resource'; };
 
+/** linkId → what a formula has to know of a question; `more(item)` adds what one format knows. */
+export function questionTypes(items, more = () => ({})) {
+  const types = new Map();
+  const walk = (list, chain, parents) => {
+    for (const i of list || []) {
+      types.set(i.linkId, { type: i.type, repeats: !!i.repeats, inRepeat: chain.length > 0, chain, parents, textOptions: !!i.answerOption?.length && i.answerOption.every((o) => o.valueString !== undefined), codes: (i.answerOption || []).map((o) => String(o.valueCoding?.code ?? '')), ...more(i) });
+      walk(i.item, i.type === 'group' && i.repeats ? [...chain, i.linkId] : chain, [...parents, i.linkId]);
+    }
+  };
+  walk(items, [], []);
+  return types;
+}
+
+const isWeight = (e) => e.url === FHIR.ordinalValue || e.url === FHIR.itemWeight;
+/** The score of an answer option, or undefined. */
+export const weightOf = (o) => [...(o.valueCoding?.extension || []), ...(o.extension || [])].find(isWeight)?.valueDecimal;
+/** Has an answer option anything beside its score? */
+export const hasMoreThanWeight = (o) => [...(o.valueCoding?.extension || []), ...(o.extension || [])].some((e, i) => i > 0 || !isWeight(e) || e.valueDecimal === undefined);
+
 /** Every question with what a filter over items can ask about it. */
 export function listQuestions(items, out = []) {
   for (const i of items || []) {
     if (i.type !== 'group' && i.type !== 'display') {
       out.push({ linkId: i.linkId, text: i.text, type: i.type, repeats: !!i.repeats,
-        options: (i.answerOption || []).filter((o) => o.valueCoding?.code !== undefined).map((o) => ({ code: String(o.valueCoding.code), weight: [...(o.valueCoding.extension || []), ...(o.extension || [])].find((e) => e.url === FHIR.ordinalValue || e.url === FHIR.itemWeight)?.valueDecimal })) });
+        options: (i.answerOption || []).filter((o) => o.valueCoding?.code !== undefined).map((o) => ({ code: String(o.valueCoding.code), weight: weightOf(o) })) });
     }
     listQuestions(i.item, out);
   }

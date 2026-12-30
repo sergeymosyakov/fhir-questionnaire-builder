@@ -300,10 +300,13 @@ describe('the same XPath read from a workbook', () => {
     ['another date format', "format-date(${d}, '%d.%m.%Y')"],
     ['another translate()', "translate(${s}, 'abc', 'xyz')"],
     ['translate() with two arguments', "translate(${s}, 'abc')"],
-    ['date() of a date alone', 'date(${d})'],
     ['date() with two arguments', 'date(${d} + 1, 2)'],
   ])('keeps %s unconverted', (_, cell) => {
     expect(read(cell)).toBeNull();
+  });
+
+  it('reads date() of a date as the date', () => {
+    expect(read('date(${d})')).toBe(read('${d}'));
   });
 
   it('reads translate() over the two tables as a change of case', () => {

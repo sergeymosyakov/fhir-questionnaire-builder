@@ -197,7 +197,7 @@
   "show expression/variable": {
     "redcap": "same",
     "xlsform": "same",
-    "odm": "differs, reported"
+    "odm": "same"
   },
   "show expression/with a rule": {
     "redcap": "same",
@@ -247,7 +247,7 @@
   "calculation/variable": {
     "redcap": "same",
     "xlsform": "same",
-    "odm": "differs, reported"
+    "odm": "same"
   },
   "calculation/sum over a repeating group": {
     "redcap": "differs, reported",
@@ -262,7 +262,7 @@
   "calculation/score by option weights": {
     "redcap": "same",
     "xlsform": "same",
-    "odm": "differs, reported"
+    "odm": "same"
   },
   "calculation/a date ten days later": {
     "redcap": "same",

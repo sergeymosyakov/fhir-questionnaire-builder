@@ -9,6 +9,7 @@ import { ref, str, num, bin, call, EMPTY, VALUE, CODED, NUMBER_TYPES, bare, kids
 import { FOLDS, YES, answersOf, answersAmong, questionsOf, scoredAnswers, narrow, weights, oneNumberOf } from './collections.js';
 import { shiftMonths, shiftDays, daysBetween } from './calendar.js';
 import { TO_UPPER, TO_LOWER } from './case-map.js';
+import { quotedId } from './text.js';
 import { total, needs, isTrue, guarded } from './truth.js';
 import { FHIR } from '../../urls/fhir.js';
 
@@ -144,8 +145,10 @@ function read(node, ctx) {
       if (!OPS[n.text]) no();
       let [l, r] = two();
       if (n.type === 'InequalityExpression' && !ordered(l, r, ctx)) no();
-      [l, r] = [yesNo(l, r, ctx), yesNo(r, l, ctx)];
       if (n.text === 'and' || n.text === 'or') return bin(OPS[n.text], truth(l, ctx), truth(r, ctx));
+      // a yes/no answer beside a test is a test too
+      if (isBoolean(l) && l.args?.length !== 0) r = truth(r, ctx); else if (isBoolean(r) && r.args?.length !== 0) l = truth(l, ctx);
+      [l, r] = [yesNo(l, r, ctx), yesNo(r, l, ctx)];
       return ctx.blankCompares ? { ...bin(OPS[n.text], l, r), explicit: true } : bin(OPS[n.text], l, r);
     }
     case 'MembershipExpression': {
@@ -170,6 +173,8 @@ function variable(name, ctx) {
   if (ctx.variables?.has(name)) return ref(name);
   const definition = ctx.definitions?.get(name);
   if (!definition || ctx.within?.includes(name)) return no();
+  // a variable is worked out over the whole response, a formula in a repeat per entry
+  if (ctx.repeatChain?.length && ctx.questions().some((q) => ctx.typeOf(q.linkId)?.inRepeat && definition.includes(`'${quotedId(q.linkId)}'`))) return no();
   return read(ctx.parse(definition), { ...ctx, thisValue: undefined, self: undefined, within: [...(ctx.within ?? []), name] });
 }
 
