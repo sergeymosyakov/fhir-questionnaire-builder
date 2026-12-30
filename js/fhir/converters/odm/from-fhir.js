@@ -9,18 +9,20 @@ import { APP_URL } from '../../urls/app.js';
 import { xpathOf, checkPath, conditionPath, methodPath } from './expression.js';
 import { limitsOf, writeChecks } from './checks.js';
 import { translationsIn } from './translations.js';
+import { ALIAS, anyCheck, asksFree, boxLabel, boxName, countCheck, entriesOf, isChoice, isMeasured, markOfMethod, markOfTexts, notChosen, OTHER, otherCode, otherName, unitAliases, unitCoding, unitsOf } from './answers.js';
+import { DATED, ordersTimes, quoted, ruleParts } from './rules.js';
 import { hiding, HIDDEN_URLS, isHidden } from './hidden.js';
-import { computedStart, constantOf, fixedStart, isSameStart, settingsOf } from './settings.js';
+import { choosing, computedStart, constantOf, fixedStart, isSameStart, settingsOf } from './settings.js';
+import { storable } from '../stored-original.js';
 import { formulaContext, linkIdsOf, refText, renameLinkIds, spelledOut, tiedTo, variablesRead, xpathFromFhirPath, xpathLanguage } from './xpath.js';
 import { parseXml } from './xml.js';
 import { fingerprintOf, ORIGINAL_ELEMENT } from './fingerprint.js';
 import { propertiesOf, isMetadataExtension } from '../metadata-properties.js';
-import { storable } from '../stored-original.js';
 import { cqfExpressionExt, cqfExpressionOf } from '../../cqf-expression.js';
 import { isHelp } from '../help-item.js';
 import { aliasesOf, isWritableCode } from './codes.js';
-import { weightOf, hasMoreThanWeight } from '../formula/questions.js';
-import { codeOf } from '../formula/text.js';
+import { hasMoreThanWeight } from '../formula/questions.js';
+import { codeOf, quotedId } from '../formula/text.js';
 
 const NS = APP_URL.odmNs;
 const ODM_NS = 'http://www.cdisc.org/ns/odm/v1.3';
@@ -36,6 +38,7 @@ const anywhere = (fp) => fp.replace(/^\s*item\./, '%resource.item.').replace(/%r
 const detailsOf = (q) => propertiesOf(q, { chunk: 8000, extra: ['version'], extensions: [FHIR.variable] })
   .filter(([name]) => !name.startsWith('fhir.description') || q._description)
   .map(([name, text]) => `        <Alias Context="${esc(name)}" Name="${esc(text).replace(/\n/g, '&#10;').replace(/\t/g, '&#9;')}"/>`);
+const inAttribute = (s) => esc(s).replace(/\n/g, '&#10;').replace(/\t/g, '&#9;'); // XML reads them as spaces, and the lines of the file are indented
 const inline = (s) => esc(s).replace(/\n/g, '&#10;'); // the lines of a text are not indented with the XML
 const oneLine = (s) => String(s ?? '').replace(/\s+/g, ' ').trim(); // a name is one line
 const id = (s) => { const t = String(s).replace(/[^A-Za-z0-9_.-]/g, '_'); return /^[A-Za-z_]/.test(t) ? t : `_${t}`; };
@@ -44,47 +47,14 @@ const indent = (xml) => xml.split('\n').map((l) => `  ${l}`).join('\n');
 const parse = (text, fallback) => { try { const v = JSON.parse(text); return v && typeof v === 'object' ? v : fallback; } catch { return fallback; } };
 const stored = (node, name, fallback = null) => { const e = node?.extension?.find((x) => x.url === NS + name); return e ? parse(e.valueString, fallback) : fallback; };
 const fhirExt = (node, url) => (node?.extension || []).filter((e) => e.url === url);
-const ODM_OPS = new Set(['=', '!=', '<', '>', '<=', '>=']);
-const quoted = (s) => (!String(s).includes("'") ? `'${s}'` : !String(s).includes('"') ? `"${s}"` : null); // XPath 1.0 has no escape
-// a date is written as date('…'), a date-time and a time as text: only complete values, the ones the import reads back
-const CLOCK = '([01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(\\.\\d+)?';
-const ZONE = '(Z|[+-](0\\d|1[0-3]):[0-5]\\d|[+-]14:00)';
-const DATED = { answerDate: /^\d{4}-\d{2}-\d{2}$/, answerDateTime: new RegExp(`^\\d{4}-\\d{2}-\\d{2}T${CLOCK}${ZONE}?$`), answerTime: new RegExp(`^${CLOCK}$`) };
-const realDay = (t) => { const day = t.slice(0, 10); const d = new Date(`${day}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(day); };
-function whenValue(w) {
-  const number = w.answerInteger ?? w.answerDecimal;
-  if (number !== undefined) return String(number);
-  if (w.answerBoolean !== undefined) return `'${w.answerBoolean}'`; // the text an ODM file holds: XPath reads any text as true()
-  const dated = Object.keys(DATED).find((k) => w[k] !== undefined);
-  if (dated) return !DATED[dated].test(w[dated]) || (dated !== 'answerTime' && !realDay(w[dated])) ? null : dated === 'answerDate' ? `date('${w[dated]}')` : `'${w[dated]}'`;
-  const text = w.answerString ?? w.answerCoding?.code;
-  return text === undefined ? null : quoted(text);
-}
-// one enableWhen condition as ODM text (item OIDs by name), or null when it has no such form
-function whenPart(w, oidOf) {
-  const oid = oidOf.get(w.question);
-  const ref = oid && refText(oid);
-  if (!ref) return null;
-  if (w.operator === 'exists') return `${ref} ${w.answerBoolean === false ? '=' : '!='} ''`;
-  if (!ODM_OPS.has(w.operator)) return null;
-  const value = whenValue(w);
-  return value === null ? null : `${ref} ${w.operator} ${value}`;
-}
-const whenText = (item, oidOf) => {
-  const parts = (item.enableWhen || []).map((w) => whenPart(w, oidOf));
-  return parts.length && parts.every((p) => p !== null) ? parts.map((p) => `(${p})`).join(item.enableBehavior === 'any' ? ' or ' : ' and ') : null;
-};
-// XPath puts numbers in order (and date() dates), not the text of a time
-const ordersTimes = (item) => item.enableWhen.some((w) => /[<>]/.test(w.operator) && (w.answerDateTime ?? w.answerTime) !== undefined);
-
 // FHIR type → ODM data type
-const DATA_TYPE = { string: 'text', text: 'text', integer: 'integer', decimal: 'float', date: 'date', time: 'time', dateTime: 'datetime', boolean: 'boolean', url: 'URI' };
+const DATA_TYPE = { string: 'text', text: 'text', integer: 'integer', decimal: 'float', date: 'date', time: 'time', dateTime: 'datetime', boolean: 'boolean', url: 'URI', quantity: 'float', reference: 'text' };
 const FHIR_OF = { text: 'string', string: 'string', integer: 'integer', float: 'decimal', double: 'decimal', date: 'date', time: 'time', datetime: 'dateTime', boolean: 'boolean', uri: 'url' };
 
 const translationsOf = (node, target = '_text') => translationsIn(target === '_text' ? node?._text : node?._valueCoding?._display);
 
 // extensions the exporter turns into ODM, or reports with a message of their own
-const HANDLED = new Set([FHIR.constraint, FHIR.calculatedExpression, FHIR.enableWhenExpression, FHIR.maxDecimalPlaces, FHIR.minValue, FHIR.maxValue, FHIR.minLength, FHIR.regex, FHIR.minOccurs, FHIR.maxOccurs, FHIR.initialExpression, ...HIDDEN_URLS]); // settingsOf() tells of the last ones
+const HANDLED = new Set([FHIR.constraint, FHIR.calculatedExpression, FHIR.enableWhenExpression, FHIR.maxDecimalPlaces, FHIR.minValue, FHIR.maxValue, FHIR.minLength, FHIR.regex, FHIR.minOccurs, FHIR.maxOccurs, FHIR.initialExpression, FHIR.unitOption, FHIR.unit, FHIR.referenceResource, FHIR.openLabel, ...HIDDEN_URLS]); // settingsOf() tells of the last ones
 const HANDLED_GROUP = new Set([FHIR.enableWhenExpression, ...HIDDEN_URLS, FHIR.minOccurs, FHIR.maxOccurs]); // a group has no calculation or range check in ODM
 const NAMED = new Map([[FHIR.itemControl, 'the item control'], [FHIR.initialExpression, 'the initial value'], [FHIR.minLength, 'the minimum length'], [FHIR.regex, 'the pattern']]);
 
@@ -98,7 +68,7 @@ function eitherOf(a, b) {
 }
 
 /** The settings of an item or group that ODM has no place for, in words. */
-function unheld(node, { settings = [], group = false }) {
+function unheld(node, { settings = [], group = false, shape = null }) {
   const out = new Set(settings);
   const handled = group ? HANDLED_GROUP : HANDLED;
   for (const e of node.extension || []) {
@@ -110,6 +80,10 @@ function unheld(node, { settings = [], group = false }) {
     for (const [url, what] of [[FHIR.minValue, 'the minimum value'], [FHIR.maxValue, 'the maximum value']]) {
       if (fhirExt(node, url).some((e) => [e.valueInteger, e.valueDecimal, e.valueDate, e.valueDateTime, e.valueTime].every((v) => v === undefined) || Object.keys(e).some((k) => k.startsWith('_value')))) out.add(what);
     }
+    if (fhirExt(node, FHIR.unit).length && (!isMeasured(node.type) || (node.type === 'quantity' && fhirExt(node, FHIR.unitOption).length))) out.add('the unit');
+    if (fhirExt(node, FHIR.unitOption).length && node.type !== 'quantity') out.add('the units');
+    if (fhirExt(node, FHIR.openLabel).length && node.type !== 'open-choice') out.add('the label of the free answer');
+    if (fhirExt(node, FHIR.referenceResource).length && node.type !== 'reference') out.add('the kinds of resource');
     const help = node.item?.find(isHelp); // the first one is written as the description
     if (node.item?.some((c) => c !== help)) out.add('the items nested under it');
     if (help?._text?.extension?.some((e) => e.url !== FHIR.translation)) out.add('the formatting of the help text');
@@ -118,14 +92,14 @@ function unheld(node, { settings = [], group = false }) {
     if (node.code?.some((c) => isWritableCode(c) && Object.entries(c).some(([k, v]) => k !== 'system' && k !== 'code' && v !== ''))) out.add('the display names and other details of the codes');
   }
   const options = node.answerOption || [];
-  if (options.some((o) => o.valueCoding?.system)) out.add('the code system of the answer options');
+  if (options.some((o) => o.valueCoding?.system && !isWritableCode(o.valueCoding))) out.add('the code system of the answer options');
   if (options.some((o) => (o.valueCoding ? !o.valueCoding.code : o.valueString === undefined && o.valueInteger === undefined))) out.add('the answer options without a code');
   if (node._text?.extension?.some((e) => e.url !== FHIR.translation)) out.add('the text formatting');
   if (node.modifierExtension?.length) out.add('the modifier extensions');
-  if (node.answerConstraint && node.answerConstraint !== 'optionsOnly') out.add('the answer constraint'); // a code list already means only its entries
+  if (node.answerConstraint && node.answerConstraint !== (node.type === 'open-choice' ? 'optionsOrString' : 'optionsOnly')) out.add('the answer constraint'); // a code list already means only its entries
   if (group && node.initial?.length) out.add('the initial value');
   if (node.answerOption?.some(hasMoreThanWeight)) out.add('the extra settings of the answer options');
-  if ([FHIR.minOccurs, FHIR.maxOccurs].some((url) => fhirExt(node, url).some((e) => !e._valueInteger))) out.add('the limits on the number of entries');
+  if ([FHIR.minOccurs, FHIR.maxOccurs].some((url) => fhirExt(node, url).some((e) => (shape === 'options' ? !Number.isInteger(e.valueInteger) : !group || !e._valueInteger)))) out.add('the limits on the number of entries');
   for (const [field, what] of [['prefix', 'the prefix'], ['definition', 'the definition'], ['disabledDisplay', 'the disabled display']]) if (node[field]?.length) out.add(what);
   if (group && node.code?.length) out.add('the code');
   return [...out];
@@ -144,13 +118,13 @@ function runsInFile(fp, engine) {
 
 export function toOdm(q, opts = {}) {
   // Conditions are told in the types the file has, so a first writing is read back by the importer itself.
-  const file = { asked: false, read: null, formulas: formulaContext(q) };
+  const file = { asked: false, unsaid: new Set(), read: null, formulas: formulaContext(q) };
   const draft = write(q, { ...opts, issues: [], embedOriginal: false }, file);
   if (file.asked) {
     try {
-      const asked = new Map();
-      file.read = typesOf(toFHIR(parseOdm(draft), { asked }).item);
-      for (const [oid, v] of asked) file.read.typeAt.set(oid, v);
+      const asked = new Map(); const partTypes = new Map();
+      file.read = typesOf(toFHIR(parseOdm(draft), { asked, partTypes }).item);
+      for (const [oid, v] of [...asked, ...partTypes]) file.read.typeAt.set(oid, v);
     } catch { /* a file the reader refuses: conditions stay in XPath */ }
   }
   return write(q, opts, file);
@@ -160,7 +134,7 @@ function write(q, opts, file) {
   const issues = opts.issues || [];
   const warn = (nodeId, message) => issues.push({ severity: 'warning', nodeId: nodeId || '', message });
   const meta = stored(q, 'study', {});
-  const units = Array.isArray(meta.units) ? meta.units : [];
+  const units = Array.isArray(meta.units) ? [...meta.units] : [];
   const all = (items) => (items || []).flatMap((i) => [i, ...all(i.item)]);
   const hasTr = all(q.item).some((i) => translationsOf(i).length || (i.answerOption || []).some((o) => translationsOf(o, 'coding').length));
   const defLang = meta.defaultLanguage ?? q.language ?? (hasTr ? 'en' : '');
@@ -290,15 +264,15 @@ function write(q, opts, file) {
         parts.push({ authored: true, xpath, comesBack, shown: runs || (!comesBack && !has) ? spelledOut(ewe, ctx.local) : null, byLinkId: true, lost: (rest) => `For ${what} "${item.linkId}" the show-when expression cannot be joined to the other show-when conditions (it is not FHIRPath, fails to run, reads a variable, a path or an answer type the file does not carry, or they have no FHIRPath): ${only(rest)}.` });
       }
       if (has) {
-        const when = whenText(item, oidOf);
-        parts.push(when === null
-          ? { lost: () => `For ${what} "${item.linkId}" the show-when condition has no ODM form here (a question it reads is not exported, or it compares with a value ODM text cannot say: a quantity, a reference, an incomplete date or time, a choice without a code, text holding both kinds of quotes, or no value at all): it is not exported.` }
-          : { rules: true, ...rulesOf(item, `not(${when})`), lost: (rest) => `For ${what} "${item.linkId}" the show-when rules cannot be joined to the other show-when conditions: ${only(rest)}.` });
+        const { when, shown } = rules(item);
+        parts.push(when === null && !shown
+          ? { lost: () => `For ${what} "${item.linkId}" the show-when condition has no ODM form here (a question it reads is not exported, or it makes a comparison the answer of that question cannot have, or compares with a value ODM text cannot say: an incomplete date or time, a choice without a code, text holding both kinds of quotes, or no value at all): it is not exported.` }
+          : { rules: true, ...(when === null ? { xpath: null, shown } : rulesOf(item, `not(${when})`, shown)), lost: (rest) => `For ${what} "${item.linkId}" the show-when rules cannot be joined to the other show-when conditions: ${only(rest)}.` });
       }
       const inXPath = parts.filter((x) => x.xpath);
       const inFhirPath = parts.filter((x) => x.shown);
       const whole = (side) => side.length === parts.length;
-      const dated = parts.some((x) => x.rules) && item.enableWhen.some((w) => Object.keys(DATED).some((k) => w[k] !== undefined));
+      const dated = parts.some((x) => x.beside) || parts.some((x) => x.rules) && item.enableWhen.some((w) => Object.keys(DATED).some((k) => w[k] !== undefined));
       const keeps = (side) => side.some((x) => x.imported);
       const tie = inXPath.length === inFhirPath.length;
       const xpath = tie ? (keeps(inXPath) !== keeps(inFhirPath) ? keeps(inXPath) : !dated) : inXPath.length > inFhirPath.length;
@@ -332,10 +306,11 @@ function write(q, opts, file) {
   };
   // every question an expression reads has in the file the type it has here
   const kind = (type) => ({ text: 'string', url: 'string', 'open-choice': 'choice' }[type] ?? type); // the same value of an answer
+  const kindRead = (t) => (t?.quantity ? 'quantity' : t?.reference ? 'reference' : kind(t?.type));
   // the file codes every option of a choice, so an answer of its plain options is another value there
   const plain = (i) => ['choice', 'open-choice'].includes(i.type) && (i.answerOption ?? []).some((a) => !a.valueCoding);
   const builderTypes = new Map(all(q.item).map((i) => [i.linkId, plain(i) ? 'plain option' : kind(i.type)]));
-  const keepsTypes = (fp) => !file.read || !!linkIdsOf(fp)?.every((name) => kind(file.read.typeAt.get(named(name))?.type) === builderTypes.get(name));
+  const keepsTypes = (fp) => !file.read || !!linkIdsOf(fp)?.every((name) => kindRead(file.read.typeAt.get(named(name))) === builderTypes.get(name));
   // an XPath of this file as FHIRPath, by the reader's own translation; null when it has none
   const read = (as, item, text) => {
     if (!file.read) return null;
@@ -346,7 +321,16 @@ function write(q, opts, file) {
     return (as === 'method' ? methodPath(def, typeAt.get(oid)?.type, ctx) : as === 'check' ? checkPath(def, ctx) : conditionPath(def, ctx)).fp ?? null;
   };
   const reads = (...formula) => !file.read || read(...formula) !== null;
-  const rulesOf = (item, text) => { const shown = read('condition', item, text); return { shown, xpath: shown && ordersTimes(item) ? null : text }; };
+  const rulesOf = (item, text, said) => { const own = read('condition', item, text); const shown = own ?? said; return { shown, beside: own === null && !!said, xpath: shown && ordersTimes(item) ? null : text }; };
+  // the show-when rules: `when` as XPath, `shown` as FHIRPath where XPath has no word for one of them or this builder cannot read it back
+  const rules = (item) => {
+    const all1 = ruleParts(item, { typeOf: (id) => file.formulas.of(item).typeOf(id), itemOf: (id) => byId.get(id), oidOf });
+    const join = (list) => list.map((p) => `(${p})`).join(item.enableBehavior === 'any' ? ' or ' : ' and ');
+    const when = all1.every((p) => p.xpath !== null) ? join(all1.map((p) => p.xpath)) : null;
+    const shown = all1.map((p) => p.shown ?? (p.xpath === null ? null : read('condition', item, `not(${p.xpath})`)));
+    return { when, shown: all1.some((p) => p.shown) && shown.every(Boolean) ? join(shown) : null };
+  };
+  const byId = new Map(all(q.item).map((i) => [i.linkId, i]));
   const deferredChecks = [];
   // a rule as formal expressions, or null when neither language can say it in this file
   const ruleFormal = (item, expression) => {
@@ -368,9 +352,11 @@ function write(q, opts, file) {
   const unwritten = new Set(); // conditions that turned out to have no formula: neither written nor referred to
   const itemGroups = []; // { oid, xml }
 
-  const listFor = (item, dt) => {
+  // `free`: { code, label }: the option that stands for a free answer
+  const listFor = (item, dt, free) => {
     const meta1 = stored(item, 'codelist', null);
-    const opts1 = (item.answerOption || []).map((o) => ({ code: String(o.valueCoding?.code ?? o.valueString ?? o.valueInteger ?? ''), display: String(o.valueCoding?.display ?? o.valueCoding?.code ?? o.valueString ?? o.valueInteger ?? ''), tr: translationsOf(o, 'coding'), rank: weightOf(o) })).filter((o) => o.code !== '');
+    const aliasesNow = (o) => [...(isWritableCode({ system: o.system, code: o.code }) ? [{ context: o.system, name: o.code }] : []), ...(Object.hasOwn(meta1?.aliases ?? {}, o.code) ? meta1.aliases[o.code] : [])];
+    const opts1 = [...entriesOf(item, (o) => translationsOf(o, 'coding')).map((o) => ({ ...o, aliases: aliasesNow(o) })), ...(free && item.answerOption?.length ? [{ code: free.code, display: free.label[0].text, tr: free.label.slice(1), aliases: [] }] : [])];
     const href = typeof item.answerValueSet === 'string' && /^https?:\/\//i.test(item.answerValueSet) ? item.answerValueSet : null;
     const dictionary = !item.answerOption && meta1?.external && !meta1.external.href?.match(/^https?:/i) ? meta1.external : null;
     if (!opts1.length && (href || dictionary)) { // a value set on a server, or a named dictionary: an external code list
@@ -393,41 +379,67 @@ function write(q, opts, file) {
     const entries = opts1.map((o) => {
       const enumerated = allEnumerated;
       const rank = o.rank === undefined ? '' : ` Rank="${esc(o.rank)}"`;
-      return enumerated ? `      <EnumeratedItem CodedValue="${esc(o.code)}"${rank}/>` : `      <CodeListItem CodedValue="${esc(o.code)}"${rank}>\n${wrap('Decode', [{ lang: defLang, text: o.display }, ...o.tr], '        ')}\n      </CodeListItem>`;
+      const aliases = o.aliases.map((a) => `\n  ${aliasXml(a.context, a.name)}`).join('');
+      if (enumerated) return `      <EnumeratedItem CodedValue="${inAttribute(o.code)}"${rank}${aliases ? `>${aliases}\n      </EnumeratedItem>` : '/>'}`;
+      return `      <CodeListItem CodedValue="${inAttribute(o.code)}"${rank}>\n${wrap('Decode', [{ lang: defLang, text: o.display }, ...o.tr], '        ')}${aliases}\n      </CodeListItem>`;
     });
     codeLists.push(`    <CodeList OID="${esc(oid)}" Name="${esc(oneLine(meta1?.name || item.text || item.linkId))}" DataType="${esc(dt)}"${attrsOf(meta1?.attrs)}>\n${entries.join('\n')}\n    </CodeList>`);
     return oid;
   };
 
-  const aliasXml = (context, name) => `      <Alias Context="${esc(context)}" Name="${esc(name).replace(/\n/g, '&#10;')}"/>`;
+  const aliasXml = (context, name) => `      <Alias Context="${esc(context)}" Name="${inAttribute(name)}"/>`;
   const onlyHere = []; // what other programs do not read
   const noted = (item, { aliases }) => { if (aliases.some((a) => !a.computed)) onlyHere.push(`"${item.linkId}"`); };
   const inWords = (item) => { const ctx = file.formulas.of(item); return { spelled: (fp) => spelledOut(fp, ctx.local), inFile: (fp) => inFile(fp, ctx, item.linkId) }; };
+  const refXml = ({ chosen, ...r }, i) => { const methodOid = chosen ? chosen()?.oid : r.methodOid; return `        <ItemRef ItemOID="${esc(r.oid)}" OrderNumber="${i + 1}" Mandatory="${r.mandatory ? 'Yes' : 'No'}"${methodOid ? ` MethodOID="${esc(methodOid)}"` : ''}${r.conditionOid ? ` CollectionExceptionConditionOID="${esc(r.conditionOid)}"` : ''}/>`; };
+  // an OID for an item this file adds: none an imported question has
+  const taken = new Set(all(q.item).map((i) => stored(i, 'item')?.oid).filter(Boolean));
+  const added = (wanted, was) => { if (was && !used.item.has(was)) return unique('item', was, true); let v = id(wanted); for (let n = 2; taken.has(v) || used.item.has(v); n++) v = `${id(wanted)}_${n}`; return unique('item', v); };
+  // the MeasurementUnit of a unit: the imported one while it says the same
+  const unitFor = (coding) => {
+    const said = (c) => stable([c.system ?? '', c.code ?? c.display, c.display ?? c.code]);
+    const pick1 = (texts) => (texts.find((t) => t.lang === defLang) ?? texts.find((t) => !t.lang) ?? texts[0])?.text ?? '';
+    const known1 = units.find((u) => said(unitCoding(u, pick1)) === said(coding));
+    if (known1) return known1.oid;
+    const symbol = String(coding.display ?? coding.code);
+    const base = id(`MU.${coding.code ?? symbol}`);
+    let oid = base;
+    for (let n = 2; units.some((u) => u.oid === oid); n++) oid = `${base}_${n}`;
+    units.push({ oid, name: symbol, symbol: [{ lang: defLang, text: symbol }], aliases: unitAliases(coding, symbol) });
+    return oid;
+  };
   // `within`: the item is in a hidden group whose condition is not written, as something in it is computed
-  const emitItem = (item, ref, within = false) => {
+  // → the references its group makes: none for a note, several where one item cannot hold the answer
+  const emitItem = (item, within = false) => {
     const m = stored(item, 'item', null);
     const type = item.type;
-    if (type === 'display') { warn(item.linkId, isHelp(item) ? `"${item.linkId}" is a help text of no question (the help of a group, for example): ODM has no place for it, so it is not exported.` : `"${item.linkId}" is a note: ODM has no static text, so it is not exported.`); return; }
+    if (type === 'display') { warn(item.linkId, isHelp(item) ? `"${item.linkId}" is a help text of no question (the help of a group, for example): ODM has no place for it, so it is not exported.` : `"${item.linkId}" is a note: ODM has no static text, so it is not exported.`); return []; }
     const oid = unique('item', m?.oid ?? `I.${item.linkId}`, !!m?.oid);
     oidOf.set(item.linkId, oid);
-    const choice = type === 'choice' || type === 'open-choice';
+    const choice = isChoice(item);
+    const shape = file.formulas.shapeOf(item.linkId);
     const was = m?.dataType && (FHIR_OF[String(m.dataType).toLowerCase()] ?? 'string'); // a type without a counterpart is a text here
-    const sameKind = !!was && (was === type || (was === 'string' && type === 'text') || (choice && stored(item, 'codelist'))); // a long text and a short one are both ODM text
+    const sameKind = !!was && (was === type || (was === 'string' && type === 'text') || (type === 'quantity' && ['integer', 'decimal'].includes(was)) || (['reference', 'attachment'].includes(type) && was === 'string') || (choice && stored(item, 'codelist'))); // a long text and a short one are both ODM text
     let dataType = sameKind ? m.dataType : choice ? (stored(item, 'codelist')?.dataType ?? 'text') : DATA_TYPE[type];
     if (!dataType) { dataType = 'text'; warn(item.linkId, `The type "${type}" of "${item.linkId}" has no ODM data type and is exported as text.`); }
-    if (type === 'open-choice') warn(item.linkId, `"${item.linkId}" accepts a free answer besides the options; ODM cannot say that, so only the options are exported.`);
     // the imported Length, unless the maximum length was changed in the builder
     const length = sameKind && m.length !== undefined && (item.maxLength === undefined || Number(m.length) === item.maxLength) ? m.length : item.maxLength;
     const digits = fhirExt(item, FHIR.maxDecimalPlaces)[0]?.valueInteger ?? (sameKind ? m?.significantDigits : undefined);
     const dropped = [];
-    const { oid: methodOid, computed } = methodFor(item, sameKind, within) ?? {};
+    const boxed = shape === 'options';
+    const { oid: methodOid, computed } = (boxed ? null : methodFor(item, sameKind, within)) ?? {};
+    if (boxed && stored(item, 'method')?.def) warn(item.linkId, `"${item.linkId}" takes several answers now, so its imported calculation is not exported as it was.`);
+    const chosen = boxed ? choosing(item, within) : null;
+    if (chosen) file.asked = true;
     // a calculation of a question that is never collected might not run: that it is hidden is then only noted
-    const hide = (isHidden(item) || within) && (!methodOid || (!!stored(item, 'condition')?.whole && !!stored(item, 'method')));
+    const filled = !!methodOid || (!!chosen && !file.unsaid.has(item.linkId));
+    const hide = (isHidden(item) || within) && (!filled || (!!stored(item, 'condition')?.whole && !!stored(item, 'method')));
     const conditionOid = conditionFor(item, 'the question', hide);
-    const settings = settingsOf(item, { computed, hidden: hide && !within, ...inWords(item) });
+    const settings = settingsOf(item, { computed, chosen: !!chosen, hidden: hide && !within, ...inWords(item) });
     noted(item, settings);
-    if (item.repeats) dropped.push(choice ? 'the possibility to give several answers' : 'the repetition of the question');
-    dropped.push(...unheld(item, { settings: settings.lost }));
+    const oneOnly = !!item.repeats && !shape;
+    if (oneOnly) warn(item.linkId, `"${item.linkId}" takes several answers inside a repeating group; ODM groups do not nest, so other programs take one answer.`);
+    dropped.push(...unheld(item, { settings: settings.lost, shape }));
     if (dropped.length) warn(item.linkId, nowhere(`"${item.linkId}"`, dropped));
 
     const stored1 = stored(item, 'rangechecks', []);
@@ -437,27 +449,104 @@ function write(q, opts, file) {
     if (outdated.length) warn(item.linkId, `The type of "${item.linkId}" was changed, so its imported range check(s) are not exported.`);
     for (const c of sameKind ? [] : origChecks) if ((c.key || c.limit) && c.formal) staleFormula(item.linkId, c, `The type of "${item.linkId}" was changed`);
     // a rule may read a question that is exported later
-    const checks = () => writeChecks({ item, oid, kept: sameKind ? origChecks : [], outdated, isStale: (c, fp) => isStale(c, fp, item), formalOf: (fp) => ruleFormal(item, fp), defLang, warn, reported: {
+    let written;
+    const checks = () => written ??= writeChecks({ item, oid, kept: sameKind ? origChecks : [], outdated, isStale: (c, fp) => isStale(c, fp, item), formalOf: (fp) => ruleFormal(item, fp), defLang, warn, reported: {
       otherLanguages: (c, why) => staleFormula(item.linkId, c, `A check of "${item.linkId}" ${why}`),
       missing: (fp) => oidsIn(fp, item.linkId),
     } }).map(rangeXml);
 
     const external = !choice && sameKind && !!stored(item, 'codelist')?.external; // a question whose list is in a dictionary
-    const listOid = choice || external ? listFor(item, stored(item, 'codelist')?.dataType ?? 'text') : null;
+    const label = fhirExt(item, FHIR.openLabel)[0];
+    const free = asksFree(item) ? { code: otherCode(item), label: [{ lang: defLang, text: label?.valueString || OTHER }, ...translationsIn(label?._valueString)] } : null;
+    const listOid = choice || external ? listFor(item, stored(item, 'codelist')?.dataType ?? 'text', free) : null;
+    const itemUnits = isMeasured(type) ? unitsOf(item) : [];
+    const unitOids = [...new Set([...itemUnits.map(unitFor), ...(sameKind && !m?.unitsRead ? m?.units || [] : []).filter((u) => units.some((x) => x.oid === u))])];
+    if (type === 'quantity' && !itemUnits.length) issues.push({ severity: 'info', nodeId: item.linkId, message: `"${item.linkId}" is a quantity whose units are not listed${fhirExt(item, FHIR.unitValueSet).length ? ' (they come from a value set)' : ''}: other programs record the number only.` });
+    const kindAlias = [...(['quantity', 'reference', 'attachment'].includes(type) ? [[ALIAS.type, type]] : []), ...(oneOnly ? [[ALIAS.repeats, 'true']] : [])];
+    const targets = type === 'reference' ? fhirExt(item, FHIR.referenceResource).map((e) => e.valueCode).filter(Boolean) : [];
+    if (targets.length) kindAlias.push([ALIAS.targets, targets.join(' ')]);
     const showQuestion = item.text && (m?.hasQuestion || item.text !== (m?.name ?? item.linkId));
     const help = item.item?.find(isHelp);
-    const body = () => [
+    const body = (rangeChecks) => [
       help ? wrap('Description', texts(help.text, help), '      ') : '',
       showQuestion ? wrap('Question', texts(item.text, item), '      ') : '',
-      ...(sameKind ? (m?.units || []) : []).filter((u) => units.some((x) => x.oid === u)).map((u) => `      <MeasurementUnitRef MeasurementUnitOID="${esc(u)}"/>`),
-      ...checks(),
+      ...unitOids.map((u) => `      <MeasurementUnitRef MeasurementUnitOID="${esc(u)}"/>`),
+      ...rangeChecks,
       listOid ? `      <CodeListRef CodeListOID="${esc(listOid)}"/>` : '',
       ...aliasesOf(item.code || [], m).map((a) => aliasXml(a.context, a.name)),
+      ...(boxed ? optionAliases(boxesOf.get(item.linkId)) : []),
+      ...kindAlias.map(([context, name]) => aliasXml(context, name)),
       ...settings.aliases.map((a) => aliasXml(a.context, a.text())),
     ].filter(Boolean);
     const attrs = `OID="${esc(oid)}" Name="${esc(m?.name ?? id(item.linkId))}" DataType="${esc(dataType)}"${length !== undefined && length !== null && length !== '' ? ` Length="${esc(length)}"` : ''}${digits !== undefined && digits !== null ? ` SignificantDigits="${esc(digits)}"` : ''}${attrsOf(m?.attrs)}`;
-    itemDefs.push(() => { const parts = body(); return parts.length ? `    <ItemDef ${attrs}>\n${parts.join('\n')}\n    </ItemDef>` : `    <ItemDef ${attrs}/>`; });
-    return `        <ItemRef ItemOID="${esc(oid)}" OrderNumber="${ref.n}" Mandatory="${item.required ? 'Yes' : 'No'}"${methodOid ? ` MethodOID="${esc(methodOid)}"` : ''}${conditionOid ? ` CollectionExceptionConditionOID="${esc(conditionOid)}"` : ''}/>`;
+    itemDefs.push(() => { const parts = body([...(boxed ? limitsNow() : []), ...checks()]); return parts.length ? `    <ItemDef ${attrs}>\n${parts.join('\n')}\n    </ItemDef>` : `    <ItemDef ${attrs}/>`; });
+    const own = { oid, mandatory: !!item.required, methodOid, conditionOid };
+    const limitsNow = () => limitXml(item);
+    const refs = boxed ? boxesFor(item, own, { free, m, checks, help, chosen, said: showQuestion ? texts(item.text, item) : [] }) : [own];
+    if (free) refs.push(freeAnswerFor(item, own, free, m, refs));
+    return refs;
+  };
+  const nameOfPart = (m, oid) => (Object.hasOwn(m?.partNames ?? {}, oid) ? m.partNames[oid] : undefined);
+  const partXml = (oid, name, dataType, lines) => `    <ItemDef OID="${esc(oid)}" Name="${esc(name)}" DataType="${dataType}">\n${lines.filter(Boolean).join('\n')}\n    </ItemDef>`;
+  /** An item per option, answered yes or no; the ItemDef of the question itself says what they are, and is in no group. */
+  const boxesOf = new Map(); // linkId → its options, [code, OID] each
+  // several aliases for a long list: a start tag has a limit in xml.js
+  const optionAliases = (options) => {
+    const chunks = [[]];
+    let size = 0;
+    for (const o of options) { size += stable(o).length; if (size > 8000 && chunks.at(-1).length) { chunks.push([]); size = stable(o).length; } chunks.at(-1).push(o); }
+    return chunks.map((some) => aliasXml(ALIAS.options, stable(some)));
+  };
+  const limitXml = (item) => {
+    const names = boxesOf.get(item.linkId).map(([, oid]) => refText(oid));
+    const counts = [[FHIR.minOccurs, '>='], [FHIR.maxOccurs, '<=']].flatMap(([url, op]) => fhirExt(item, url).filter((e) => Number.isInteger(e.valueInteger)).slice(0, 1).map((e) => countCheck(names, op, e.valueInteger)));
+    return names.includes(null) ? [] : [...(item.required ? [anyCheck(names)] : []), ...counts].map(([text, message]) => rangeXml({ softHard: 'Hard', values: [], formal: [{ context: 'XPath', text }], messages: [{ lang: defLang, text: message }] }));
+  };
+  /** Is this option chosen by the calculation or the starting values of the question? → { oid, mark } or null, made when every question has its OID. */
+  const chosenAs = (item, box, chosen) => {
+    let made;
+    return () => {
+      if (made !== undefined) return made;
+      const xpath = chosen.codes ? `${chosen.codes.has(box.code)}()` : optionTest(item, box.code, chosen.expression);
+      if (xpath === null) { onlyHere.push(`"${item.linkId}"`); file.unsaid.add(item.linkId); return made = null; }
+      const def = { oid: `M.${box.oid}`, name: `${box.oid} calculation`, type: 'Computation', description: [{ lang: defLang, text: `Is "${box.display}" one of the answers of "${oidOf.get(item.linkId)}"?` }], formal: [{ context: xpathLanguage(xpath), text: xpath }] };
+      return made = { mark: markOfMethod(def), oid: defOid('method', def) };
+    };
+  };
+  const optionTest = (item, code, expression) => {
+    if (expression === null) return null;
+    const ctx = { ...file.formulas.of(item), own: item.linkId };
+    const literal = `'${quotedId(code)}'`;
+    return xpathFromFhirPath(`${literal} in (${expression})`, engine, ctx, oidOf) ?? xpathFromFhirPath(`(${expression}) = ${literal}`, engine, ctx, oidOf);
+  };
+  const boxesFor = (item, own, { free, m, checks, help, chosen, said }) => {
+    const options = [...entriesOf(item, (o) => translationsOf(o, 'coding')), ...(free ? [{ code: free.code, display: free.label[0].text, tr: free.label.slice(1) }] : [])];
+    const boxes = options.map((o) => { const oid = added(`${own.oid}.${o.code}`, Object.hasOwn(m?.options ?? {}, o.code) ? m.options[o.code] : undefined); oidOf.set(boxName(item.linkId, o.code), oid); return { ...o, oid }; });
+    boxesOf.set(item.linkId, boxes.map((b) => [b.code, b.oid]));
+    if (chosen) for (const b of boxes) if (!free || b.code !== free.code) b.chosen = chosenAs(item, b, chosen);
+    boxes.forEach((b, i) => itemDefs.push(() => {
+      const labels = [{ lang: defLang, text: b.display }, ...b.tr];
+      const question = [...new Set([...said, ...labels].map((t) => t.lang))].map((lang) => {
+        const [asked, option] = [said, labels].map((list) => (list.find((t) => t.lang === lang && t.text.trim()) ?? list[0])?.text);
+        return { lang, text: asked ? boxLabel(asked, option) : option };
+      });
+      const description = i === 0 && help ? texts(help.text, help) : [];
+      const calc = b.chosen?.()?.mark;
+      return partXml(b.oid, nameOfPart(m, b.oid) ?? `${m?.name ?? id(item.linkId)}_${id(b.code)}`, 'boolean', [wrap('Description', description, '      '), wrap('Question', question, '      '), ...(i === 0 ? [...limitXml(item), ...checks()] : []), aliasXml(ALIAS.option, stable({ question: own.oid, code: b.code, was: markOfTexts(question), ...(description.length ? { help: markOfTexts(description) } : {}), ...(calc ? { calc } : {}) }))]);
+    }));
+    return boxes.map((b) => ({ oid: b.oid, mandatory: false, chosen: b.chosen, conditionOid: own.conditionOid }));
+  };
+  /** The text item for the free answer, asked for once "Other" is chosen. */
+  const freeAnswerFor = (item, own, free, m, refs) => {
+    const listed = entriesOf(item, () => []).length > 0; // options of a value set have no "Other"
+    const box = oidOf.get(boxName(item.linkId, free.code));
+    const oid = added(`${own.oid}.${box ? 'otherText' : 'other'}`, m?.other);
+    oidOf.set(otherName(item.linkId), oid);
+    itemDefs.push(() => partXml(oid, nameOfPart(m, oid) ?? `${m?.name ?? id(item.linkId)}_${box ? 'otherText' : 'other'}`, 'text', [wrap('Question', free.label, '      '), aliasXml(ALIAS.other, stable({ question: own.oid, ...(listed ? { code: free.code } : {}), was: markOfTexts(free.label) }))]));
+    const subject = refText(box ?? refs[0].oid);
+    if (!listed || !subject) return { oid, mandatory: false, conditionOid: own.conditionOid };
+    const conditionOid = defOid('cond', { oid: id(`CD.${oid}`), name: `${m?.name ?? item.linkId} without a free answer`, type: '', description: [{ lang: defLang, text: `The free answer of "${m?.name ?? item.linkId}" is asked for once "${free.label[0].text}" is chosen.` }], formal: [{ context: 'XPath', text: notChosen(subject, box ? "'true'" : quoted(free.code)) }] });
+    return { oid, mandatory: !!item.required, conditionOid };
   };
 
   // a group and, after it, the groups nested in it (ODM item groups do not nest);
@@ -479,10 +568,29 @@ function write(q, opts, file) {
     groupOids.set(g.linkId, oid);
     const own = []; const nested = [];
     for (const c of g.item || []) (c.type === 'group' ? nested : own).push(c);
-    const refs = own.map((c) => emitItem(c, { n: 0 }, all1.hidden && !hide)).filter(Boolean).map((x, i) => x.replace(/OrderNumber="\d+"/, `OrderNumber="${i + 1}"`));
+    const within = all1.hidden && !hide;
+    // a question asked again and again is a repeating group; one with nothing beside it makes its own group that
+    const isEntries = (c) => file.formulas.shapeOf(c.linkId) === 'entries';
+    const alone = !g.repeats && own.length > 0 && own.every((c) => isEntries(c) || c.type === 'display') ? own.find(isEntries) : null;
+    const refs = []; const repeated = [];
+    let after; // the question before it, in the file
+    for (const c of own) {
+      const made = emitItem(c, within);
+      if (isEntries(c) && c !== alone) repeated.push({ item: c, refs: made, after });
+      else refs.push(...made);
+      if (made.length) after = oidOf.get(c.linkId);
+    }
     const description = (m ? m.hasDescription : g.text && g.text !== fallbackName) ? wrap('Description', texts(g.text, g), '      ') : '';
     // refMandatory: kept for an empty group, and by imports made before `required` was set
-    out.push({ oid, conditionOid, mandatory: !!(g.required || m?.refMandatory), xml: () => `    <ItemGroupDef OID="${esc(oid)}" Name="${esc(m?.name ?? fallbackName ?? id(g.linkId))}" Repeating="${g.repeats ? 'Yes' : 'No'}"${attrsOf(m?.attrs)}>\n${[description, ...refs, ...settings.aliases.map((a) => aliasXml(a.context, a.text()))].filter((x) => x !== '').join('\n')}\n    </ItemGroupDef>` });
+    out.push({ oid, conditionOid, mandatory: !!(g.required || m?.refMandatory), xml: () => `    <ItemGroupDef OID="${esc(oid)}" Name="${esc(m?.name ?? fallbackName ?? id(g.linkId))}" Repeating="${g.repeats || alone ? 'Yes' : 'No'}"${attrsOf(m?.attrs)}>\n${[description, ...refs.map(refXml), ...(alone ? [aliasXml(ALIAS.repeats, '{}')] : []), ...settings.aliases.map((a) => aliasXml(a.context, a.text()))].filter((x) => x !== '').join('\n')}\n    </ItemGroupDef>` });
+    for (const { item: c, refs: [first, ...more], after: before } of repeated) {
+      const was1 = stored(c, 'item');
+      const entryOid = was1?.entries && !used.group.has(was1.entries) ? unique('group', was1.entries, true) : unique('group', `IG.${c.linkId}`);
+      const said = { in: oid, ...(before === undefined ? {} : { after: before }), ...(first.mandatory ? { required: true } : {}) };
+      // it is asked while its group is, then while its own condition holds
+      const inner = [first, ...more].map((r) => (conditionOid || r.conditionOid !== first.conditionOid ? r : { ...r, conditionOid: undefined }));
+      out.push({ oid: entryOid, conditionOid: conditionOid ?? first.conditionOid, mandatory: first.mandatory, xml: () => `    <ItemGroupDef OID="${esc(entryOid)}" Name="${esc(was1?.entriesName ?? was1?.name ?? id(c.linkId))}" Repeating="Yes">\n${[...inner.map(refXml), aliasXml(ALIAS.repeats, stable(said))].join('\n')}\n    </ItemGroupDef>` });
+    }
     const gated = g.enableWhen?.length || fhirExt(g, FHIR.enableWhenExpression).length ? ` (the condition of "${g.linkId}" does not apply to it any more)` : '';
     for (const n of nested) { warn(n.linkId, `The group "${n.linkId}" is nested in "${g.linkId}"; ODM item groups do not nest, so it is exported as a group of its own${gated}.`); emitGroup(n, undefined, out, all1); }
     return out;
@@ -518,7 +626,7 @@ function write(q, opts, file) {
     let n = 0;
     for (const run of runs) {
       if (!run.loose) emitGroup(run, undefined, pushed, outer);
-      else if (run.loose.every((i) => i.type === 'display')) run.loose.forEach((i) => emitItem(i, { n: 0 })); // notes alone make no group; each is reported
+      else if (run.loose.every((i) => i.type === 'display')) run.loose.forEach((i) => emitItem(i)); // notes alone make no group; each is reported
       else emitGroup({ linkId: `${oid}.main${++n > 1 ? n : ''}`, text: 'Questions', type: 'group', required: run.loose.some((i) => i.required), item: run.loose }, 'Questions', pushed, outer);
     }
     if (pushed.length === first) emitGroup({ linkId: `${oid}.main`, text: 'Questions', type: 'group', item: [] }, 'Questions', pushed); // a form needs a group
@@ -570,7 +678,7 @@ function write(q, opts, file) {
     `      <StudyDescription>${esc(studyDescription)}</StudyDescription>`,
     `      <ProtocolName>${esc(meta.study?.protocolName || studyName)}</ProtocolName>`,
     '    </GlobalVariables>',
-    ...(units.length ? ['    <BasicDefinitions>', ...units.map((u) => `      <MeasurementUnit OID="${esc(u.oid)}" Name="${esc(u.name || u.oid)}">\n${wrap('Symbol', u.symbol || [], '        ') || `        <Symbol><TranslatedText>${esc(u.name || u.oid)}</TranslatedText></Symbol>`}\n      </MeasurementUnit>`), '    </BasicDefinitions>'] : ['    <BasicDefinitions/>']),
+    ...(units.length ? ['    <BasicDefinitions>', ...units.map((u) => `      <MeasurementUnit OID="${esc(u.oid)}" Name="${esc(u.name || u.oid)}">\n${wrap('Symbol', u.symbol || [], '        ') || `        <Symbol><TranslatedText>${esc(u.name || u.oid)}</TranslatedText></Symbol>`}${(u.aliases ?? []).map((a) => `\n  ${aliasXml(a.context, a.name)}`).join('')}\n      </MeasurementUnit>`), '    </BasicDefinitions>'] : ['    <BasicDefinitions/>']),
     `    <MetaDataVersion OID="${esc(mdvOid)}" Name="${esc(mdvName)}"${meta.mdv?.description ? ` Description="${esc(meta.mdv.description)}"` : ''}>`,
     '      <Protocol>',
     ...eventsOut.map((e, i) => `        <StudyEventRef StudyEventOID="${esc(e.oid)}" OrderNumber="${i + 1}" Mandatory="Yes"/>`),
@@ -602,7 +710,7 @@ function write(q, opts, file) {
   if (q.text?.div && q.text.status !== 'generated') metadata.push('narrative');
   if (metadata.length) warn('', `Questionnaire ${metadata.join(', ')} ${metadata.length > 1 ? 'have' : 'has'} no ODM form and ${metadata.length > 1 ? 'are' : 'is'} not exported.`);
   const xml = [...unwritten].reduce((text, oid) => text.split(` CollectionExceptionConditionOID="${esc(oid)}"`).join(''), lines.join('\n'));
-  if (onlyHere.length) issues.push({ severity: 'info', nodeId: '', message: `ODM has no place for some settings (a starting value that can be changed, read-only without a value, a hidden calculation and the like): for ${onlyHere.join(', ')} they are written as aliases, which this builder reads back and other programs do not.` });
+  if (onlyHere.length) issues.push({ severity: 'info', nodeId: '', message: `ODM has no place for some settings (a starting value that can be changed, read-only without a value, a hidden calculation and the like): for ${[...new Set(onlyHere)].join(', ')} they are written as aliases, which this builder reads back and other programs do not.` });
   if (!opts.embedOriginal) return xml;
   // a vendor extension comes last in its MetaDataVersion
   const vendor = `      <fqb:${ORIGINAL_ELEMENT} xmlns:fqb="${esc(NS)}" fingerprint="${fingerprintOf(parseXml(xml))}">${esc(storable(q))}</fqb:${ORIGINAL_ELEMENT}>\n`;

@@ -172,7 +172,6 @@ describe('a date rule next to other conditions', () => {
     expect([run(xml, { n: nine }), run(xml, { n: { valueInteger: 1 } })]).toEqual([true, false]);
   });
   it.each([
-    ['a quantity', { type: 'quantity' }, 'valueQuantity.value > 1'],
     ['a choice from a contained value set', { type: 'choice', answerValueSet: '#vs' }, "valueCoding.code = 'x'"],
   ])('joins an expression reading %s, which is text in the file, in XPath only', (_name, extra, path) => {
     const q = withOther({}, [other], { extension: [{ url: EWE, valueExpression: { language: 'text/fhirpath', expression: `%resource.repeat(item).where(linkId='w').answer.${path}` } }] });
@@ -180,7 +179,7 @@ describe('a date rule next to other conditions', () => {
     const xml = fromFHIR(q, { fhirpath: fp });
     expect(xml).toContain(' or not((I.n &gt; 5))');
     expect(xml).not.toContain('Context="FHIRPath"');
-    const [yes, no] = extra.type === 'quantity' ? ['2', '1'] : ['x', 'y'];
+    const [yes, no] = ['x', 'y'];
     expect([run(xml, { n: nine, w: { valueString: yes } }), run(xml, { n: nine, w: { valueString: no } }), run(xml, { n: { valueInteger: 1 }, w: { valueString: yes } })]).toEqual([true, false, false]);
   });
   it('joins an expression over a text question without a length limit', () => {
@@ -217,7 +216,7 @@ describe('a date rule next to other conditions', () => {
   it('writes an imported condition in another language back when the added rule cannot be said', () => {
     const file = fromFHIR(withOther({}, [other])).replace('Context="XPath">not((I.n &gt; 5))', 'Context="Python">n &gt; 5');
     const imported = toFHIR(parseOdm(file));
-    find(imported.item, 'I.a').enableWhen = [{ question: 'I.n', operator: '=', answerQuantity: { value: 1 } }];
+    find(imported.item, 'I.a').enableWhen = [{ question: 'I.n', operator: '=', answerReference: { reference: 'Patient/1' } }];
     const issues = [];
     const xml = fromFHIR(imported, { issues });
     expect(xml).toContain('Context="Python">n &gt; 5');
@@ -257,11 +256,11 @@ describe('a rule ODM text cannot say', () => {
     ['a rule without a value', 'date', { question: 'd', operator: '=' }],
     ['a text with both kinds of quotes', 'string', rule('=', 'answerString', `a'b"c`)],
     ['a time without seconds', 'time', rule('=', 'answerTime', '10:00')],
-    ['a quantity', 'quantity', rule('=', 'answerQuantity', { value: 1 })],
+    ['a reference for a date', 'date', rule('=', 'answerReference', { reference: 'Patient/1' })],
   ])('%s is reported and leaves no empty condition behind', (_name, type, r) => {
     const issues = [];
     const xml = fromFHIR(form(type, [r]), { issues });
-    expect(issues.some((i) => i.nodeId === 'a' && /show-when condition has no ODM form .*a value ODM text cannot say: a quantity/.test(i.message))).toBe(true);
+    expect(issues.some((i) => i.nodeId === 'a' && /show-when condition has no ODM form .*a value ODM text cannot say: an incomplete date/.test(i.message))).toBe(true);
     expect(xml).not.toContain('ConditionDef');
     expect(xml).not.toContain('CollectionExceptionConditionOID');
     expect(validateOdm(parseOdm(xml))).toEqual([]);
@@ -269,7 +268,7 @@ describe('a rule ODM text cannot say', () => {
   it('keeps the imported condition when a rule added to it cannot be said', () => {
     const q = form('integer', [rule('>', 'answerInteger', 5)]);
     const imported = toFHIR(parseOdm(fromFHIR(q)));
-    find(imported.item, 'I.a').enableWhen = [{ question: 'I.d', operator: '=', answerQuantity: { value: 1 } }];
+    find(imported.item, 'I.a').enableWhen = [{ question: 'I.d', operator: '=', answerReference: { reference: 'Patient/1' } }];
     const xml = fromFHIR(imported);
     expect(xml).toContain('<FormalExpression Context="XPath">not((I.d &gt; 5))</FormalExpression>');
     expect(xml).toContain('CollectionExceptionConditionOID');
@@ -309,7 +308,7 @@ describe('what the review found', () => {
 
   it.each([
     ['plain options', 'c', { type: 'choice', answerOption: [{ valueString: 'x' }] }, "answer.valueString = 'x'"],
-    ['a quantity, under a name with an apostrophe', "it's", { type: 'quantity' }, 'answer.valueQuantity.value > 1'],
+    ['plain options, under a name with an apostrophe', "it's", { type: 'choice', answerOption: [{ valueString: 'x' }] }, "answer.valueString = 'x'"],
   ])('joins an expression that reads %s, in XPath only: its type is another one in the file', (_, linkId, more, tail) => {
     const expression = `%resource.repeat(item).where(linkId='${quotedId(linkId)}').${tail}`;
     const q = two([{ linkId, text: 'C', ...more }, { linkId: 'n', type: 'integer', text: 'N' },
@@ -328,7 +327,7 @@ describe('what the review found', () => {
 
   it('keeps an imported condition in XPath when the date rules added to it cannot be written', () => {
     const q = imported('I.n &gt; 5');
-    find(q.item, 'I.a').enableWhen = [{ question: 'I.d', operator: '>', answerDate: '2020-01-01' }, { question: 'I.q', operator: '>', answerQuantity: { value: 1 } }];
+    find(q.item, 'I.a').enableWhen = [{ question: 'I.d', operator: '>', answerDate: '2020-01-01' }, { question: 'I.q', operator: '=', answerReference: { reference: 'Patient/1' } }];
     const xml = fromFHIR(q);
     expect(xml).toContain('<FormalExpression Context="XPath">');
     expect(xml).not.toContain('<FormalExpression Context="FHIRPath">');

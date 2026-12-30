@@ -264,6 +264,37 @@ test.describe('ODM export', () => {
     await expect(code.getByTestId('regex-err')).toBeVisible();
   });
 
+  test('several answers are yes/no items in the file and one question here, with an option renamed elsewhere', async ({ page }) => {
+    await start(page);
+    await loadOdm(page, SAMPLE_XML);
+    const symptoms = page.locator('[data-preview-id="I.SYMPT"]');
+    await expect(symptoms).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('[data-preview-id="I.SYMPT.49727002"]')).toHaveCount(0);
+    await page.locator('[data-preview-id="I.HEIGHT"] .sc-trigger').click();
+    await expect(page.locator('[data-testid="csel-drop"]').getByText('cm', { exact: true })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('[data-preview-id="I.MED"]')).toBeVisible();
+    await symptoms.getByRole('button', { name: '▾' }).click();
+    await clickAndRender(page, page.locator('.oc-opt:visible', { hasText: 'Fever' }));
+    await expect(page.locator('[data-preview-id="I.NSYMPT"]')).toContainText(/symptoms\s*1/);
+    await openDropdownItem(page, 'export-btn', 'export-quest-item');
+    await pickCustomSelect(page, 'save-format-select', 'odm');
+    await page.getByTestId('saveFormatModalApply').click();
+    const download = page.waitForEvent('download', { timeout: 15_000 });
+    await expect(page.getByTestId('prompt-save')).toBeVisible({ timeout: 10_000 });
+    await page.getByTestId('prompt-save').click();
+    const xml = readFileSync(await (await download).path(), 'utf8');
+    expect(xml).toMatch(/<ItemDef OID="I\.SYMPT\.386661006"[^>]* DataType="boolean"/);
+    const label = 'Symptoms in the last week: Fever';
+    expect(xml).toContain(label);
+
+    await start(page);
+    await loadOdm(page, { name: 'edited.xml', mimeType: 'application/xml', buffer: Buffer.from(xml.replace(label, `${label} above 38`)) });
+    await expect(symptoms).toBeVisible({ timeout: 15_000 });
+    await symptoms.getByRole('button', { name: '▾' }).click();
+    await expect(page.locator('.oc-opt:visible', { hasText: 'Fever above 38' })).toBeVisible();
+  });
+
   test('exporting something ODM cannot hold shows the compatibility report', async ({ page }) => {
     await start(page);
     await loadFixtureFile(page, { name: 'q.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({

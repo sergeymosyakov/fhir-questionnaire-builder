@@ -132,9 +132,9 @@ describe('ConditionDef → show condition', () => {
     const xml = back(q);
     expect(formalOf(xml)).toEqual(['(I.A < 18) or not((I.A > 5))']);
   });
-  it('a show-when ODM text cannot say (a quantity, a missing question) is reported and not written', () => {
+  it('a show-when ODM text cannot say (a reference for a number) is reported and not written', () => {
     const q = conv(wrapOdm(FORM('<ItemRef ItemOID="I.A" OrderNumber="1"/><ItemRef ItemOID="I.T" OrderNumber="2"/>') + ITEMS)).q;
-    find(q.item, 'I.T').enableWhen = [{ question: 'I.A', operator: '=', answerQuantity: { value: 1 } }];
+    find(q.item, 'I.T').enableWhen = [{ question: 'I.A', operator: '=', answerReference: { reference: 'Patient/1' } }];
     const issues = [];
     const xml = back(q, issues);
     expect(issues.some((i) => i.nodeId === 'I.T' && /show-when condition has no ODM form/.test(i.message))).toBe(true);

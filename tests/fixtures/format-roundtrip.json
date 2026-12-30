@@ -107,7 +107,7 @@
   "show/open-choice =": {
     "redcap": "same",
     "xlsform": "same",
-    "odm": "differs, reported"
+    "odm": "same"
   },
   "show/url =": {
     "redcap": "type, reported",
@@ -117,12 +117,32 @@
   "show/quantity >": {
     "redcap": "same",
     "xlsform": "differs, reported",
-    "odm": "differs, reported"
+    "odm": "same"
   },
   "show/reference =": {
     "redcap": "type, reported",
     "xlsform": "differs, reported",
-    "odm": "differs, reported"
+    "odm": "same"
+  },
+  "show/one of several choices =": {
+    "redcap": "same",
+    "xlsform": "same",
+    "odm": "same"
+  },
+  "show/one of several choices !=": {
+    "redcap": "same",
+    "xlsform": "same",
+    "odm": "same"
+  },
+  "show/a free answer =": {
+    "redcap": "same",
+    "xlsform": "same",
+    "odm": "same"
+  },
+  "show/one of repeated texts =": {
+    "redcap": "differs, reported",
+    "xlsform": "differs, reported",
+    "odm": "same"
   },
   "show/two rules, all": {
     "redcap": "same",
@@ -257,7 +277,7 @@
   "calculation/count of chosen": {
     "redcap": "same",
     "xlsform": "same",
-    "odm": "differs, reported"
+    "odm": "same"
   },
   "calculation/score by option weights": {
     "redcap": "same",
@@ -297,12 +317,12 @@
   "starting value/several chosen": {
     "redcap": "same",
     "xlsform": "same",
-    "odm": "differs, reported"
+    "odm": "same"
   },
   "starting value/quantity": {
     "redcap": "same",
     "xlsform": "differs, reported",
-    "odm": "differs, reported"
+    "odm": "same"
   },
   "starting value/expression": {
     "redcap": "differs, reported",
@@ -392,27 +412,27 @@
   "answers/several choices": {
     "redcap": "same",
     "xlsform": "same",
-    "odm": "differs, reported"
+    "odm": "same"
   },
   "answers/other as free text": {
     "redcap": "same",
     "xlsform": "same",
-    "odm": "differs, reported"
+    "odm": "same"
   },
   "answers/repeated text": {
     "redcap": "differs, reported",
     "xlsform": "differs, reported",
-    "odm": "differs, reported"
+    "odm": "same"
   },
   "answers/quantity with a unit": {
     "redcap": "same",
     "xlsform": "differs, reported",
-    "odm": "differs, reported"
+    "odm": "same"
   },
   "answers/reference": {
     "redcap": "type, reported",
     "xlsform": "type, reported",
-    "odm": "type, reported"
+    "odm": "same"
   },
   "answers/url": {
     "redcap": "type, reported",
@@ -422,6 +442,6 @@
   "answers/options of a code system": {
     "redcap": "differs, reported",
     "xlsform": "differs, reported",
-    "odm": "differs, reported"
+    "odm": "same"
   }
 }

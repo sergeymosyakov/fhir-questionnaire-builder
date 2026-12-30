@@ -39,8 +39,9 @@ function listOf(node, ctx) {
   const own = s.name === 'valueCoding' || s.name === 'code' ? multiAnswers(n, ctx) : null;
   if (own) return own;
   const scored = s.name === 'weight' || s.name === 'ordinal';
-  const list = (scored ? scoredAnswers(s.base, ctx) : null) ?? listOf(s.base, ctx) ?? (s.name === 'extension' || s.name === 'where' || scored ? multiAnswers(s.base, ctx, true) : null);
-  if (!list) return null;
+  const all = (scored ? scoredAnswers(s.base, ctx) : null) ?? listOf(s.base, ctx) ?? (s.name === 'extension' || s.name === 'where' || scored ? multiAnswers(s.base, ctx, true) : null);
+  if (!all) return null;
+  const list = s.name === 'valueCoding' || s.name === 'code' ? all.filter((e) => !e.free) : all;
   if (s.name === 'code' && list.some((e) => !e.coded)) no(); // a typed answer has no code
   // a code is text, whatever its question holds
   if (!s.args && s.name === 'code') return list.map((e) => (e.value.k === 'ref' ? { ...e, value: { ...e.value, textual: true } } : e));
@@ -57,7 +58,7 @@ function multiAnswers(node, ctx, anyChoice = false) {
   if (!answer || !answer.q) return null;
   const q = ctx.questions().find((x) => x.linkId === answer.id);
   if (refusesRepeat(answer.q, ctx)) no();
-  return q?.options?.length && (q.repeats || anyChoice) ? answersOf(q) : null;
+  return q?.options?.length && (q.repeats || anyChoice) ? answersOf(q).filter((e) => !e.free) : null;
 }
 
 /** An answer of one question, under .first() / .value* / .code → its type entry, else null. `single`: it went through .first(). */
@@ -283,6 +284,11 @@ function fn(base, { name, args }, ctx) {
   }
   const answer = answerOf(base, ctx);
   const adds = name === 'aggregate' && isSum(args);
+  // each answer is an entry in the file, so what counts them reads them all
+  if (answer?.q?.shape === 'entries' && answer.id !== ctx.own && !answer.single && !args.length && ['count', 'exists', 'empty'].includes(name)) {
+    const there = bin('!=', ref(answer.id), EMPTY);
+    return total(name === 'count' ? call('count', ref(answer.id)) : name === 'exists' ? there : call('not', there));
+  }
   if (answer && name !== 'sum' && !adds && (refusesRepeat(answer.q, ctx) || answer.id === ctx.own)) no();
   if (answer && (name === 'sum' || adds)) {
     if (answer.single && refusesRepeat(answer.q, ctx)) no(); // first() of all entries is one of them, `${a}` adds every one

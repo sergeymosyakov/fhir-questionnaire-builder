@@ -54,10 +54,9 @@ describe('a starting value', () => {
     }
   });
   it.each([
-    ['several values', x('string', { repeats: true, initial: [{ valueString: 'a' }, { valueString: 'b' }] })],
-    ['a value that is not an option', x('open-choice', { answerOption: options('a'), initial: [{ valueString: 'other' }] })],
+    ['several values of a question with one answer', x('string', { initial: [{ valueString: 'a' }, { valueString: 'b' }] })],
     ['a value of another type', x('integer', { initial: [{ valueString: 'a' }] })],
-    ['a quantity', x('quantity', { initial: [{ valueQuantity: { value: 5 } }] })],
+    ['a quantity without a number', x('quantity', { initial: [{ valueQuantity: { unit: 'kg' } }] })],
     ['a very long text', x('text', { initial: [{ valueString: 'a'.repeat(9000) }] })],
   ])('that cannot be written is reported: %s', (_, item) => {
     const issues = [];

@@ -6,6 +6,7 @@ import { bin, call, literal, no, step, str, unquote } from '../formula/ast.js';
 import { codeOf, quotedId } from '../formula/text.js';
 import { questionTypes, listQuestions } from '../formula/questions.js';
 import { inputVariables } from '../formula/inputs.js';
+import { askBoxes, describeAnswers } from './answers.js';
 import { xpathPattern } from './pattern.js';
 import { fingerprintOfValue } from '../stored-original.js';
 import { FHIR } from '../../urls/fhir.js';
@@ -30,7 +31,7 @@ export function formulaContext(q) {
   walk(q.item);
   const definitions = new Map([...definitionsOf(q)].filter(([name]) => !asked.has(name)));
   const variables = new Map(inputs.map((v) => [v.name, v.kind]));
-  const questions = listQuestions(q.item);
+  const questions = describeAnswers(q.item, types, listQuestions(q.item));
   return {
     /** What a formula of this item may read; `local`: variables of the item and its groups, which hide those of the form. */
     of: (item) => {
@@ -39,6 +40,8 @@ export function formulaContext(q) {
       return { ...base, definitions: new Map([...definitions, ...local]), variables: new Map([...variables].filter(([name]) => !local.has(name))) };
     },
     inputs, definitions,
+    /** How a question with several answers is written (see shapeOf() in answers.js). */
+    shapeOf: (linkId) => types.get(linkId)?.shape ?? null,
   };
 }
 
@@ -48,6 +51,8 @@ const truthOf = (x) => (x.k === 'str' && Object.hasOwn(TRUTH, x.v) ? call(TRUTH[
 /** The tree in the values of an ODM file: a yes/no answer is the text "true" or "false" there, and dates are put in order as dates. */
 function asInFile(x, ctx) {
   const deep = (n) => asInFile(n, ctx);
+  const boxes = askBoxes(x, ctx.typeOf);
+  if (boxes) return boxes;
   if (x.k === 'neg') return { ...x, e: deep(x.e) };
   if (x.k === 'call') return { ...x, name: x.name === 'regex' ? 'matches' : x.name, args: x.args.map(deep) };
   if (x.k !== 'bin') return x;
@@ -91,7 +96,7 @@ export const xpathLanguage = (xpath) => (/\bmatches\(/.test(xpath.replace(/'[^']
  *  to collection), a 'check' while it is true. */
 export function xpathFromFhirPath(expression, fp, ctx, oidOf, as = 'method') {
   if (!fp || typeof expression !== 'string') return null;
-  const ref = (name) => { const oid = oidOf.get(name); return (oid && refText(oid)) || no(); };
+  const ref = (name) => { const oid = ctx.typeOf(name)?.boxes ? no() : oidOf.get(name); return (oid && refText(oid)) || no(); };
   try {
     const { tree, boolean } = treeFromFhirPath(expression, fp, { ...ctx, more: matching });
     const holds = as === 'method' ? null : isTrue(asCondition(tree, ctx));

@@ -24,9 +24,12 @@ export const FOLDS = {
 
 const isSelected = (q, code) => (q.repeats ? call('selected', ref(q.linkId), str(code)) : bin('=', ref(q.linkId), str(code)));
 
-/** The answers of one question. */
+/** The answers of one question. `q.free`: { code, name } of the option that stands for a free answer and of the field that holds it. */
 export function answersOf(q) {
-  if (q.options?.length) return q.options.map((o) => ({ when: total(isSelected(q, o.code)), value: str(o.code), weight: o.weight, coded: true, one: q.repeats ? undefined : q.linkId }));
+  if (q.options?.length) {
+    const picked = q.options.map((o) => ({ when: total(isSelected(q, o.code)), value: str(o.code), weight: o.weight, coded: true, one: q.repeats ? undefined : q.linkId }));
+    return q.free ? [...picked, { when: total(isSelected(q, q.free.code)), value: ref(q.free.name), coded: false, free: true }] : picked;
+  }
   return [{ when: total(bin('!=', ref(q.linkId), EMPTY)), value: ref(q.linkId), coded: CODED.has(q.type) }];
 }
 
@@ -63,6 +66,7 @@ function answerTest(node, q) {
   const step0 = code ? nameOf(path.base) : path ? null : nameOf(bare(kids(test)[0]));
   if (!VALUE.test(step0 ?? '')) no(); // display, system and the like are not in the form
   if (step0 !== 'value' && !named(q, step0.slice('value'.length))) return false; // `valueInteger` of a string answer is empty
+  if (q.free && !code) no(); // the free answer is in a field of its own
   const equality = test.text === '=' || test.text === '!=';
   const answered = total(bin('!=', ref(q.linkId), EMPTY));
   const never = () => (test.text === '!=' ? answered : equality ? false : no()); // what no answer of this question equals

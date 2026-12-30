@@ -6,11 +6,13 @@ import { storable } from '../stored-original.js';
 import { isFhirPath, xpathOf } from './expression.js';
 import { TOO_LONG } from './xpath.js';
 import { HIDDEN_URLS, isHidden } from './hidden.js';
+import { isChoice, optionCode } from './answers.js';
+import { quoted } from './rules.js';
 
 // `computed`: the starting expression that is written as a calculation too
-const CONTEXT = { initial: 'fhir.initial', initialExpression: 'fhir.initialExpression', computed: 'fhir.calculatedInitialExpression', readOnly: 'fhir.readOnly', readOnlyExpression: 'fhir.readOnlyExpression', hidden: 'fhir.hidden' };
+const CONTEXT = { initial: 'fhir.initial', initialExpression: 'fhir.initialExpression', computed: 'fhir.calculatedInitialExpression', readOnly: 'fhir.readOnly', readOnlyExpression: 'fhir.readOnlyExpression', hidden: 'fhir.hidden', chosen: 'fhir.calculatedExpression' };
 const CONTEXTS = new Set(Object.values(CONTEXT));
-const WORDS = { [CONTEXT.initial]: 'the initial value', [CONTEXT.initialExpression]: 'the initial expression', [CONTEXT.computed]: 'the initial expression', [CONTEXT.readOnly]: 'the read-only setting', [CONTEXT.readOnlyExpression]: 'the read-only condition', [CONTEXT.hidden]: 'the hidden flag' };
+const WORDS = { [CONTEXT.initial]: 'the initial value', [CONTEXT.initialExpression]: 'the initial expression', [CONTEXT.computed]: 'the initial expression', [CONTEXT.readOnly]: 'the read-only setting', [CONTEXT.readOnlyExpression]: 'the read-only condition', [CONTEXT.hidden]: 'the hidden flag', [CONTEXT.chosen]: 'the calculation' };
 export const isSetting = (alias) => CONTEXTS.has(alias.context);
 export const isHiddenAlias = (alias) => alias.context === CONTEXT.hidden && alias.name.trim() === 'true';
 export const settingName = (alias) => WORDS[alias.context];
@@ -28,6 +30,7 @@ const VALUES = {
   date: ['valueDate', like(String.raw`\d{4}(-(0[1-9]|1[0-2])(-(0[1-9]|[12]\d|3[01]))?)?`)],
   dateTime: ['valueDateTime', like(String.raw`\d{4}(-\d\d(-\d\d(T${CLOCK}(Z|[+-]\d\d:\d\d)?)?)?)?`)],
   time: ['valueTime', like(CLOCK)],
+  quantity: ['valueQuantity', (v) => Number.isFinite(v?.value)],
 };
 const asIs = (fp) => fp;
 /** `spelled`: the expression without variables the file does not have */
@@ -38,26 +41,33 @@ const isWritable = (e, spelled = asIs) => {
 };
 const isFhirPathExpression = (e) => !e.language || e.language === 'text/fhirpath';
 const UNWRITABLE = /(?![\t\n\r])[\p{Cc}\p{Cs}\uFFFE\uFFFF]/u; // XML text cannot hold them; JSON escapes them
-const isChoice = (item) => item.type === 'choice' || item.type === 'open-choice';
-const codeOfOption = (o) => { const code = o.valueCoding?.code ?? o.valueString ?? o.valueInteger; return code === undefined || code === '' ? undefined : String(code); };
+const codeOfOption = (o) => optionCode(o) || undefined;
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 /** The answers a question starts with, as `initial` entries. */
 const startsOf = (item) => {
   const chosen = (item.answerOption || []).filter((o) => o.initialSelected).map((o) => ({ valueCoding: { code: codeOfOption(o) } }));
-  return chosen.length ? chosen : item.initial || [];
+  const typed = item.type === 'open-choice' ? (item.initial || []).filter((i) => i.valueString !== undefined) : [];
+  return chosen.length ? [...chosen, ...typed] : item.initial || [];
 };
 
-/** The one starting value the file can hold for this question, or null. */
-function startOf(item) {
+/** The starting values the file can hold for this question, or null. */
+function startsHeld(item) {
   const starts = startsOf(item);
-  const [start] = starts;
-  if (starts.length !== 1 || !start || Object.keys(start).length !== 1) return null;
+  if (!starts.length || (starts.length > 1 && !item.repeats)) return null;
+  const held = starts.map((start) => heldStart(item, start));
+  return held.every(Boolean) ? held : null;
+}
+/** The one starting value, or null. */
+const startOf = (item) => { const held = startsHeld(item); return held?.length === 1 ? held[0] : null; };
+function heldStart(item, start) {
+  if (!start || Object.keys(start).length !== 1) return null;
+  if (item.type === 'open-choice' && isText(start.valueString) && !item.answerOption?.some((o) => codeOfOption(o) === start.valueString)) return start; // typed, not picked
   if (isChoice(item)) {
     const code = start.valueCoding ? start.valueCoding.code : codeOfOption(start);
     if (!isText(String(code ?? ''))) return null;
     // of two options with one code only the first can be told
-    if (item.answerOption?.length) { const at = item.answerOption.find((o) => codeOfOption(o) === String(code)); return at && !item.answerOption.some((o) => o.initialSelected && o !== at) ? { valueCoding: { code: String(code) } } : null; }
+    if (item.answerOption?.length) { const at = item.answerOption.find((o) => codeOfOption(o) === String(code)); return at && !item.answerOption.some((o) => o.initialSelected && o !== at && codeOfOption(o) === String(code)) ? { valueCoding: { code: String(code) } } : null; }
     return start.valueCoding && /^https?:\/\//i.test(item.answerValueSet ?? '') ? { valueCoding: start.valueCoding } : null;
   }
   const [key, fits] = VALUES[item.type] ?? [];
@@ -65,23 +75,33 @@ function startOf(item) {
 }
 const codeIn = (start) => start.valueCoding?.code;
 
-const quoted = (s) => (!s.includes("'") ? `'${s}'` : !s.includes('"') ? `"${s}"` : null); // XPath 1.0 has no escape
+const plainNumber = (v) => (/^-?\d+(\.\d+)?$/.test(String(v)) ? String(v) : null);
 /** The starting value as XPath, or null. */
 function xpathOfStart(start) {
   const [[key, value]] = Object.entries(start);
   if (key === 'valueBoolean') return `${value}()`;
-  if (key === 'valueInteger' || key === 'valueDecimal') return /^-?\d+(\.\d+)?$/.test(String(value)) ? String(value) : null;
+  if (key === 'valueInteger' || key === 'valueDecimal') return plainNumber(value);
+  if (key === 'valueQuantity') return plainNumber(value.value);
   if (key === 'valueDate') return like(DAY)(value) ? `date('${value}')` : null;
   const text = key === 'valueCoding' ? value.code : value;
   return UNWRITABLE.test(text) ? null : quoted(text);
 }
 
-const calculationOf = (item) => (item.extension || []).find((e) => e?.url === FHIR.calculatedExpression)?.valueExpression?.expression;
+const calculationIn = (item) => (item.extension || []).find((e) => e?.url === FHIR.calculatedExpression)?.valueExpression;
+const calculationOf = (item) => calculationIn(item)?.expression;
 const readOnlyIf = (item) => (item._readOnly?.extension || []).find((e) => e?.url === FHIR.cqfExpression)?.valueExpression;
 
 const startExpressionOf = (item) => (item.extension || []).find((e) => e?.url === FHIR.initialExpression)?.valueExpression;
-/** Nobody can change what the question starts with, so to another program it is a calculation. `within`: it is in a hidden group. */
-const isFixed = (item, within) => !calculationOf(item) && !readOnlyIf(item) && !!(item.readOnly || within || isHidden(item));
+/** Nobody can change what the question starts with, so to another program it is a calculation (of one value: several options are items of their own). `within`: it is in a hidden group. */
+const isFixed = (item, within) => !(item.repeats && isChoice(item)) && staysAsItStarts(item, within);
+const staysAsItStarts = (item, within) => !calculationOf(item) && !readOnlyIf(item) && !!(item.readOnly || within || isHidden(item));
+/** What works out which options are chosen, when nobody picks them: { expression } (null: not FHIRPath) or { codes }, or null. */
+export function choosing(item, within = false) {
+  const e = calculationIn(item) ?? (staysAsItStarts(item, within) ? startExpressionOf(item) : undefined);
+  if (e) return { expression: isFhirPathExpression(e) && typeof e.expression === 'string' ? e.expression : null };
+  const starts = staysAsItStarts(item, within) && !startExpressionOf(item) ? startsHeld(item) : null;
+  return starts?.every((start) => codeIn(start) !== undefined) ? { codes: new Set(starts.map(codeIn)) } : null;
+}
 /** The FHIRPath such a question starts with, or undefined. */
 export function computedStart(item, within = false, spelled = asIs) {
   const e = startExpressionOf(item);
@@ -94,8 +114,8 @@ export const isSameFormula = (fp, expression) => fp.trim() === expression.trim()
 
 /** The one value a question can have, or null; its XPath, or null. */
 export const fixedStart = (item, within = false) => (isFixed(item, within) && !startExpressionOf(item) ? startOf(item) : null);
-export const constantOf = (item, within = false) => { const start = fixedStart(item, within); return start && xpathOfStart(start); };
-export const isSameStart = (a, b) => (codeIn(a) === undefined ? same(a, b) : codeIn(a) === codeIn(b));
+export const constantOf = (item, within = false) => { const start = fixedStart(item, within); return start && (start.valueString === undefined || !isChoice(item)) ? xpathOfStart(start) : null; };
+export const isSameStart = (a, b) => (a.valueQuantity && b.valueQuantity ? a.valueQuantity.value === b.valueQuantity.value : codeIn(a) === undefined ? same(a, b) : codeIn(a) === codeIn(b));
 
 /** The starting value a formula gives when it is nothing but a value of this question's type, or null. */
 export function startFromFormula(def, item) {
@@ -116,29 +136,33 @@ export function startFromFormula(def, item) {
   }
   const [key, fits] = VALUES[item.type] ?? [];
   if (item.type === 'boolean' && (value === 'true' || value === 'false')) value = value === 'true';
+  if (item.type === 'quantity') value = { value };
   return key && fits(value) ? { [key]: value } : null;
 }
 
 /** { aliases: the settings to write as aliases (`text()` is made when every question has its OID), lost: what cannot be written, in words }
- *  with: { computed: what it starts with is written as a calculation, hidden: it is said by a condition,
+ *  with: { computed: what it starts with is written as a calculation, chosen: its options are items that are, hidden: it is said by a condition,
  *  spelled(fhirpath): without variables the file does not have, inFile(fhirpath): that, with the questions named as in the file } */
-export function settingsOf(node, { computed = false, hidden = false, group = false, spelled = asIs, inFile = spelled } = {}) {
+export function settingsOf(node, { computed = false, chosen = false, hidden = false, group = false, spelled = asIs, inFile = spelled } = {}) {
   const aliases = [];
   const lost = [];
-  const add = (context, text) => aliases.push({ context, text, computed: context === CONTEXT.computed });
+  const add = (context, text) => aliases.push({ context, text, computed: context === CONTEXT.computed || (chosen && context !== CONTEXT.hidden) });
   const expression = (context, value, what) => {
     if (!isWritable(value, spelled)) { lost.push(what); return; }
     add(context, () => storable(isFhirPathExpression(value) ? { ...value, expression: inFile(value.expression) } : value));
   };
   const calculated = !group && !!calculationOf(node);
   if (!group) {
-    const start = startOf(node);
-    // a coding may say more than its code
-    const said = start && computed && !startExpressionOf(node) && (!start.valueCoding || same(Object.keys(start.valueCoding), ['code']));
-    if (startsOf(node).length && (!start || (!said && storable(start).length > LONGEST))) lost.push(WORDS[CONTEXT.initial]);
-    else if (start && !said) add(CONTEXT.initial, () => storable(start));
+    const starts = startsHeld(node);
+    const [start] = starts ?? [];
+    const written = starts && storable(starts.length > 1 ? starts : start);
+    // a coding may say more than its code, a quantity has a unit
+    const said = start && computed && !startExpressionOf(node) && !start.valueQuantity && (!start.valueCoding || same(Object.keys(start.valueCoding), ['code']));
+    if (startsOf(node).length && (!starts || (!said && written.length > LONGEST))) lost.push(WORDS[CONTEXT.initial]);
+    else if (starts && !said) add(CONTEXT.initial, () => written);
     for (const e of node.extension || []) if (e?.url === FHIR.initialExpression) expression(computed ? CONTEXT.computed : CONTEXT.initialExpression, e.valueExpression, WORDS[CONTEXT.initial]);
   }
+  if (chosen && calculated) expression(CONTEXT.chosen, calculationIn(node), WORDS[CONTEXT.chosen]);
   if (!!node.readOnly !== (calculated || computed)) add(CONTEXT.readOnly, () => String(!!node.readOnly));
   if (node._readOnly?.extension?.length) {
     if (readOnlyIf(node)) expression(CONTEXT.readOnlyExpression, readOnlyIf(node), WORDS[CONTEXT.readOnlyExpression]);
@@ -149,19 +173,20 @@ export function settingsOf(node, { computed = false, hidden = false, group = fal
   return { aliases, lost };
 }
 
-/** Puts a starting value on a question: a listed option is marked as chosen. */
-export function putStart(item, start) {
-  const code = codeIn(start);
-  const at = item.answerOption?.findIndex((o) => codeOfOption(o) === code);
-  if (item.answerOption?.length) item.answerOption = item.answerOption.map(({ initialSelected, ...o }, i) => (i === at ? { ...o, initialSelected: true } : o)); // eslint-disable-line no-unused-vars
-  else item.initial = [start];
+/** Puts starting values on a question: a listed option is marked as chosen. */
+export function putStarts(item, starts) {
+  const picked = new Set(starts.map((start) => (codeIn(start) === undefined || !item.answerOption?.length ? -1 : item.answerOption.findIndex((o) => codeOfOption(o) === codeIn(start)))));
+  if (item.answerOption?.length) item.answerOption = item.answerOption.map(({ initialSelected, ...o }, i) => (picked.has(i) ? { ...o, initialSelected: true } : o)); // eslint-disable-line no-unused-vars
+  const others = starts.filter((start) => !item.answerOption?.length || codeIn(start) === undefined);
+  if (others.length) item.initial = others;
 }
 /** A fixed value read from a formula; an alias that says the same value says more of it. */
 export function putConstant(item, start) {
   const [now] = startsOf(item);
-  if (!now || !isSameStart(start, now)) putStart(item, start);
+  if (!now || !isSameStart(start, now)) putStarts(item, [start.valueQuantity ? { valueQuantity: { ...now?.valueQuantity, ...start.valueQuantity } } : start]);
 }
 
+const listed = (text) => { try { const v = JSON.parse(text); return Array.isArray(v) ? v : v && typeof v === 'object' ? [v] : null; } catch { return null; } };
 const parsed = (text) => { try { const v = JSON.parse(text); return v && typeof v === 'object' && !Array.isArray(v) ? v : null; } catch { return null; } };
 const expressionIn = (text) => { const e = parsed(text ?? ''); return typeof e?.expression === 'string' && e.expression.trim() ? e : null; };
 const YES_NO = new Map([['true', true], ['false', false]]);
@@ -178,10 +203,11 @@ export function applySettings(node, aliases, bad) {
     if (value === null || value === undefined) bad(alias); else put(value);
   };
   if (node.type !== 'group') {
-    read(CONTEXT.initial, (text) => { const start = parsed(text); return start && startOf({ type: node.type, answerValueSet: node.answerValueSet, answerOption: node.answerOption?.map(({ initialSelected, ...o }) => o), initial: [start] }); }, (start) => putStart(node, start)); // eslint-disable-line no-unused-vars
+    read(CONTEXT.initial, (text) => { const starts = listed(text); return starts && startsHeld({ type: node.type, repeats: node.repeats, answerValueSet: node.answerValueSet, answerOption: node.answerOption?.map(({ initialSelected, ...o }) => o), initial: starts }); }, (starts) => putStarts(node, starts)); // eslint-disable-line no-unused-vars
     read(CONTEXT.initialExpression, expressionIn, (e) => { (node.extension ??= []).push({ url: FHIR.initialExpression, valueExpression: e }); });
   }
   read(CONTEXT.computed, expressionIn, () => {}); // used with the calculation it belongs to
+  read(CONTEXT.chosen, expressionIn, (e) => { (node.extension ??= []).push({ url: FHIR.calculatedExpression, valueExpression: e }); node.readOnly = true; });
   read(CONTEXT.readOnly, (text) => YES_NO.get(text), (yes) => { if (yes) node.readOnly = true; else delete node.readOnly; });
   read(CONTEXT.readOnlyExpression, expressionIn, (e) => { node._readOnly = { extension: [{ url: FHIR.cqfExpression, valueExpression: e }] }; });
   read(CONTEXT.hidden, (text) => YES_NO.get(text), (yes) => { if (yes && !isHidden(node)) (node.extension ??= []).push({ url: FHIR.hidden, valueBoolean: true }); });

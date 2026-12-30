@@ -6,7 +6,16 @@
       <StudyDescription>A small clinical-data-capture form: demographics, then a repeating adverse-event log.</StudyDescription>
       <ProtocolName>DEMO-001</ProtocolName>
     </GlobalVariables>
-    <BasicDefinitions/>
+    <BasicDefinitions>
+      <MeasurementUnit OID="MU.cm" Name="cm">
+        <Symbol><TranslatedText xml:lang="en">cm</TranslatedText></Symbol>
+        <Alias Context="http://unitsofmeasure.org" Name="cm"/>
+      </MeasurementUnit>
+      <MeasurementUnit OID="MU._in_i_" Name="in">
+        <Symbol><TranslatedText xml:lang="en">in</TranslatedText></Symbol>
+        <Alias Context="http://unitsofmeasure.org" Name="[in_i]"/>
+      </MeasurementUnit>
+    </BasicDefinitions>
     <MetaDataVersion OID="MDV.1" Name="Version 1">
       <Protocol>
         <StudyEventRef StudyEventOID="SE.SCREEN" OrderNumber="1" Mandatory="Yes"/>
@@ -23,6 +32,8 @@
         </Description>
         <ItemGroupRef ItemGroupOID="IG.DM" OrderNumber="1" Mandatory="Yes"/>
         <ItemGroupRef ItemGroupOID="IG.AE" OrderNumber="2" Mandatory="No"/>
+        <ItemGroupRef ItemGroupOID="IG.HI" OrderNumber="3" Mandatory="No"/>
+        <ItemGroupRef ItemGroupOID="IG.MED" OrderNumber="4" Mandatory="No"/>
       </FormDef>
       <ItemGroupDef OID="IG.DM" Name="DM" Repeating="No" Domain="DM">
         <Description>
@@ -48,6 +59,19 @@
         <ItemRef ItemOID="I.AESEV" OrderNumber="2" Mandatory="Yes"/>
         <ItemRef ItemOID="I.AESTDTC" OrderNumber="3" Mandatory="No"/>
         <ItemRef ItemOID="I.AENOTE" OrderNumber="4" Mandatory="No" CollectionExceptionConditionOID="C.MILD"/>
+      </ItemGroupDef>
+      <ItemGroupDef OID="IG.HI" Name="HI" Repeating="No">
+        <Description><TranslatedText xml:lang="en">Health at enrolment</TranslatedText></Description>
+        <ItemRef ItemOID="I.HEIGHT" OrderNumber="1" Mandatory="No"/>
+        <ItemRef ItemOID="I.SYMPT.49727002" OrderNumber="2" Mandatory="No"/>
+        <ItemRef ItemOID="I.SYMPT.386661006" OrderNumber="3" Mandatory="No"/>
+        <ItemRef ItemOID="I.SYMPT.other" OrderNumber="4" Mandatory="No"/>
+        <ItemRef ItemOID="I.SYMPT.otherText" OrderNumber="5" Mandatory="No" CollectionExceptionConditionOID="CD.I.SYMPT.otherText"/>
+        <ItemRef ItemOID="I.NSYMPT" OrderNumber="6" Mandatory="No" MethodOID="M.NSYMPT"/>
+      </ItemGroupDef>
+      <ItemGroupDef OID="IG.MED" Name="MED" Repeating="Yes">
+        <ItemRef ItemOID="I.MED" OrderNumber="1" Mandatory="No"/>
+        <Alias Context="fhir.repeats" Name="{&quot;in&quot;:&quot;IG.HI&quot;,&quot;after&quot;:&quot;I.NSYMPT&quot;}"/>
       </ItemGroupDef>
       <ItemDef OID="I.SUBJID" Name="SUBJID" DataType="text" Length="12" SDSVarName="SUBJID">
         <Description>
@@ -125,6 +149,39 @@
       <ItemDef OID="I.AENOTE" Name="AENOTE" DataType="text" Length="1000">
         <Question><TranslatedText xml:lang="en">Notes</TranslatedText></Question>
       </ItemDef>
+      <ItemDef OID="I.HEIGHT" Name="HEIGHT" DataType="float">
+        <Question><TranslatedText xml:lang="en">Height</TranslatedText></Question>
+        <MeasurementUnitRef MeasurementUnitOID="MU.cm"/>
+        <MeasurementUnitRef MeasurementUnitOID="MU._in_i_"/>
+        <Alias Context="fhir.type" Name="quantity"/>
+      </ItemDef>
+      <ItemDef OID="I.SYMPT" Name="SYMPT" DataType="text">
+        <Question><TranslatedText xml:lang="en">Symptoms in the last week</TranslatedText></Question>
+        <CodeListRef CodeListOID="CL.SYMPT"/>
+        <Alias Context="fhir.options" Name="[[&quot;49727002&quot;,&quot;I.SYMPT.49727002&quot;],[&quot;386661006&quot;,&quot;I.SYMPT.386661006&quot;],[&quot;other&quot;,&quot;I.SYMPT.other&quot;]]"/>
+      </ItemDef>
+      <ItemDef OID="I.SYMPT.49727002" Name="SYMPT__49727002" DataType="boolean">
+        <Question><TranslatedText xml:lang="en">Symptoms in the last week: Cough</TranslatedText></Question>
+        <Alias Context="fhir.optionOf" Name="{&quot;question&quot;:&quot;I.SYMPT&quot;,&quot;code&quot;:&quot;49727002&quot;,&quot;was&quot;:&quot;187f148f457909&quot;}"/>
+      </ItemDef>
+      <ItemDef OID="I.SYMPT.386661006" Name="SYMPT__386661006" DataType="boolean">
+        <Question><TranslatedText xml:lang="en">Symptoms in the last week: Fever</TranslatedText></Question>
+        <Alias Context="fhir.optionOf" Name="{&quot;question&quot;:&quot;I.SYMPT&quot;,&quot;code&quot;:&quot;386661006&quot;,&quot;was&quot;:&quot;1d6565513e1f03&quot;}"/>
+      </ItemDef>
+      <ItemDef OID="I.SYMPT.other" Name="SYMPT_other" DataType="boolean">
+        <Question><TranslatedText xml:lang="en">Symptoms in the last week: Other</TranslatedText></Question>
+        <Alias Context="fhir.optionOf" Name="{&quot;question&quot;:&quot;I.SYMPT&quot;,&quot;code&quot;:&quot;other&quot;,&quot;was&quot;:&quot;eafe178d2e1ae&quot;}"/>
+      </ItemDef>
+      <ItemDef OID="I.SYMPT.otherText" Name="SYMPT_otherText" DataType="text">
+        <Question><TranslatedText xml:lang="en">Other</TranslatedText></Question>
+        <Alias Context="fhir.otherOf" Name="{&quot;question&quot;:&quot;I.SYMPT&quot;,&quot;code&quot;:&quot;other&quot;,&quot;was&quot;:&quot;ecafc7bf5b25f&quot;}"/>
+      </ItemDef>
+      <ItemDef OID="I.NSYMPT" Name="NSYMPT" DataType="integer">
+        <Question><TranslatedText xml:lang="en">Number of symptoms</TranslatedText></Question>
+      </ItemDef>
+      <ItemDef OID="I.MED" Name="MED" DataType="text">
+        <Question><TranslatedText xml:lang="en">Medicine taken</TranslatedText></Question>
+      </ItemDef>
       <CodeList OID="CL.SEX" Name="Sex" DataType="text">
         <CodeListItem CodedValue="F">
           <Decode><TranslatedText xml:lang="en">Female</TranslatedText><TranslatedText xml:lang="fr">Femme</TranslatedText></Decode>
@@ -141,6 +198,23 @@
         <EnumeratedItem CodedValue="MODERATE"/>
         <EnumeratedItem CodedValue="SEVERE"/>
       </CodeList>
+      <CodeList OID="CL.SYMPT" Name="Symptoms in the last week" DataType="text">
+        <CodeListItem CodedValue="49727002">
+          <Decode><TranslatedText xml:lang="en">Cough</TranslatedText></Decode>
+          <Alias Context="http://snomed.info/sct" Name="49727002"/>
+        </CodeListItem>
+        <CodeListItem CodedValue="386661006">
+          <Decode><TranslatedText xml:lang="en">Fever</TranslatedText></Decode>
+          <Alias Context="http://snomed.info/sct" Name="386661006"/>
+        </CodeListItem>
+        <CodeListItem CodedValue="other">
+          <Decode><TranslatedText xml:lang="en">Other</TranslatedText></Decode>
+        </CodeListItem>
+      </CodeList>
+      <ConditionDef OID="CD.I.SYMPT.otherText" Name="SYMPT without a free answer">
+        <Description><TranslatedText xml:lang="en">The free answer of &quot;SYMPT&quot; is asked for once &quot;Other&quot; is chosen.</TranslatedText></Description>
+        <FormalExpression Context="XPath">not(I.SYMPT.other = 'true')</FormalExpression>
+      </ConditionDef>
       <ConditionDef OID="C.MILD" Name="Mild event">
         <Description><TranslatedText xml:lang="en">A mild event needs no notes.</TranslatedText></Description>
         <FormalExpression Context="XPath">I.AESEV = 'MILD'</FormalExpression>
@@ -156,6 +230,11 @@
       <MethodDef OID="M.AGEMONTHS" Name="Age in months" Type="Computation">
         <Description><TranslatedText xml:lang="en">The age in years times twelve.</TranslatedText></Description>
         <FormalExpression Context="XPath">I.AGE * 12</FormalExpression>
+      </MethodDef>
+      <MethodDef OID="M.NSYMPT" Name="NSYMPT calculation" Type="Computation">
+        <Description><TranslatedText xml:lang="en">The calculation of &quot;NSYMPT&quot;.</TranslatedText></Description>
+        <FormalExpression Context="XPath">if(I.SYMPT.49727002 = 'true', 1, 0) + if(I.SYMPT.386661006 = 'true', 1, 0) + if(I.SYMPT.other = 'true', 1, 0)</FormalExpression>
+        <FormalExpression Context="FHIRPath">/* as the XPath e1af38e461bea */ %resource.repeat(item).where(linkId='I.SYMPT').answer.count()</FormalExpression>
       </MethodDef>
     </MetaDataVersion>
   </Study>
