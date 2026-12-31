@@ -80,7 +80,7 @@ function repeating() {
 
 // answers one row cannot hold: a quantity beside its unit, a question asked twice, a reference and an address
 function answers() {
-  const units = ['kg', 'g'].map((code) => ({ url: FHIR.unitOption, valueCoding: { code, display: code } }));
+  const units = ['kg', 'g'].map((code) => ({ url: FHIR.unitOption, valueCoding: { system: 'http://unitsofmeasure.org', code, display: code } }));
   const list = [
     ['w', '=', { answerQuantity: { value: 5, code: 'kg' } }], ['w', '!=', { answerQuantity: { value: 5, code: 'kg' } }], ['w', '>', { answerQuantity: { value: 5 } }], ['w', 'exists', { answerBoolean: false }],
     ['t', '=', { answerString: 'x' }], ['t', '!=', { answerString: 'x' }], ['t', 'exists', { answerBoolean: true }],
@@ -96,11 +96,12 @@ function answers() {
     ...targets('', expressions, list),
   ] };
   const quantities = [null, [5, 'kg'], [5, 'g'], [7, 'kg']];
-  const values = { w: quantities, t0: [null, 'x', 'y'], t1: [null, 'x'], tw0: quantities, tw1: [null, [5, 'kg'], [3, 'g']], ref: [null, 'Patient/1', 'Patient/2'], u: [null, 'http://x', 'y'] };
+  const values = { w: [...quantities, [null, 'kg']], // a unit alone is no answer
+    t0: [null, 'x', 'y'], t1: [null, 'x'], tw0: quantities, tw1: [null, [5, 'kg'], [3, 'g']], ref: [null, 'Patient/1', 'Patient/2'], u: [null, 'http://x', 'y'] };
   const quantity = (v) => ({ value: v[0], unit: v[1], code: v[1] });
   const some = (list) => list.filter((v) => v !== null);
   const cases = combos(values).map((x) => {
-    const given = { w: some([x.w]).map(quantity), t: some([x.t0, x.t1]), tw: some([x.tw0, x.tw1]).map(quantity), ref: some([x.ref]).map((reference) => ({ reference })), u: some([x.u]) };
+    const given = { w: some([x.w]).filter((v) => v[0] !== null).map(quantity), t: some([x.t0, x.t1]), tw: some([x.tw0, x.tw1]).map(quantity), ref: some([x.ref]).map((reference) => ({ reference })), u: some([x.u]) };
     return {
       answers: Object.fromEntries(Object.entries(given).filter(([, v]) => v.length)),
       cells: Object.values(x).flatMap((v, i) => (values[Object.keys(values)[i]].some(Array.isArray) ? [cell(v?.[0]), cell(v?.[1])] : [cell(v)])),

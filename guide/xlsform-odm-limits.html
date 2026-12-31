@@ -194,7 +194,7 @@ is shown, editable and not checked; a <code>calculate</code> question, a compute
 Functions that cannot be converted include <code>pulldata</code>, <code>indexed-repeat</code>, <code>random</code>,
 <code>uuid</code>, <code>once</code>, <code>join</code>, <code>digest</code>, <code>decimal-date-time</code>, <code>decimal-time</code>, <code>format-date</code>,
 <code>format-date-time</code>, <code>selected-at</code>, <code>substring-before</code>, <code>substring-after</code>, <code>translate</code>,
-<code>count-non-empty</code>, <code>boolean</code>, <code>boolean-from-string</code>, <code>avg</code>, <code>exp10</code>, <code>pi()</code>, the
+<code>boolean</code>, <code>boolean-from-string</code>, <code>avg</code>, <code>exp10</code>, <code>pi()</code>, the
 trigonometric functions (<code>sin</code>, <code>cos</code>, <code>tan</code>, <code>asin</code>, <code>acos</code>, <code>atan</code>, <code>atan2</code>),
 <code>area</code>, <code>distance</code>, <code>checklist</code> and <code>weighted-checklist</code>; paths such as <code>position(..)</code> and <code>instance(&#39;x&#39;)/root/item</code>
 are not even read, and <code>current()</code> and <code>instance()</code> are read but cannot be converted.
@@ -225,7 +225,7 @@ translated only for rules (a <code>constraint</code>, or a <code>required</code>
 <p>With <strong>Keep the original questionnaire in the file</strong> ticked (see <a href="xlsform.html">XLSForm</a>),
 what is listed here still does not reach other software, but this builder gets it back
 from the workbook wherever it was not edited (see <a href="xlsform.html">XLSForm</a>).</p>
-<p>The export compatibility report lists these; you can still export.</p>
+<p>The export compatibility report names most of these; you can still export.</p>
 <ul>
 <li>XLSForm has no type for a web address (<code>url</code>) or a link to a record (<code>reference</code>): other
 software asks for them as text. This builder gets the type back.</li>
@@ -238,12 +238,14 @@ yes/no answer list).</li>
 <li>A question inside another question is written right after it (XLSForm only nests
 inside groups).</li>
 <li>A repeating question that is hidden or calculated is written as a single one. Any other
-becomes a repeating group with that one question (see <a href="xlsform.html">XLSForm</a>). A smallest and
+becomes a repeating group with that one question (see <a href="xlsform.html">XLSForm</a>); a multiple
+choice is a <code>select_multiple</code>. A smallest and
 largest number of answers that differ are <strong>kept</strong> for this builder: ODK does not check them.</li>
 <li><strong>Not computed by ODK:</strong> CQL that reads patient records (observations, conditions and the
 like) or a library kept outside the form, expressions that read other resources, a count over
 the entries of a repeating group, and FHIRPath with no XLSForm equivalent. The report
 names each one.</li>
+<li>ODK starts a question with its first initial value only; the others are <strong>kept</strong> for the import back.</li>
 <li><code>upper()</code> and <code>lower()</code> are written as <code>translate()</code>, which changes one letter for one letter:
 <code>ß</code> stays as it is, and <code>lower()</code> writes the Greek <code>Σ</code> at the end of a word as <code>σ</code>.</li>
 <li>Putting two texts in order (<code>name &gt; &#39;M&#39;</code>) and moving a date with a time by days or months are
@@ -252,8 +254,7 @@ not exported: XLSForm orders numbers and dates only, and would drop the time.</l
 shown by a value that depends on it (a group shown by its own question), the condition is not
 written and ODK does not apply it; where values are computed from each other (two totals that
 count each other), their formulas are not written. The report names each one.</li>
-<li><strong>Dropped:</strong> rules of warning severity (XLSForm has no warning), all but the first initial
-value, all but the first help text, the initial value of a group, the item code, prefix and
+<li><strong>Dropped:</strong> rules of warning severity (XLSForm has no warning), all but the first help text, the initial value of a group, the item code, prefix and
 definition, value sets on a server, links to profiles and extraction maps, any other
 extension with no XLSForm form, an edited answer filter, media stored inside the
 questionnaire. (The questionnaire&#39;s own details — publisher, description and the others —
@@ -263,7 +264,13 @@ are kept, in the workbook&#39;s custom document properties.)</li>
 <li>A read-only condition ODK cannot check is <strong>kept</strong> for this builder: in ODK the question can
 always be edited.</li>
 <li>A group cannot be hidden in XLSForm: that is <strong>dropped</strong>. A hidden choice or
-slider question (other than yes/no) is exported as a visible one.</li>
+slider question (other than yes/no) is shown by ODK; the import back hides it again.</li>
+<li><strong>Several answers of a hidden or calculated question</strong> are one answer in ODK; the import back
+repeats the question again.</li>
+<li><strong>The unit of a hidden or calculated quantity</strong>: ODK holds only the number. A condition on the
+unit of a calculated quantity is not written, and the report says so.</li>
+<li>The rows an export adds for a unit or a repeating question belong to the question. A change of
+their label, hint or appearance is <strong>kept</strong> for the next export; the builder does not show it.</li>
 <li>A name XLSForm does not allow (for example <code>1.1</code>) is <strong>changed</strong> (<code>q_1.1</code>), and text longer
 than a spreadsheet cell allows is cut.</li>
 </ul>

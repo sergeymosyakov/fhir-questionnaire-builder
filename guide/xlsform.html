@@ -331,14 +331,16 @@ the birth date (and gender) it needs.</li>
 <li><strong>Variables</strong>: a computed one is a <code>calculate</code> row; one that holds a fixed value, or that a
 formula reads but the form does not declare, becomes a question, so it can be filled in.</li>
 <li><strong>A quantity</strong> (a number with a unit) becomes a number and, right after it, a question for the
-unit: a list when the question offers units, a text when it does not. With one fixed unit there
-is only the number, and the unit stands in the hint. Conditions and calculations read both.</li>
-<li><strong>A question that can be answered several times</strong> becomes a repeating group with that one
-question in it; a fixed number of answers becomes its <code>repeat_count</code>. Conditions hold when any of
-the answers meets them, as in the builder.</li>
+unit: a list when the question offers units, a text when it does not. ODK asks for the unit once the number is given. With one fixed unit there
+is only the number, and the unit stands in the hint. Conditions and calculations read both.
+Delete the unit row in the workbook and the question comes back as a plain number.</li>
+<li><strong>A multiple choice</strong> is a <code>select_multiple</code>. <strong>Any other question that can be answered several
+times</strong> becomes a repeating group with that one question in it; a fixed number of answers becomes its <code>repeat_count</code>. Conditions hold when any of
+the answers meets them, as in the builder, and are read back when you edit them. A <code>repeat_count</code>
+you calculate from another answer works here too.</li>
 <li><strong>Read-only groups</strong> and <strong>read-only conditions</strong> go to the <code>read_only</code> column.</li>
 <li><strong>Hidden questions</strong> stay hidden; a hidden choice or slider question (other than yes/no) or
-group is shown, and the report says so.</li>
+group is shown by ODK and hidden again on import; the report says so.</li>
 <li><strong>Limits</strong> (minimum, maximum, length, pattern, decimal places) and an <strong>exclusive option</strong> become
 a <code>constraint</code>.</li>
 <li><strong>Unanswered questions</strong> count as in the builder: a condition on a missing answer is not met,

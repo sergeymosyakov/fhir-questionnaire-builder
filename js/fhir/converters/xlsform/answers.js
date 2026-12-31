@@ -4,7 +4,8 @@ import { FHIR } from '../../urls/fhir.js';
 import { codingAsUnit, fixedUnit, unitsOf } from '../units.js';
 import { answerPath } from '../formula/to-fhirpath.js';
 import { classifyType, MAX_FIXED_REPEAT } from './types.js';
-import { KEPT } from './kept.js';
+import { asRead, KEPT } from './kept.js';
+import { ITEM_COLUMN } from './presentation.js';
 
 export const TYPE_COLUMN = 'fhir_type';
 export const SYSTEM_COLUMN = 'fhir_system';
@@ -16,16 +17,18 @@ export const FOLDED = Symbol('folded'); // what the rows beside a question said:
 const find = (item, url) => item.extension?.find((e) => e.url === url);
 const isHidden = (item) => !!(find(item, FHIR.hidden) || find(item, FHIR.hiddenSdc));
 const isComputed = (item) => !!find(item, FHIR.calculatedExpression);
+/** Has a choice its options in the file? */
+export const isList = (item) => !!(item.answerOption?.length || item.answerValueSet?.startsWith('#') || find(item, FHIR.answerExpression));
 const isPicked = (item) => ['choice', 'open-choice'].includes(item.type);
 
 /** Is each answer an entry of a repeat? A list of options holds several by itself; ODK would ask for the entries of a hidden or computed one. */
-export const hasEntries = (item, isList) => !!item.repeats && !['group', 'display'].includes(item.type) && !(isPicked(item) && isList) && !isHidden(item) && !isComputed(item);
+export const hasEntries = (item) => !!item.repeats && !['group', 'display'].includes(item.type) && !(isPicked(item) && isList(item)) && !isHidden(item) && !isComputed(item);
 /** Is the unit asked beside the number? One unit is said in the hint. */
-export const asksUnit = (item) => item.type === 'quantity' && !fixedUnit(item) && !isHidden(item) && !isComputed(item);
+const asksUnit = (item) => item.type === 'quantity' && !fixedUnit(item) && !isHidden(item) && !isComputed(item);
 
 const safe = (id) => { const s = String(id).replace(/[^A-Za-z0-9_.-]/g, '_'); return /^[A-Za-z_]/.test(s) ? s : `q_${s}`; };
 /** Names for the rows beside the questions: linkId → { entries?, unit? }. `taken`: the names in use, in lower case. */
-export function namesBeside(items, taken, isList) {
+export function namesBeside(items, taken) {
   const out = new Map();
   const nameFor = (id, suffix) => {
     const base = `${safe(id)}_${suffix}`;
@@ -37,7 +40,7 @@ export function namesBeside(items, taken, isList) {
   const walk = (list) => {
     for (const item of list || []) {
       if (typeof item.linkId === 'string' && item.linkId) {
-        const entries = hasEntries(item, isList(item)), unit = asksUnit(item);
+        const entries = hasEntries(item), unit = asksUnit(item);
         if (entries || unit) out.set(item.linkId, { ...(entries ? { entries: nameFor(item.linkId, ENTRIES) } : {}), ...(unit ? { unit: nameFor(item.linkId, UNIT) } : {}) });
       }
       walk(item.item);
@@ -55,6 +58,9 @@ export function typeFacts(type) {
 }
 const referencePath = (name) => `${answerPath(name)}.first().valueReference.reference`;
 
+// an answer has the code of its unit only beside a code system; its `unit` is always there
+const unitField = (units) => (units.length && units.every((u) => u.system && u.code) ? 'code' : 'unit');
+
 /** Tells the formulas which rows hold an answer. */
 export function describeAnswers(items, types, names) {
   for (const item of items || []) {
@@ -63,32 +69,37 @@ export function describeAnswers(items, types, names) {
     if (q?.reference) q.path = referencePath(item.linkId);
     const { entries, unit } = names.get(item.linkId) ?? {};
     if (unit) {
-      const field = unitsOf(item).length ? 'code' : 'unit';
+      const units = unitsOf(item);
+      const field = unitField(units);
       q.parts = { [field]: unit };
-      types.set(unit, { type: 'string', repeats: false, inRepeat: q.inRepeat, chain: q.chain, parents: q.parents, codes: [], ...(entries ? { shape: ENTRIES } : {}) });
+      types.set(unit, { type: 'string', repeats: false, inRepeat: q.inRepeat, chain: q.chain, parents: q.parents, codes: [], unitOf: item.linkId, inEntry: `valueQuantity.${field}`, systems: new Map(units.map((u) => [unitOption(u).name, u.system])), ...(entries ? { shape: ENTRIES } : {}) });
     }
-    if (entries) for (const name of [item.linkId, unit]) if (name) Object.assign(types.get(name), { repeats: false, shape: ENTRIES, inRepeat: true, chain: [...q.chain.filter((g) => g !== entries), entries] });
+    if (entries) for (const name of [item.linkId, unit]) if (name) Object.assign(types.get(name), { repeats: false, shape: ENTRIES, inRepeat: true, around: q.chain.filter((g) => g !== entries), chain: [...q.chain.filter((g) => g !== entries), entries] });
     if (entries) types.set(entries, { type: 'group', repeats: true, inRepeat: q.chain.length > 1, chain: q.chain.slice(0, -1), parents: q.parents });
     describeAnswers(item.item, types, names);
   }
 }
 
 // ── writing ──
+// whose row this is (`question` follows a rename) and what was written into it, to tell what a person changed
+const besideMark = (item, made) => JSON.stringify({ question: item.linkId, made });
 const plain = (o) => Object.assign(Object.create(null), o); // a column may be called "constructor"
 const LABEL = /^label(::|$)/i;
+/** A unit is asked once there is a number: without one it is no answer, and ODK reads a question it does not show as empty. */
+const withNumber = (name) => `\${${name}} != ''`;
 /** The rows of a question, from its own `row`: a repeat around it, the unit after it. */
-export function spread(row, item, { entries, unit } = {}, { unitType, unitLabel, unitDefault }) {
+export function spread(row, item, { entries, unit } = {}, { unitType, unitLabel, unitDefault, unitNeeded, count, cells }) {
   const rows = [row];
   const relevant = Object.fromEntries(['relevant', KEPT.relevant].filter((c) => row[c]).map((c) => [c, row[c]]));
   if (unit) {
     const labels = Object.fromEntries(Object.entries(row).filter(([c, v]) => LABEL.test(c) && v).map(([c, v]) => [c, `${v} (unit)`]));
-    rows.push(plain({ type: unitType, name: unit, ...(Object.keys(labels).length ? labels : { label: `${unitLabel} (unit)` }), required: row.required || `\${${item.linkId}} != ''`, relevant: entries ? '' : row.relevant || '', read_only: row.read_only || '', default: unitDefault || '', [TYPE_COLUMN]: UNIT }));
+    const made = { ...(Object.keys(labels).length ? labels : { label: `${unitLabel} (unit)` }), required: unitNeeded ? 'yes' : '', relevant: withNumber(item.linkId), read_only: row.read_only || '' };
+    rows.push(plain({ type: unitType, name: unit, ...made, default: unitDefault || '', ...cells?.unit, [TYPE_COLUMN]: UNIT, [ITEM_COLUMN]: besideMark(item, made) }));
   }
   if (entries) {
     for (const column of Object.keys(relevant)) row[column] = '';
     const labels = Object.fromEntries(Object.entries(row).filter(([c, v]) => LABEL.test(c) && v));
-    const count = entryCount(item);
-    rows.unshift(plain({ type: 'begin repeat', name: entries, ...labels, ...relevant, ...(count ? { repeat_count: String(count) } : {}), [TYPE_COLUMN]: ENTRIES }));
+    rows.unshift(plain({ type: 'begin repeat', name: entries, ...labels, ...cells?.entries, ...relevant, ...(count ? { repeat_count: count } : {}), [TYPE_COLUMN]: ENTRIES, [ITEM_COLUMN]: besideMark(item, labels) }));
     rows.push(plain({ type: 'end repeat', name: entries }));
   }
   if (rows.length > 1) { row[AFTER] = null; rows.at(-1)[AFTER] = item.linkId; }
@@ -100,6 +111,8 @@ export function entryCount(item) {
   const min = occurs(item, FHIR.minOccurs);
   return min >= 1 && min <= MAX_FIXED_REPEAT && min === occurs(item, FHIR.maxOccurs) ? min : undefined;
 }
+/** The units offered, each name once. */
+export const unitList = (item) => { const seen = new Set(); return unitsOf(item).map(unitOption).filter((o) => !seen.has(o.name) && seen.add(o.name)); };
 export const unitOption = (u) => ({ name: String(u.code ?? u.display), label: String(u.display ?? u.code), ...(u.system ? { system: u.system } : {}) });
 /** The unit a quantity starts with, as its option (or text). */
 export function startingUnit(item) {
@@ -117,42 +130,71 @@ export function startingUnit(item) {
 export function saidType(row, c) {
   const said = row[TYPE_COLUMN];
   if (c.scalar === 'text') return ['url', 'reference'].includes(said) ? said : null;
-  return (c.scalar === 'decimal' || c.scalar === 'calculate') && said === 'quantity' ? said : null;
+  if (c.scalar === 'calculate') return ['quantity', 'url', 'reference'].includes(said) ? said : null;
+  return c.scalar === 'decimal' && said === 'quantity' ? said : null;
 }
 const isQuantity = (row) => !!row && saidType(row, classifyType(row.type)) === 'quantity';
-const sameCell = (a, b) => String(a ?? '').trim() === String(b ?? '').trim();
+const sameCell = (a, b) => asRead(a) === asRead(b);
+const parsed = (text) => { try { return JSON.parse(text) || {}; } catch { return {}; } };
+const markOf = (row) => { const m = parsed(row?.[ITEM_COLUMN]); return m.row === row?.name ? m : {}; };
+// a question may have another linkId than its name in the file
+const isOf = (row, q) => { const { question } = markOf(row); return question === undefined ? sameCell(row.relevant, withNumber(q.name)) : (question === q.name || (parsed(q[KEPT.name]).row === q.name && question === parsed(q[KEPT.name]).id)); };
+
+/** What the export would have written into a unit row without a mark (a copied one). */
+const unmarked = (row, q) => (row[TYPE_COLUMN] !== UNIT ? {} : { required: row.required || '', ...Object.fromEntries(Object.keys(row).filter((c) => LABEL.test(c)).map((c) => [c, [q[c], `${q[c]} (unit)`].find((v) => sameCell(v, row[c]))])) });
+
+const MADE = new Set(['__row', 'type', 'name', 'default', 'relevant', 'repeat_count', TYPE_COLUMN, ITEM_COLUMN, ...Object.values(KEPT)]);
+/** The cells a person changed in a row beside the question `q`: the file keeps them. */
+function changedCells(row, q) {
+  const made = Object.fromEntries(Object.entries(markOf(row).made ?? unmarked(row, q)).map(([c, v]) => [c.toLowerCase(), v])); // the file is read with lower-case headers
+  const own = (c, v) => sameCell(v, made[c]) || (c === 'read_only' && sameCell(v, q[c]));
+  return Object.fromEntries([...new Set([...Object.keys(row), ...Object.keys(made)])].filter((c) => !MADE.has(c) && !own(c, row[c])).map((c) => [c, row[c] ?? '']));
+}
+const listed = (cells) => Object.keys(cells).join(', ');
 
 /** The survey rows with the rows of one question made one again; what they said is under FOLDED. */
 export function foldRows(rows, note) {
   const units = [];
+  const alone = (r) => ({ ...r, [TYPE_COLUMN]: '', [ITEM_COLUMN]: '' });
   for (const r of rows) {
     if (r[TYPE_COLUMN] !== UNIT) { units.push(r); continue; }
     const main = units.at(-1);
     const c = classifyType(r.type);
     const holds = c.scalar === 'text' || (c.kind === 'item' && c.fhirType === 'choice' && !c.repeats);
-    if (!isQuantity(main) || main[FOLDED]?.unit || !holds) {
-      units.push({ ...r, [TYPE_COLUMN]: '' });
-      note('warning', r.__row, r.name, `"${r.name}" was the unit of a quantity. ${holds ? 'Its number is not right before it any more' : 'Its type was changed'}, so it is a question of its own.`);
+    if (!isQuantity(main) || main[FOLDED]?.unit || !holds || !isOf(r, main)) {
+      units.push(alone(r));
+      note('warning', r.__row, r.name, `"${r.name}" was the unit of a quantity. ${holds ? 'The row of its number is not right before it any more, or is no longer a quantity' : 'Its type was changed'}, so it is a question of its own.`);
       continue;
     }
-    if (!sameCell(r.relevant, main.relevant)) note('warning', r.__row, r.name, `"${r.name}" is the unit of "${main.name}" and is shown with it: its own relevant is not taken.`);
-    if (r.constraint || r.calculation) note('warning', r.__row, r.name, `"${r.name}" is the unit of "${main.name}": its constraint or calculation is not taken.`);
-    units[units.length - 1] = { ...main, [FOLDED]: { unit: { name: r.name, list: c.list, start: String(r.default ?? '').trim() } } };
+    if (!sameCell(r.relevant, withNumber(main.name))) note('warning', r.__row, r.name, `"${r.name}" is the unit of "${main.name}" and is asked with its number: another relevant is not taken.`);
+    const cells = changedCells(r, main);
+    if (Object.keys(cells).length) note('warning', r.__row, r.name, `"${r.name}" is the unit of "${main.name}": what was changed in it (${listed(cells)}) is kept in the file but not used here.`);
+    units[units.length - 1] = { ...main, [FOLDED]: { unit: { name: r.name, list: c.list, start: String(r.default ?? '').trim(), cells } } };
+  }
+  for (const [i, r] of units.entries()) {
+    if (r[FOLDED]?.unit || !isQuantity(r) || !markOf(r).unitBeside) continue;
+    units[i] = { ...r, [TYPE_COLUMN]: '' };
+    note('warning', r.__row, r.name, `The unit row of the quantity "${r.name}" is gone, so it is a plain number.`);
   }
   const out = [];
   for (let i = 0; i < units.length; i++) {
     const [open, q, end] = units.slice(i, i + 3);
-    if (open[TYPE_COLUMN] !== ENTRIES || classifyType(open.type).kind !== 'begin-repeat') { out.push(open); continue; }
+    if (open[TYPE_COLUMN] !== ENTRIES || classifyType(open.type).kind === 'end-repeat') { out.push(open); continue; }
     const c = classifyType(q?.type);
+    if (classifyType(open.type).kind !== 'begin-repeat') {
+      out.push(alone(open));
+      note('warning', open.__row, open.name, `"${open.name}" held the several answers of one question. It is no repeat any more, so the question has one answer.`);
+      continue;
+    }
     if (c.kind !== 'item' || c.repeats || c.scalar === 'note' || c.scalar === 'calculate' || classifyType(end?.type).kind !== 'end-repeat') {
-      out.push({ ...open, [TYPE_COLUMN]: '' });
+      out.push(alone(open));
       note('warning', open.__row, open.name, `"${open.name}" held the answers of one question. It holds something else now, so it is a repeating group.`);
       continue;
     }
-    if (Object.entries(open).some(([column, v]) => v !== '' && LABEL.test(column) && !sameCell(v, q[column])) || ['hint', 'appearance', 'required', 'read_only'].some((column) => open[column])) {
-      note('warning', open.__row, open.name, `The repeat "${open.name}" holds the answers of "${q.name}": the text and settings of the question are used, not those of the repeat.`);
-    }
-    out.push({ ...q, ...conditionOf(open, q), [FOLDED]: { ...q[FOLDED], entries: true, count: String(open.repeat_count ?? '').trim() } });
+    // the text of the question may stand in the repeat too
+    const cells = Object.fromEntries(Object.entries(changedCells(open, q)).filter(([column, v]) => !(LABEL.test(column) && sameCell(v, q[column]))));
+    if (Object.keys(cells).length) note('warning', open.__row, open.name, `The repeat "${open.name}" holds the answers of "${q.name}": what was changed in it (${listed(cells)}) is kept in the file but not used here.`);
+    out.push({ ...q, ...conditionOf(open, q), [FOLDED]: { ...q[FOLDED], entries: true, count: String(open.repeat_count ?? '').trim(), cells } });
     i += 2;
   }
   return out;
@@ -169,8 +211,11 @@ function conditionOf(open, q) {
   return { relevant: open.relevant ?? '', [KEPT.relevant]: kept };
 }
 
-/** What a formula of the file may call the unit of a quantity. */
-export const unitFacts = (name, { list }, repeats) => (repeats ? { type: 'string', repeats: true } : { type: 'string', path: `${answerPath(name)}.first().valueQuantity.${list ? 'code' : 'unit'}` });
+/** What a formula of the file may call the unit of a quantity; `units`: the options of its list. */
+export function unitFacts(name, units, repeats) {
+  const field = `valueQuantity.${unitField(units.map((o) => o.valueCoding))}`;
+  return { type: 'string', unitOf: name, inEntry: field, systems: systemsIn(units), ...(repeats ? { repeats } : { path: `${answerPath(name)}.first().${field}` }) };
+}
 export const referenceFacts = (name) => ({ path: referencePath(name) });
 
 /** The unit of a starting value: the option chosen at the start, or the only unit. */
@@ -183,7 +228,7 @@ export function unitAtStart(extensions, start) {
 
 /** The units of the list in place of the kept ones, unless it still says the same. */
 export function takeUnits(extensions, options) {
-  const kept = unitsOf({ extension: extensions }).map(unitOption);
+  const kept = unitList({ extension: extensions });
   const now = options.map((o) => unitOption(o.valueCoding));
   if (JSON.stringify(kept) === JSON.stringify(now)) return;
   const rest = extensions.filter((e) => e.url !== FHIR.unitOption);

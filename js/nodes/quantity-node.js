@@ -89,7 +89,7 @@ export class QuantityNode extends ItemNode {
       value:    initUnit || '',
       className: 'qty-unit-sel',
       testid:   'qty-unit-sel',
-      onChange: () => { update(); },
+      onChange: () => { update(); BaseNode.notifyChanged(ctx.bus); }, // like any picked option: what depends on it follows at once
     });
 
     // The chosen unit's coding for the exported answer: explicit/value-set units carry their own

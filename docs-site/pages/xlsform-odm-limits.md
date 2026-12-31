@@ -43,7 +43,7 @@ is shown, editable and not checked; a `calculate` question, a computed hidden va
 Functions that cannot be converted include `pulldata`, `indexed-repeat`, `random`,
 `uuid`, `once`, `join`, `digest`, `decimal-date-time`, `decimal-time`, `format-date`,
 `format-date-time`, `selected-at`, `substring-before`, `substring-after`, `translate`,
-`count-non-empty`, `boolean`, `boolean-from-string`, `avg`, `exp10`, `pi()`, the
+`boolean`, `boolean-from-string`, `avg`, `exp10`, `pi()`, the
 trigonometric functions (`sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`),
 `area`, `distance`, `checklist` and `weighted-checklist`; paths such as `position(..)` and `instance('x')/root/item`
 are not even read, and `current()` and `instance()` are read but cannot be converted.
@@ -78,7 +78,7 @@ With **Keep the original questionnaire in the file** ticked (see [XLSForm](xlsfo
 what is listed here still does not reach other software, but this builder gets it back
 from the workbook wherever it was not edited (see [XLSForm](xlsform.md)).
 
-The export compatibility report lists these; you can still export.
+The export compatibility report names most of these; you can still export.
 
 - XLSForm has no type for a web address (`url`) or a link to a record (`reference`): other
   software asks for them as text. This builder gets the type back.
@@ -91,12 +91,14 @@ The export compatibility report lists these; you can still export.
 - A question inside another question is written right after it (XLSForm only nests
   inside groups).
 - A repeating question that is hidden or calculated is written as a single one. Any other
-  becomes a repeating group with that one question (see [XLSForm](xlsform.md)). A smallest and
+  becomes a repeating group with that one question (see [XLSForm](xlsform.md)); a multiple
+  choice is a `select_multiple`. A smallest and
   largest number of answers that differ are **kept** for this builder: ODK does not check them.
 - **Not computed by ODK:** CQL that reads patient records (observations, conditions and the
   like) or a library kept outside the form, expressions that read other resources, a count over
   the entries of a repeating group, and FHIRPath with no XLSForm equivalent. The report
   names each one.
+- ODK starts a question with its first initial value only; the others are **kept** for the import back.
 - `upper()` and `lower()` are written as `translate()`, which changes one letter for one letter:
   `ß` stays as it is, and `lower()` writes the Greek `Σ` at the end of a word as `σ`.
 - Putting two texts in order (`name > 'M'`) and moving a date with a time by days or months are
@@ -105,8 +107,7 @@ The export compatibility report lists these; you can still export.
   shown by a value that depends on it (a group shown by its own question), the condition is not
   written and ODK does not apply it; where values are computed from each other (two totals that
   count each other), their formulas are not written. The report names each one.
-- **Dropped:** rules of warning severity (XLSForm has no warning), all but the first initial
-  value, all but the first help text, the initial value of a group, the item code, prefix and
+- **Dropped:** rules of warning severity (XLSForm has no warning), all but the first help text, the initial value of a group, the item code, prefix and
   definition, value sets on a server, links to profiles and extraction maps, any other
   extension with no XLSForm form, an edited answer filter, media stored inside the
   questionnaire. (The questionnaire's own details — publisher, description and the others —
@@ -116,7 +117,13 @@ The export compatibility report lists these; you can still export.
 - A read-only condition ODK cannot check is **kept** for this builder: in ODK the question can
   always be edited.
 - A group cannot be hidden in XLSForm: that is **dropped**. A hidden choice or
-  slider question (other than yes/no) is exported as a visible one.
+  slider question (other than yes/no) is shown by ODK; the import back hides it again.
+- **Several answers of a hidden or calculated question** are one answer in ODK; the import back
+  repeats the question again.
+- **The unit of a hidden or calculated quantity**: ODK holds only the number. A condition on the
+  unit of a calculated quantity is not written, and the report says so.
+- The rows an export adds for a unit or a repeating question belong to the question. A change of
+  their label, hint or appearance is **kept** for the next export; the builder does not show it.
 - A name XLSForm does not allow (for example `1.1`) is **changed** (`q_1.1`), and text longer
   than a spreadsheet cell allows is cut.
 

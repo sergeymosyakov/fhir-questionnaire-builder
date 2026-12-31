@@ -183,14 +183,16 @@ What you build here is written so that ODK behaves the same way where it can:
 - **Variables**: a computed one is a `calculate` row; one that holds a fixed value, or that a
   formula reads but the form does not declare, becomes a question, so it can be filled in.
 - **A quantity** (a number with a unit) becomes a number and, right after it, a question for the
-  unit: a list when the question offers units, a text when it does not. With one fixed unit there
+  unit: a list when the question offers units, a text when it does not. ODK asks for the unit once the number is given. With one fixed unit there
   is only the number, and the unit stands in the hint. Conditions and calculations read both.
-- **A question that can be answered several times** becomes a repeating group with that one
-  question in it; a fixed number of answers becomes its `repeat_count`. Conditions hold when any of
-  the answers meets them, as in the builder.
+  Delete the unit row in the workbook and the question comes back as a plain number.
+- **A multiple choice** is a `select_multiple`. **Any other question that can be answered several
+  times** becomes a repeating group with that one question in it; a fixed number of answers becomes its `repeat_count`. Conditions hold when any of
+  the answers meets them, as in the builder, and are read back when you edit them. A `repeat_count`
+  you calculate from another answer works here too.
 - **Read-only groups** and **read-only conditions** go to the `read_only` column.
 - **Hidden questions** stay hidden; a hidden choice or slider question (other than yes/no) or
-  group is shown, and the report says so.
+  group is shown by ODK and hidden again on import; the report says so.
 - **Limits** (minimum, maximum, length, pattern, decimal places) and an **exclusive option** become
   a `constraint`.
 - **Unanswered questions** count as in the builder: a condition on a missing answer is not met,

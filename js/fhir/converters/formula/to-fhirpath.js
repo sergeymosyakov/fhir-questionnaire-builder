@@ -22,7 +22,7 @@ const refPath = (name, q, ctx) => {
   if (!q) return null;
   if (q.variable) return `%${typeof q.variable === 'string' ? q.variable : name}`; // a text: its name in the questionnaire
   if (!ctx.legacy) {
-    if (q.ack || q.repeats) return null; // an acknowledge holds "OK", a select_multiple several codes
+    if (q.ack || q.repeats || q.shape === 'entries') return null; // an acknowledge holds "OK", a select_multiple several codes
     if (refusesRepeat(q, ctx)) return null;
   }
   if (q.path) return q.path; // a part of another question's answer, which the format keeps in a field of its own
@@ -33,12 +33,23 @@ const refPath = (name, q, ctx) => {
   if (q.type === 'choice') return `${answerPath(name)}.first().valueCoding.code`;
   return null;
 };
+const ENTRY_VALUE = { ...VALUE_OF, integer: 'valueInteger', decimal: 'valueDecimal', choice: 'valueCoding.code' };
+/** Does a test ask for an entry left blank? The answers of FHIR have none. */
+const asksBlank = (n, op = '=') => (n.k === 'bin' ? (n.op === op && [[n.l, n.r], [n.r, n.l]].some(([a, b]) => a.k === 'self' && b.k === 'str' && b.v === '')) || asksBlank(n.l, op) || asksBlank(n.r, op) : n.k === 'call' && n.args.some((a) => asksBlank(a, n.name !== 'not' ? op : op === '=' ? '!=' : '=')));
+/** What a formula has to know to read one answer of a question that has several (`.`), and the unit beside it. */
+export function entryContext(name, ctx) {
+  const q = ctx.typeOf(name);
+  const value = q.quantity ? 'valueQuantity.value' : q.reference ? 'valueReference.reference' : q.uri ? 'valueUri' : ENTRY_VALUE[q.type];
+  const self = Symbol('entry');
+  const entry = value && { type: q.type, path: `${value}${AS_DATE[q.type] || ''}` };
+  return { ...ctx, self, typeOf: (n) => { if (n === self) return entry || undefined; const t = ctx.typeOf(n); return t?.inEntry && t.unitOf === name ? { type: 'string', path: t.inEntry } : t; } };
+}
 const quote = (s) => `'${String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
 const BIN = { '=': '=', '!=': '!=', '<': '<', '>': '>', '<=': '<=', '>=': '>=', and: 'and', or: 'or', '+': '+', '-': '-', '*': '*', div: '/', mod: 'mod' };
 const COMPARE = ['=', '!=', '<', '>', '<=', '>='];
 const ARITH = ['+', '-', '*', 'div', 'mod'];
 const isEmptyText = (n) => n.k === 'str' && n.v === '';
-const NUM_CALLS = new Set(['round', 'int', 'abs', 'sqrt', 'ceiling', 'floor', 'exp', 'log', 'log10', 'pow', 'count', 'sum', 'min', 'max', 'count-selected', 'string-length', 'number']);
+const NUM_CALLS = new Set(['round', 'int', 'abs', 'sqrt', 'ceiling', 'floor', 'exp', 'log', 'log10', 'pow', 'count', 'count-non-empty', 'sum', 'min', 'max', 'count-selected', 'string-length', 'number']);
 const NUMERIC_TEXT = /^\s*-?(\d+(\.\d*)?|\.\d+)\s*$/;
 const TEXT_CALLS = new Set(['substr', 'concat', 'string', 'normalize-space', 'translate', 'format-date']);
 const TEXT_RESULT = new Set(['uuid', 'selected-at', 'format-date', 'format-date-time', 'substring-before', 'substring-after', 'join', 'translate', 'digest']); // functions that return text, translated or not
@@ -246,7 +257,13 @@ export function toFhirPath(ast, ctx) {
       return modern && q0.type !== 'choice' ? `(${v} in ${answerPath(arg0.name)}.first().${q0.uri ? 'valueUri' : 'valueString'}.split(' '))` : `(${v} in ${answerPath(arg0.name)}.valueCoding.code)`;
     }
     if (n.name === 'count-selected' && n.args.length === 1 && q0) return inRepeat(arg0.name) || (modern && q0.type !== 'choice') ? null : `${answerPath(arg0.name)}.valueCoding.count()`;
-    if (n.name === 'count' && n.args.length === 1 && q0) return modern && q0.repeats ? null :  q0.type === 'group' ? `${rowsOf(arg0.name)}.count()` : `${answerPath(arg0.name)}.count()`;
+    if (n.name === 'count-non-empty' && n.args.length === 1 && q0) return q0.type === 'group' || (q0.repeats && q0.shape !== 'entries') || q0.path || inRepeat(arg0.name) && q0.shape !== 'entries' ? null : `${answerPath(arg0.name)}.count()`;
+    if (n.name === 'count' && n.args.length === 1 && arg0.k === 'where') {
+      const q = ctx.typeOf(arg0.e.name);
+      const test = q?.shape === 'entries' && !refusesRepeat(q.around ? { ...q, chain: q.around, inRepeat: !!q.around.length } : q, ctx) && isBoolean(arg0.test) && !asksBlank(arg0.test) ? toFhirPath(arg0.test, entryContext(arg0.e.name, ctx)) : null;
+      return test && `${answerPath(arg0.e.name)}.where(${test}).count()`;
+    }
+    if (n.name === 'count' && n.args.length === 1 && q0) return modern && (q0.repeats || q0.shape === 'entries') ? null : q0.type === 'group' ? `${rowsOf(arg0.name)}.count()` : `${answerPath(arg0.name)}.count()`;
     if (Object.hasOwn(AGG, n.name) && n.args.length === 1 && q0) {
       if (!NUMBER_TYPES.has(q0.type)) return null;
       const all = `${answerPath(arg0.name)}.value${q0.quantity ? 'Quantity.value' : q0.type === 'integer' ? 'Integer' : 'Decimal'}`;

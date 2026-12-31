@@ -351,6 +351,7 @@ Split out of `docs/CONTEXT.md` (see that file for the rest of the architecture d
 | `js/fhir/converters/xlsform/formula.js` | `formulaFromFhirPath` — a FHIRPath expression as the text of an XLSForm cell |
 | `js/fhir/converters/xlsform/variables.js`, `inputs.js` | Questionnaire variables as `calculate` rows; fixed and undeclared ones as questions |
 | `js/fhir/converters/xlsform/answers.js` | Answers one row cannot hold: quantity + unit rows, a repeating question as a repeat; `foldRows` makes one question of them again |
+| `js/fhir/converters/xlsform/answer-rules.js` | `conditionParts` — the XPath written for a rule on several answers or on a unit, read as one rule again |
 | `js/fhir/converters/xlsform/behaviour.js` | Constraints, limits and initial expressions of a row, and their return |
 | `js/fhir/converters/xlsform/options.js` | Option prefixes, pictures, exclusivity and computed lists |
 | `js/fhir/converters/xlsform/presentation.js` | Item controls, units, entry formats as `appearance` and `hint` |

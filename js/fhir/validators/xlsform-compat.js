@@ -47,7 +47,7 @@ export class XLSFormCompatValidator extends Validator {
       const label = item.text || id;
       if (item.type === 'reference' || item.type === 'url') info(id, `"${label}": ODK asks for a ${item.type === 'url' ? 'web address' : 'reference'} as plain text; the file keeps the type for the import back.`);
       if (item.code?.length) warn(id, `"${label}": item.code has no XLSForm equivalent and is dropped.`);
-      const fixedRepeat = fixedRepeatCount(item) !== undefined || calculatedCountHolds(item) || (hasEntries(item, !!item.answerOption?.length) && entryCount(item) !== undefined); // written as repeat_count
+      const fixedRepeat = fixedRepeatCount(item) !== undefined || calculatedCountHolds(item) || (hasEntries(item) && entryCount(item) !== undefined); // written as repeat_count
       const made = (item.extension || []).find((e) => e?.url === XL + 'choice_filter_toggles')?.valueString; // the toggles that came from a choice_filter go back as its text, while unchanged
       const keptFilter = !!made && stableToggles(togglesOf(item, FHIR.answerOptionsToggleExpression)) === stableToggles(parse(made));
       for (const e of item.extension || []) {
