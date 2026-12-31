@@ -387,7 +387,7 @@
               "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression",
               "valueExpression": {
                 "language": "text/fhirpath",
-                "expression": "iif(%resource.repeat(item).where(linkId in ('mood-1' | 'mood-2' | 'mood-3')).answer.valueCoding.extension('http://hl7.org/fhir/StructureDefinition/ordinalValue').valueDecimal.count() = 3, %resource.repeat(item).where(linkId in ('mood-1' | 'mood-2' | 'mood-3')).answer.valueCoding.extension('http://hl7.org/fhir/StructureDefinition/ordinalValue').valueDecimal.sum(), {})"
+                "expression": "iif(%resource.descendants().where(linkId in ('mood-1' | 'mood-2' | 'mood-3')).answer.valueCoding.extension('http://hl7.org/fhir/StructureDefinition/ordinalValue').valueDecimal.count() = 3, %resource.descendants().where(linkId in ('mood-1' | 'mood-2' | 'mood-3')).answer.valueCoding.extension('http://hl7.org/fhir/StructureDefinition/ordinalValue').valueDecimal.sum(), {})"
               }
             },
             {
@@ -553,7 +553,7 @@
               "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression",
               "valueExpression": {
                 "language": "text/fhirpath",
-                "expression": "%resource.repeat(item).where(linkId='symptoms').answer.valueCoding.code.exclude(('none')).distinct().join(', ')"
+                "expression": "%resource.descendants().where(linkId='symptoms').answer.valueCoding.code.exclude(('none')).distinct().join(', ')"
               }
             },
             {
@@ -572,7 +572,7 @@
               "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression",
               "valueExpression": {
                 "language": "text/fhirpath",
-                "expression": "%resource.repeat(item).where(linkId='symptoms').answer.valueCoding.code.exclude(('none')).distinct().count()"
+                "expression": "%resource.descendants().where(linkId='symptoms').answer.valueCoding.code.exclude(('none')).distinct().count()"
               }
             },
             {
@@ -640,7 +640,7 @@
               "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression",
               "valueExpression": {
                 "language": "text/fhirpath",
-                "expression": "iif(%resource.repeat(item).where(linkId.startsWith('mood-') and answer.where(valueCoding.code = 'LA6571-9').exists()).count() >= 2, 'Suggest a follow-up visit', {})"
+                "expression": "iif(%resource.descendants().where(linkId.exists()).where(linkId.startsWith('mood-') and answer.where(valueCoding.code = 'LA6571-9').exists()).count() >= 2, 'Suggest a follow-up visit', {})"
               }
             },
             {

@@ -290,10 +290,10 @@ stays as text, unchanged. Rounding at the
 bottom, <strong>Round the result</strong>, applies to the entire expression, not to one branch.</li>
 <li><strong>Answers → value</strong> (<code>calculatedExpression</code>) — a <strong>collection pipeline</strong> over a
 question&#39;s answers: pick a source question, filter the answers — keep or drop
-values against a set (<code>intersect</code> / <code>exclude</code>), take unique values, or keep where
+values against a set, take unique values, or keep where
 the value compares to a number/string (<code>&gt; ≥ &lt; ≤ = ≠</code>) — then reduce to a value:
 join into text, count, &quot;any exists&quot;, first or last. This builds expressions such
-as <code>…answer.valueCoding.code.intersect((&#39;43633&#39;|&#39;43644&#39;)).join(&#39;, &#39;)</code> or
+as <code>…answer.valueCoding.code.where($this in (&#39;43633&#39;|&#39;43644&#39;)).join(&#39;, &#39;)</code> or
 <code>…answer.valueInteger.where($this &gt; 5).count()</code> without typing.</li>
 </ul>
 <p>On an empty value field the builder first asks what the expression should produce

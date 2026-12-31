@@ -115,7 +115,7 @@ test('a filter whose value was cleared is not dropped in silence', async ({ page
   await modal(page).getByTestId('eb-pipe-cmp-value').fill('7');
   await page.getByTestId('expressionBuilderModalApply').click();
   await expect(modal(page)).toBeHidden();
-  await expect(text).toHaveValue(expr.replace('5', '7'));
+  await expect(text).toHaveValue(expr.replace('5', '7').replace('repeat(item)', 'descendants()')); // an edited formula counts equal entries too;
 });
 
 test('"Apply" of a condition inside NOT keeps the other conditions', async ({ page }) => {

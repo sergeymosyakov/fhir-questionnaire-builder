@@ -27,6 +27,12 @@ function underThis(node, ctx) {
     ? literal(kids(bare(where.args[0]))[1]) : null;
 }
 
+/** The set in `where($this in ('a' | 'b'))`, else null. */
+function membersOf(node) {
+  const test = bare(node);
+  return test?.type === 'MembershipExpression' && test.text === 'in' && bare(kids(test)[0])?.type === 'ThisInvocation' ? kids(test)[1] : null;
+}
+
 /** The list a node stands for (see collections.js), or null when it is one value. */
 function listOf(node, ctx) {
   const n = bare(node);
@@ -48,6 +54,8 @@ function listOf(node, ctx) {
   if (!s.args && s.name === 'code') return list.map((e) => (e.value.k === 'ref' ? { ...e, value: { ...e.value, textual: true } } : e));
   if (!s.args) return s.name === 'extension' || VALUE.test(s.name) ? list : no();
   if (s.name === 'extension') return literal(s.args[0]) === FHIR.ordinalValue ? weights(list) : no();
+  const kept = s.name === 'where' ? membersOf(s.args[0]) : null;
+  if (kept) return narrow(list, { name: 'intersect', args: [kept] });
   if (s.name === 'where') { const test = bare(s.args[0]); return nameOf(kids(test)[0]) === 'url' && literal(kids(test)[1]) === FHIR.ordinalValue ? weights(list) : no(); }
   if (scored && !s.args.length) return weights(list);
   return narrow(list, s); // any other function folds the list: see fn()

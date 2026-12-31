@@ -53,6 +53,7 @@ describe('repeat leaf', () => {
   it('writes filters, a custom join separator, != and a boolean back unchanged', () => {
     for (const expr of [
       `${rep('q1')}.intersect(('a'|'b')).exists()`,
+      `${rep('q1')}.where($this in ('a'|'b')).exists()`,
       `${rep('q1')}.join(' / ')`,
       `${rep('q1')} != 'x'`,
       `${rep('n', 'valueInteger')}.where($this > 5).count() >= 2`,
@@ -86,8 +87,9 @@ describe('repeat leaf', () => {
   });
 
   it('a compared literal read from an expression keeps its type until the reduce changes', () => {
-    const leaf = leafFromBlock(parseExpression(`${rep('n', 'valueInteger')}.count() > 2`, fp), items, {});
-    expect(emit(leaf.toBlock())).toBe(`${rep('n', 'valueInteger')}.count() > 2`);
+    const text = `${rep('n', 'valueInteger')}.count() > 2`.replace('repeat(item)', 'descendants()');
+    const leaf = leafFromBlock(parseExpression(text, fp), items, {});
+    expect(emit(leaf.toBlock())).toBe(text);
     const host = drawn(leaf);
     pickReduce(host, 'join');
     expect(emit(leaf.toBlock())).toMatch(/\.join\(', '\) > '2'$/);

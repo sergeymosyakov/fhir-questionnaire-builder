@@ -19,7 +19,7 @@ describe('setLiteral / pipeline — emit', () => {
       { fn: 'join', sep: ', ' },
     );
     expect(emit(b)).toBe(
-      "%resource.repeat(item).where(linkId='1.SelectedProcedureCodes').answer.valueCoding.code.intersect(('43633'|'43644'|'43770'|'43775')).join(', ')",
+      "%resource.descendants().where(linkId='1.SelectedProcedureCodes').answer.valueCoding.code.where($this in ('43633'|'43644'|'43770'|'43775')).join(', ')",
     );
   });
 
@@ -30,20 +30,20 @@ describe('setLiteral / pipeline — emit', () => {
       { fn: 'count' },
     );
     expect(emit(b)).toBe(
-      "%resource.repeat(item).where(linkId='x').answer.valueCoding.code.exclude(('a')).distinct().count()",
+      "%resource.descendants().where(linkId='x').answer.valueCoding.code.exclude(('a')).distinct().count()",
     );
   });
 
   it('emits a bare answer accessor and no reduce', () => {
     const b = pipeline({ linkId: 'x', accessor: '' }, [], null);
-    expect(emit(b)).toBe("%resource.repeat(item).where(linkId='x').answer");
+    expect(emit(b)).toBe("%resource.descendants().where(linkId='x').answer");
   });
 });
 
 describe('pipeline — parse', () => {
   it('reads the selected-procedure-codes example', () => {
     expect(parse(
-      "%resource.repeat(item).where(linkId='1.SelectedProcedureCodes').answer.valueCoding.code.intersect(('43633'|'43644'|'43770'|'43775')).join(', ')",
+      "%resource.descendants().where(linkId='1.SelectedProcedureCodes').answer.valueCoding.code.where($this in ('43633'|'43644'|'43770'|'43775')).join(', ')",
     )).toEqual(pipeline(
       { linkId: '1.SelectedProcedureCodes', accessor: 'valueCoding.code' },
       [{ op: 'intersect', set: setLiteral(['43633', '43644', '43770', '43775']) }],
@@ -53,7 +53,7 @@ describe('pipeline — parse', () => {
 
   it('reads exclude + distinct + count', () => {
     expect(parse(
-      "%resource.repeat(item).where(linkId='x').answer.valueCoding.code.exclude(('a'|'b')).distinct().count()",
+      "%resource.descendants().where(linkId='x').answer.valueCoding.code.exclude(('a'|'b')).distinct().count()",
     )).toEqual(pipeline(
       { linkId: 'x', accessor: 'valueCoding.code' },
       [{ op: 'exclude', set: setLiteral(['a', 'b']) }, { op: 'distinct' }],
@@ -63,13 +63,13 @@ describe('pipeline — parse', () => {
 
   it('reads a reducer without filters', () => {
     expect(parse(
-      "%resource.repeat(item).where(linkId='x').answer.valueString.first()",
+      "%resource.descendants().where(linkId='x').answer.valueString.first()",
     )).toEqual(pipeline({ linkId: 'x', accessor: 'valueString' }, [], { fn: 'first' }));
   });
 
   it('reads exists as a boolean reducer', () => {
     expect(parse(
-      "%resource.repeat(item).where(linkId='x').answer.valueCoding.code.intersect(('a')).exists()",
+      "%resource.descendants().where(linkId='x').answer.valueCoding.code.where($this in ('a')).exists()",
     )).toEqual(pipeline(
       { linkId: 'x', accessor: 'valueCoding.code' },
       [{ op: 'intersect', set: setLiteral(['a']) }],
@@ -107,7 +107,7 @@ describe('pipeline — falls back to raw when not a modeled shape', () => {
   });
 
   it('unknown trailing function collapses to raw', () => {
-    const src = "%resource.repeat(item).where(linkId='x').answer.valueCoding.code.frobnicate()";
+    const src = "%resource.descendants().where(linkId='x').answer.valueCoding.code.frobnicate()";
     expect(parse(src)).toEqual({ kind: 'raw', text: src });
   });
 });
@@ -115,13 +115,13 @@ describe('pipeline — falls back to raw when not a modeled shape', () => {
 describe('pipeline — additional shapes', () => {
   it('emits and parses an empty join separator', () => {
     const b = pipeline({ linkId: 'x', accessor: 'valueCoding.code' }, [], { fn: 'join', sep: '' });
-    expect(emit(b)).toBe("%resource.repeat(item).where(linkId='x').answer.valueCoding.code.join('')");
+    expect(emit(b)).toBe("%resource.descendants().where(linkId='x').answer.valueCoding.code.join('')");
     expect(parse(emit(b))).toEqual(b);
   });
 
   it('round-trips a string (valueString) source with first', () => {
     const b = pipeline({ linkId: 'notes', accessor: 'valueString' }, [], { fn: 'first' });
-    expect(emit(b)).toBe("%resource.repeat(item).where(linkId='notes').answer.valueString.first()");
+    expect(emit(b)).toBe("%resource.descendants().where(linkId='notes').answer.valueString.first()");
     expect(parse(emit(b))).toEqual(b);
   });
 
@@ -136,13 +136,13 @@ describe('pipeline — additional shapes', () => {
       { fn: 'join', sep: ' / ' },
     );
     expect(emit(b)).toBe(
-      "%resource.repeat(item).where(linkId='x').answer.valueCoding.code.intersect(('a'|'b')).exclude(('b')).distinct().join(' / ')",
+      "%resource.descendants().where(linkId='x').answer.valueCoding.code.where($this in ('a'|'b')).exclude(('b')).distinct().join(' / ')",
     );
     expect(parse(emit(b))).toEqual(b);
   });
 
   it('parses a bare source with no filters and no reduce back to a list', () => {
-    expect(parse("%resource.repeat(item).where(linkId='x').answer.valueCoding.code"))
+    expect(parse("%resource.descendants().where(linkId='x').answer.valueCoding.code"))
       .toEqual(pipeline({ linkId: 'x', accessor: 'valueCoding.code' }, [], null));
   });
 });
@@ -150,12 +150,12 @@ describe('pipeline — additional shapes', () => {
 describe('pipeline — value comparison filter', () => {
   it('emits a numeric where($this > n)', () => {
     const b = pipeline({ linkId: 'x', accessor: 'valueInteger' }, [{ op: 'compare', cmp: '>', value: 5, dataType: 'number' }], { fn: 'count' });
-    expect(emit(b)).toBe("%resource.repeat(item).where(linkId='x').answer.valueInteger.where($this > 5).count()");
+    expect(emit(b)).toBe("%resource.descendants().where(linkId='x').answer.valueInteger.where($this > 5).count()");
   });
 
   it('emits a string where($this = \u2018A\u2019)', () => {
     const b = pipeline({ linkId: 'x', accessor: 'valueString' }, [{ op: 'compare', cmp: '=', value: 'A', dataType: 'string' }], null);
-    expect(emit(b)).toBe("%resource.repeat(item).where(linkId='x').answer.valueString.where($this = 'A')");
+    expect(emit(b)).toBe("%resource.descendants().where(linkId='x').answer.valueString.where($this = 'A')");
   });
 
   it('round-trips numeric comparisons for every operator', () => {
@@ -180,7 +180,7 @@ describe('pipeline — value comparison filter', () => {
   });
 
   it('a where() that is not a $this comparison collapses to raw', () => {
-    const src = "%resource.repeat(item).where(linkId='x').answer.valueInteger.where(value > 5)";
+    const src = "%resource.descendants().where(linkId='x').answer.valueInteger.where(value > 5)";
     expect(parse(src).kind).toBe('raw');
   });
 });

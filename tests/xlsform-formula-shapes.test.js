@@ -413,3 +413,17 @@ describe('mathematics and days between dates', () => {
     expect(read("if(${s} = '' or string-length(${s}) <= 2, '', concat(${s}, substr(${s}, 2)))")).toContain(', {},');
   });
 });
+
+describe('values kept in a set', () => {
+  const codes = (kept, fold = "join(', ')") => `%resource.descendants().where(linkId='many').answer.valueCoding.code.${kept}.${fold}`;
+  it.each(["join(', ')", 'count()', 'exists()'])('where($this in …) is written as intersect(…) is: %s', (fold) => {
+    const { cell, reports } = written(codes("where($this in ('a' | 'z'))", fold), 'string');
+    expect(cell).toContain("selected(${many}, 'a')");
+    expect(cell).not.toContain("'b'");
+    expect(cell).toBe(written(codes("intersect('a' | 'z')", fold), 'string').cell);
+    expect(reports).toEqual([]);
+  });
+  it('another member test is not taken for it', () => {
+    expect(written(codes("where('a' in $this)"), 'string').cell).toBe('');
+  });
+});

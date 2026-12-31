@@ -493,7 +493,7 @@ test.describe('Expression Builder — conditional value', () => {
     await expect(page.locator('[data-testid="csel-drop"] [data-val="1.2"]')).toHaveCount(0);
     await page.keyboard.press('Escape');
     await pickCustomSelect(page, modal(page).getByTestId('eb-scale-item').nth(1), '1.3');
-    const scores = "%resource.repeat(item).where(linkId in ('1.2' | '1.3')).answer.valueCoding.extension('http://hl7.org/fhir/StructureDefinition/ordinalValue').valueDecimal";
+    const scores = "%resource.descendants().where(linkId in ('1.2' | '1.3')).answer.valueCoding.extension('http://hl7.org/fhir/StructureDefinition/ordinalValue').valueDecimal";
     await expect(preview(page)).toHaveText(`iif(${scores}.count() = 2, ${scores}.sum(), {})`);
 
     await modal(page).getByTestId('eb-scale-add').click();
@@ -516,7 +516,7 @@ test.describe('Expression Builder — conditional value', () => {
     await modal(page).getByTestId('eb-scores-add').click();
     await pickCustomSelect(page, modal(page).getByTestId('eb-scores-item').nth(1), '1.3');
     await pickCustomSelect(page, modal(page).getByTestId('eb-scores-fn'), 'avg');
-    await expect(preview(page)).toHaveText(/^%resource\.repeat\(item\)\.where\(linkId in \('1\.2' \| '1\.3'\)\)\.answer\.valueCoding\.extension\('[^']+'\)\.valueDecimal\.avg\(\)$/);
+    await expect(preview(page)).toHaveText(/^%resource\.descendants\(\)\.where\(linkId in \('1\.2' \| '1\.3'\)\)\.answer\.valueCoding\.extension\('[^']+'\)\.valueDecimal\.avg\(\)$/);
     await apply(page);
     await reopenBuilder(page);
     await expect(modal(page).getByTestId('eb-scores-fn')).toHaveAttribute('data-value', 'avg');

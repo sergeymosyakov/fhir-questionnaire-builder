@@ -8,7 +8,9 @@ import { loadFhirpath } from './helpers/fhirpath-node.js';
 
 const fp = loadFhirpath();
 const items = [{ id: 'q1', label: 'q1', itemType: 'select', segments: ['q1'], answerAt: [] }];
-const where = (condition, reduce = 'exists') => `%resource.repeat(item).where(${condition}).${reduce}()`;
+const spelled = (items) => (condition, reduce = 'exists') => `%resource.${items}.where(${condition}).${reduce}()`;
+const where = spelled('descendants().where(linkId.exists())');
+const earlier = spelled('repeat(item)'); // as earlier releases wrote it
 const squash = (t) => t.split(/('(?:\\.|[^'\\])*')/).map((p, i) => (i % 2 ? p : p.replace(/\s+/g, ''))).join('');
 
 let hadScroll;
@@ -38,6 +40,9 @@ describe('elements where… as a leaf', () => {
     where("answer.where(valueCoding.code = 'yes').exists()"),
     where('answer.where(valueBoolean = true).exists()'),
     `${where("linkId.startsWith('phq')", 'count')} >= 2`,
+    `${earlier("linkId.startsWith('phq')", 'count')} >= 2`,
+    earlier("linkId = 'a'"),
+    earlier('answer.exists()', 'empty'),
   ])('opens %s as controls, not text, and writes it back unchanged', (expr) => {
     const t = tree(expr);
     expect(t.el.querySelector('[data-testid="eb-elements"]'), 'the elements leaf').not.toBeNull();

@@ -1,4 +1,4 @@
-// Operand "Repeat over answers": takes the answers of one question anywhere in the form (repeat(item)), filters
+// Operand "Repeat over answers": takes the answers of one question anywhere in the form, filters
 // them and reduces them to a value (exists, count, first, join…). The editing controls are the pipeline editor's.
 import { registerOperand } from './registry.js';
 import { OperandKind } from './operand-kind.js';

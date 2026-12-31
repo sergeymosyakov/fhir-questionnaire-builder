@@ -104,15 +104,21 @@ function predicate(node, q) {
   return answerTest(n, q) ?? no();
 }
 
-const isRepeatItem = (node) => {
+// `%resource.repeat(item)`, or `descendants()` where only items can be meant: by their linkId, or by `where(linkId.exists())`
+const isEverything = (s) => s?.name === 'descendants' && s.args?.length === 0;
+const namesItems = (test) => { const t = bare(test); return t?.type === 'MembershipExpression' && nameOf(bare(kids(t)[0])) === 'linkId'; };
+const isRepeatItem = (node, test) => {
   const s = step(node);
-  return s?.name === 'repeat' && s.args?.length === 1 && nameOf(s.args[0]) === 'item';
+  if (s?.name === 'repeat') return s.args?.length === 1 && nameOf(s.args[0]) === 'item';
+  if (isEverything(s)) return !!test && namesItems(test);
+  const has = s?.name === 'where' && s.args?.length === 1 && isEverything(step(s.base)) ? step(s.args[0]) : null;
+  return has?.name === 'exists' && !has.args?.length && nameOf(bare(has.base)) === 'linkId';
 };
 
 /** `%resource.repeat(item).where(…)` → the questions it takes, each with its condition, else null. */
 export function questionsOf(node, ctx) {
   const s = step(node);
-  if (s?.name !== 'where' || s.args?.length !== 1 || !isRepeatItem(s.base) || linkIdOf(s) !== null) return null;
+  if (s?.name !== 'where' || s.args?.length !== 1 || !isRepeatItem(s.base, s.args[0]) || linkIdOf(s) !== null) return null;
   return reachable(ctx, ctx.questions().flatMap((q) => {
     if (q.linkId === ctx.own) return []; // a computed value does not count itself
     const when = predicate(s.args[0], q);
@@ -142,7 +148,7 @@ export function scoredAnswers(node, ctx) {
 /** The entries `questions.answer` holds. */
 export const answersAmong = (questions) => questions.flatMap(({ q, when }) => answersOf(q).map((e) => ({ ...e, when: all(when, e.when) })));
 
-/** `exclude`, `intersect`, `distinct` and the ordinal value of each entry. */
+/** `exclude`, `intersect` (also `where($this in …)`), `distinct` and the ordinal value of each entry. */
 export function narrow(list, { name, args }) {
   if ((name === 'exclude' || name === 'intersect' || name === 'distinct') && list.some((e) => e.value.k !== 'str')) no(); // typed answers are not known here
   if (name === 'exclude' || name === 'intersect') {

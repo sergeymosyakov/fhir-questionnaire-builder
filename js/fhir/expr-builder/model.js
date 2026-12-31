@@ -52,13 +52,19 @@ export const setLiteral = (members, dataType = 'code') => ({ kind: BlockKind.SET
 // Collection pipeline over one item's answers:
 //   source (choice item's answers + accessor) → filters[] → optional reduce.
 // source = { linkId, accessor }; accessor is the path after `.answer.` (e.g.
-// 'valueCoding.code'). filter = { op:'intersect'|'exclude', set } | { op:'distinct' }
+// 'valueCoding.code'). filter = { op:'intersect'|'exclude', set } (intersect: `where($this in (…))`) | { op:'distinct' }
 //   | { op:'compare', cmp, value, dataType } (a `where($this <op> literal)` on the
 //   element value — for numbers/strings/dates).
 // reduce = { fn:'join', sep } | { fn:'count'|'exists'|'first'|'last' } | null.
+// Where the answers of a whole form are taken from. FHIRPath's repeat(item) and intersect() drop an item that equals another one, so a total misses
+// equal entries of a repeating group. Formulas of earlier releases have them: `spelled` keeps that until the formula is edited (see emitEdited).
+export const EVERYWHERE = 'descendants()';
+export const DISTINCT_ITEMS = 'repeat(item)';
+export const spelledAs = (from) => (from && from !== EVERYWHERE ? { spelled: from } : {});
+
 export const pipeline = (source, filters = [], reduce = null) => ({
   kind: BlockKind.PIPELINE,
-  source: { linkId: source.linkId, accessor: source.accessor || '' },
+  source: { linkId: source.linkId, accessor: source.accessor || '', ...spelledAs(source.spelled) },
   filters: filters.map((f) => ({ ...f })),
   reduce: reduce ? { ...reduce } : null,
 });

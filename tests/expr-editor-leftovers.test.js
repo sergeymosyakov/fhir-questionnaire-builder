@@ -77,9 +77,9 @@ describe('element count comparison keeps the number as written', () => {
     return emit(row.toBlock());
   };
   it.each([
-    "%resource.repeat(item).where(linkId = 'a').count() >= 2.0",
-    "%resource.repeat(item).where(linkId = 'a').count() < 12345678901234567890",
-    "%resource.repeat(item).where(linkId = 'a').count() = 0.10000000000000000001",
+    "%resource.descendants().where(linkId.exists()).where(linkId = 'a').count() >= 2.0",
+    "%resource.descendants().where(linkId.exists()).where(linkId = 'a').count() < 12345678901234567890",
+    "%resource.descendants().where(linkId.exists()).where(linkId = 'a').count() = 0.10000000000000000001",
   ])('%s', (text) => expect(rt(text)).toBe(text));
 });
 

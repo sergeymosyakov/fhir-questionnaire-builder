@@ -1,11 +1,18 @@
 // Serializes a block tree to a FHIRPath string. Pure, no DOM.
-import { BlockKind, literal } from './model.js';
+import { BlockKind, EVERYWHERE, literal } from './model.js';
 import { blockDef } from './blocks/registry.js';
 import './blocks/index.js';
 import { NEGATE } from './blocks/negate.js';
 import { closed } from '../expr-text.js';
 
 export const emit = (block) => (block?.kind === BlockKind.RAW ? block.text || '' : emitPart(block));
+
+const respelled = (block) => JSON.parse(JSON.stringify(block, (key, v) => (key === 'spelled' ? undefined : v)));
+/** The text of what an editor makes: as it was read while it says the same, else in the spelling that counts equal entries (see EVERYWHERE). */
+export function emitEdited(read, made) {
+  const text = emit(respelled(made));
+  return read && emit(respelled(read)) === text ? emit(read) : text;
+}
 
 // The text of a block that more may follow.
 function emitPart(block) {
@@ -41,10 +48,11 @@ function emitSet(b) {
 
 function emitPipeline(b) {
   const acc = b.source.accessor ? `.${b.source.accessor}` : '';
-  let out = `%resource.repeat(item).where(linkId=${q(b.source.linkId)}).answer${acc}`;
+  let out = `%resource.${b.source.spelled ?? EVERYWHERE}.where(linkId=${q(b.source.linkId)}).answer${acc}`;
   for (const f of b.filters || []) {
     if (f.op === 'distinct') out += '.distinct()';
     else if (f.op === 'compare') out += `.where($this ${f.cmp} ${emitFilterLiteral(f)})`;
+    else if (f.op === 'intersect' && !f.spelled) out += `.where($this in ${emitPart(f.set)})`;
     else out += `.${f.op}(${emitPart(f.set)})`;
   }
   if (b.reduce) {
