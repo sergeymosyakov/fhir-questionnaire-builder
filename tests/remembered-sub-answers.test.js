@@ -390,6 +390,97 @@ describe('a pre-fill with an answer that cannot be read', () => {
     expect(fill({ q: ['a', 'a'], [KEY]: [{ dose: ['X'] }, {}] }, { valueCoding: { code: 'b' } }, only, unread())).toMatchObject({ q: ['b', 'a'], doses: [undefined, 'sent'], replaced: ['Drug'] });
     expect(fill({ q: ['a', 'a', 'b'], [KEY]: [{}, { dose: ['X'] }, {}] }, only, { valueCoding: { code: 'C' } })).toMatchObject({ q: ['a', 'C'], doses: ['sent', undefined], replaced: ['Drug'] });
   });
+  describe.each([['initialExpression'], ['calculatedExpression']])('after another pre-fill, with a remembered sub-answer: %s', (kind) => {
+    const tree = toTree([{ ...form[0], extension: [{ ...calculated("'a'").extension[0], url: calculated("'a'").extension[0].url.replace('calculatedExpression', kind) }] }]);
+    const again = (...answers) => {
+      const store = new AnswerStore({ on() {} });
+      store.set('q', 'a');
+      store.set('q$$n', 1);
+      store.set('dose', 'T', [{ id: KEY, idx: 1 }]);
+      let result;
+      for (const answer of [[{ valueCoding: { code: 'a' } }], ...answers]) {
+        const values = store.toValueMap();
+        result = importQRAnswers({ resourceType: 'QuestionnaireResponse', item: [{ linkId: 'q', answer }] }, values, tree);
+        store.merge(values);
+      }
+      return { q: store.data.q, doses: store.data[KEY].map((m) => m.dose?.[0]), leftOut: result.leftOut };
+    };
+    it.each([['with a sub-answer', [strings('dose', 'S')], ['Drug']], ['without one', [], []]])('an answer that cannot be read, %s, does not take its place', (_name, item, leftOut) => {
+      expect(again([{ valueCoding: { code: 'a' } }, unread(...item)])).toEqual({ q: ['a', undefined], doses: [undefined, 'T'], leftOut });
+    });
+  });
+  it('one sent into the row of a typed one takes no other value either', () => {
+    const tree = toTree([{ ...form[0], ...calculated("'a'") }]);
+    const values = { q: [undefined, 'a'], [KEY]: [{ dose: ['X'] }, { dose: ['T'] }] };
+    const send = (...answer) => importQRAnswers({ resourceType: 'QuestionnaireResponse', item: [{ linkId: 'q', answer }] }, values, tree);
+    send({ item: [strings('dose', 'S')] }, { valueCoding: { code: 'b' } });
+    send({ valueCoding: { code: 'a' } });
+    expect([values.q, values[KEY].map((m) => m.dose?.[0])]).toEqual([['a'], ['T']]);
+  });
+  describe.each([
+    ['question', { linkId: 'rep', type: 'string' }, (...dose) => ({ linkId: 'rep', answer: [{ valueString: 'z', item: dose }] }), { rep: ['z'], [subKey('rep')]: [{ dose: ['T'] }] }, (m) => m[subKey('rep')]?.[0]?.dose?.[0]],
+    ['group', { linkId: 'rep', type: 'group' }, (...dose) => ({ linkId: 'rep', item: [strings('x', 'z'), ...dose] }), { rep: [{ x: ['z'], dose: ['T'] }] }, (m) => m.rep?.[0]?.dose?.[0]],
+  ])('one typed in a repeating %s under a row without a value, when the response names only that', (kind, rep, sent, typed, doseOf) => {
+    const start = () => {
+      const tree = toTree([{ ...form[0], ...calculated("'a'"), item: [{ ...rep, repeats: true, item: kind === 'group' ? [text('x'), text('dose')] : [text('dose')] }] }]);
+      const values = { q: ['a', undefined], [KEY]: [{}, structuredClone(typed)] };
+      const send = (...answer) => {
+        const { leftOut } = importQRAnswers({ resourceType: 'QuestionnaireResponse', item: [{ linkId: 'q', answer }] }, values, tree);
+        return { doses: values[KEY].map(doseOf), leftOut };
+      };
+      send({ valueCoding: { code: 'a' } }, { item: [sent()] });
+      return send;
+    };
+    it('is not replaced by one sent for a value that cannot be read', () => {
+      expect(start()({ valueCoding: { code: 'a' } }, unread(sent(strings('dose', 'S'))))).toEqual({ doses: [undefined, 'T'], leftOut: ['Drug'] });
+    });
+    it('comes back for the value of its row', () => {
+      const send = start();
+      send({ valueCoding: { code: 'a' } });
+      expect(send({ valueCoding: { code: 'a' } }, { valueCoding: { code: 'b' } }).doses).toEqual([undefined, 'T']);
+    });
+  });
+  describe('the value of a repeating sub-question typed under a row without a value, when the response names only what is under it', () => {
+    const start = () => {
+      const tree = toTree([{ ...form[0], ...calculated("'a'"), item: [text('rep', { repeats: true, item: [text('dose')] })] }]);
+      const values = { q: ['a', undefined], [KEY]: [{}, { rep: ['T'] }] };
+      const send = (...answer) => {
+        const { leftOut } = importQRAnswers({ resourceType: 'QuestionnaireResponse', item: [{ linkId: 'q', answer: [{ valueCoding: { code: 'a' } }, ...answer] }] }, values, tree);
+        return { reps: values[KEY].map((m) => m.rep?.[0]), leftOut };
+      };
+      send({ item: [{ linkId: 'rep', answer: [{ item: [strings('dose', 'S')] }] }] });
+      return send;
+    };
+    it('is not replaced by one sent for a value that cannot be read', () => {
+      expect(start()(unread(strings('rep', 'y')))).toEqual({ reps: [undefined, 'T'], leftOut: ['Drug'] });
+    });
+    it('comes back for the value of its row', () => {
+      const send = start();
+      send();
+      expect(send({ valueCoding: { code: 'b' } }).reps).toEqual([undefined, 'T']);
+    });
+  });
+  it('one sent without a value is not laid over that of the value that comes next', () => {
+    const tree = toTree([{ ...form[0], ...calculated("'a'") }]);
+    const store = new AnswerStore({ on() {} });
+    store.set('q', 'a');
+    store.set('dose', 'T', [{ id: KEY, idx: 0 }]);
+    const send = (...answer) => {
+      const values = store.toValueMap();
+      importQRAnswers({ resourceType: 'QuestionnaireResponse', item: [{ linkId: 'q', answer }] }, values, tree);
+      store.merge(values);
+      return [store.data.q, store.data[KEY].map((m) => m.dose?.[0])];
+    };
+    send({ valueCoding: { code: 'b' } });
+    for (const sent of ['S', 'S2']) expect(send({ valueCoding: { code: 'C' } }, { item: [strings('dose', sent)] })).toEqual([['C', undefined], [undefined, sent]]);
+    expect(send({ valueCoding: { code: 'C' } }, { valueCoding: { code: 'a' } })).toEqual([['C', 'a'], [undefined, 'T']]);
+  });
+  it('replaces a sub-answer sent before for a value that could not be read', () => {
+    const values = { q: ['a'] };
+    const a = { valueCoding: { code: 'a' } };
+    fill(values, a, unread(strings('dose', 'S1')));
+    expect(fill(values, a, unread(strings('dose', 'S2')))).toMatchObject({ doses: [undefined, 'S2'], leftOut: [] });
+  });
   it('leaves equal rows the response says nothing about as they are', () => {
     expect(fill({ q: ['b', 'a', 'a'], [KEY]: [{}, { dose: ['X'] }, { dose: ['Y'] }] }, { item: [strings('dose', 'sent')] })).toMatchObject({ q: ['b', 'a', 'a'], doses: ['sent', 'X', 'Y'], replaced: [] });
   });

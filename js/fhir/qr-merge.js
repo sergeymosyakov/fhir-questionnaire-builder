@@ -1,5 +1,5 @@
 // Fits the answers of a response to the ones already in the form: what the response does not mention stays.
-import { disown, entriesKey, hasEntries, holdsTyped, isBlank, isGroupEntries, isSubEntries, ownByUnread, realignEntries, realignRows, rebase, rowsKey, subKey, takeOutEntry } from './entries.js';
+import { awaitsValue, disown, entriesKey, hasEntries, holdsTyped, isBlank, isGroupEntries, isSubEntries, ownByNone, realignEntries, realignRows, rebase, rowsKey, subKey, takeOutEntry, typedForNone } from './entries.js';
 import { initialRows } from './open-choice-value.js';
 import { matchAnswers } from './same-answer.js';
 import { splitCodes } from './checklist-codec.js';
@@ -94,17 +94,17 @@ const nameOf = (n) => n.title || n.id;
 // its sub-answers were given for another value, so they go only into a row without a value, and only while nobody typed sub-answers that wait for theirs.
 function fitRows(n, answers, before, storedMaps, leftOut) {
   const taken = matchAnswers(before, answers.map((a) => a.value));
-  const waiting = before.some((v, i) => isBlank(v) && holdsTyped(n.children, storedMaps[i] || {}));
+  const waiting = awaitsValue(n, before, storedMaps);
   const rows = answers.map(({ value, map }, i) => {
     if (value !== undefined) return { value, map };
     const kept = !isBlank(before[i]) && !taken.includes(i);
     const holds = isAnswered(n.children, map);
-    if (!unreadValue.has(map)) return { value: kept ? before[i] : undefined, map, kept };
+    if (!unreadValue.has(map)) return { value: kept ? before[i] : undefined, map, kept, ownerless: !kept };
     const row = storedMaps[i] || {};
     const taking = holds && !kept && !waiting;
     if (holds && !taking) leftOut.add(nameOf(n));
     if (kept) return { value: before[i], map: {}, kept };
-    return { value: undefined, map: taking ? map : {}, unread: taking, drop: !taking && !(isBlank(before[i]) && isAnswered(n.children, row)) };
+    return { value: undefined, map: taking ? map : {}, ownerless: taking, drop: !taking && !(isBlank(before[i]) && isAnswered(n.children, row)) };
   });
   if (answers.every((a) => a.value === undefined)) for (let i = rows.length; i < before.length; i++) rows.push({ value: before[i], map: {}, kept: true }); // nothing said about the other values
   return rows;
@@ -122,9 +122,10 @@ function keepRows(n, brought, stored, report) {
   const kept = realignRows(n, before, storedMaps, after, { remember: !!(n._calculatedExpr || n._initialExpr), inPlace: (i) => rows[i].kept });
   if (kept.dropped && !n._calculatedExpr) report.replaced.add(nameOf(n));
   brought[n.id] = after;
+  const ownerless = rows.map((r, i) => r.ownerless && !typedForNone(n, kept.maps[i], r.map)); // before merged() fills in what was sent without a value
   brought[key] = rows.map((r, i) => merged(r.map, kept.maps[i], n.children, report));
-  rows.forEach((r, i) => { if (r.unread) ownByUnread(brought[key][i]); });
-  for (let i = rows.length - 1; i >= 0; i--) if (rows[i].drop) { after.splice(i, 1); takeOutEntry(brought[key], i); }
+  ownerless.forEach((none, i) => { if (none) ownByNone(brought[key][i]); });
+  for (let i = rows.length - 1; i >= 0; i--) if (rows[i].drop && !isAnswered(n.children, kept.maps[i])) { after.splice(i, 1); takeOutEntry(brought[key], i); }
 }
 
 function merged(brought, stored, nodes, report) {

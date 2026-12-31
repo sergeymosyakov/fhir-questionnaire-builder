@@ -105,6 +105,16 @@ test.describe('pre-fill of repeating entries from the server', () => {
     { linkId: 'g', type: 'group', text: 'Visits', repeats: true, item: [{ linkId: 'x', type: 'string', text: 'Reason' }, { linkId: 'y', type: 'string', text: 'Remark' }] },
     { linkId: 'q', type: 'string', text: 'Drug', repeats: true, item: [{ linkId: 's', type: 'string', text: 'Dose' }] },
   ];
+  async function fillFromServer(page) {
+    await openDropdownItem(page, 'answers-btn', 'sdc-populate-btn');
+    await page.getByTestId('sdc-populate-patient-ref-input').fill('Patient/1');
+    await page.getByTestId('sdcPopulateApply').click();
+    const body = page.getByTestId('notif-body-info');
+    await expect(body).toContainText('re-filled');
+    const message = await body.textContent();
+    await page.getByTestId('notif-ok').click();
+    return message;
+  }
   // Types one visit (and one drug), then pre-fills with `answered`; returns the text of the message.
   async function prefill(page, answered, dose, drug = 'aspirin') {
     await page.route((url) => decodeURIComponent(url.href).includes('/Questionnaire/$populate'), (route) => route.fulfill({
@@ -116,14 +126,7 @@ test.describe('pre-fill of repeating entries from the server', () => {
     await type(page, panel.getByRole('textbox', { name: 'Remark' }), 'mine');
     await type(page, panel.getByRole('textbox', { name: 'Drug' }), drug);
     if (dose) await type(page, panel.getByRole('textbox', { name: 'Dose' }), dose);
-    await openDropdownItem(page, 'answers-btn', 'sdc-populate-btn');
-    await page.getByTestId('sdc-populate-patient-ref-input').fill('Patient/1');
-    await page.getByTestId('sdcPopulateApply').click();
-    const body = page.getByTestId('notif-body-info');
-    await expect(body).toContainText('re-filled');
-    const message = await body.textContent();
-    await page.getByTestId('notif-ok').click();
-    return message;
+    return fillFromServer(page);
   }
   const answers = async (page) => {
     const { item } = await exportResponse(page);
@@ -166,6 +169,28 @@ test.describe('pre-fill of repeating entries from the server', () => {
 
   test('the message names a question whose typed sub-answer found no value', async ({ page }) => {
     expect(await prefill(page, [{ linkId: 'q', answer: [{ valueString: 'warfarin' }] }], '5 mg')).toMatch(/replaced.*Drug/);
+  });
+
+  test('a sub-answer that waits for its value is not replaced by a second pre-fill', async ({ page }) => {
+    const known = { valueString: 'aspirin' };
+    let answer = [known];
+    await page.route((url) => decodeURIComponent(url.href).includes('/Questionnaire/$populate'), (route) => route.fulfill({
+      status: 200, contentType: 'application/fhir+json', body: JSON.stringify({ resourceType: 'QuestionnaireResponse', status: 'in-progress', item: [{ linkId: 'q', answer }] }),
+    }));
+    await load(page, [{ ...FORM[1], extension: [{ url: 'http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression', valueExpression: { language: 'text/fhirpath', expression: "'aspirin'" } }] }], 'https://populate.test/fhir');
+    const row = preview(page, 'q').first();
+    const dose = row.getByRole('textbox', { name: 'Dose' });
+    await clickAndRender(page, row.getByTestId('repeat-add-btn'));
+    await dose.nth(1).fill('5 mg');
+    await commitInputAndRender(page);
+    await fillFromServer(page);
+    await expect(dose).toHaveCount(1);
+    answer = [known, { valueCoding: { display: 'Warfarin' }, item: [strings('s', '10 mg')] }];
+    expect(await fillFromServer(page)).toMatch(/left out.*Drug/);
+    answer = [known, { valueString: 'warfarin' }];
+    await fillFromServer(page);
+    await expect(dose).toHaveCount(2);
+    await expect(dose.nth(1)).toHaveValue('5 mg');
   });
 
   test('an answer with an unknown sub-item only changes nothing', async ({ page }) => {
