@@ -7,6 +7,7 @@
 //   export-btn / export-quest-item        Save ▾ menu and its "Questionnaire as…" item
 //   saveFormatModal / saveFormatModalApply / save-format-select   export picker, Export, its select
 //   validateModal / validateModalTitle / validateModalBody / validate-export-btn   report dialog
+//   save-option-embedOriginal / save-legend-embedOriginal   "Keep the original" box and its explanation
 //   prompt-save            "Save" in the filename prompt
 //   lang-menu-btn / lang-menu-item-fr   preview language switcher and its French entry
 //   status-badge-btn       PASS/FAIL pill of the preview
@@ -170,6 +171,7 @@ test.describe('ODM export', () => {
     await expect(page.locator('[data-preview-id="w"]')).toBeVisible({ timeout: 10_000 });
     await openDropdownItem(page, 'export-btn', 'export-quest-item');
     await pickCustomSelect(page, 'save-format-select', 'odm');
+    await page.getByTestId('save-option-embedOriginal').uncheck(); // what the conversion itself carries
     await page.getByTestId('saveFormatModalApply').click();
     const download = page.waitForEvent('download', { timeout: 15_000 });
     await expect(page.getByTestId('prompt-save')).toBeVisible({ timeout: 10_000 });
@@ -204,6 +206,7 @@ test.describe('ODM export', () => {
     await expect(page.locator('[data-preview-id="w"]')).toBeVisible({ timeout: 10_000 });
     await openDropdownItem(page, 'export-btn', 'export-quest-item');
     await pickCustomSelect(page, 'save-format-select', 'odm');
+    await page.getByTestId('save-option-embedOriginal').uncheck(); // what the conversion itself carries
     await page.getByTestId('saveFormatModalApply').click();
     const download = page.waitForEvent('download', { timeout: 15_000 });
     await page.getByTestId('validate-export-btn').click();
@@ -239,6 +242,7 @@ test.describe('ODM export', () => {
     await expect(page.locator('[data-preview-id="w"]')).toBeVisible({ timeout: 10_000 });
     await openDropdownItem(page, 'export-btn', 'export-quest-item');
     await pickCustomSelect(page, 'save-format-select', 'odm');
+    await page.getByTestId('save-option-embedOriginal').uncheck(); // what the conversion itself carries
     await page.getByTestId('saveFormatModalApply').click();
     const download = page.waitForEvent('download', { timeout: 15_000 });
     await expect(page.getByTestId('prompt-save')).toBeVisible({ timeout: 10_000 });
@@ -279,6 +283,7 @@ test.describe('ODM export', () => {
     await expect(page.locator('[data-preview-id="I.NSYMPT"]')).toContainText(/symptoms\s*1/);
     await openDropdownItem(page, 'export-btn', 'export-quest-item');
     await pickCustomSelect(page, 'save-format-select', 'odm');
+    await page.getByTestId('save-option-embedOriginal').uncheck(); // what the conversion itself carries
     await page.getByTestId('saveFormatModalApply').click();
     const download = page.waitForEvent('download', { timeout: 15_000 });
     await expect(page.getByTestId('prompt-save')).toBeVisible({ timeout: 10_000 });
@@ -321,6 +326,7 @@ test.describe('ODM export', () => {
     const save = async (format) => {
       await openDropdownItem(page, 'export-btn', 'export-quest-item');
       await pickCustomSelect(page, 'save-format-select', format);
+      if (format === 'odm') await page.getByTestId('save-option-embedOriginal').uncheck(); // what the conversion itself carries
       await page.getByTestId('saveFormatModalApply').click();
       const download = page.waitForEvent('download', { timeout: 15_000 });
       await page.getByTestId('prompt-save').click();
@@ -335,14 +341,15 @@ test.describe('ODM export', () => {
     expect([saved.status, saved.publisher]).toEqual(['active', 'Clinic']);
   });
 
-  test('an ODM file that keeps the original gives the questionnaire back whole', async ({ page }) => {
+  test('an ODM file that keeps the original gives the questionnaire back whole, and after an edit all but the edit', async ({ page }) => {
     await start(page);
-    const original = { resourceType: 'Questionnaire', status: 'draft', title: 'Kept', item: [{ linkId: 'n', type: 'display', text: 'A note ODM cannot hold' }, { linkId: 'q', type: 'string', text: 'Q' }] };
+    const original = { resourceType: 'Questionnaire', status: 'draft', title: 'Kept', item: [{ linkId: 'n', type: 'display', text: 'A note ODM cannot hold' }, { linkId: 'q', type: 'string', prefix: '7.', text: 'Question' }] };
     await loadFixtureFile(page, { name: 'n.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(original)) });
     await expect(page.locator('[data-preview-id="q"]')).toBeVisible({ timeout: 10_000 });
     await openDropdownItem(page, 'export-btn', 'export-quest-item');
     await pickCustomSelect(page, 'save-format-select', 'odm');
-    await page.getByTestId('save-option-embedOriginal').check();
+    await expect(page.getByTestId('save-option-embedOriginal')).toBeChecked(); // on by default, with what it is for
+    await expect(page.getByTestId('save-legend-embedOriginal')).toContainText('gives back what ODM cannot hold');
     await page.getByTestId('saveFormatModalApply').click();
     const download = page.waitForEvent('download', { timeout: 15_000 });
     await page.getByTestId('validate-export-btn').click();
@@ -353,6 +360,14 @@ test.describe('ODM export', () => {
     await start(page);
     await loadOdm(page, { name: 'back.xml', mimeType: 'application/xml', buffer: Buffer.from(xml) });
     await expect(page.locator('[data-preview-id="q"]')).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('[data-preview-id="n"]')).toContainText('A note ODM cannot hold');
+
+    const edited = xml.replace('>Question<', '>Question two<');
+    expect(edited).not.toBe(xml);
+    await start(page);
+    await loadOdm(page, { name: 'edited.xml', mimeType: 'application/xml', buffer: Buffer.from(edited) });
+    await expect(page.locator('[data-preview-id="q"]')).toContainText('Question two', { timeout: 15_000 });
+    await expect(page.locator('[data-preview-id="q"]')).toContainText('7.');
     await expect(page.locator('[data-preview-id="n"]')).toContainText('A note ODM cannot hold');
   });
 });

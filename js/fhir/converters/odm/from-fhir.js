@@ -1,5 +1,5 @@
 // ── FHIR R4 Questionnaire → CDISC ODM 1.3.2 (XML) ──
-// toOdm(questionnaire, { issues?, now?, embedOriginal? }) → XML text. Stored originals (see to-fhir.js) are written back while the questionnaire still says what they said.
+// toOdm(questionnaire, { issues?, now?, embedOriginal?, names? (a Map to fill: linkId → OID) }) → XML text. Stored originals (see to-fhir.js) are written back while the questionnaire still says what they said.
 // ODM has forms, item groups (not nested), items and code lists; whatever it cannot hold is reported in opts.issues.
 import { FHIR } from '../../urls/fhir.js';
 import { toFHIR, typesOf, VARIABLE_ALIAS } from './to-fhir.js';
@@ -132,6 +132,7 @@ export function toOdm(q, opts = {}) {
 
 function write(q, opts, file) {
   const issues = opts.issues || [];
+  const now = opts.now ?? new Date().toISOString();
   const warn = (nodeId, message) => issues.push({ severity: 'warning', nodeId: nodeId || '', message });
   const meta = stored(q, 'study', {});
   const units = Array.isArray(meta.units) ? [...meta.units] : [];
@@ -671,7 +672,7 @@ function write(q, opts, file) {
   const mdvName = meta.mdv?.name || studyName;
   const lines = [
     '<?xml version="1.0" encoding="UTF-8"?>',
-    `<ODM xmlns="${ODM_NS}"${declarations} ODMVersion="1.3.2" FileType="Snapshot" FileOID="${esc(meta.fileOid || `ODM.${id(studyOid)}`)}" CreationDateTime="${esc(opts.now ?? new Date().toISOString())}" Originator="FHIR Questionnaire Builder">`,
+    `<ODM xmlns="${ODM_NS}"${declarations} ODMVersion="1.3.2" FileType="Snapshot" FileOID="${esc(meta.fileOid || `ODM.${id(studyOid)}`)}" CreationDateTime="${esc(now)}" Originator="FHIR Questionnaire Builder">`,
     `  <Study OID="${esc(studyOid)}">`,
     '    <GlobalVariables>',
     `      <StudyName>${esc(studyName)}</StudyName>`,
@@ -711,9 +712,10 @@ function write(q, opts, file) {
   if (metadata.length) warn('', `Questionnaire ${metadata.join(', ')} ${metadata.length > 1 ? 'have' : 'has'} no ODM form and ${metadata.length > 1 ? 'are' : 'is'} not exported.`);
   const xml = [...unwritten].reduce((text, oid) => text.split(` CollectionExceptionConditionOID="${esc(oid)}"`).join(''), lines.join('\n'));
   if (onlyHere.length) issues.push({ severity: 'info', nodeId: '', message: `ODM has no place for some settings (a starting value that can be changed, read-only without a value, a hidden calculation and the like): for ${[...new Set(onlyHere)].join(', ')} they are written as aliases, which this builder reads back and other programs do not.` });
+  for (const [linkId, oid] of [...groupOids, ...oidOf]) opts.names?.set(linkId, oid);
   if (!opts.embedOriginal) return xml;
   // a vendor extension comes last in its MetaDataVersion
-  const vendor = `      <fqb:${ORIGINAL_ELEMENT} xmlns:fqb="${esc(NS)}" fingerprint="${fingerprintOf(parseXml(xml))}">${esc(storable(q))}</fqb:${ORIGINAL_ELEMENT}>\n`;
+  const vendor = `      <fqb:${ORIGINAL_ELEMENT} xmlns:fqb="${esc(NS)}" fingerprint="${fingerprintOf(parseXml(xml))}" created="${esc(now)}">${esc(storable(q))}</fqb:${ORIGINAL_ELEMENT}>\n`;
   const end = xml.lastIndexOf('    </MetaDataVersion>');
   return xml.slice(0, end) + vendor + xml.slice(end);
 }

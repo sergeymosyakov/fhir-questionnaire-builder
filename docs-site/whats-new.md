@@ -4,6 +4,7 @@ Notable new features and fixes, newest first. Small changes are not listed.
 
 ## 31 December 2026
 
+- **An ODM file edited in another program keeps the rest of your form**: the file carries the original questionnaire (a checkbox when you export, on by default), so notes, groups in groups, prefixes and controls come back when you load it here, and what was edited elsewhere wins.
 - **Starting values, hidden and read-only questions are kept in ODM**. A hidden question without a value is not asked in other clinical systems, and a value nobody can change is filled in there. A starting value people can change comes back when the file is loaded here.
 - **Answers under a calculated question are no longer lost** when its source is cleared and typed again, or hidden and shown: they return with the value they were given for. Totals that read them are right at once.
 - **Pre-filling says more about what it replaced**: a sub-answer that finds no value any more is named in the message, one typed before its question stays, and an answer that cannot be read leaves yours as it is.

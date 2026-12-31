@@ -376,8 +376,13 @@ Split out of `docs/CONTEXT.md` (see that file for the rest of the architecture d
 | `js/fhir/converters/odm/fold.js` | `foldAnswers(model, note)` — those parts of a parsed ODM model joined into one question again; parts that no longer fit together stay as they are |
 | `js/fhir/converters/odm/rules.js` | `ruleParts` — the `enableWhen` rules of an item as XPath, with FHIRPath where XPath has no word for one |
 | `js/fhir/converters/odm/codes.js` | ODM `Alias` whose `Context` is a code-system address ↔ `item.code` (`aliasesOf`, `isCodeAlias`) |
-| `js/fhir/converters/stored-original.js` | `ORIGINAL_OPTION`, `storable`, `fingerprintOfValue`, `restoreOriginal` — the original a converted file may carry, used only while the file is untouched |
-| `js/fhir/converters/merge-original.js` | `mergeOriginal(original, baseline, current)` — a field of the original comes back while the file says the same about it |
+| `js/fhir/converters/stored-original.js` | `ORIGINAL_OPTION`, `storable`, `fingerprintOfValue`, `restoreOriginal` — the original a converted file may carry, whole while the file is untouched, merged by the format after an edit |
+| `js/fhir/converters/merge-original.js` | `mergeOriginal(original, baseline, current)` — a field of the original comes back while the file says the same about it; a format may bring its own rule for one question |
+| `js/fhir/converters/order.js` | `stayed(then, now)` — the part of an edited list that kept its order, shared by the REDCap and ODM merges |
+| `js/fhir/converters/odm/edited.js` | `withOriginal(odm, opts)` — an edited ODM file merged with the original it carries |
+| `js/fhir/converters/odm/names.js` | `originalIds` / `withOriginalIds` — items of the file named by the link ids of the original, by OID or else by `Name` |
+| `js/fhir/converters/odm/nesting.js` | `nested` — the flat groups of the file put back into the tree of the original |
+| `js/fhir/converters/odm/merge-question.js` | `mergerOf` — one question: each setting from the file when it was edited there, else from the original |
 | `js/fhir/converters/xlsform/original.js` | The hidden `fhir_original` sheet: writing it and telling whether the other sheets were edited |
 | `js/fhir/converters/help-item.js` | `isHelp` / `helpItem` / `helpKeyOf` — the help text of a question as a nested FHIR item and the linkId it travels under, shared by the converters and the builder |
 | `js/fhir/converters/odm/fingerprint.js` | `fingerprintOf(root)` — a hash of what an ODM file says: whether it was edited since the export |
@@ -385,7 +390,7 @@ Split out of `docs/CONTEXT.md` (see that file for the rest of the architecture d
 | `js/fhir/converters/odm/expression.js` | `methodPath` / `conditionPath` / `checkPath` — an ODM `FormalExpression` in XPath (items named by OID) as FHIRPath, through the XLSForm translator |
 | `js/fhir/converters/odm/xpath.js` | `xpathFromFhirPath(expression, fp, ctx, oidOf)` — a builder formula as XPath with items named by OID; `tiedTo` / `untied` — the mark that ties the FHIRPath beside it to that XPath; `formulaContext(q)`, `spelledOut` — variables; `renameLinkIds`, `linkIdsOf` — the questions a FHIRPath names |
 | `js/ui/modals/odm-version-modal.js` | `odmVersionModal.open(versions) → Promise<oid\|null>` — which MetaDataVersion of an ODM file to import |
-| `js/fhir/converters/odm/from-fhir.js` | `toOdm(q, { issues?, now? }) → ODM 1.3.2 XML` (exported as `fromFHIR`) — one study/event/form, item groups (nested groups flattened), items, code lists; stored originals written back while they still hold |
+| `js/fhir/converters/odm/from-fhir.js` | `toOdm(q, { issues?, now?, created?, names? }) → ODM 1.3.2 XML` (exported as `fromFHIR`) — one study/event/form, item groups (nested groups flattened), items, code lists; stored originals written back while they still hold |
 | `js/fhir/converters/odm/index.js` | Re-exports the converter and registers `OdmCompatValidator` |
 | `js/fhir/validators/odm-compat.js` | `OdmCompatValidator` — what an ODM export cannot hold (the issues `toOdm` reports) |
 | `js/fhir/formats/odm.js` | Registers the `odm` export format (`.xml`) |
@@ -803,7 +808,8 @@ Split out of `docs/CONTEXT.md` (see that file for the rest of the architecture d
 | `tests/odm-help-codes.test.js` | Unit tests — ODM Description ↔ help text, Alias ↔ question code |
 | `tests/translate-help.test.js` | Unit tests — an attached help text in the translation review table and the documentation |
 | `tests/odm-metadata.test.js` | Unit tests — form details through ODM protocol aliases |
-| `tests/odm-original.test.js` | Unit tests — the original stored in an ODM file: restored whole from an untouched file, not used after an edit |
+| `tests/odm-original.test.js` | Unit tests — the original stored in an ODM file: restored whole from an untouched file, not used by the plain conversion |
+| `tests/odm-merge-original.test.js` | Unit tests — an edited ODM file: what comes back from the original, the tree, and what stays edited |
 | `tests/xlsform-original.test.js` | Unit tests — the original stored in a workbook: restored whole from an untouched one, not used after an edit |
 | `tests/xlsform-merge-original.test.js` | Unit tests — an edited workbook: what comes back from the original and what stays edited |
 | `tests/xlsform-cql.test.js`, `tests/xlsform-score.test.js` | Unit tests — CQL and answer scores as XLSForm formulas |

@@ -346,10 +346,12 @@ lists no units, other software records the number only;</li>
 made in the builder gets an identifier made from its link id.</li>
 </ul>
 <h2 id="keeping-the-original-in-the-file">Keeping the original in the file</h2>
-<p>The export dialog has a <strong>Keep the original questionnaire in the file</strong> box, off by
+<p>The export dialog has a <strong>Keep the original questionnaire in the file</strong> box, on by
 default. With it ticked, the whole FHIR questionnaire is stored inside the ODM file (in
 an element of this builder&#39;s own, <code>OriginalQuestionnaire</code>). Other ODM software has no use
-for it; <strong>anyone who receives the file can read all of it</strong>, design notes included.</p>
+for it; <strong>anyone who receives the file can read all of it</strong>, design notes included.
+Untick it when the reader should not see it, or when the receiving system takes strictly
+standard files only.</p>
 <p>The export without the box ticked follows the CDISC ODM 1.3.2 schema. With it ticked,
 the file has a vendor extension, described by two schema files:
 <a href="https://fhirbuilder.com/schema/odm-1-3-2-fhirqb.xsd" target="_blank" rel="noopener noreferrer">odm-1-3-2-fhirqb.xsd</a> and
@@ -359,9 +361,24 @@ put them next to the CDISC schema files of ODM 1.3.2.</p>
 <ul>
 <li><strong>The file was not edited</strong> since it was exported — you get the original questionnaire
 back exactly, with everything ODM cannot hold.</li>
-<li><strong>Anything in the file was edited</strong> — the original is not used at all: the file is
-converted as an ordinary ODM file, and a warning says so. Indentation and the order of
-attributes do not count as edits.</li>
+<li><strong>The file was edited in another program</strong> — what was edited is taken from the file, and
+everything else from the original. A question with a new text keeps its link id, prefix,
+item control, validation and the rest. Notes, questions inside a question and groups inside a
+group stand where they stood; questions that were added, moved or deleted are where the file has them.
+Indentation and the order of attributes do not count as edits.</li>
+</ul>
+<p>The report after loading names what could not be brought together:</p>
+<ul>
+<li>a question whose <strong>data type</strong> was changed loses the settings of its former type;</li>
+<li>a group that was <strong>moved out of the group it was in</strong>, or whose outer group now repeats,
+is hidden or has a condition that the file does not give the inner one, stands beside it;</li>
+<li>a question whose identifier (OID) was changed is still known by its <code>Name</code>; when both were changed it
+is a new question;</li>
+<li>when an answer option that was a plain text gets another label, all options of that question
+become options with a code, and the conditions that read them follow;</li>
+<li>the name or description of a calculation or condition you did not otherwise edit is not kept;</li>
+<li>a file exported by another version of the builder cannot be compared: it is converted as an
+ordinary ODM file.</li>
 </ul>
 <p>Treat the round trip as lossless for what the converter reads. The exceptions: a
 formula in a language other than XPath comes back as it was but does nothing in the

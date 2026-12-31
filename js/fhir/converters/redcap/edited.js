@@ -9,6 +9,7 @@ import { conditionToFhirPath } from './parse-logic.js';
 import { conditionsOf, expressionOf, liftGroup, liftShared } from './shared-conditions.js';
 import { calculationOf, conditionChanged, familyOf, mergeQuestion, restoreOptions, same, setExtension, setHidden, setReadOnly, takeUnit, writtenOptions } from './merge-question.js';
 import { quotedId } from '../formula/text.js';
+import { stayed } from '../order.js';
 import { allItems, renameIds } from './refs.js';
 import { choiceOf, formKey, renameRefs } from './export-context.js';
 import { ext, isYes } from './field-item.js';
@@ -114,23 +115,6 @@ function noteOf(note, unit) {
 const COUNT = { [FHIR.minLength]: /(length\(\[\w+\]\) < )(\d+)/, [FHIR.maxDecimalPlaces]: /(round\(\[\w+\], )(\d+)/ };
 
 // ── order ──
-/** The longest part of `now` that is in the order of `then`: the fields that stayed where they were. */
-function stayed(then, now) {
-  const at = new Map(then.map((name, i) => [name, i]));
-  const known = now.filter((name) => at.has(name));
-  const ends = []; // the best run of each length ends here
-  const from = new Map();
-  for (const name of known) {
-    let [lo, hi] = [0, ends.length];
-    while (lo < hi) { const mid = (lo + hi) >> 1; if (at.get(ends[mid]) < at.get(name)) lo = mid + 1; else hi = mid; }
-    from.set(name, ends[lo - 1]);
-    ends[lo] = name;
-  }
-  const out = new Set();
-  for (let name = ends.at(-1); name !== undefined; name = from.get(name)) out.add(name);
-  return out;
-}
-
 /** The sections of a form's rows: their headers, and which one each question lies in (0: before the first). */
 function sectionsOf(rows, named) {
   const headers = [];

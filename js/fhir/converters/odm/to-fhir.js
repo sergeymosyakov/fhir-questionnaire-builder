@@ -1,5 +1,5 @@
 // ── ODM → FHIR R4 Questionnaire ──
-// toFHIR(odm, { title?, issues? }) → Questionnaire. What ODM holds and FHIR has no field for travels in `fhir-qb.app/odm/*` extensions
+// toFHIR(odm, { title?, issues?, asForms? (a group per form, also when there is one) }) → Questionnaire. What ODM holds and FHIR has no field for travels in `fhir-qb.app/odm/*` extensions
 // (valueString, JSON) so the export can write it back: study (study, events, form), itemgroup, item, codelist, rangechecks.
 import { isKnownType, isPartialType } from './validate.js';
 import { langColumn } from '../xlsform/lang.js';
@@ -180,7 +180,7 @@ export function toFHIR(model, opts = {}) {
   q.extension.push(odmExt('study', { fileOid: odm.fileOid, odmVersion: odm.odmVersion, study: odm.study, mdv: odm.mdv, events: odm.events, defaultLanguage: def, units: odm.units, namespaces: odm.namespaces, title: q.title, description: q.description ?? '' })); // title and description as imported: an edit is told from them
 
   const formMeta = (f) => ({ oid: f.oid, name: f.name, repeating: f.repeating, hasDescription: f.description.length > 0, description: f.description, attrs: f.attrs });
-  if (odm.forms.length === 1) { // one form: its groups are the questionnaire
+  if (odm.forms.length === 1 && !opts.asForms) { // one form: its groups are the questionnaire
     const f = odm.forms[0];
     q.item = f.itemGroupRefs.map(buildGroup).filter(Boolean);
     q.extension.push(odmExt('form', formMeta(f)));

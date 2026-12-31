@@ -150,7 +150,7 @@ The export compatibility report lists these; you can still export.
 
 With **Keep the original questionnaire in the file** ticked (see [CDISC ODM](odm.md)),
 what is listed here still does not reach other software, but this builder gets it back
-from a file that was not edited.
+from the file wherever it was not edited.
 
 - **Dropped:** notes (ODM has no static text), a calculated number of entries, and
   a narrative written by hand. These are reported.

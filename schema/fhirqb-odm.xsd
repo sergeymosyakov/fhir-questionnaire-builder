@@ -10,6 +10,8 @@
         <xs:extension base="xs:string">
           <!-- tells whether the file was edited since the export -->
           <xs:attribute name="fingerprint" type="xs:string" use="required"/>
+          <!-- the CreationDateTime the file had then -->
+          <xs:attribute name="created" type="xs:string"/>
         </xs:extension>
       </xs:simpleContent>
     </xs:complexType>
