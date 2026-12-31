@@ -47,7 +47,8 @@ export function classifyType(raw) {
 /** Plain-language names for the XLSForm type of a FHIR item, or null when it has no counterpart. */
 export function xlsTypeFor(item) {
   switch (item.type) {
-    case 'string': case 'url': case 'reference': case 'quantity': return 'text';
+    case 'string': case 'url': case 'reference': return 'text';
+    case 'quantity': return 'decimal';
     case 'text': return 'text';
     case 'integer': case 'decimal': case 'date': case 'time': return item.type;
     case 'dateTime': return 'datetime';

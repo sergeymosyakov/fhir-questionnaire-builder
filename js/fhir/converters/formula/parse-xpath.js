@@ -1,5 +1,5 @@
 // ── XPath text (the subset of XLSForm and ODM) → the expression tree ──
-const TOKEN = /\s*(?:(\$\{[^}]+\})|('(?:[^']|'')*'|"(?:[^"]|"")*")|(\d+(?:\.\d+)?)|(<=|>=|!=|[=<>+\-*(),.])|([A-Za-z_][\w.-]*))/y;
+const TOKEN = /\s*(?:(\$\{[^}]+\})|('(?:[^']|'')*'|"(?:[^"]|"")*")|(\d+(?:\.\d+)?)|(\.\.\/|<=|>=|!=|[=<>+\-*(),.[\]])|([A-Za-z_][\w.-]*))/y;
 
 function tokenize(src) {
   const out = [];
@@ -20,11 +20,12 @@ function tokenize(src) {
   return out;
 }
 
-/** AST: {k:'ref',name} {k:'str',v} {k:'num',v} {k:'self'} {k:'bin',op,l,r} {k:'neg',e} {k:'call',name,args}; with opts.columns a bare name is {k:'col',name} (a column of the choices row, as in choice_filter) */
+/** AST: {k:'ref',name} {k:'str',v} {k:'num',v} {k:'self'} {k:'bin',op,l,r} {k:'neg',e} {k:'call',name,args} {k:'where',e,test} (`${a}[test]`, where `../b` is {k:'ref',name,beside}); with opts.columns a bare name is {k:'col',name} (a column of the choices row, as in choice_filter) */
 export function parseExpr(text, opts = {}) {
   const toks = tokenize(String(text ?? ''));
   if (!toks || !toks.length) return null;
   let i = 0;
+  let inside = 0; // how many predicates are open
   const peek = () => toks[i];
   const isOp = (...ops) => peek()?.t === 'op' && ops.includes(peek().v);
   const fail = () => { throw new Error('parse'); };
@@ -37,7 +38,16 @@ export function parseExpr(text, opts = {}) {
   const primary = () => {
     const t = toks[i++];
     if (!t) fail();
-    if (t.t === 'ref') return { k: 'ref', name: t.v };
+    if (t.t === 'ref') {
+      const e = { k: 'ref', name: t.v };
+      if (!isOp('[')) return e;
+      i++; inside++;
+      const test = or();
+      if (!isOp(']')) fail();
+      i++; inside--;
+      return { k: 'where', e, test };
+    }
+    if (t.t === 'op' && t.v === '../' && inside && peek()?.t === 'id') return { k: 'ref', name: toks[i++].v, beside: true };
     if (t.t === 'str') return { k: 'str', v: t.v };
     if (t.t === 'num') return { k: 'num', v: t.v };
     if (t.t === 'op' && t.v === '(') { const e = or(); if (!isOp(')')) fail(); i++; return e; }

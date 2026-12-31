@@ -59,7 +59,7 @@ const NUMBER_FIELDS = { integer: ['valueInteger'], decimal: ['valueDecimal'] };
 const TEXT_TYPES = new Set(['string', 'text', 'url']);
 const isCoded = (q) => q.type === 'choice' && !!q.codes?.length && q.codes.every(Boolean);
 const isNumberText = (s) => /^\s*-?\d+(\.\d+)?\s*$/.test(s);
-const readable = (id, q, ctx) => !!q && !/[{}]/.test(id) && !['group', 'display'].includes(q.type) && !refusesRepeat(q, ctx);
+const readable = (id, q, ctx) => !!q && !q.quantity && !q.reference && !/[{}]/.test(id) && !['group', 'display'].includes(q.type) && !refusesRepeat(q, ctx);
 
 const ordering = (op) => !['=', '!='].includes(op);
 

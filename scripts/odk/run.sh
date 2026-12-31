@@ -27,7 +27,7 @@ done
 [ "$refused" = 0 ]
 node "$here/check.mjs" entries "$work"
 java_run load "$work"/*.xml "$work"/samples/*.xml
-for name in flat repeating; do java_run run "$work/$name.xml" "$work/$name.tsv" "$work/$name.jr"; done
+for name in flat repeating answers; do java_run run "$work/$name.xml" "$work/$name.tsv" "$work/$name.jr"; done
 node "$here/check.mjs" diff "$work"
 
 node "$here/behaviour.mjs" gen "$work"

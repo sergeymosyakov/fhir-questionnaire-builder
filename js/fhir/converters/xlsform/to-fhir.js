@@ -16,9 +16,10 @@ import { KEPT, keptFor, keptNames, restoreNames, adoptRenamed, applyWeight, link
 import { classifyType, isEndRow, isTrue, calculatesText, KNOWN_COLUMNS, MAX_FIXED_REPEAT } from './types.js';
 import { parseBool, TODAY, WHOLE_NUMBER } from '../formula/text.js';
 import { parseExpr } from '../formula/parse-xpath.js';
-import { toEnableWhen, isExpression, requiredWhenPath, requiredKey, constraintKey, choiceToggles } from './expr.js';
+import { toEnableWhen, isExpression, requiredWhenPath, requiredKey, constraintKey, constraintPath, choiceToggles } from './expr.js';
 import { toFhirPath, isBoolean, resultType } from '../formula/to-fhirpath.js';
 import { langColumn } from './lang.js';
+import { FOLDED, foldRows, referenceFacts, saidType, SYSTEM_COLUMN, systemsIn, takeUnits, TYPE_COLUMN, typeFacts, unitAtStart, unitFacts } from './answers.js';
 import { mediaOf, contentTypeOf } from './media.js';
 import { applyProperties } from '../metadata-properties.js';
 import { FHIR } from '../../urls/fhir.js';
@@ -58,12 +59,15 @@ const translationsOf = (row, base, names, lang) => {
     .filter((x) => x.code && !taken.has(x.code) && taken.add(x.code));
 };
 
-function initialFor(type, text) {
+/** A cell as the starting value of a question, or null. */
+export function initialFor(type, text) {
   const t = String(text).trim();
   if (t === '') return null;
   switch (type) {
     case 'integer': return Number.isInteger(Number(t)) ? { valueInteger: Number(t) } : null;
     case 'decimal': return Number.isFinite(Number(t)) ? { valueDecimal: Number(t) } : null;
+    case 'quantity': return Number.isFinite(Number(t)) ? { valueQuantity: { value: Number(t) } } : null;
+    case 'reference': return /^\S*[/#:]\S*$/.test(t) ? { valueReference: { reference: t } } : null;
     case 'string': case 'text': return { valueString: t };
     case 'date': return /^\d{4}-\d{2}-\d{2}$/.test(t) ? { valueDate: t } : null;
     case 'time': return /^\d{2}:\d{2}(:\d{2})?$/.test(t) ? { valueTime: t } : null;
@@ -77,6 +81,22 @@ function initialFor(type, text) {
   }
 }
 
+const VALUE_KEYS = { integer: ['valueInteger'], decimal: ['valueDecimal', 'valueInteger'], quantity: ['valueQuantity'], reference: ['valueReference'], string: ['valueString'], text: ['valueString'], date: ['valueDate'], time: ['valueTime'], dateTime: ['valueDateTime'], boolean: ['valueBoolean'], url: ['valueUri', 'valueUrl'], attachment: ['valueAttachment'] };
+const holdsValue = (type, v) => !VALUE_KEYS[type] || VALUE_KEYS[type].some((key) => v?.[key] !== undefined);
+
+/** Can a question of this kind still give the answer a kept rule asks for? */
+function answersOf(rule, q) {
+  if (!q) return true; // reported by its name
+  if (rule.answerQuantity) return !!q.quantity;
+  if (rule.answerReference) return !!q.reference;
+  if (rule.answerCoding) return ['choice', 'open-choice'].includes(q.type);
+  if (rule.answerInteger !== undefined || rule.answerDecimal !== undefined) return ['integer', 'decimal'].includes(q.type) && !q.quantity;
+  if (rule.answerBoolean !== undefined) return rule.operator === 'exists' || q.type === 'boolean';
+  if (rule.answerDate !== undefined || rule.answerDateTime !== undefined) return ['date', 'dateTime'].includes(q.type);
+  if (rule.answerTime !== undefined) return q.type === 'time';
+  return rule.answerString === undefined || !(['integer', 'decimal', 'boolean', 'date', 'dateTime', 'time'].includes(q.type));
+}
+
 const HIDDEN_TYPES = new Set(['string', 'text', 'boolean', 'integer', 'decimal', 'date', 'dateTime', 'time', 'url', 'quantity', 'reference', 'attachment', 'choice', 'open-choice', 'display']);
 // does a row the export made for ODK hold more than it was made with?
 const MADE_WITH = { patient: ['type', 'name', 'label'], variable: ['type', 'name', 'label', 'default', KEPT.calculation, 'fhir_type'] };
@@ -84,14 +104,14 @@ function editedBeyond(r, madeFor) {
   if (r.label !== (madeFor === 'patient' ? PATIENT_LABELS.get(r.name.replace(/_+$/, '')) : r.name)) return true;
   return Object.entries(r).some(([k, v]) => v !== '' && k !== '__row' && k !== VARIABLE_COLUMN && !MADE_WITH[madeFor].includes(k));
 }
-const OWN_COLUMNS = new Set([...Object.values(KEPT), VARIABLE_COLUMN, ANSWERS_COLUMN, ITEM_COLUMN, 'fhir_type']);
+const OWN_COLUMNS = new Set([...Object.values(KEPT), VARIABLE_COLUMN, ANSWERS_COLUMN, ITEM_COLUMN, TYPE_COLUMN]);
 
 export function toFHIR(parsed, opts = {}) {
   const issues = opts.issues || [];
   const note = (severity, row, nodeId, message) => issues.push({ severity, nodeId: nodeId || '', message: `${row ? `Row ${row}: ` : ''}${message}` });
   const { choices, settings } = parsed;
   // `''` is what the export writes for a computed value without a formula: read back as none
-  const rows = adoptRenamed(parsed.survey.rows, [KEPT.calculation, KEPT.relevant, KEPT.constraint, KEPT.initial, ANSWERS_COLUMN, ITEM_COLUMN]);
+  const rows = foldRows(adoptRenamed(parsed.survey.rows, [KEPT.calculation, KEPT.relevant, KEPT.readOnly, KEPT.constraint, KEPT.initial, ANSWERS_COLUMN, ITEM_COLUMN]), note);
   const survey = { ...parsed.survey, rows: rows.map((r) => (r.calculation === "''" && !r[VARIABLE_COLUMN] && classifyType(r.type).scalar === 'calculate' ? { ...r, calculation: '' } : r)) };
   const lang = (settings.default_language || '').toLowerCase(); // headers are read lower-cased, so the language is too
 
@@ -119,11 +139,13 @@ export function toFHIR(parsed, opts = {}) {
   }
   const optionsOf = (list) => (lists.get(list) || []).filter((r) => r.name !== '').map((r) => {
     const trs = translationsOf(r, 'label', choices.names, lang);
-    return applyOption(applyWeight({ valueCoding: { code: r.name, display: pick(r, 'label', lang) || r.name }, ...(trs.length ? { _valueCoding: { _display: { extension: trs.map((x) => translationExt(x.code, x.text)) } } } : {}) }, r[WEIGHT_COLUMN]), r);
+    return applyOption(applyWeight({ valueCoding: { ...(r[SYSTEM_COLUMN] ? { system: r[SYSTEM_COLUMN] } : {}), code: r.name, display: pick(r, 'label', lang) || r.name }, ...(trs.length ? { _valueCoding: { _display: { extension: trs.map((x) => translationExt(x.code, x.text)) } } } : {}) }, r[WEIGHT_COLUMN]), r);
   });
   // choices-sheet columns with no FHIR field (other languages, filters), and lists no question uses, travel in one extension
   const usedLists = new Set();
-  const choiceKnown = new Set(['list_name', 'list name', 'name', 'label', WEIGHT_COLUMN, OPTION_COLUMN]);
+  const askedLists = new Set(rows.map((r) => classifyType(r.type).list)); // the unit rows are folded away
+  const unitLists = new Set(); // a unit has no translations here: its columns stay as they are
+  const choiceKnown = new Set(['list_name', 'list name', 'name', 'label', WEIGHT_COLUMN, OPTION_COLUMN, SYSTEM_COLUMN]);
 
   // question name → FHIR type, so expressions can be read before the question is built
   const types = new Map();
@@ -138,8 +160,10 @@ export function toFHIR(parsed, opts = {}) {
     const yesNoList = () => (lists.get(c.list) || []).map((o) => String(o.name)).sort().join(' ') === 'no yes';
     const madeBoolean = r.fhir_type === 'boolean' && !c.repeats && ((c.fhirType === 'choice' && yesNoList()) || c.scalar === 'calculate');
     if (r[VARIABLE_COLUMN] === PATIENT) continue; // no question of the questionnaire: nothing may refer to it
-    if (c.kind === 'item' && r.name) types.set(r.name, { madeBoolean, type: madeBoolean || (c.scalar === 'hidden' && r.fhir_type === 'boolean') ? 'boolean' : c.scalar === 'calculate' ? calcType() : c.fhirType, repeats: !!c.repeats, ack: c.scalar === 'acknowledge', inRepeat, chain, codes: c.list ? (lists.get(c.list) || []).map((o) => String(o.name)) : undefined });
-    else if ((c.kind === 'begin-group' || c.kind === 'begin-repeat') && r.name) types.set(r.name, { type: 'group', inRepeat, chain });
+    const said = saidType(r, c) ?? (c.scalar === 'hidden' && r.fhir_type !== 'boolean' && HIDDEN_TYPES.has(r.fhir_type) ? r.fhir_type : null);
+    if (c.kind === 'item' && r.name) types.set(r.name, { madeBoolean, type: madeBoolean || (c.scalar === 'hidden' && r.fhir_type === 'boolean') ? 'boolean' : c.scalar === 'calculate' ? calcType() : c.fhirType, repeats: !!c.repeats || !!r[FOLDED]?.entries, ...(r[FOLDED]?.entries ? { shape: 'entries' } : {}), ack: c.scalar === 'acknowledge', inRepeat, chain, codes: c.list ? (lists.get(c.list) || []).map((o) => String(o.name)) : undefined, ...(c.list ? { systems: systemsIn(optionsOf(c.list)) } : {}), ...(said ? { said, ...typeFacts(said) } : {}), ...(said === 'reference' && !r[FOLDED]?.entries ? referenceFacts(r.name) : {}) });
+    if (c.kind === 'item' && r.name && r[FOLDED]?.unit) types.set(r[FOLDED].unit.name, { ...unitFacts(r.name, r[FOLDED].unit.list ? optionsOf(r[FOLDED].unit.list) : [], r[FOLDED].entries), inRepeat, chain });
+    if ((c.kind === 'begin-group' || c.kind === 'begin-repeat') && r.name) types.set(r.name, { type: 'group', inRepeat, chain });
     if (c.kind === 'end-group' || c.kind === 'end-repeat') open.pop();
     else if ((c.kind === 'begin-group' || c.kind === 'begin-repeat') && r.name) open.push({ name: r.name, repeat: c.kind === 'begin-repeat' });
   }
@@ -148,18 +172,20 @@ export function toFHIR(parsed, opts = {}) {
     again = false;
     for (const r of survey.rows) {
       const c = classifyType(r.type);
-      if (c.kind !== 'item' || c.scalar !== 'calculate' || !r.name || !types.has(r.name) || types.get(r.name).madeBoolean) continue;
+      if (c.kind !== 'item' || c.scalar !== 'calculate' || !r.name || !types.has(r.name) || types.get(r.name).madeBoolean || types.get(r.name).said) continue;
       const ast = parseExpr(r.calculation);
       const type = (ast && resultType(ast, (n) => types.get(n))) || (calculatesText(r.calculation) ? 'string' : c.fhirType);
       if (types.get(r.name).type !== type) { types.get(r.name).type = type; again = true; }
     }
   }
   const typeOf = (n) => types.get(n);
+  const fileNames = new Map([...keptNames(survey.rows)].map(([name, id]) => [id, name]));
   // rows the export made of variables, and of yes/no questions
   const isVariable = (r) => r[VARIABLE_COLUMN] === 'yes' && classifyType(r.type).scalar === 'calculate';
   const isInput = (r) => r[VARIABLE_COLUMN] === EXTERNAL;
   for (const r of survey.rows) if ((isVariable(r) || isInput(r)) && types.has(r.name)) types.get(r.name).variable = true;
   const variables = [];
+  const variableNames = keptNames(survey.rows);
 
   const root = [];
   const stack = [{ children: root, name: '' }];
@@ -190,13 +216,13 @@ export function toFHIR(parsed, opts = {}) {
     }
     if (isVariable(r)) {
       const expression = keptFor(r[KEPT.calculation], r.calculation, r)?.expression ?? toFhirPath(parseExpr(r.calculation), { typeOf, self: r.name, yesNo: types.get(r.name).madeBoolean });
-      if (expression) { variables.push({ url: FHIR.variable, valueExpression: { name: r.name, language: 'text/fhirpath', expression } }); continue; }
+      if (expression) { variables.push({ url: FHIR.variable, valueExpression: { name: variableNames.get(r.name) ?? r.name, language: 'text/fhirpath', expression } }); continue; }
     }
 
     const label = pick(r, 'label', lang);
     const labelCol = pickCol(r, 'label', lang);
     const item = { linkId: r.name, text: label || r.name, type: c.fhirType || 'group' };
-    const look = readPresentation(r);
+    const look = readPresentation(r, { repeats: c.kind === 'begin-repeat' || !!c.repeats || !!r[FOLDED]?.entries, counted: !!(r.repeat_count || r[FOLDED]?.count) });
     const rules = restoredRules(r, pickCol(r, 'constraint_message', lang) || 'constraint_message'); // the builder's own constraints and initial expression, while the cell is unchanged
     const initial = restoredInitial(r, r[KEPT.initial]);
     const hiddenType = c.scalar === 'hidden' && HIDDEN_TYPES.has(r.fhir_type) ? r.fhir_type : null;
@@ -206,6 +232,17 @@ export function toFHIR(parsed, opts = {}) {
     let lockWhen = null; // a read_only condition
     const unconverted = []; // columns whose text has no FHIR form: only these may be written back on export
 
+    // a calculated number of entries: SDC allows a FHIRPath on minOccurs and maxOccurs (cqf-expression)
+    const calculatedCount = (text) => {
+      const ast = parseExpr(text);
+      const fp = ast && isExpression(ast) && resultType(ast, typeOf) === 'decimal' ? toFhirPath(ast, { typeOf, repeatChain: chains.get(r) }) : null;
+      if (!fp) return false;
+      for (const url of [FHIR.minOccurs, FHIR.maxOccurs]) extensions.push({ url, _valueInteger: { extension: [cqfExpressionExt(fp)] } });
+      keep('repeat_count_expr', fp);
+      keep('repeat_count_applied', '1');
+      return true;
+    };
+
     if (c.kind === 'begin-group' || c.kind === 'begin-repeat') {
       item.type = 'group';
       item.item = [];
@@ -213,7 +250,8 @@ export function toFHIR(parsed, opts = {}) {
       if (r.fhir_type === 'hidden-group') extensions.push(ext(FHIR.hidden, 'Boolean', true));
       keep('appearance', look ? look.own : r.appearance);
       keep('repeat_count', r.repeat_count);
-      if (r.read_only && parseBool(r.read_only) !== false) note('warning', r.__row, r.name, `read_only "${r.read_only}" is on a group: it is kept but has no effect here.`);
+      if (isTrue(r.read_only)) item.readOnly = true;
+      else if (r.read_only && parseBool(r.read_only) === null) { keep('read_only', r.read_only); lockWhen = r.read_only; }
       if (c.kind === 'begin-repeat' && r.repeat_count) {
         const text = String(r.repeat_count).trim();
         const n = WHOLE_NUMBER.test(text) ? Number(text) : 0;
@@ -223,12 +261,7 @@ export function toFHIR(parsed, opts = {}) {
           keep('repeat_count_applied', '1');
           if (!isTrue(r.required)) { item.required = true; keep('required_implied', '1'); }
         } else if (!WHOLE_NUMBER.test(text)) {
-          const ast = parseExpr(text);
-          const fp = !conditionalRequired && ast && isExpression(ast) && resultType(ast, typeOf) === 'decimal' ? toFhirPath(ast, { typeOf, repeatChain: chains.get(r) }) : null;
-          if (fp) { // a calculated number of entries: SDC allows a FHIRPath on minOccurs and maxOccurs (cqf-expression)
-            for (const url of [FHIR.minOccurs, FHIR.maxOccurs]) extensions.push({ url, _valueInteger: { extension: [cqfExpressionExt(fp)] } });
-            keep('repeat_count_expr', fp);
-            keep('repeat_count_applied', '1');
+          if (!conditionalRequired && calculatedCount(text)) {
             if (!isTrue(r.required)) { item.required = true; keep('required_implied', '1'); }
             note('info', r.__row, r.name, `repeat_count "${r.repeat_count}" is applied: the number of entries follows the answer (cqf-expression on minOccurs and maxOccurs, at most ${MAX_FIXED_REPEAT}).`);
           } else note('info', r.__row, r.name, `repeat_count "${r.repeat_count}" is kept but not applied: ${conditionalRequired ? 'the required cell is a condition (R4 allows minOccurs on a required item only)' : 'it is not a calculation that can be written as FHIRPath, or it reads a question inside this repeat'}.`);
@@ -236,7 +269,28 @@ export function toFHIR(parsed, opts = {}) {
         else note('info', r.__row, r.name, `repeat_count "${r.repeat_count}" is kept but not applied: ${n < 1 ? 'a repeat starts with at least one entry' : n > MAX_FIXED_REPEAT ? `more than ${MAX_FIXED_REPEAT} entries` : 'the required cell is a condition'}.`);
       }
     } else {
-      if (c.repeats) item.repeats = true;
+      const { entries, count, cells, unit } = r[FOLDED] ?? {};
+      if (c.repeats || entries || look?.repeats) item.repeats = true;
+      if (count) {
+        const conditionalRequired = r.required && parseBool(r.required) === null; // as for a group: R4 allows minOccurs on a required item only
+        const fixed = !conditionalRequired && WHOLE_NUMBER.test(count) && Number(count) >= 1 && Number(count) <= MAX_FIXED_REPEAT;
+        if (fixed) extensions.push(ext(FHIR.minOccurs, 'Integer', Number(count)), ext(FHIR.maxOccurs, 'Integer', Number(count)));
+        else keep('repeat_count', count);
+        if (fixed || (!conditionalRequired && !WHOLE_NUMBER.test(count) && calculatedCount(count))) {
+          if (!isTrue(r.required) && !look?.optional) {
+            item.required = true;
+            keep('required_implied', '1');
+            note('info', r.__row, r.name, `repeat_count "${count}" sets the number of answers, so "${r.name}" is required here (FHIR takes a smallest number on a required question only).`);
+          }
+        } else {
+          note('warning', r.__row, r.name, `repeat_count "${count}" is kept but not applied to the answers of "${r.name}".`);
+        }
+      }
+      // what a person changed in the rows beside the question goes back there
+      const inFile = (list) => Object.keys(list ?? {}).length && JSON.stringify(Object.fromEntries(Object.entries(list).map(([col, v]) => [survey.names?.[col] ?? col, v])));
+      keep('entries_cells', inFile(cells));
+      keep('unit_cells', inFile(unit?.cells));
+      keep('unit_list', unit?.list);
       const computedList = restoredAnswers(r, lists.get(c.list) || []);
       if (computedList) {
         usedLists.add(c.list);
@@ -256,7 +310,8 @@ export function toFHIR(parsed, opts = {}) {
         if (p.step !== undefined && Number.isFinite(Number(p.step)) && Number(p.step) >= 1) extensions.push(ext(FHIR.sliderStepValue, 'Integer', Math.trunc(Number(p.step))));
         // parameters are kept for every type (range reads them above; the others have no FHIR field)
       }
-      if (c.scalar === 'hidden' || c.scalar === 'calculate') extensions.push(ext(FHIR.hidden, 'Boolean', true));
+      if (look?.hidden) note('info', r.__row, r.name, `ODK shows "${r.name}", but it is hidden in the builder and stays hidden here; clear its ${ITEM_COLUMN} cell to show it.`);
+      if (c.scalar === 'hidden' || c.scalar === 'calculate' || look?.hidden) extensions.push(ext(FHIR.hidden, 'Boolean', true));
       if (c.scalar === 'calculate' || isTrue(r.read_only)) item.readOnly = true;
       else if (r.read_only && parseBool(r.read_only) === null) { keep('read_only', r.read_only); lockWhen = r.read_only; } // FHIR cannot lock a question by a condition: it is hidden while the condition holds, below
       if (c.scalar === 'calculate' && !label) item.text = r.name;
@@ -265,6 +320,7 @@ export function toFHIR(parsed, opts = {}) {
       if (['image', 'audio', 'video'].includes(c.scalar)) extensions.push(ext(FHIR.mimeType, 'Code', { image: 'image/*', audio: 'audio/*', video: 'video/*' }[c.scalar]));
       if (c.scalar === 'acknowledge') item.text = label || r.name;
       if (hiddenType) item.type = hiddenType;
+      if (saidType(r, c)) item.type = saidType(r, c);
       if (!hiddenType && ['barcode', 'hidden', 'calculate', 'range', 'acknowledge', 'image', 'audio', 'video', 'file', 'int'].includes(c.scalar) || c.fhirType === 'open-choice') keep('type', r.type);
       keep('appearance', look ? look.own : r.appearance);
       if (!computedList) keep('choice_filter', r.choice_filter);
@@ -273,7 +329,7 @@ export function toFHIR(parsed, opts = {}) {
         if (toggles) {
           for (const { expression, codes } of toggles) {
             extensions.push({ url: FHIR.answerOptionsToggleExpression, extension: [
-              ...codes.map((code) => ({ url: 'option', valueCoding: { code, display: pick(lists.get(c.list).find((o) => String(o.name) === code) || {}, 'label', lang) || code } })),
+              ...codes.map((code) => ({ url: 'option', valueCoding: { ...(types.get(r.name)?.systems?.get(code) ? { system: types.get(r.name).systems.get(code) } : {}), code, display: pick(lists.get(c.list).find((o) => String(o.name) === code) || {}, 'label', lang) || code } })),
               { url: 'expression', valueExpression: { language: 'text/fhirpath', expression } },
             ] });
           }
@@ -283,10 +339,18 @@ export function toFHIR(parsed, opts = {}) {
       }
       keep('parameters', r.parameters);
 
-      if (initial) extensions.push({ url: FHIR.initialExpression, valueExpression: { language: initial.language || 'text/fhirpath', expression: initial.expression } });
+      if (unit?.list && unit.start && !(lists.get(unit.list) || []).some((o) => String(o.name) === unit.start)) {
+        note('warning', r.__row, r.name, `The unit "${unit.start}" that "${r.name}" starts with is not in its list any more, so it starts without a unit.`);
+        unit.start = '';
+      }
+      const startOf = (of) => unitAtStart([...(look?.extension ?? []), ...(of?.list ? optionsOf(of.list).map((o) => ({ url: FHIR.unitOption, valueCoding: o.valueCoding })) : [])], of?.start);
+      // the whole of what the cell says in short, while the question can still hold it
+      const keptValues = initial?.values && (!unit || initial.unit === unit.start) && initial.values.every((v) => holdsValue(item.type, v)) && (item.repeats || initial.values.length === 1) ? initial.values : null;
+      if (keptValues) item.initial = keptValues;
+      if (initial?.expression) extensions.push({ url: FHIR.initialExpression, valueExpression: { language: initial.language || 'text/fhirpath', expression: initial.expression } });
 
       // default
-      if (r.default && initial?.at !== 'default') {
+      if (r.default && !keptValues && !(initial?.expression && initial.at === 'default')) {
         if (computedList) item.initial = r.default.split(/\s+/).map((valueString) => ({ valueString }));
         else if ((item.type === 'choice' || item.type === 'open-choice') && item.answerOption) {
           const wanted = new Set(r.default.split(/\s+/));
@@ -304,16 +368,18 @@ export function toFHIR(parsed, opts = {}) {
           if (fp) { keep('default', r.default); extensions.push({ url: FHIR.initialExpression, valueExpression: { language: 'text/fhirpath', expression: fp } }); }
           else if (v) {
             item.initial = [v];
+            if (v.valueQuantity) Object.assign(v.valueQuantity, startOf(unit));
             if (/T[\d:.]+$/.test(v.valueDateTime ?? '')) note('info', r.__row, r.name, `default "${r.default}" has no time zone, which FHIR asks for with a time.`);
           }
           else { keep('default', r.default); unconverted.push('default'); note('warning', r.__row, r.name, `default "${r.default}" is kept but not applied.`); }
         }
       }
+      if (item.type === 'quantity' && !r.default && !keptValues && unit?.start) item.initial = [{ valueQuantity: startOf(unit) }]; // a unit chosen before the number
 
       // calculation
       const keptCalc = !r.calculation && keptFor(r[KEPT.calculation], '', r);
       if (keptCalc) extensions.push({ url: FHIR.calculatedExpression, valueExpression: { language: keptCalc.language || 'text/fhirpath', expression: keptCalc.expression } });
-      if (r.calculation && c.scalar !== 'note' && initial?.at !== 'calculation') {
+      if (r.calculation && c.scalar !== 'note' && !(initial?.expression && initial.at === 'calculation')) {
         const kept = keptFor(r[KEPT.calculation], r.calculation, r);
         const fp = kept?.expression ?? toFhirPath(parseExpr(r.calculation), { typeOf, self: r.name, yesNo: types.get(r.name)?.madeBoolean });
         keep('calculation', r.calculation);
@@ -330,14 +396,14 @@ export function toFHIR(parsed, opts = {}) {
         if (rules.unsplit) note('warning', r.__row, r.name, 'The constraint message stands for several rules, so its edit is not applied to them: edit their messages in the builder.');
         if (rules.foreign) { keep('constraint', rules.foreign.text); keep('constraint_message', rules.foreign.message); unconverted.push('constraint'); }
       } else if (r.constraint && c.scalar !== 'note') {
-        const fp = toFhirPath(parseExpr(r.constraint), { typeOf, self: r.name });
+        const fp = constraintPath(r.name, parseExpr(r.constraint), { typeOf });
         keep('constraint', r.constraint);
         keep('constraint_message', pick(r, 'constraint_message', lang));
         if (fp) {
           extensions.push({ url: FHIR.constraint, extension: [
             { url: 'key', valueId: constraintKey(r.name) },
             { url: 'severity', valueCode: 'error' },
-            { url: 'expression', valueString: `%resource.repeat(item).where(linkId='${r.name}').answer.empty() or ${fp}` },
+            { url: 'expression', valueString: fp },
             ...(pick(r, 'constraint_message', lang) ? [{ url: 'human', valueString: pick(r, 'constraint_message', lang) }] : []),
           ] });
         } else { unconverted.push('constraint'); note('warning', r.__row, r.name, `constraint "${r.constraint}" is kept but could not be converted to FHIRPath.`); }
@@ -369,6 +435,8 @@ export function toFHIR(parsed, opts = {}) {
       note('warning', r.__row, r.name, `The condition of "${r.name}" kept in the file cannot be read.`);
       keptRelevant = null;
     }
+    // a question read by a kept rule may have got another type: the text is read then
+    if (keptRelevant?.enableWhen?.some((w) => !answersOf(w, typeOf(fileNames.get(w.question) ?? w.question)))) keptRelevant = null;
     if (keptRelevant) {
       if (r.relevant) keep('relevant', r.relevant);
       if (keptRelevant.enableWhen) item.enableWhen = keptRelevant.enableWhen;
@@ -388,7 +456,13 @@ export function toFHIR(parsed, opts = {}) {
       }
     }
 
-    if (lockWhen) { // FHIR's readOnly is yes/no; SDC allows a condition on it (cqf-expression)
+    const keptLock = lockWhen ? keptFor(r[KEPT.readOnly], r.read_only, r)?.expression : !r.read_only && keptFor(r[KEPT.readOnly], '', r)?.expression;
+    const alwaysLocked = isTrue(r.read_only) && item.type !== 'display' ? keptFor(r[KEPT.readOnly], r.read_only, r)?.expression : null;
+    if (alwaysLocked) item._readOnly = { extension: [cqfExpressionExt(alwaysLocked)] };
+    else if (keptLock) {
+      item.readOnly = false;
+      item._readOnly = { extension: [cqfExpressionExt(keptLock)] };
+    } else if (lockWhen) { // FHIR's readOnly is yes/no; SDC allows a condition on it (cqf-expression)
       const roAst = parseExpr(lockWhen);
       const roFp = item.type !== 'display' && isBoolean(roAst) ? toFhirPath(roAst, { typeOf, repeatChain: chains.get(r) }) : null; // a note cannot be read-only (que-9)
       if (roFp) {
@@ -419,7 +493,7 @@ export function toFHIR(parsed, opts = {}) {
       const orphanMessage = (col === 'required_message' && !(isTrue(r.required) || (r.required && parseBool(r.required) === null))) || (col === 'constraint_message' && !r.constraint);
       const display = item.type === 'display';
       // columns this row's FHIR item has no field for: they travel as they are
-      const unmapped = (isGroup && !['type', 'name', 'label', 'hint', 'appearance', 'repeat_count', 'required', 'relevant'].includes(col))
+      const unmapped = (isGroup && !['type', 'name', 'label', 'hint', 'appearance', 'repeat_count', 'required', 'relevant', 'read_only'].includes(col))
         || (display && ['required', 'required_message', 'read_only', 'hint', 'constraint', 'constraint_message', 'calculation'].includes(col))
         || (!isGroup && col === 'repeat_count') || (c.scalar === 'calculate' && col === 'read_only');
       if (KNOWN_COLUMNS.has(col) && !orphanMessage && !unmapped) continue;
@@ -465,6 +539,11 @@ export function toFHIR(parsed, opts = {}) {
 
     dropClearedExclusives(item, r.constraint);
     if (look) restorePresentation(extensions, look);
+    if (r[FOLDED]?.unit) {
+      const { list } = r[FOLDED].unit;
+      if (list) { usedLists.add(list); unitLists.add(list); }
+      takeUnits(extensions, list ? optionsOf(list) : []);
+    }
     if (extensions.length) item.extension = extensions;
     if (hint && !look?.hint && item.type !== 'display') { // a display item cannot hold a help child: its hint column travels as an extra
       const help = { linkId: helpId(r.name), text: hint, type: 'display', extension: [control('help')], ...(hintTrs.length ? { _text: { extension: hintTrs.map((x) => translationExt(x.code, x.text)) } } : {}) };
@@ -514,7 +593,7 @@ export function toFHIR(parsed, opts = {}) {
     }
     const tr = translationsOf(r, 'label', choices.names, lang).map((x) => x.col); // these columns are also the option's translations
     if (!list || !usedLists.has(list)) unused.push({ list, name: r.name, label: shownLabel, lc, mc, more, ...(tr.length ? { tr } : {}) });
-    else (extras[list] ??= []).push({ name: r.name, lc, mc, more, ...(tr.length ? { tr } : {}) }); // in sheet order, so the same name twice stays apart
+    else (extras[list] ??= []).push({ name: r.name, lc, mc, more, ...(tr.length && (!unitLists.has(list) || askedLists.has(list)) ? { tr } : {}) }); // in sheet order, so the same name twice stays apart
   }
   if (Object.keys(extras).length || unused.length) q.extension.push(xl('choices', JSON.stringify({ extras, unused })));
   if (!q.extension.length) delete q.extension;

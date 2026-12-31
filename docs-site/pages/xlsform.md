@@ -40,7 +40,8 @@ FHIR:
   otherwise. Exporting turns it back into the `read_only` cell. This is reported on
   import. Software that does not know the extension keeps the question editable. A
   condition that cannot be written as FHIRPath is kept as text, reported, and the
-  question stays editable.
+  question stays editable. On a group, `read_only` (a plain `yes` or a condition) locks
+  everything inside it.
 - **Default values** — a default answer is kept. A default that is a calculation, such
   as `today()`, `now()` or `${weight} + 1`, is worked out once, when the form opens,
   from the answers present at that moment (so `${weight} + 1` stays empty while
@@ -150,7 +151,8 @@ KoboToolbox (.xlsx)**, and download. Before the file is produced, a **compatibil
 and lists what XLSForm cannot hold exactly, so you can decide whether to adjust the
 form or accept the loss. For example:
 
-- reference, quantity and URL questions are written as plain text questions;
+- a web address or a reference is asked as plain text, because XLSForm has no such type (the
+  file remembers the type for this builder);
 - a yes/no question is written as a choice with a `yes_no` list;
 - an answer list that comes from a value set on a server cannot be written, so the
   question is exported as a text question;
@@ -180,8 +182,17 @@ What you build here is written so that ODK behaves the same way where it can:
   the birth date (and gender) it needs.
 - **Variables**: a computed one is a `calculate` row; one that holds a fixed value, or that a
   formula reads but the form does not declare, becomes a question, so it can be filled in.
+- **A quantity** (a number with a unit) becomes a number and, right after it, a question for the
+  unit: a list when the question offers units, a text when it does not. ODK asks for the unit once the number is given. With one fixed unit there
+  is only the number, and the unit stands in the hint. Conditions and calculations read both.
+  Delete the unit row in the workbook and the question comes back as a plain number.
+- **A multiple choice** is a `select_multiple`. **Any other question that can be answered several
+  times** becomes a repeating group with that one question in it; a fixed number of answers becomes its `repeat_count`. Conditions hold when any of
+  the answers meets them, as in the builder, and are read back when you edit them. A `repeat_count`
+  you calculate from another answer works here too.
+- **Read-only groups** and **read-only conditions** go to the `read_only` column.
 - **Hidden questions** stay hidden; a hidden choice or slider question (other than yes/no) or
-  group is shown, and the report says so.
+  group is shown by ODK and hidden again on import; the report says so.
 - **Limits** (minimum, maximum, length, pattern, decimal places) and an **exclusive option** become
   a `constraint`.
 - **Unanswered questions** count as in the builder: a condition on a missing answer is not met,
@@ -198,7 +209,12 @@ or when it could not be converted in the first place.
 ## Round-tripping
 
 An XLSForm imported and exported again keeps its question types, lists, conditions,
-calculations, constraints, defaults and extra columns. Treat the round trip as
+calculations, constraints, defaults and extra columns. The same holds for a form made in the
+builder: a quantity, a question answered several times, a reference or a web address comes back
+as the one question it was, also after the file was edited. The columns `fhir_type`,
+`fhir_system` and others that start with `fhir_` make that possible; other software ignores them,
+and they are best left alone. If you take one of the rows apart (for example, add a second question to the
+repeating group), it stays what you made of it, and the import report says so. Treat the round trip as
 **high-fidelity but not byte-identical**: lists you did not name are named after
 their first question, and a yes/no question becomes a `yes_no` list.
 
@@ -229,7 +245,7 @@ In an edited workbook, for each question (found by its `name`):
 | the answer options or value set | while its choice list is not edited |
 | conditions, rules and limits, calculations and initial values | while the cells they were written to are not edited and the type is the same |
 | slider step, reference and unit settings and the like | while the type is the same |
-| the type `reference`, `quantity` or `url` (text in the file) | while the answer list is not edited and no new default is typed; a URL takes a new default too |
+| the type `reference`, `quantity` or `url` | while the row keeps its type; a new default that does not fit the type is kept but not used, and the report says so |
 | anything else | only while the whole row is not edited |
 
 The import report names what did not come back. A question you **renamed** or deleted gets

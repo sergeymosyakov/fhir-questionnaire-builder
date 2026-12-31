@@ -276,7 +276,7 @@ test.describe('XLSForm export', () => {
     await start(page);
     await loadFixtureFile(page, { name: 'q.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({
       resourceType: 'Questionnaire', status: 'draft',
-      item: [{ linkId: 'r', type: 'reference', text: 'Doctor' }],
+      item: [{ linkId: 'r', type: 'reference', text: 'Doctor', prefix: '1.' }],
     })) });
     await expect(page.locator('[data-preview-id="r"]')).toBeVisible({ timeout: 10_000 });
     await openDropdownItem(page, 'export-btn', 'export-quest-item');
@@ -284,7 +284,7 @@ test.describe('XLSForm export', () => {
     await page.getByTestId('saveFormatModalApply').click();
     await expect(page.getByTestId('validateModal')).toBeVisible({ timeout: 10_000 });
     await expect(page.getByTestId('validateModalTitle')).toContainText('XLSForm Export');
-    await expect(page.getByTestId('validateModalBody')).toContainText('reference');
+    await expect(page.getByTestId('validateModalBody')).toContainText('prefix');
 
     // "Export anyway" goes on to the file name and the download
     const download = page.waitForEvent('download', { timeout: 15_000 });
@@ -318,6 +318,44 @@ test.describe('XLSForm export', () => {
     const text = [...files.entries()].filter(([n]) => n.startsWith('xl/')).map(([, b]) => bytesToText(b)).join('\n');
     expect(text).toMatch(/if\(\$\{visit-date\} = '', '', date\(round\(decimal-date-time\(\$\{visit-date\}\) .* \+ 14\)\)/);
     expect(text).toContain('translate(${referral-code}');
+  });
+
+  test('a quantity, a repeated question and a locked group come back from an edited workbook without the original', async ({ page }) => {
+    await start(page);
+    const unit = (code, display) => ({ url: 'http://hl7.org/fhir/StructureDefinition/questionnaire-unitOption', valueCoding: { system: 'http://unitsofmeasure.org', code, display } });
+    await loadFixtureFile(page, { name: 's.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({
+      resourceType: 'Questionnaire', status: 'draft', title: 'Shapes', item: [
+        { linkId: 'w', type: 'quantity', text: 'Weight', extension: [unit('kg', 'kilogram'), unit('g', 'gram')] },
+        { linkId: 'names', type: 'string', text: 'Names', repeats: true },
+        { linkId: 'heavy', type: 'string', text: 'Why so heavy', enableWhen: [{ question: 'w', operator: '>', answerQuantity: { value: 100 } }] },
+        { linkId: 'office', type: 'group', text: 'Office only', readOnly: true, item: [{ linkId: 'room', type: 'string', text: 'Room', initial: [{ valueString: 'A1' }] }] },
+      ],
+    })) });
+    await expect(page.locator('[data-preview-id="w"]')).toBeVisible({ timeout: 10_000 });
+    await openDropdownItem(page, 'export-btn', 'export-quest-item');
+    await pickCustomSelect(page, 'save-format-select', 'xlsform');
+    await page.getByTestId('save-option-embedOriginal').uncheck();
+    await page.getByTestId('saveFormatModalApply').click();
+    const download = page.waitForEvent('download', { timeout: 15_000 });
+    await page.getByTestId('prompt-save').click(); // nothing is lost, so no report stops the export
+    const files = readZip(new Uint8Array(readFileSync(await (await download).path())));
+    const survey = 'xl/worksheets/sheet1.xml';
+    const text = bytesToText(files.get(survey));
+    for (const name of ['w_unit', 'names_entries']) expect(text).toContain(name);
+    files.set(survey, textToBytes(text.replace('Why so heavy', 'Why this heavy')));
+
+    await start(page);
+    await loadXlsform(page, { name: 'back.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from(writeZip(Object.fromEntries(files))) });
+    const item = (id) => page.locator(`[data-preview-id="${id}"]`);
+    await expect(item('heavy')).toContainText('Why this heavy', { timeout: 15_000 });
+    await expect(item('w_unit')).toHaveCount(0); // one question again
+    await expect(item('names_entries')).toHaveCount(0);
+    await expect(item('room').getByTestId('preview-readonly-value')).toContainText('A1');
+    await expect(item('heavy')).toHaveClass(/lform-waiting/);
+    await item('w').locator('input').first().fill('120');
+    await item('w').locator('.sc-trigger').click();
+    await clickAndRender(page, page.locator('.oc-opt', { hasText: 'kilogram' }));
+    await expect(item('heavy')).not.toHaveClass(/lform-waiting/);
   });
 
   test('a hand-written enableWhenExpression is exported as relevant', async ({ page }) => {

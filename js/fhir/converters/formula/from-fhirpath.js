@@ -66,6 +66,7 @@ function answerOf(node, ctx) {
   let n = bare(node);
   let last; // the member read last
   let ofUnit = false;
+  let ofReference = false;
   let coded = false;
   let single = false;
   let steps = 0; // of the value: the number of a quantity is two, `.value.value`
@@ -74,8 +75,8 @@ function answerOf(node, ctx) {
     if (id !== null) {
       const q = ctx.typeOf(id);
       const part = q?.parts?.[last];
-      if (!part && ofUnit) return null;
-      return part ? { id: part, coded: false, single, steps: 1, q: ctx.typeOf(part), part: true } : { id, coded, single, steps, q };
+      if (!part && (ofUnit || (ofReference && !q?.reference))) return null;
+      return part ? { id: part, coded: false, single, steps: 1, q: ctx.typeOf(part), part: true } : { id, coded, single, steps, q, ofReference };
     }
     const [base, inv] = kids(n);
     if (ctx.self && bare(base)?.type === 'ThisInvocation' && VALUE.test(nameOf(inv))) return ofUnit ? null : { id: ctx.self, coded, single, steps: steps + 1, q: ctx.typeOf(ctx.self) };
@@ -84,6 +85,7 @@ function answerOf(node, ctx) {
       last ??= member;
       if (member === 'code') coded = true;
       else if (member === 'unit') ofUnit = true;
+      else if (member === 'reference') ofReference = true;
       else if (!VALUE.test(member)) return null;
       else steps += 1;
     } else {
@@ -118,6 +120,7 @@ function read(node, ctx) {
     if (!answer.q || refusesRepeat(answer.q, ctx) || answer.q.repeats || answer.id === ctx.own) no();
     if (answer.coded && !CODED.has(answer.q.type)) no(); // a typed answer has no code
     if (answer.q.quantity && answer.steps !== 2) no(); // the quantity itself, with its unit
+    if (answer.q.reference && !answer.ofReference) no();
     return answer.coded ? { ...ref(answer.id), textual: true } : ref(answer.id); // a code is text
   }
   const two = () => kids(n).map((c) => read(c, ctx));

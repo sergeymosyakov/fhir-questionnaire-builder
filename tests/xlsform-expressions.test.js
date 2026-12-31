@@ -227,7 +227,7 @@ describe('default that is an expression', () => {
 });
 
 describe('the export report', () => {
-  it('a fixed repeat count is exported, other occurrence limits are reported', async () => {
+  it('a fixed number of entries is exported for a group and a question, other limits are reported', async () => {
     const { XLSFormCompatValidator } = await import('../js/fhir/validators/xlsform-compat.js');
     const v = new XLSFormCompatValidator(); v.enabled = true;
     const occ = (min, max) => ({ resourceType: 'Questionnaire', status: 'draft', item: [{ linkId: 'g', type: 'group', repeats: true, required: true, text: 'G', item: [{ linkId: 'x', type: 'string', text: 'X' }],
@@ -235,7 +235,7 @@ describe('the export report', () => {
     expect((await v._run(occ(2, 2), [], {})).filter((i) => i.nodeId === 'g')).toEqual([]);
     expect((await v._run(occ(1, 3), [], {})).filter((i) => i.nodeId === 'g' && /Occurs/.test(i.message))).toHaveLength(2);
     const notGroup = occ(2, 2); notGroup.item[0].type = 'string'; delete notGroup.item[0].item;
-    expect((await v._run(notGroup, [], {})).filter((i) => i.nodeId === 'g' && /Occurs/.test(i.message))).toHaveLength(2);
+    expect((await v._run(notGroup, [], {})).filter((i) => i.nodeId === 'g' && /Occurs/.test(i.message))).toEqual([]);
     const notRepeat = occ(2, 2); notRepeat.item[0].repeats = false;
     expect((await v._run(notRepeat, [], {})).filter((i) => i.nodeId === 'g' && /Occurs/.test(i.message))).toHaveLength(2);
   });

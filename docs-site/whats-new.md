@@ -4,6 +4,8 @@ Notable new features and fixes, newest first. Small changes are not listed.
 
 ## 31 December 2026
 
+- **Quantities, repeated questions and read-only groups work in ODK and KoboToolbox**: a quantity is asked as a number and a unit, a question with several answers as a repeating group, and a locked group is locked there too. Conditions and calculations read them, and loaded here again each is one question, also after the file was edited. Code systems of answer options, references and web addresses are kept as well.
+- **Choosing the unit of a quantity** shows the questions that depend on it at once, not only after the next answer.
 - **An ODM file edited in another program keeps the rest of your form**: the file carries the original questionnaire (a checkbox when you export, on by default), so notes, groups in groups, prefixes and controls come back when you load it here, and what was edited elsewhere wins.
 - **Starting values, hidden and read-only questions are kept in ODM**. A hidden question without a value is not asked in other clinical systems, and a value nobody can change is filled in there. A starting value people can change comes back when the file is loaded here.
 - **Answers under a calculated question are no longer lost** when its source is cleared and typed again, or hidden and shown: they return with the value they were given for, and after an empty field only with that one: a dose does not go to another drug. What you typed, cleared or set back to the default meanwhile stays. Totals that read them are right at once.

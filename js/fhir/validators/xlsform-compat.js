@@ -7,6 +7,7 @@ import { isMetadataExtension, isValidId } from '../converters/metadata-propertie
 import { BUILDER_VERSION_EXTENSION_URL } from '../format-registry.js';
 import { toSheets, calculatedCountHolds } from '../converters/xlsform/from-fhir.js';
 import { fixedRepeatCount } from '../converters/xlsform/types.js';
+import { entryCount, hasEntries } from '../converters/xlsform/answers.js';
 import { togglesOf } from '../converters/xlsform/expr.js';
 import { resolveContainedLibrary, extractElmJson } from '../sdc-cql-eval.js';
 
@@ -14,9 +15,9 @@ const XL = APP_URL.xlsformNs;
 // what the exporter writes; any other extension is reported
 const EXPORTED_EXTS = new Set([FHIR.itemControl, FHIR.hidden, FHIR.hiddenSdc, FHIR.minValue, FHIR.maxValue, FHIR.sliderStepValue, FHIR.minLength, FHIR.regex, FHIR.calculatedExpression, FHIR.constraint, FHIR.initialExpression, FHIR.mimeType, FHIR.enableWhenExpression, FHIR.itemMedia,
   // these become appearance, hint or a computed list; what cannot is said with the sheets
-  FHIR.choiceOrientation, FHIR.columnCount, FHIR.unit, FHIR.entryFormat, FHIR.entryFormatSdc, FHIR.answerExpression]);
+  FHIR.choiceOrientation, FHIR.columnCount, FHIR.unit, FHIR.unitOption, FHIR.entryFormat, FHIR.entryFormatSdc, FHIR.answerExpression]);
 // no cell for these: the file carries them for the import back
-const CARRIED_EXTS = new Set([FHIR.unitOption, FHIR.supportLink, FHIR.collapsible, FHIR.choiceColumn, FHIR.shortText, FHIR.displayCategory, FHIR.openLabel]);
+const CARRIED_EXTS = new Set([FHIR.minOccurs, FHIR.maxOccurs, FHIR.unitValueSet, FHIR.supportLink, FHIR.collapsible, FHIR.choiceColumn, FHIR.shortText, FHIR.displayCategory, FHIR.openLabel]);
 const parse = (text) => { try { const v = JSON.parse(text); return Array.isArray(v) ? v : []; } catch { return []; } };
 const stableToggles = (list) => JSON.stringify(list.map(({ expression, codes }) => [expression, codes]));
 const isOurs = (url) => typeof url === 'string' && (url.startsWith(XL) || url === BUILDER_VERSION_EXTENSION_URL);
@@ -39,15 +40,14 @@ export class XLSFormCompatValidator extends Validator {
     if (!questJson) return [];
     const issues = [];
     const warn = (nodeId, message) => issues.push({ severity: 'warning', nodeId, message });
+    const info = (nodeId, message) => issues.push({ severity: 'info', nodeId, message });
 
     walk(questJson.item, (item) => {
       const id = item.linkId || '(unknown)';
       const label = item.text || id;
-      if (item.type === 'reference') warn(id, `"${label}": type "reference" has no XLSForm equivalent — exported as a text question.`);
-      if (item.type === 'quantity')  warn(id, `"${label}": type "quantity" (value + unit) has no XLSForm equivalent — exported as a text question.`);
-      if (item.type === 'url')       warn(id, `"${label}": type "url" has no XLSForm equivalent — exported as a text question.`);
+      if (item.type === 'reference' || item.type === 'url') info(id, `"${label}": ODK asks for a ${item.type === 'url' ? 'web address' : 'reference'} as plain text; the file keeps the type for the import back.`);
       if (item.code?.length) warn(id, `"${label}": item.code has no XLSForm equivalent and is dropped.`);
-      const fixedRepeat = fixedRepeatCount(item) !== undefined || calculatedCountHolds(item); // written as repeat_count
+      const fixedRepeat = fixedRepeatCount(item) !== undefined || calculatedCountHolds(item) || (hasEntries(item) && entryCount(item) !== undefined); // written as repeat_count
       const made = (item.extension || []).find((e) => e?.url === XL + 'choice_filter_toggles')?.valueString; // the toggles that came from a choice_filter go back as its text, while unchanged
       const keptFilter = !!made && stableToggles(togglesOf(item, FHIR.answerOptionsToggleExpression)) === stableToggles(parse(made));
       for (const e of item.extension || []) {
@@ -65,10 +65,6 @@ export class XLSFormCompatValidator extends Validator {
           if (k.code && !(WRITTEN_CONTROLS.has(k.code) && usable)) warn(id, `"${label}": the item control "${k.code}" has no XLSForm equivalent for this question; ODK shows its own, and the file keeps it for the import back.`);
         }
       }
-      const options = item.answerOption || [];
-      if (options.some((o) => o.valueCoding?.system)) warn(id, `"${label}": the code system of the answer options has no XLSForm equivalent and is dropped.`);
-      const made2 = (item.extension || []).some((e) => e?.url === XL + 'read_only_toggle'); // one made from a read_only condition is reported with the sheets
-      if (item._readOnly?.extension?.length && !made2) warn(id, `"${label}": the read-only condition has no XLSForm equivalent here and is dropped.`);
       if (item.disabledDisplay) warn(id, `"${label}": the disabled display has no XLSForm equivalent and is dropped.`);
       for (const field of ['prefix', 'definition']) if (item[field]) warn(id, `"${label}": item.${field} has no XLSForm equivalent and is dropped.`);
     });

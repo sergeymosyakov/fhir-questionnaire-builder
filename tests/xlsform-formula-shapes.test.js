@@ -74,7 +74,6 @@ describe('aggregate() as a sum', () => {
     ['text answers', `${A('s')}${sum}`],
     ['a list with a text in it', `${list("linkId='n' or linkId='s'")}${sum}`],
     ['the question itself', `${A('c')}${sum}`],
-    ['a repeating question', `${A('r')}${sum}`],
   ])('writes nothing for %s', (_, expression) => {
     expect(written(expression).cell).toBe('');
   });

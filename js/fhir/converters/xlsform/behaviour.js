@@ -84,11 +84,11 @@ export function initialCell(item, initial, fp, ctx) {
   return { at, text, boolean: fromCql?.boolean || !!result.boolean, kept: keptText(text, { at, expression: initial.expression, language: initial.language }) };
 }
 
-/** What an unchanged cell stood for: { at, expression, language }, or null. */
+/** What an unchanged cell stood for: { at, expression, language } or { at, values }, or null. */
 export function restoredInitial(row, json) {
   for (const at of ['default', 'calculation']) {
     const kept = keptFor(json, row[at] ?? '', row);
-    if (kept?.at === at && typeof kept.expression === 'string') return kept;
+    if (kept?.at === at && (typeof kept.expression === 'string' || Array.isArray(kept.values))) return kept;
   }
   return null;
 }

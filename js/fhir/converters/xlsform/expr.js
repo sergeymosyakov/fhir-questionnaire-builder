@@ -2,8 +2,9 @@
 // toEnableWhen(tree, ctx) → { enableWhen, enableBehavior } | null; the tree is of ../formula/parse-xpath.js
 // ctx.typeOf(name) → { type, repeats } of an already-defined question, or undefined.
 import { parseExpr } from '../formula/parse-xpath.js';
-import { toFhirPath, isBoolean, answerPath, dateLiteral, DATE_TYPES, FULL_DATETIME } from '../formula/to-fhirpath.js';
+import { toFhirPath, entryContext, isBoolean, answerPath, dateLiteral, DATE_TYPES, FULL_DATETIME } from '../formula/to-fhirpath.js';
 import { parseBool } from '../formula/text.js';
+import { conditionParts } from './answer-rules.js';
 
 const INVERT = { '=': '!=', '!=': '=', '<': '>=', '>=': '<', '>': '<=', '<=': '>' };
 const VALUE_KEY = { integer: 'valueInteger', decimal: 'valueDecimal', string: 'valueString', text: 'valueString', url: 'valueString', date: 'valueDate', dateTime: 'valueDateTime', time: 'valueTime', boolean: 'valueBoolean' };
@@ -13,6 +14,14 @@ const unwrapDate = (n) => {
 };
 
 function condition(node, ctx, negate = false) {
+  if (node.k === 'rule') {
+    const made = condition({ k: 'bin', op: node.op, l: { k: 'ref', name: node.name }, r: node.value, among: node.choice }, ctx);
+    if (!made || !node.unit) return made;
+    const unit = ctx.typeOf(node.unit.name);
+    if (!made.answerQuantity || unit?.unitOf !== node.name) return null;
+    const system = unit.systems?.get(node.unit.value);
+    return { ...made, answerQuantity: { ...made.answerQuantity, ...(system ? { system, code: node.unit.value } : { unit: node.unit.value }) } };
+  }
   if (node.k === 'call' && node.name === 'not' && node.args.length === 1) return condition(node.args[0], ctx, !negate);
   let op, ref, lit;
   if (node.k === 'call' && node.name === 'selected' && node.args.length === 2 && node.args[0].k === 'ref' && node.args[1].k === 'str' && ['choice', 'open-choice'].includes(ctx.typeOf(node.args[0].name)?.type)) {
@@ -28,7 +37,7 @@ function condition(node, ctx, negate = false) {
   if (negate) op = INVERT[op];
 
   const q = ctx.typeOf(ref.name);
-  if (!q || q.variable) return null; // a rule names a question
+  if (!q || q.variable || q.unitOf || (q.path && !q.reference)) return null; // a rule names a question
   if (negate && q.repeats) return null; // not(selected()) of several answers: a rule on "any other answer" reads differently
   const textual = ['string', 'text', 'url'].includes(q.type);
   if (textual && op !== '=' && op !== '!=') return null; // an unanswered text would read as 0
@@ -48,8 +57,9 @@ function condition(node, ctx, negate = false) {
   if (q.type === 'choice' || q.type === 'open-choice') {
     if (op !== '=' && op !== '!=') return null;
     // on a select_multiple `=` means "the whole answer is exactly this"; only selected() means "this is among them"
-    if (q.repeats && node.k !== 'call') return null;
-    return { ...base, answerCoding: { code: String(lit.v) } };
+    if (q.repeats && node.k !== 'call' && !node.among) return null;
+    const system = q.systems?.get(String(lit.v));
+    return { ...base, answerCoding: { ...(system ? { system } : {}), code: String(lit.v) } };
   }
   if (q.type === 'boolean') {
     if (q.ack) return lit.v === 'OK' && op === '=' ? { ...base, answerBoolean: true } : null; // an acknowledge holds "OK"
@@ -61,22 +71,18 @@ function condition(node, ctx, negate = false) {
   if (['integer', 'decimal'].includes(q.type)) {
     const n = Number(lit.v);
     if (!Number.isFinite(n) || (q.type === 'integer' && !Number.isInteger(n))) return null;
-    return { ...base, ['answer' + key.slice(5)]: n };
+    return q.quantity ? { ...base, answerQuantity: { value: n } } : { ...base, ['answer' + key.slice(5)]: n };
   }
+  if (q.reference) return { ...base, answerReference: { reference: String(lit.v) } };
   return { ...base, ['answer' + key.slice(5)]: dated ? dated.replace(/^@T?/, '') : String(lit.v) };
-}
-
-function flatten(node, op) {
-  return node.k === 'bin' && node.op === op ? [...flatten(node.l, op), ...flatten(node.r, op)] : [node];
 }
 
 export function toEnableWhen(ast, ctx) {
   if (!ast) return null;
-  const isOr  = ast.k === 'bin' && ast.op === 'or';
-  const parts = flatten(ast, isOr ? 'or' : 'and');
+  const read = conditionParts(ast, ctx.typeOf);
+  if (!read) return null;
   const out = [];
-  for (const p of parts) {
-    if (p.k === 'bin' && (p.op === 'and' || p.op === 'or')) return null; // mixed and/or
+  for (const p of read.parts) {
     const c = condition(p, ctx);
     if (!c) return null;
     out.push(c);
@@ -84,7 +90,7 @@ export function toEnableWhen(ast, ctx) {
   return { enableWhen: out.map((c) => {
     const { answerCoding, ...rest } = c;
     return answerCoding ? { ...rest, answerCoding } : rest;
-  }), enableBehavior: out.length > 1 ? (isOr ? 'any' : 'all') : undefined };
+  }), enableBehavior: out.length > 1 ? (read.any ? 'any' : 'all') : undefined };
 }
 
 /** The expression with each column name replaced by the value of that column in the option row; null when a column is missing. */
@@ -130,6 +136,16 @@ export const togglesOf = (item, url) => (item.extension || []).filter((e) => e?.
   codes: (e.extension || []).filter((x) => x.url === 'option').map((x) => String(x.valueCoding?.code ?? '')),
 }));
 
+/** A constraint cell as the rule of its question: an empty answer passes, and of several answers each has to. */
+export function constraintPath(name, ast, ctx, way = {}) {
+  if (ctx.typeOf(name)?.shape === 'entries') {
+    const each = toFhirPath(ast, { ...entryContext(name, ctx), ...way });
+    return each && `${answerPath(name)}.all(${each})`;
+  }
+  const fp = toFhirPath(ast, { ...ctx, self: name, ...way });
+  return fp && `${answerPath(name)}.empty() or ${fp}`;
+}
+
 /** Key of the constraint made from an XLSForm `constraint`. */
 export const constraintKey = (name) => `xf-${name}`.replace(/[^A-Za-z0-9\-.]/g, '-').slice(0, 64);
 
@@ -154,5 +170,5 @@ export function isExpression(ast) {
   if (ast.k === 'ref') return true;
   if (ast.k === 'call' && ast.args.some(isExpression)) return true;
   if (ast.k === 'call') return KNOWN_FUNCTIONS.has(ast.name) && !(['true', 'false'].includes(ast.name) && !ast.args.length); // Tel(555) is text; true() is a yes/no value
-  return ['l', 'r', 'e'].some((k) => ast[k] && isExpression(ast[k]));
+  return ['l', 'r', 'e', 'test'].some((k) => ast[k] && isExpression(ast[k]));
 }

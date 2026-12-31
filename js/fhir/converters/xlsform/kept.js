@@ -3,7 +3,7 @@ import { FHIR } from '../../urls/fhir.js';
 import { isEndRow } from './types.js';
 import { quotedId } from '../formula/text.js';
 
-export const KEPT = { calculation: 'fhir_calculation', relevant: 'fhir_relevant', name: 'fhir_linkid', constraint: 'fhir_constraint', initial: 'fhir_initial' };
+export const KEPT = { calculation: 'fhir_calculation', relevant: 'fhir_relevant', name: 'fhir_linkid', constraint: 'fhir_constraint', initial: 'fhir_initial', readOnly: 'fhir_read_only' };
 
 export const keptText = (cell, source) => JSON.stringify({ cell, ...source });
 

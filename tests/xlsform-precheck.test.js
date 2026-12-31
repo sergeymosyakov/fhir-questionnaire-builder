@@ -722,7 +722,7 @@ describe('sixth review round', () => {
       { linkId: 'b', type: 'dateTime', text: 'B', extension: [{ url: 'http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-initialExpression', valueExpression: { language: 'text/fhirpath', expression: 'now()' } }] }] };
     const issues = [];
     toSheets(q, { issues });
-    expect(issues.filter((i) => i.nodeId === 'a')).toHaveLength(2);
+    expect(issues.filter((i) => i.nodeId === 'a').map((i) => i.message)).toEqual([expect.stringMatching(/first initial value only/)]);
     expect(issues.some((i) => i.nodeId === 'b' && /initial expression/.test(i.message))).toBe(true);
   });
 });
@@ -924,7 +924,6 @@ describe('ninth review round', () => {
     expect(msgs).toMatch(/constraint/);
     expect(msgs).toMatch(/calculation/);
     expect(msgs).toMatch(/hidden/);
-    expect(msgs).toMatch(/read-only/);
   });
   it('item controls are reported where the export cannot use them', async () => {
     const control = (code) => ({ url: 'http://hl7.org/fhir/StructureDefinition/questionnaire-itemControl', valueCodeableConcept: { coding: [{ code }] } });

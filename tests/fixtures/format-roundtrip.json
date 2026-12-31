@@ -111,17 +111,17 @@
   },
   "show/url =": {
     "redcap": "type, reported",
-    "xlsform": "type, reported",
+    "xlsform": "same",
     "odm": "same"
   },
   "show/quantity >": {
     "redcap": "same",
-    "xlsform": "differs, reported",
+    "xlsform": "same",
     "odm": "same"
   },
   "show/reference =": {
     "redcap": "type, reported",
-    "xlsform": "differs, reported",
+    "xlsform": "same",
     "odm": "same"
   },
   "show/one of several choices =": {
@@ -141,7 +141,7 @@
   },
   "show/one of repeated texts =": {
     "redcap": "differs, reported",
-    "xlsform": "differs, reported",
+    "xlsform": "same",
     "odm": "same"
   },
   "show/two rules, all": {
@@ -321,7 +321,7 @@
   },
   "starting value/quantity": {
     "redcap": "same",
-    "xlsform": "differs, reported",
+    "xlsform": "same",
     "odm": "same"
   },
   "starting value/expression": {
@@ -396,7 +396,7 @@
   },
   "access/read only group": {
     "redcap": "same",
-    "xlsform": "differs, reported",
+    "xlsform": "same",
     "odm": "same"
   },
   "access/hidden question": {
@@ -421,27 +421,27 @@
   },
   "answers/repeated text": {
     "redcap": "differs, reported",
-    "xlsform": "differs, reported",
+    "xlsform": "same",
     "odm": "same"
   },
   "answers/quantity with a unit": {
     "redcap": "same",
-    "xlsform": "differs, reported",
+    "xlsform": "same",
     "odm": "same"
   },
   "answers/reference": {
     "redcap": "type, reported",
-    "xlsform": "type, reported",
+    "xlsform": "same",
     "odm": "same"
   },
   "answers/url": {
     "redcap": "type, reported",
-    "xlsform": "type, reported",
+    "xlsform": "same",
     "odm": "same"
   },
   "answers/options of a code system": {
     "redcap": "differs, reported",
-    "xlsform": "differs, reported",
+    "xlsform": "same",
     "odm": "same"
   }
 }
