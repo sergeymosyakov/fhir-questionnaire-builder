@@ -4,6 +4,8 @@ Notable new features and fixes, newest first. Small changes are not listed.
 
 ## 31 December 2026
 
+- **Times, counts and patterns work in ODK and KoboToolbox**: a condition or limit that names a time (`later than 10:00`) or a date with a time now holds there; until now ODK took it as never met. Hours and minutes can be added to such answers, days and months to a date with a time (a date moved by months is a formula again when the file is loaded here), and the entries of a repeating group can be counted, all of them or those that meet a condition. A pattern that looks for a part of the answer no longer refuses answers with more text, and a yes/no answer inside a text reads `true` or `false`, as here.
+- **Totals and counts of a repeating group from an XLSForm or ODM file take every entry**: two entries with the same answers were counted once. Load the file again to get the corrected formula.
 - **Quantities, repeated questions and read-only groups work in ODK and KoboToolbox**: a quantity is asked as a number and a unit, a question with several answers as a repeating group, and a locked group is locked there too. Conditions and calculations read them, and loaded here again each is one question, also after the file was edited. Code systems of answer options, references and web addresses are kept as well.
 - **Choosing the unit of a quantity** shows the questions that depend on it at once, not only after the next answer.
 - **An ODM file edited in another program keeps the rest of your form**: the file carries the original questionnaire (a checkbox when you export, on by default), so notes, groups in groups, prefixes and controls come back when you load it here, and what was edited elsewhere wins.

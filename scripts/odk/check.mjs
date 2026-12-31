@@ -111,6 +111,28 @@ function answers() {
   return { q, columns: ['w:decimal', 'w_unit:choice', ...twice('t', 'string'), ...twice('tw', 'quantity'), 'ref:string', 'u:string'], paths: q.item.slice(5).map((t) => t.linkId), cases };
 }
 
+// what is counted over the entries of a repeating group, read from outside it
+function counts() {
+  const G = `%resource.item.where(linkId='g')`;
+  const E = (id) => `%resource.descendants().where(linkId='${id}').answer`; // unlike repeat(item) it counts equal entries one by one
+  const list = [
+    `${G}.count() > 1`, `${G}.count() = 3`, `${G}.exists()`, `${G}.empty()`, `${G}.where(item.where(linkId='a').answer.valueInteger > 5).count() = 1`, `${G}.where(item.where(linkId='a').answer.exists()).count() = 2`,
+    `${G}.where(item.where(linkId='a').answer.valueInteger > ${number('n')}).exists()`, `${G}.where(item.where(linkId='s').answer.valueString != 'x').count() > 0`, `${G}.where(item.where(linkId='a').answer.valueInteger > 5 and item.where(linkId='s').answer.valueString = 'x').empty()`,
+    `${G}.where((item.where(linkId='a').answer.valueInteger > 5).not()).count() = 1`, `${G}.where(item.where(linkId='tm').answer.valueTime > @T10:00:00).count() = 1`,
+    `${E('a')}.count() = 1`, `${E('a')}.exists()`, `${E('a')}.empty()`, `${E('a')}.where(value > 5).exists()`, `${E('a')}.where(valueInteger = 5).count() = 1`, `${E('s')}.where(valueString != 'x').exists()`,
+    `${A('c')}.where(valueCoding.code = 'a').exists()`, `${A('c')}.where(valueCoding.code != 'a').exists()`, `${A('c')}.where(valueCoding.code = 'a').empty()`, `${A('m')}.where(valueCoding.code = 'a').exists()`, `${A('m')}.where(valueCoding.code != 'a').exists()`, `${A('n')}.where(value > 5).empty()`, `${E('a')}.valueInteger.sum() = 10`, `${E('a')}.valueInteger.sum() < 12`,
+    `${G}.where(item.where(linkId='several').answer.where(valueCoding.code = 'a').exists()).count() = 1`, `${G}.where('b' in item.where(linkId='several').answer.valueCoding.code).empty()`,
+  ];
+  const row = [question('a', 'integer'), question('s', 'string'), question('tm', 'time'), question('several', 'choice', { repeats: true })];
+  const q = { resourceType: 'Questionnaire', status: 'draft', title: 'counts', item: [question('g', 'group', { repeats: true, item: row }), question('n', 'integer'), question('c', 'choice'), question('m', 'choice', { repeats: true }), ...targets('', list, [])] };
+  const values = { a0: [null, 5, 7], s0: [null, 'x', 'y'], t0: ['09:00:00', '10:30:00'], several: [null, ['a'], ['b', 'a']], a1: [null, 5], s1: [null, 'x'], t1: [null, '10:30:00'], n: VALUES.n, c: VALUES.c };
+  const several = { a: ['a', 'b'], b: ['b'] }; // goes with `c`: the two never meet in one formula
+  const kept = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== null).map(([k, v]) => [k, [v].flat()]));
+  const cases = combos(values).map((x) => ({ ...x, m: several[x.c] ?? null })).map((x) => ({ answers: { g: [kept({ a: x.a0, s: x.s0, tm: x.t0, several: x.several }), kept({ a: x.a1, s: x.s1, tm: x.t1 })], ...kept({ n: x.n, c: x.c, m: x.m }) }, cells: Object.values(x).map(cell) }));
+  const columns = [...[0, 1].flatMap((i) => row.slice(0, i ? 3 : 4).map((r) => `g[${i}]/${r.linkId}:${r.type}`)), 'n:integer', 'c:choice', 'm:choice'];
+  return { q, columns, paths: q.item.slice(4).map((t) => t.linkId), cases };
+}
+
 const nodeOf = (item) => ({
   id: item.linkId, type: 'item', children: [], enableWhen: item.enableWhen,
   enableWhenExpression: item.extension?.find((e) => e.url === FHIR.enableWhenExpression)?.valueExpression?.expression,
@@ -143,7 +165,7 @@ const edge = { resourceType: 'Questionnaire', status: 'draft', title: 'edge', it
   question('apostrophe', 'string', { enableWhen: [{ question: 'a_1', operator: '=', answerString: "it's" }] }),
 ] };
 
-const FORMS = { flat, repeating, answers };
+const FORMS = { flat, repeating, answers, counts };
 
 if (mode === 'gen') {
   for (const [name, make] of Object.entries(FORMS)) {
@@ -162,7 +184,7 @@ if (mode === 'gen') {
   }
 } else if (mode === 'entries') {
   // pyxform writes one entry of a repeat into the form's data; the second one the cases answer is a copy of it
-  for (const [form, ...repeats] of [['repeating', 'g'], ['answers', 't_entries', 'tw_entries']]) {
+  for (const [form, ...repeats] of [['repeating', 'g'], ['answers', 't_entries', 'tw_entries'], ['counts', 'g']]) {
     const file = `${dir}/${form}.xml`;
     let xml = readFileSync(file, 'utf8');
     for (const name of repeats) {

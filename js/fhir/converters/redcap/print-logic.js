@@ -3,7 +3,7 @@
 // and a date is compared through datediff(). ctx: { nameOf, codeOf, typeOf(id) → { type, repeats, codes, format } }
 import { call, num, EMPTY, no } from '../formula/ast.js';
 import { caseChange } from '../formula/case-map.js';
-import { shiftOf } from '../formula/to-fhirpath.js';
+import { shiftOf } from '../formula/calendar.js';
 
 const COMPARE = new Set(['=', '!=', '<', '>', '<=', '>=']);
 const OPPOSITE = { '=': '!=', '!=': '=', '<': '>=', '>=': '<', '>': '<=', '<=': '>' };

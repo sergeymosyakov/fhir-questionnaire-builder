@@ -78,6 +78,37 @@
           ]
         }
       ]
+    },
+    {
+      "linkId": "med-count",
+      "text": "How many medications",
+      "type": "integer",
+      "readOnly": true,
+      "extension": [
+        { "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression", "valueExpression": { "language": "text/fhirpath", "expression": "%resource.item.where(linkId='meds').count()" } }
+      ]
+    },
+    {
+      "linkId": "high-dose-note",
+      "text": "What are the high doses for?",
+      "type": "string",
+      "extension": [
+        { "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-enableWhenExpression", "valueExpression": { "language": "text/fhirpath", "expression": "%resource.item.where(linkId='meds').where(item.where(linkId='med-dose').answer.valueDecimal > 500).count() > 1" } }
+      ]
+    },
+    {
+      "linkId": "last-dose",
+      "text": "When was the last dose taken?",
+      "type": "dateTime"
+    },
+    {
+      "linkId": "next-dose",
+      "text": "Next dose not before",
+      "type": "dateTime",
+      "readOnly": true,
+      "extension": [
+        { "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression", "valueExpression": { "language": "text/fhirpath", "expression": "%resource.repeat(item).where(linkId='last-dose').answer.first().valueDateTime + 8 hours" } }
+      ]
     }
   ]
 }

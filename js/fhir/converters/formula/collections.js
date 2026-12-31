@@ -52,8 +52,11 @@ const holds = (type, value) => CODED.has(type) || (typeof value === 'boolean' ? 
 /** `answer.where(value… op literal).exists()` of one question. */
 function answerTest(node, q) {
   const s = step(node);
-  if (s?.name !== 'exists' || s.args?.length) return null;
-  const w = step(s.base);
+  return s?.name === 'exists' && !s.args?.length ? answerWhere(s.base, q) : null;
+}
+/** `answer.where(value… op literal)`: does an answer of the question pass? */
+export function answerWhere(node, q) {
+  const w = step(node);
   if (w?.name !== 'where' || w.args?.length !== 1) return null;
   const a = step(w.base);
   if (nameOf(bare(w.base)) !== 'answer' && a?.name !== 'answer') return null;

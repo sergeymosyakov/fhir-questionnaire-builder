@@ -6,7 +6,7 @@ import { toSheets, fromFHIR } from '../../js/fhir/converters/xlsform/from-fhir.j
 import { buildQR } from '../../js/fhir/qr-builder.js';
 import { buildVarEnv } from '../../js/fhir/calc.js';
 import { evaluateNode } from '../../js/eval.js';
-import { evalConstraints, decimalPlaces } from '../../js/fhir/form-checks.js';
+import { evalConstraints, decimalPlaces, temporalLimitError } from '../../js/fhir/form-checks.js';
 import { regexMatches } from '../../js/fhir/safe-regex.js';
 import { fhirModel } from '../../js/core/fhirpath.js';
 import { FHIR } from '../../js/fhir/urls/fhir.js';
@@ -26,7 +26,7 @@ const expressionOf = (item, url) => ext(item, url)?.valueExpression;
 const isFhirPath = (e) => e?.expression && (!e.language || e.language === 'text/fhirpath');
 /** The expression that keeps computing the value: a calculation, or the initial one of a read-only question. */
 const computed = (item) => [expressionOf(item, FHIR.calculatedExpression), item.readOnly ? expressionOf(item, FHIR.initialExpression) : null].find(isFhirPath);
-const INPUT_TYPES = ['integer', 'decimal', 'string', 'text', 'boolean', 'choice', 'date'];
+const INPUT_TYPES = ['integer', 'decimal', 'string', 'text', 'boolean', 'choice', 'date', 'dateTime', 'time'];
 const LIMITS = [FHIR.constraint, FHIR.minValue, FHIR.maxValue, FHIR.minLength, FHIR.regex, FHIR.maxDecimalPlaces];
 
 let seed = 7;
@@ -80,8 +80,11 @@ function prepare(q) {
 }
 
 // ── answers ──
-const literal = (type, v) => (v === '' ? null : type === 'boolean' ? String(v === true || v === 'yes') : type === 'string' || type === 'choice' ? `'${String(v).replace(/[\\']/g, '\\$&')}'` : type === 'date' ? `@${v}` : String(v));
+const literal = (type, v) => (v === '' ? null : type === 'boolean' ? String(v === true || v === 'yes') : type === 'string' || type === 'choice' ? `'${String(v).replace(/[\\']/g, '\\$&')}'` : type === 'date' || type === 'dateTime' ? `@${v}` : type === 'time' ? `@T${v}` : String(v));
 const POOL = { gender: ['male', 'female', 'other'], proc: ['43644', 'x'], comorb: ['', 'diabetes, hypertension'], age: [10, 17, 18, 45, 65, 66], bmi: [16, 30, 35, 40] };
+
+/** A local date and time as an answer holds it. */
+const withZone = (text) => { const min = -new Date(text).getTimezoneOffset(); const two = (n) => String(Math.trunc(n)).padStart(2, '0'); return !min ? `${text}Z` : `${text}${min < 0 ? '-' : '+'}${two(Math.abs(min) / 60)}:${two(Math.abs(min) % 60)}`; };
 
 function makeCases(form, length = CASES) {
   const numbers = new Set([0, 1, 2]);
@@ -89,6 +92,8 @@ function makeCases(form, length = CASES) {
   for (const n of texts.map(Number).filter((n) => n < 100000)) for (const v of [n - 1, n, n + 1]) if (v >= 0) numbers.add(Math.round(v * 100) / 100);
   const list = [...numbers];
   const dates = ['2000-01-01', '2020-06-15', '2999-01-01'];
+  const moments = ['2020-01-31T22:30:00', '2020-03-07T22:30:00', '2024-02-29T00:00:00', '2020-06-15T10:00:00', '2999-01-01T12:00:00'].map(withZone);
+  const times = ['00:00:00', '09:59:00', '10:00:00', '10:05:00', '23:45:00'];
   return Array.from({ length }, () => {
     const answers = {}, cells = [], variables = {};
     for (const { item } of form.inputs) {
@@ -99,6 +104,8 @@ function makeCases(form, length = CASES) {
         else if (item.type === 'string' || item.type === 'text') v = pick(['x', 'yes', 'abcdefgh', '+7 123 4567', 'a@b.co', 'x'.repeat(1 + random(12))]);
         else if (item.type === 'boolean') v = pick([true, false]);
         else if (item.type === 'date') v = pick(dates);
+        else if (item.type === 'dateTime') v = pick(moments);
+        else if (item.type === 'time') v = pick(times);
         else v = pick(item.answerOption.map((o) => o.valueCoding?.code).filter(Boolean));
       }
       if (v !== '') answers[item.linkId] = [item.type === 'choice' ? { ...item.answerOption.find((o) => o.valueCoding?.code === v).valueCoding } : v];
@@ -148,13 +155,15 @@ function visible({ values, qr, env }, chain) {
   });
 }
 
+const rawLimit = (e) => (e ? Object.fromEntries(Object.entries(e).filter(([k]) => k !== 'url')) : undefined);
 /** Whether the builder takes the answer: its blocking rules and limits. */
 function accepted({ qr, env }, item, value) {
   const rules = (item.extension || []).filter((e) => e.url === FHIR.constraint).map((c) => Object.fromEntries(c.extension.map((x) => [x.url, x.valueString ?? x.valueCode ?? x.valueId])));
   if (!evalConstraints({ constraint: rules }, fp, qr, env)) return false;
-  const limit = (url) => { const e = ext(item, url); return e && (e.valueInteger ?? e.valueDecimal ?? e.valueDate ?? e.valueString); };
+  const limit = (url) => { const e = ext(item, url); return e && (e.valueInteger ?? e.valueDecimal ?? e.valueDate ?? e.valueDateTime ?? e.valueTime ?? e.valueString); };
   const number = item.type === 'integer' || item.type === 'decimal';
   const min = limit(FHIR.minValue), max = limit(FHIR.maxValue);
+  if (item.type === 'dateTime' || item.type === 'time') return !temporalLimitError({ itemType: item.type, _minValueRaw: rawLimit(ext(item, FHIR.minValue)), _maxValueRaw: rawLimit(ext(item, FHIR.maxValue)) }, value);
   if (min !== undefined && (number ? Number(value) < Number(min) : String(value) < String(min))) return false;
   if (max !== undefined && (number ? Number(value) > Number(max) : String(value) > String(max))) return false;
   const places = limit(FHIR.maxDecimalPlaces);
@@ -202,12 +211,36 @@ function functionsForm() {
     ...calc.map(([type, e], i) => item(`calc${i}`, type, FHIR.calculatedExpression, e)), ...show.map((e, i) => item(`show${i}`, 'string', FHIR.enableWhenExpression, e))] };
 }
 
+// times, date-times, patterns and yes/no answers in formulas, which the samples hardly use
+function clocksForm() {
+  const A = (id, value) => `%resource.repeat(item).where(linkId='${id}').answer.first().${value}`;
+  const [dt, ot, tm, d, b, s, l] = [A('dt', 'valueDateTime'), A('ot', 'valueDateTime'), A('tm', 'valueTime'), A('d', 'valueDate'), A('b', 'valueBoolean'), A('s', 'valueString'), A('l', 'valueString')];
+  const calc = [['dateTime', `${dt} + 2 hours`], ['dateTime', `${dt} - 90 minutes`], ['dateTime', `${dt} + 45 seconds`], ['dateTime', `${dt} + 3 days`], ['dateTime', `${dt} - 2 weeks`], ['dateTime', `${dt} + 1 month`], ['dateTime', `${dt} - 1 year`],
+    ['dateTime', `${dt} + 1 hour + 30 minutes`], ['dateTime', `${dt} + 1 day + 1 hour`], ['time', `${tm} + 30 minutes`], ['time', `${tm} - 11 hours`], ['time', `${tm} + 1 hour + 45 seconds`],
+    ['string', `'At ' & ${dt}.toString()`], ['string', `${dt}.toString()`], ['string', `${dt}.toString().substring(0, 10)`], ['string', `'At ' & ${tm}.toString()`], ['string', `${dt}.toString().substring(11, 5)`], ['string', `(${tm} + 1 hour).toString()`], ['string', `'Is ' & ${b}.toString()`], ['string', `'Is ' + ${b}.toString()`], ['string', `iif(${b}.toString() = 'false', 'no', 'other')`],
+    ['string', `iif(${tm} > @T10:00:00, 'late', 'early')`], ['boolean', `${dt} > @2020-03-01T00:00:00Z`], ['boolean', `${s}.matches('b')`]];
+  const show = [`${dt} > @2020-03-01T00:00:00Z`, `${dt} <= ${ot}`, `${dt} = ${ot}`, `${dt} != ${ot}`, `(${dt} < ${ot}).not()`, `${dt} > now()`, `${dt} + 1 day > ${ot}`, `${dt} > now() - 2 hours`, `${dt} > @2020-06-15`, `(${dt} >= @2020-06-15).not()`, `${dt} < ${d}`,
+    `${tm} > @T10:00:00`, `${tm} = @T10:05:00`, `${tm} != @T10:05:00`, `(${tm} <= @T10:00:00).not()`, `${tm} + 30 minutes > @T10:00:00`, `iif(${b}, ${tm}, @T11:00:00) > @T10:30:00`,
+    `${s}.matches('b')`, `${s}.matches('^[a-h]+$')`, `${s}.matches('^x|h$')`, `${s}.matches('b').not()`, `${l}.matches('[0-9]{3}')`, `${b}.toString() = 'false'`, `${dt} != @2020-06-15`, `(${dt} = @2020-06-15).not()`, `${dt} = @2020-06-15`];
+  const item = (linkId, type, extension = [], more = {}) => ({ linkId, text: linkId, type, ...(extension.length ? { extension } : {}), ...more });
+  const expression = (url, text) => [{ url, valueExpression: { language: 'text/fhirpath', expression: text } }];
+  const rules = [['dt', '>', { answerDateTime: '2020-03-01T00:00:00Z' }], ['dt', '!=', { answerDateTime: withZone('2020-06-15T10:00:00') }], ['dt', '=', { answerDateTime: withZone('2020-06-15T10:00:00') }], ['dt', '>', { answerDateTime: '2020-06-15' }], ['tm', '>=', { answerTime: '10:00:00' }], ['tm', '=', { answerTime: '10:05:00' }], ['tm', '!=', { answerTime: '10:05:00' }]];
+  return { resourceType: 'Questionnaire', status: 'draft', title: 'clocks', item: [
+    ...Object.entries({ dt: 'dateTime', ot: 'dateTime', tm: 'time', d: 'date', b: 'boolean', s: 'string', l: 'text' }).map(([id, type]) => item(id, type)),
+    item('from', 'dateTime', [{ url: FHIR.minValue, valueDateTime: withZone('2020-03-07T22:30:00') }, { url: FHIR.maxValue, valueDateTime: withZone('2024-02-29T00:00:00') }]),
+    item('daily', 'dateTime', [{ url: FHIR.minValue, valueDateTime: '2020-03-07' }, { url: FHIR.maxValue, valueDateTime: '2020-06-15' }]),
+    item('open', 'time', [{ url: FHIR.minValue, valueTime: '10:00:00' }, { url: FHIR.maxValue, valueTime: '10:05:00' }]), item('split', 'time', [{ url: FHIR.minValue, valueTime: '09:59:00.500' }]), item('lines', 'text', [{ url: FHIR.regex, valueString: '^.{1,10}$' }]),
+    ...['b', '^[a-z]+$', '^a|h$', '[0-9]{3} [0-9]', '^.{2,3}$'].map((p, i) => item(`p${i}`, 'string', [{ url: FHIR.regex, valueString: p }])),
+    ...calc.map(([type, e], i) => item(`calc${i}`, type, expression(FHIR.calculatedExpression, e), { readOnly: true })), ...show.map((e, i) => item(`show${i}`, 'string', expression(FHIR.enableWhenExpression, e))),
+    ...rules.map(([question, operator, value], i) => item(`rule${i}`, 'string', [], { enableWhen: [{ question, operator, ...value }] }))] };
+}
+
 function forms() {
   const samples = new URL('../../sampledata/', import.meta.url);
   seed = 7;
   return readdirSync(samples).filter((f) => f.endsWith('.json')).map((file) => ({ name: file.replace(/(\.fhir)?\.json$/, ''), q: JSON.parse(readFileSync(new URL(file, samples), 'utf8')) }))
     .filter(({ q }) => q.resourceType === 'Questionnaire')
-    .concat({ name: 'functions', q: functionsForm() })
+    .concat({ name: 'functions', q: functionsForm() }, { name: 'clocks', q: clocksForm() })
     .map(({ name, q }) => ({ name, ...prepare(q) }))
     .filter((form) => form.targets.length)
     .map((form) => ({ ...form, cases: makeCases(form, form.name === 'functions' ? 25 : CASES) }));

@@ -35,6 +35,8 @@ public class Harness {
       case "integer": return new IntegerData(Integer.parseInt(text));
       case "decimal": return new DecimalData(Double.parseDouble(text));
       case "date": return new DateData(java.sql.Date.valueOf(text));
+      case "dateTime": return new DateTimeData(java.sql.Timestamp.valueOf(text.substring(0, 19).replace('T', ' ')));
+      case "time": return new TimeData(java.sql.Timestamp.valueOf("1970-01-01 " + text));
       default: return new StringData(text);
     }
   }
@@ -46,7 +48,7 @@ public class Harness {
       TreeElement el = find(root, target.split("\\|")[0]);
       IAnswerData value = el.getValue();
       String text = value == null ? "" : value.getValue() instanceof java.util.Date
-        ? new java.text.SimpleDateFormat("yyyy-MM-dd").format((java.util.Date) value.getValue())
+        ? new java.text.SimpleDateFormat(value instanceof DateTimeData ? "yyyy-MM-dd'T'HH:mm:ss" : value instanceof TimeData ? "HH:mm:ss" : "yyyy-MM-dd").format((java.util.Date) value.getValue())
         : value.getDisplayText().replace('\n', ' ');
       out.append(el.isRelevant() ? '1' : '0').append('|').append(text).append('|')
         .append(form.evaluateConstraint(el.getRef(), value) ? '1' : '0').append('\t');

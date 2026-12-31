@@ -192,12 +192,13 @@ builder does not know. Metadata rows (<code>start</code>, <code>end</code>, <cod
 <strong>kept</strong> as text and does nothing: the question behaves as if the cell were empty (it
 is shown, editable and not checked; a <code>calculate</code> question, a computed hidden value, stays hidden with no value).
 Functions that cannot be converted include <code>pulldata</code>, <code>indexed-repeat</code>, <code>random</code>,
-<code>uuid</code>, <code>once</code>, <code>join</code>, <code>digest</code>, <code>decimal-date-time</code>, <code>decimal-time</code>, <code>format-date</code>,
-<code>format-date-time</code>, <code>selected-at</code>, <code>substring-before</code>, <code>substring-after</code>, <code>translate</code>,
+<code>uuid</code>, <code>once</code>, <code>join</code>, <code>digest</code>, <code>selected-at</code>, <code>substring-before</code>, <code>substring-after</code>, <code>translate</code>,
 <code>boolean</code>, <code>boolean-from-string</code>, <code>avg</code>, <code>exp10</code>, <code>pi()</code>, the
 trigonometric functions (<code>sin</code>, <code>cos</code>, <code>tan</code>, <code>asin</code>, <code>acos</code>, <code>atan</code>, <code>atan2</code>),
 <code>area</code>, <code>distance</code>, <code>checklist</code> and <code>weighted-checklist</code>; paths such as <code>position(..)</code> and <code>instance(&#39;x&#39;)/root/item</code>
 are not even read, and <code>current()</code> and <code>instance()</code> are read but cannot be converted.
+<code>decimal-time</code>, <code>decimal-date-time</code>, <code>format-date</code> and <code>format-date-time</code> are converted where they
+compare or move dates and times, or write a date as <code>%Y-%m-%d</code>; other uses of them are not.
 Others outside the supported list may fall in the same group. A condition that reads one answer of a repeat from outside that repeat is
 <strong>kept</strong> too, because it would be unclear which entry is meant, and a question with
 several answers (<code>select_multiple</code>) cannot be used in arithmetic or comparisons.</p>
@@ -243,13 +244,16 @@ choice is a <code>select_multiple</code>. A smallest and
 largest number of answers that differ are <strong>kept</strong> for this builder: ODK does not check them.</li>
 <li><strong>Not computed by ODK:</strong> CQL that reads patient records (observations, conditions and the
 like) or a library kept outside the form, expressions that read other resources, a count over
-the entries of a repeating group, and FHIRPath with no XLSForm equivalent. The report
+a repeating group inside another one or made by a question inside a repeating group, and FHIRPath with no XLSForm equivalent. The report
 names each one.</li>
 <li>ODK starts a question with its first initial value only; the others are <strong>kept</strong> for the import back.</li>
 <li><code>upper()</code> and <code>lower()</code> are written as <code>translate()</code>, which changes one letter for one letter:
 <code>ß</code> stays as it is, and <code>lower()</code> writes the Greek <code>Σ</code> at the end of a word as <code>σ</code>.</li>
-<li>Putting two texts in order (<code>name &gt; &#39;M&#39;</code>) and moving a date with a time by days or months are
-not exported: XLSForm orders numbers and dates only, and would drop the time.</li>
+<li>Putting two texts in order (<code>name &gt; &#39;M&#39;</code>) is not exported: XLSForm orders numbers, dates and
+times only.</li>
+<li>A pattern is written as <code>regex()</code>, which ODK compares with the <strong>whole</strong> answer, so one that may
+match a part of it gets <code>[\s\S]*</code> around it. The few patterns ODK has no form for are named in the
+report and <strong>kept</strong> for the import back.</li>
 <li><strong>Circles:</strong> ODK does not open a form in which something depends on itself. Where a question is
 shown by a value that depends on it (a group shown by its own question), the condition is not
 written and ODK does not apply it; where values are computed from each other (two totals that

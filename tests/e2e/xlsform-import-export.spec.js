@@ -31,6 +31,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SAMPLE_XLSX = path.resolve(__dirname, '../../sampledata/xlsform-health-intake.xlsx');
 const SAMPLE_FHIR = path.resolve(__dirname, '../../sampledata/xlsform-health-intake.fhir.json');
 const SAMPLE_CALC = path.resolve(__dirname, '../../sampledata/input-constraints-demo.fhir.json');
+const SAMPLE_REPEATS = path.resolve(__dirname, '../../sampledata/repeating-group-demo.fhir.json');
 
 async function start(page) {
   await page.addInitScript(() => localStorage.clear());
@@ -318,6 +319,37 @@ test.describe('XLSForm export', () => {
     const text = [...files.entries()].filter(([n]) => n.startsWith('xl/')).map(([, b]) => bytesToText(b)).join('\n');
     expect(text).toMatch(/if\(\$\{visit-date\} = '', '', date\(round\(decimal-date-time\(\$\{visit-date\}\) .* \+ 14\)\)/);
     expect(text).toContain('translate(${referral-code}');
+  });
+
+  test('counted entries and a time moved by hours work in the preview and are written as formulas', async ({ page }) => {
+    await start(page);
+    await loadFixtureFile(page, SAMPLE_REPEATS);
+    const item = (id) => page.locator(`[data-preview-id="${id}"]`);
+    await expect(item('med-count')).toContainText('1', { timeout: 10_000 });
+    await page.locator('[data-rg-group="meds"] > .repeat-add-btn').click();
+    await expect(item('med-count')).toContainText('2');
+    await expect(item('high-dose-note')).toHaveClass(/lform-waiting/);
+
+    const med = (dose) => ({ linkId: 'meds', item: [{ linkId: 'med-dose', answer: [{ valueDecimal: dose }] }] });
+    await page.getByTestId('qr-file-input').setInputFiles({ name: 'answers.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({
+      resourceType: 'QuestionnaireResponse', status: 'in-progress', item: [med(600), med(600), { linkId: 'last-dose', answer: [{ valueDateTime: '2024-06-15T09:00:00Z' }] }],
+    })) });
+    await expect(item('high-dose-note')).not.toHaveClass(/lform-waiting/); // two equal doses are two
+    await expect(item('next-dose')).toContainText('2024');
+
+
+    await openDropdownItem(page, 'export-btn', 'export-quest-item');
+    await pickCustomSelect(page, 'save-format-select', 'xlsform');
+    await page.getByTestId('saveFormatModalApply').click();
+    await expect(page.getByTestId('validateModalBody')).toContainText('questionnaire-minOccurs'); // the only thing ODK does not use
+    await page.getByTestId('validate-export-btn').click();
+    const download = page.waitForEvent('download', { timeout: 15_000 });
+    await page.getByTestId('prompt-save').click();
+    const files = readZip(new Uint8Array(readFileSync(await (await download).path())));
+    const text = [...files.entries()].filter(([n]) => n.startsWith('xl/')).map(([, b]) => bytesToText(b)).join('\n');
+    expect(text).toContain('count(${meds})');
+    expect(text).toMatch(/count\(\$\{meds\}\[\$\{med-dose\} &gt; 500\]\) &gt; 1/);
+    expect(text).toContain('decimal-date-time(${last-dose}) + 28800.0001 div 86400');
   });
 
   test('a quantity, a repeated question and a locked group come back from an edited workbook without the original', async ({ page }) => {

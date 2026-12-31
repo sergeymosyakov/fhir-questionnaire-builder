@@ -16,7 +16,7 @@ const q = (linkId, type, more = {}) => ({ linkId, type, text: linkId, ...more })
 const calc = (linkId, type, expression) => q(linkId, type, { readOnly: true, extension: [{ url: `${SDC}calculatedExpression`, valueExpression: { language: 'text/fhirpath', expression } }] });
 const scored = (linkId, more = {}) => q(linkId, 'choice', { ...more, answerOption: [['a', 1], ['b', 5]].map(([code, w]) => ({ valueCoding: { code }, extension: [{ url: 'http://hl7.org/fhir/StructureDefinition/itemWeight', valueDecimal: w }] })) });
 const coded = (linkId, codes) => q(linkId, 'choice', { answerOption: codes.map((code) => ({ valueCoding: { code } })) });
-const inputs = [q('d', 'date'), q('e', 'date'), q('t', 'dateTime'), q('s', 'string'), q('n', 'integer'), q('m', 'integer'), scored('x'), scored('y'), scored('many', { repeats: true }), coded('level', ['1', '2', '3']), coded('mixed', ['1', '10']),
+const inputs = [q('d', 'date'), q('e', 'date'), q('t', 'dateTime'), q('tm', 'time'), q('s', 'string'), q('n', 'integer'), q('m', 'integer'), scored('x'), scored('y'), scored('many', { repeats: true }), coded('level', ['1', '2', '3']), coded('mixed', ['1', '10']),
   q('if', 'string'), q('half', 'choice', { answerOption: [{ valueCoding: { code: 'yes' }, extension: [{ url: 'http://hl7.org/fhir/StructureDefinition/itemWeight', valueDecimal: 1 }] }, { valueCoding: { code: 'no' } }] }),
   q('day', 'choice', { answerOption: [{ valueDate: '2024-01-31' }] }), q('r', 'integer', { repeats: true }),
   q('neg', 'choice', { answerOption: [['a', -1], ['b', 5]].map(([code, w]) => ({ valueCoding: { code }, extension: [{ url: 'http://hl7.org/fhir/StructureDefinition/itemWeight', valueDecimal: w }] })) }),
@@ -203,10 +203,10 @@ describe('a date plus days', () => {
   });
 
   it.each([
-    ['a date-time plus days', `${A('t')} + 10 days`],
-    ['a date-time plus months', `${A('t')} + 1 month`],
     ['a choice between a date and a date-time', `iif(${A('n')} > 1, ${A('d')}, ${A('t')}) + 1 day`],
-  ])('writes nothing for %s, which date() would cut to its day', (_, expression) => {
+    ['a time plus a day', `${A('tm')} + 1 day`],
+    ['months after months, spelled out many times over', `${A('t')} + 1 month + 1 month`],
+  ])('writes nothing for %s', (_, expression) => {
     expect(written(expression, 'dateTime').cell).toBe('');
   });
 
@@ -222,8 +222,10 @@ describe('a date plus days', () => {
     expect(written(`${A('day')} + 1 month`, 'date').cell).toContain("format-date(${day}, '%m')");
   });
 
-  it('writes nothing for months after now()', () => {
-    expect(written('now() + 1 month', 'dateTime').cell).toBe('');
+  it('moves now() by months and keeps its time', () => {
+    const { cell } = written('now() + 1 month', 'dateTime');
+    expect(cell.startsWith('date-time(concat(format-date(')).toBe(true);
+    expect(cell.endsWith("format-date-time(now(), 'T%H:%M:%S')))")).toBe(true);
   });
 
   it('shifts a date or nothing', () => {
@@ -294,7 +296,6 @@ describe('the same XPath read from a workbook', () => {
   });
 
   it.each([
-    ['date() of a date-time', 'date(${t} + 10)'],
     ['a shift of a date-time', `if(\${t} = '', '', date(${count('${t}')} + 1))`],
     ['another date format', "format-date(${d}, '%d.%m.%Y')"],
     ['another translate()', "translate(${s}, 'abc', 'xyz')"],

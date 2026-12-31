@@ -10,6 +10,8 @@ export const printExpr = (tree, refOf = (name) => `\${${name}}`) => print(tree, 
 function print(a, refOf, outer = 0, right = false) {
   switch (a.k) {
     case 'ref': return refOf(a.name);
+    case 'self': return '.';
+    case 'where': return `${print(a.e, refOf)}[${print(a.test, refOf)}]`;
     case 'str': return quote(a.v);
     case 'num': return a.v;
     case 'neg': return `-${print(a.e, refOf, 7)}`;

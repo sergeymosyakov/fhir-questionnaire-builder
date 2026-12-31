@@ -7,7 +7,7 @@ import { codeOf, quotedId } from '../formula/text.js';
 import { questionTypes, listQuestions } from '../formula/questions.js';
 import { inputVariables } from '../formula/inputs.js';
 import { askBoxes, describeAnswers } from './answers.js';
-import { xpathPattern } from './pattern.js';
+import { xpathPattern } from '../formula/pattern.js';
 import { fingerprintOfValue } from '../stored-original.js';
 import { FHIR } from '../../urls/fhir.js';
 

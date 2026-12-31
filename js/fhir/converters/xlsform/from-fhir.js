@@ -8,6 +8,8 @@ import { toFhirPath } from '../formula/to-fhirpath.js';
 import { cqfExpressionOf } from '../../cqf-expression.js';
 import { classifyType, xlsTypeFor, COLUMNS, MAX_NAME, fixedRepeatCount } from './types.js';
 import { TODAY } from '../formula/text.js';
+import { clockTest } from '../formula/clock.js';
+import { wholePattern } from '../formula/pattern.js';
 import { relevantFromFhirPath } from './relevant.js';
 import { formulaFromFhirPath } from './formula.js';
 import { TO_UPPER, TO_LOWER } from '../formula/case-map.js';
@@ -99,7 +101,7 @@ export const calculatedCountHolds = (item) => {
 };
 // the FHIRPath of stored XLSForm text, in the current form and the earlier one (stored questionnaires keep the form they were made with)
 // what this release and the earlier ones made of a cell, to recognise the text behind a stored FHIRPath
-const WAYS = [{ legacy: false }, { legacy: true }, { legacy: false, before: true }, { legacy: false, before: 'last' }];
+const WAYS = [{ legacy: false }, { earlier: true }, { legacy: true }, { legacy: false, before: true }, { legacy: false, before: 'last' }];
 const fhirPathsOf = (text, ctx) => (text ? WAYS.map((way) => toFhirPath(parseExpr(text), { ...ctx, ...way })) : []);
 const sameFhirPath = (text, stored, ctx) => {
   if (!stored) return false;
@@ -108,10 +110,10 @@ const sameFhirPath = (text, stored, ctx) => {
   return fhirPathsOf(text, ctx).includes(stored) || fhirPathsOf(text, { ...ctx, typeOf: asText }).includes(stored);
 };
 /** A rule on answers that are entries of a repeat: one that passes is enough. ODK refuses to compare all of them at once. */
-function ofEntries(ref, op, value, more = '') {
-  const some = `count(${ref}[. ${op} ${value}${more}]) > 0`;
+function ofEntries(ref, op, value, more = '', test = (o) => `. ${o} ${value}`) {
+  const some = `count(${ref}[${test(op)}${more}]) > 0`;
   if (op !== '!=') return some;
-  return `(count(${ref}[. != '' and ${more ? `not(. = ${value}${more})` : `. != ${value}`}]) > 0 or count-non-empty(${ref}) = 0)`;
+  return `(count(${ref}[. != '' and ${more ? `not(${test('=')}${more})` : test('!=')}]) > 0 or count-non-empty(${ref}) = 0)`;
 }
 
 function relevantFrom(item, types, itemOf) {
@@ -147,10 +149,13 @@ function relevantFrom(item, types, itemOf) {
         return w.operator === '=' ? `(${is})` : `not(${is})`;
       }
     }
-    if (q.shape === 'entries') return ofEntries(ref, w.operator, value);
+    // a rule on a date-time reads a day as its midnight in Greenwich (see compareValue)
+    const moment = q.type === 'dateTime' && value.startsWith('date(') ? `${v}T00:00:00Z` : v;
+    const clock = (at) => (op) => clockTest(at, op, moment, q.type) ?? `${at} ${op} ${value}`;
+    if (q.shape === 'entries') return ofEntries(ref, w.operator, value, '', clock('.'));
     // of several answers `!=` holds when any of them differs, as well as when there is none
     if (q.repeats && (w.answerCoding || CHOICE_TYPES.has(q.type)) && equality) return w.operator === '=' ? `selected(${ref}, ${lit(v)})` : `(not(selected(${ref}, ${lit(v)})) or count-selected(${ref}) > 1)`;
-    return `${ref} ${w.operator} ${value}`;
+    return clock(ref)(w.operator);
   });
   if (parts.some((p) => p === null)) return null;
   return parts.join(item.enableBehavior === 'any' ? ' or ' : ' and ');
@@ -163,8 +168,10 @@ function limitsConstraint(item) {
   const fmt = (v) => (typeof v === 'number' ? num(v) : /^date/.test(item.type) && /^\d{4}-\d{2}-\d{2}$/.test(v) ? `date(${lit(v)})` : lit(v)); // a date question compares as a date, a text one as text
   const parts = [];
   const min = val(get(FHIR.minValue)), max = val(get(FHIR.maxValue));
-  if (min !== undefined) parts.push(`. >= ${fmt(min)}`);
-  if (max !== undefined) parts.push(`. <= ${fmt(max)}`);
+  // a day limits a date-time by its day, and a part of a second is more than an answered time tells (see temporalOrder)
+  const limit = (op, v) => clockTest('.', op, item.type === 'time' ? String(v).replace(/\.\d+$/, '') : v, item.type) ?? `${item.type === 'dateTime' && fmt(v).startsWith('date(') ? 'date(.)' : '.'} ${op} ${fmt(v)}`;
+  if (min !== undefined) parts.push(limit('>=', min));
+  if (max !== undefined) parts.push(limit('<=', max));
   const minLength = get(FHIR.minLength)?.valueInteger;
   if (minLength) parts.push(`string-length(.) >= ${minLength}`);
   parts.push(...exclusiveParts(item));
@@ -172,7 +179,8 @@ function limitsConstraint(item) {
   const places = get(FHIR.maxDecimalPlaces)?.valueInteger;
   if (places !== undefined && item.type === 'decimal') parts.push(`. = round(., ${places})`);
   const re = get(FHIR.regex)?.valueString;
-  if (re) parts.push(`regex(., ${lit(re)})`);
+  const whole = re ? wholePattern(re, { flags: true }) : null;
+  if (whole !== null) parts.push(`regex(., ${lit(whole)})`);
   return parts.join(' and ');
 }
 
@@ -351,7 +359,8 @@ export function toSheets(q, opts = {}) {
     const reqRule = origReq && !item.required ? (item.extension || []).find((e) => e.url === FHIR.constraint && e.extension?.find((x) => x.url === 'key')?.valueId === requiredKey(item.linkId)) : null;
     const repeatChain = typeOf(item.linkId)?.chain;
     const scope = { typeOf, questions, repeatChain: repeatChain ?? [], variables: variables.types }; // what a formula of this item may read
-    const condRequired = !!reqRule && reqRule.extension.find((x) => x.url === 'expression')?.valueString === requiredWhenPath(item.linkId, parseExpr(origReq), { typeOf, repeatChain });
+    const reqText = reqRule?.extension.find((x) => x.url === 'expression')?.valueString;
+    const condRequired = !!reqText && WAYS.some((way) => requiredWhenPath(item.linkId, parseExpr(origReq), { typeOf, repeatChain, ...way }) === reqText);
     // the translations of the message of a rule: { language code: text }
     const messageTrs = (key) => translationsIn((item.extension || []).find((e) => e.url === FHIR.constraint && e.extension?.some((x) => x.url === 'key' && x.valueId === key))?.extension.find((x) => x.url === 'human')?._valueString?.extension);
     const messages = { constraint_message: messageTrs(constraintKey(item.linkId)), required_message: condRequired ? messageTrs(requiredKey(item.linkId)) : {} };
@@ -547,6 +556,8 @@ export function toSheets(q, opts = {}) {
     // ── constraint ──
     const cons = (item.extension || []).filter((e) => e.url === FHIR.constraint && !(condRequired && e === reqRule));
     const origCons = xlExt(item, 'constraint');
+    const limits = row.type === 'range' ? '' : limitsConstraint(item); // a range keeps its limits in parameters
+    const noPattern = row.type !== 'range' && !!fhirExt(item, FHIR.regex)?.valueString && !limits.includes('regex(');
     let used = 0;
     if (cons.length) {
       const exprOf = (c) => c.extension?.find((e) => e.url === 'expression')?.valueString;
@@ -565,12 +576,12 @@ export function toSheets(q, opts = {}) {
       row.constraint_message = sentences([foreign.message, row.constraint ? row.constraint_message : '']);
       row.constraint = row.constraint ? `(${foreign.text}) and (${row.constraint})` : foreign.text;
     }
-    const limits = row.type === 'range' ? '' : limitsConstraint(item); // a range keeps its limits in parameters
+    if (noPattern) note('warning', item.linkId, 'The pattern has no XLSForm form; the file keeps it for the import back.');
     if (limits) row.constraint = row.constraint ? `(${row.constraint}) and ${limits}` : limits;
     const said = others?.written ?? [];
     // a message typed on limits alone: no rule of the questionnaire says it
     if (!row.constraint_message && row.constraint && !used && !said.length && !foreign) row.constraint_message = xlExt(item, 'limits_message') || '';
-    if (!used && row.type !== 'range' && (cons.length || limits || hasLimits(item))) { row[KEPT.constraint] = keptRules(item, cons, row.constraint || '', foreign, said); extraCols.add(KEPT.constraint); }
+    if ((!used || noPattern) && row.type !== 'range' && (cons.length || limits || hasLimits(item))) { row[KEPT.constraint] = keptRules(item, cons, row.constraint || '', foreign, said); extraCols.add(KEPT.constraint); }
 
     // ── default ──
     const initial = fhirExt(item, FHIR.initialExpression)?.valueExpression;

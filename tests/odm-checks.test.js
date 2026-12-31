@@ -2,7 +2,7 @@
 // Rules, patterns and minimum lengths as RangeChecks with formal expressions, and back.
 import { describe, it, expect } from 'vitest';
 import { parseOdm, toFHIR, fromFHIR, validateOdm } from '../js/fhir/converters/odm/index.js';
-import { patternFromXPath, xpathPattern } from '../js/fhir/converters/odm/pattern.js';
+import { patternFromXPath, xpathPattern } from '../js/fhir/converters/formula/pattern.js';
 import { FHIR } from '../js/fhir/urls/fhir.js';
 import { loadFhirpath } from './helpers/fhirpath-node.js';
 

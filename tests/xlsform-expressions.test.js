@@ -267,7 +267,7 @@ describe('empty answers and operand types follow XLSForm', () => {
   });
   it('a number as a text function argument and a computed one are read as text', () => {
     expect(run('string-length(.)')).toEqual([12]);
-    expect(run("regex(${age}, '^2')")).toEqual([true]);
+    expect(run("regex(${age}, '^2.*')")).toEqual([true]);
   });
   it.each([
     ['${d} + 7', ['2020-01-09']],

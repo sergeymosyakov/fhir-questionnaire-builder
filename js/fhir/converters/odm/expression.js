@@ -4,7 +4,7 @@ import { toFhirPath, isBoolean, resultType } from '../formula/to-fhirpath.js';
 import { linkIdsOf, refText, renameLinkIds, tiedTo, untied } from './xpath.js';
 import { codeOf, quotedId } from '../formula/text.js';
 import { bin, call, no, str, unquote } from '../formula/ast.js';
-import { patternFromXPath } from './pattern.js';
+import { patternFromXPath } from '../formula/pattern.js';
 import { compileRegex } from '../../safe-regex.js';
 import { FHIR } from '../../urls/fhir.js';
 
@@ -45,12 +45,12 @@ const asRead = (n) => {
   if (n?.k !== 'call') return n;
   const args = n.args.map(asRead);
   const [, pattern] = args;
-  if (n.name === 'regex' && pattern?.k === 'str') return call('regex', args[0], { ...pattern, raw: pattern.v });
+  if (n.name === 'regex' && pattern?.k === 'str') return call('matches', args[0], { ...pattern, raw: pattern.v });
   if (n.name !== 'matches') return call(n.name, ...args);
   if (args.length !== 2) no(); // flags
-  if (pattern.k !== 'str') return call('regex', ...args);
+  if (pattern.k !== 'str') return call('matches', ...args);
   const made = patternFromXPath(pattern.v) ?? no();
-  return call('regex', args[0], { ...str(made.text), raw: made.plain ? pattern.v : undefined });
+  return call('matches', args[0], { ...str(made.text), raw: made.plain ? pattern.v : undefined });
 };
 
 // ctx: { linkIdOf(oid), typeOf(linkId), repeatChain, self? (the item a calculation is for) }
@@ -119,7 +119,7 @@ const pastBlank = (n, self) => (n.k === 'bin' && n.op === 'or' && n.l.k === 'bin
 function limitOfTree(tree, { self, type }) {
   if (!LIMITED.has(type)) return undefined;
   const test = pastBlank(tree, self) ?? tree;
-  if (test.k === 'call' && test.name === 'regex' && test.args.length === 2 && isSelf(test.args[0], self) && compileRegex(test.args[1].raw)) return { url: FHIR.regex, value: test.args[1].raw };
+  if (test.k === 'call' && test.name === 'matches' && test.args.length === 2 && isSelf(test.args[0], self) && compileRegex(test.args[1].raw)) return { url: FHIR.regex, value: test.args[1].raw };
   const atLeast = test.k === 'bin' && test.op === '>=' && test.l.k === 'call' && test.l.name === 'string-length' && test.l.args.length === 1 && isSelf(test.l.args[0], self);
   return atLeast && test.r.k === 'num' && /^[1-9]\d{0,8}$/.test(test.r.v) ? { url: FHIR.minLength, value: Number(test.r.v) } : undefined;
 }

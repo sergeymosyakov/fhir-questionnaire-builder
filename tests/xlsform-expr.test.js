@@ -58,7 +58,7 @@ describe('XLSForm → FHIRPath', () => {
     expect(fp('round(${w} * 2, 1)')).toContain('.round(1)');
     expect(fp("if(${age} > 18, 'adult', 'minor')")).toMatch(/^iif\(/);
     expect(fp('today()')).toBe('today()');
-    expect(fp("regex(${name}, '^a')")).toContain(".matches('^a')");
+    expect(fp("regex(${name}, '^a')")).toContain(".matches('^a$')"); // the whole text, as ODK reads a pattern
   });
   it('. is the question itself', () => {
     expect(fp('. > 0')).toContain("linkId='age'");
