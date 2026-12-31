@@ -349,3 +349,10 @@ it('rules made beside an imported condition nobody here can read still work afte
   expect(xml).toContain('(weird(I.a)) or not((I.a &gt; 3))');
   expect(results(formulaOf(read(xml), FHIR.enableWhenExpression), 'I.').slice(0, 4).map((v) => v[0] === true)).toEqual([false, true, true, false]);
 });
+
+describe('a count of the elements that meet a condition', () => {
+  it.each(['repeat(item)', 'descendants().where(linkId.exists())'])('comes back as it was written with %s', (items) => {
+    const expression = `%resource.${items}.where(answer.where(valueInteger > 1).exists()).count()`;
+    expect(formulaOf(read(write(form(calc('integer', expression)))), FHIR.calculatedExpression)).toBe(expression);
+  });
+});

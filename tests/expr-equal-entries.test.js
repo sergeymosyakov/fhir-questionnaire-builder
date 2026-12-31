@@ -43,19 +43,45 @@ describe('a formula over the entries of a repeat counts equal entries', () => {
 
   it('finds an element below an answer whether it asks for any, none or how many', () => {
     const qr = { resourceType: 'QuestionnaireResponse', item: [{ linkId: 'top', answer: [{ valueBoolean: true, item: [{ linkId: 'under', answer: [{ valueInteger: 4 }] }] }] }] };
-    const results = ['exists', 'empty', 'count'].map((reduce) => run(emit(elements(parse2("linkId = 'under'"), reduce)), qr)[0]);
+    const results = ['exists', 'empty', 'count'].map((reduce) => run(emit(elements(conditionOf("linkId = 'under'"), reduce)), qr)[0]);
     expect(results).toEqual([true, false, 1]);
   });
 
   it('counts the elements that meet a condition, and nothing that is not an element', () => {
-    const count = (condition) => run(emit(elements(parse2(condition), 'count')), doses);
+    const count = (condition) => run(emit(elements(conditionOf(condition), 'count')), doses);
     expect(count("linkId = 'dose'")).toEqual([3]);
     expect(count('answer.empty()')).toEqual([4]); // the group and its three entries
   });
 });
 
 // the condition as the elements block reads it, in the scope of one element
-const parse2 = (condition) => parse(`%resource.repeat(item).where(${condition}).exists()`).condition;
+const conditionOf = (condition) => parse(`%resource.repeat(item).where(${condition}).exists()`).condition;
+
+describe('a formula that only looks like one of these', () => {
+  const EVERY = 'descendants().where(linkId.exists())';
+  it.each([
+    `%resource.${EVERY}.where(text = 'x').where(answer.exists()).count()`,
+    "%resource.repeat(item).where(text = 'x').where(answer.exists()).count()",
+    "%resource.descendants().where(linkId = 'a').count()",
+    "%resource.descendants().where(text.exists()).where(linkId = 'a').count()",
+    "%resource.descendants().where(linkId.empty()).where(linkId = 'a').count()",
+    "%resource.descendants().where(linkId.exists(true)).where(linkId = 'a').count()",
+    "%resource.descendants().where(linkId.lower().exists()).where(linkId = 'a').count()",
+    "%resource.descendants().where(linkId.exists().not()).where(linkId = 'a').count()",
+    "%resource.descendants().select(linkId.exists()).where(linkId = 'a').count()",
+    `%context.${EVERY}.where(linkId = 'a').count()`,
+    `%resource.${EVERY}.item.where(linkId = 'a').count()`,
+    "%resource.repeat(answer).where(linkId = 'a').count()",
+    "%resource.select(item).where(linkId = 'a').count()",
+    "%resource.repeat(answer).where(linkId='a').answer.valueInteger.count()",
+    "%resource.descendants().where(linkId='a').answer.valueString.where('a' in $this).count()",
+    "%resource.descendants().where(linkId='a').answer.valueString.where($this in ('a' | 'b'.upper())).count()",
+  ])('%s keeps its text and is no such block', (text) => {
+    const block = parse(text);
+    expect(['elements', 'pipeline']).not.toContain(block.kind);
+    expect(emit(block).replace(/\s/g, '')).toBe(text.replace(/\s/g, ''));
+  });
+});
 
 describe('a formula of an earlier release', () => {
   const old = "%resource.repeat(item).where(linkId='dose').answer.valueInteger.count()";

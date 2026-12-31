@@ -450,3 +450,24 @@ describe('formulas of the Expression Builder about the entries of a group', () =
     expect(count(path)).toBe('');
   });
 });
+
+describe('formulas about other elements than those of the whole form', () => {
+  const sum = (from) => written(`${from}.answer.valueInteger.sum()`, 'integer').cell;
+  it('reads the answers of the form', () => {
+    for (const items of ["descendants().where(linkId in ('n' | 'm'))", "repeat(item).where(linkId in ('n' | 'm'))", "descendants().where(linkId.exists()).where(linkId in ('n' | 'm'))"]) expect(sum(`%resource.${items}`), items).toContain('${n}');
+  });
+  it.each([
+    "%resource.item.where(linkId='g').descendants().where(linkId in ('n' | 'm'))",
+    "%resource.item.where(linkId='g').descendants().where(linkId.exists()).where(linkId in ('n' | 'm'))",
+    "%resource.descendants().where(text in ('n' | 'm'))",
+    "%resource.descendants().where(answer.exists())",
+    "%resource.descendants().where(text.exists()).where(linkId in ('n' | 'm'))",
+    "%resource.descendants().where(linkId.empty()).where(linkId in ('n' | 'm'))",
+    "%resource.descendants().where(linkId.exists(true)).where(linkId in ('n' | 'm'))",
+    "%resource.repeat(answer).where(linkId in ('n' | 'm'))",
+  ])('does not take %s for them', (from) => expect(sum(from)).toBe(''));
+  it('nor for the entries of a group', () => {
+    expect(written("%resource.descendants().where(text.exists()).where(linkId = 'g').count()", 'integer').cell).toBe('');
+    expect(written("%resource.item.descendants().where(linkId = 'g').count()", 'integer').cell).toBe('');
+  });
+});
