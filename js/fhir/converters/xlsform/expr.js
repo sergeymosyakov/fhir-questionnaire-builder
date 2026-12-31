@@ -4,6 +4,7 @@
 import { parseExpr } from '../formula/parse-xpath.js';
 import { toFhirPath, entryContext, isBoolean, answerPath, dateLiteral, DATE_TYPES, FULL_DATETIME } from '../formula/to-fhirpath.js';
 import { parseBool } from '../formula/text.js';
+import { readClock } from '../formula/clock.js';
 import { conditionParts } from './answer-rules.js';
 
 const INVERT = { '=': '!=', '!=': '=', '<': '>=', '>=': '<', '>': '<=', '<=': '>' };
@@ -79,7 +80,7 @@ function condition(node, ctx, negate = false) {
 
 export function toEnableWhen(ast, ctx) {
   if (!ast) return null;
-  const read = conditionParts(ast, ctx.typeOf);
+  const read = conditionParts(readClock(ast, (n) => (n.k === 'ref' ? ctx.typeOf(n.name) : undefined)), ctx.typeOf);
   if (!read) return null;
   const out = [];
   for (const p of read.parts) {

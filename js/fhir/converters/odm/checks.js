@@ -2,7 +2,7 @@
 import { FHIR } from '../../urls/fhir.js';
 import { compileRegex } from '../../safe-regex.js';
 import { refText, tiedTo, variablesRead } from './xpath.js';
-import { xpathPattern } from './pattern.js';
+import { xpathPattern } from '../formula/pattern.js';
 import { translationsIn } from './translations.js';
 import { checkPath, formalFor, limitPath, rows, LIMITED } from './expression.js';
 import { quotedId } from '../formula/text.js';

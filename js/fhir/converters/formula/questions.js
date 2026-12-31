@@ -1,5 +1,6 @@
 // ── Which question a FHIRPath names: `%resource…where(linkId='x').answer` → 'x' ──
 import { FHIR } from '../../urls/fhir.js';
+import { no } from './ast.js';
 
 // A question inside a repeat is read per entry only from a row that sits in the same repeat (or deeper): from anywhere else it would be ambiguous.
 export const refusesRepeat = (q, ctx) => !!q?.inRepeat && (!!ctx.noRepeatRefs || (!!ctx.repeatChain && !(Array.isArray(q.chain) && q.chain.every((g, i) => ctx.repeatChain[i] === g))));
@@ -53,6 +54,9 @@ export function linkIdOf(s) {
   return l?.type === 'string' ? l.v : null;
 }
 
+// inside `${g}[…]` a name of that group means the entry at hand: ODK has no words there for all entries
+const ofEveryEntry = (id, ctx) => !!ctx.within?.some((g) => id === g || ctx.typeOf(id)?.chain?.includes(g));
+
 /** `%resource…answer` → the linkId of the question, or null. */
 export function questionOf(node, ctx) {
   const last = step(node);
@@ -62,7 +66,9 @@ export function questionOf(node, ctx) {
   if (id === null) return null;
   const parents = ctx.typeOf(id)?.parents;
   if (!parents) return null;
+  if (ofEveryEntry(id, ctx)) no();
   let source = step(where.base);
+  if (isEverything(source)) return id;
   if (source?.name === 'repeat') {
     // repeat(item) goes down through groups, not into the items below an answer
     if (source.args?.length !== 1 || word(source.args[0]) !== 'item' || !isResource(source.base)) return null;
@@ -86,6 +92,56 @@ export function questionOf(node, ctx) {
   return [...parents, id].join('\u0000') === path.join('\u0000') ? id : null;
 }
 
+/** `%resource…where(linkId='g')` of a repeating group → 'g', else null. */
+export function groupOf(node, ctx) {
+  const where = step(node);
+  const id = linkIdOf(where);
+  const q = id === null ? null : ctx.typeOf(id);
+  if (q?.type !== 'group') return null;
+  if (ofEveryEntry(id, ctx)) no();
+  const source = step(where.base);
+  if (isEverything(source)) return id;
+  if (source?.name === 'repeat') return source.args?.length === 1 && word(source.args[0]) === 'item' && isResource(source.base) && q.parents?.every((p) => ctx.typeOf(p)?.type === 'group') ? id : null;
+  // `%resource.item.where(linkId='outer').item`: the groups around it, all of them
+  const path = [];
+  for (let at = source; ;) {
+    if (at?.name !== 'item' || at.args) return null;
+    if (isResource(at.base)) return path.join('\u0000') === (q.parents ?? []).join('\u0000') ? id : null;
+    const up = step(at.base);
+    if (linkIdOf(up) === null) return null;
+    path.unshift(linkIdOf(up));
+    at = step(up.base);
+  }
+}
+
+/** `item.where(linkId='a').answer` or `repeat(item).where(linkId='a').answer` read for one entry of the repeat `ctx.entry` → 'a', else null. */
+export function entryQuestionOf(node, ctx) {
+  const last = step(node);
+  if (last?.name !== 'answer' || last.args) return null;
+  const where = step(last.base);
+  const id = linkIdOf(where);
+  const q = id === null ? null : ctx.typeOf(id);
+  if (!q?.parents || q.chain?.at(-1) !== ctx.entry) return null;
+  const below = q.parents.slice(q.parents.indexOf(ctx.entry) + 1);
+  if (!below.every((p) => ctx.typeOf(p)?.type === 'group')) return null;
+  const call = bare(where.base);
+  const fn = call?.type === 'InvocationTerm' && kids(call)[0]?.type === 'FunctionInvocation' ? kids(kids(call)[0])[0] : null;
+  if (fn) { const args = kids(kids(fn).find((c) => c.type === 'ParamList')); return nameOf(fn) === 'repeat' && args.length === 1 && word(args[0]) === 'item' ? id : null; }
+  const path = [];
+  let source = where.base;
+  while (word(source) !== 'item') {
+    const s = step(source);
+    const up = s?.name === 'item' && !s.args ? step(s.base) : null;
+    const upId = linkIdOf(up);
+    if (upId === null) return null;
+    path.unshift(upId);
+    source = up.base;
+  }
+  return path.join('\u0000') === below.join('\u0000') ? id : null;
+}
+
+// `%resource.descendants()`
+const isEverything = (s) => s?.name === 'descendants' && s.args?.length === 0 && isResource(s.base);
 const isResource = (node) => { const n = bare(node); return n?.type === 'ExternalConstantTerm' && nameOf(n) === 'resource'; };
 
 /** linkId → what a formula has to know of a question; `more(item)` adds what one format knows. */

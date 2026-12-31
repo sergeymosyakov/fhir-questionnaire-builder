@@ -163,7 +163,7 @@ export function toFHIR(parsed, opts = {}) {
     const said = saidType(r, c) ?? (c.scalar === 'hidden' && r.fhir_type !== 'boolean' && HIDDEN_TYPES.has(r.fhir_type) ? r.fhir_type : null);
     if (c.kind === 'item' && r.name) types.set(r.name, { madeBoolean, type: madeBoolean || (c.scalar === 'hidden' && r.fhir_type === 'boolean') ? 'boolean' : c.scalar === 'calculate' ? calcType() : c.fhirType, repeats: !!c.repeats || !!r[FOLDED]?.entries, ...(r[FOLDED]?.entries ? { shape: 'entries' } : {}), ack: c.scalar === 'acknowledge', inRepeat, chain, codes: c.list ? (lists.get(c.list) || []).map((o) => String(o.name)) : undefined, ...(c.list ? { systems: systemsIn(optionsOf(c.list)) } : {}), ...(said ? { said, ...typeFacts(said) } : {}), ...(said === 'reference' && !r[FOLDED]?.entries ? referenceFacts(r.name) : {}) });
     if (c.kind === 'item' && r.name && r[FOLDED]?.unit) types.set(r[FOLDED].unit.name, { ...unitFacts(r.name, r[FOLDED].unit.list ? optionsOf(r[FOLDED].unit.list) : [], r[FOLDED].entries), inRepeat, chain });
-    if ((c.kind === 'begin-group' || c.kind === 'begin-repeat') && r.name) types.set(r.name, { type: 'group', inRepeat, chain });
+    if ((c.kind === 'begin-group' || c.kind === 'begin-repeat') && r.name) types.set(r.name, { type: 'group', repeats: c.kind === 'begin-repeat', inRepeat, chain });
     if (c.kind === 'end-group' || c.kind === 'end-repeat') open.pop();
     else if ((c.kind === 'begin-group' || c.kind === 'begin-repeat') && r.name) open.push({ name: r.name, repeat: c.kind === 'begin-repeat' });
   }

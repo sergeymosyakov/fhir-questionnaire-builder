@@ -220,7 +220,7 @@ text functions such as <code>string-length</code> — become a condition written
 in, so a condition may use answers of its own repeat (or of a repeat around it); it is
 not converted when it reads a single answer of a repeat it is not in (a count or sum
 over all entries of another repeat is). A condition that
-uses a function with no equivalent (for example <code>decimal-date-time</code>) is kept as text
+uses a function with no equivalent (for example <code>pulldata</code>) is kept as text
 and reported: the question is always shown.</li>
 <li><strong>Conditions on export</strong> — &quot;show when&quot; rules are written as <code>relevant</code>. A condition
 written as an expression (an &quot;enable when&quot; expression) is written as <code>relevant</code> too when
@@ -307,7 +307,7 @@ question is exported as a text question;</li>
 <li>a question nested under another question is written right after it, because
 XLSForm only nests inside groups;</li>
 <li>a calculation, condition or FHIRPath rule that ODK cannot compute the same way (for example
-one that reads patient records, or a count over the entries of a repeating group) is named
+one that reads patient records, or a count over a repeating group inside another one) is named
 in the report;</li>
 <li>a name that XLSForm does not allow (for example <code>1.1</code>) is changed to one it does (<code>q_1.1</code>),
 together with every <code>${…}</code> that names it, and the report lists the new name;</li>
@@ -322,6 +322,11 @@ as an empty one.</li>
 FHIRPath become XLSForm formulas. This includes a date plus or minus days or weeks, <code>upper()</code>
 and <code>lower()</code> (letter for letter, so <code>ß</code> stays as it is) and the total of a repeating group:
 <code>sum()</code> stays empty until an entry is answered, <code>aggregate($this + $total, 0)</code> starts at 0.</li>
+<li><strong>Times and dates with a time</strong> can be compared, in conditions as well as in limits, and moved:
+8 hours after the last dose, 30 minutes before a visit, and for a date with a time also the same
+time three days or a month later. ODK compares such answers as numbers only, so the file says <code>10:00</code> as 36000 seconds.</li>
+<li><strong>Counting the entries of a repeating group</strong> (<code>count()</code>, &quot;at least one&quot;, &quot;none&quot;), all of them or
+those that meet a condition, works in conditions and calculations of questions that are in no repeating group.</li>
 <li><strong>Scores</strong> summed from the values of the chosen answers (<code>weight()</code>, <code>ordinal()</code> or the
 <code>ordinalValue</code> extension) become a sum in ODK, empty while nothing is answered. The weights of
 several single-choice questions can be added one by one (<code>a.weight() + b.weight()</code>).</li>
@@ -342,7 +347,7 @@ you calculate from another answer works here too.</li>
 <li><strong>Hidden questions</strong> stay hidden; a hidden choice or slider question (other than yes/no) or
 group is shown by ODK and hidden again on import; the report says so.</li>
 <li><strong>Limits</strong> (minimum, maximum, length, pattern, decimal places) and an <strong>exclusive option</strong> become
-a <code>constraint</code>.</li>
+a <code>constraint</code>. A pattern without <code>^</code> and <code>$</code> finds its text anywhere in the answer, in ODK too.</li>
 <li><strong>Unanswered questions</strong> count as in the builder: a condition on a missing answer is not met,
 also when it is negated.</li>
 <li><strong>Answer options computed by a formula</strong> from fixed texts become a list with a <code>choice_filter</code>.</li>

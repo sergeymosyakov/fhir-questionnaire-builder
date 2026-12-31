@@ -3,7 +3,9 @@
 // ctx.typeOf(name) → { type, repeats } of an already-defined question, or undefined.
 import { caseChange } from './case-map.js';
 import { NUMBER_TYPES, floorOf } from './ast.js';
-import { DAY_ZERO } from './calendar.js';
+import { shiftOf, monthShiftOf, inMonths } from './calendar.js';
+import { readClock } from './clock.js';
+import { patternOfWhole } from './pattern.js';
 import { refusesRepeat } from './questions.js';
 import { parseBool, quotedId, TODAY, WHOLE_NUMBER, varRef } from './text.js';
 import { dayNumber } from '../../expr-builder/gallery/date-math.js';
@@ -11,11 +13,14 @@ import { dayNumber } from '../../expr-builder/gallery/date-math.js';
 // ctx: { typeOf, self?, yesNo? (the result is a yes/no answer written as 'yes' / 'no'), noRepeatRefs? (refuse a question inside a repeat: a default is not evaluated per entry),
 //        repeatChain? (the repeats around the row this is for: it may read a question of those repeats, not of another one),
 //        blanks? (a choice may end in '' and mean no value: the result is not a text),
-//        functions? (name → (args as FHIRPath, args as nodes) → FHIRPath: functions of one format only), legacy? (the first release's output, to recognise text stored by it) }
+//        functions? (name → (args as FHIRPath, args as nodes) → FHIRPath: functions of one format only), legacy? (the first release's output, to recognise text stored by it),
+//        earlier? (as the release before read a file: regex() looks anywhere in the text, equal entries count once) }
 const TEXT_TYPES = ['string', 'text', 'url', 'choice'];
 export const DATE_TYPES = ['date', 'dateTime', 'time'];
 const rowsOf = (name) => `%resource.repeat(item).where(linkId='${quotedId(name)}')`;
 export const answerPath = (name) => `${rowsOf(name)}.answer`;
+// repeat(item) drops an entry that equals another one, so what adds or counts entries does not use it
+const everyRow = (name, ctx) => { const q = ctx.typeOf(name); return !ctx.legacy && !ctx.before && !ctx.earlier && (q?.type === 'group' || (q?.around ? q.around.length : q?.inRepeat)) ? `%resource.descendants().where(linkId='${quotedId(name)}')` : rowsOf(name); };
 const VALUE_OF = { string: 'valueString', text: 'valueString', url: 'valueString', date: 'valueDate', dateTime: 'valueDateTime', time: 'valueTime', boolean: 'valueBoolean' };
 const AS_DATE = { date: '.toDate()', dateTime: '.toDateTime()', time: '.toTime()' };
 const refPath = (name, q, ctx) => {
@@ -44,6 +49,28 @@ export function entryContext(name, ctx) {
   const entry = value && { type: q.type, path: `${value}${AS_DATE[q.type] || ''}` };
   return { ...ctx, self, typeOf: (n) => { if (n === self) return entry || undefined; const t = ctx.typeOf(n); return t?.inEntry && t.unitOf === name ? { type: 'string', path: t.inEntry } : t; } };
 }
+/** The same inside `${a}[…]`, where the other answers of the repeat are not known. */
+function answerContext(name, ctx) {
+  const { shape, chain } = ctx.typeOf(name);
+  const repeat = shape === 'entries' ? undefined : chain?.at(-1); // the one whose entries are gone through
+  const made = entryContext(name, ctx);
+  return { ...made, typeOf: (n) => (n !== made.self && (n === name || (repeat && (n === repeat || ctx.typeOf(n)?.chain?.includes(repeat)))) && !ctx.typeOf(n)?.inEntry ? undefined : made.typeOf(n)) };
+}
+/** What a formula has to know to read the questions of one entry of a repeating group (`${g}[…]`). */
+function rowContext(group, ctx) {
+  const own = [...(ctx.typeOf(group).chain ?? []), group];
+  return { ...ctx, typeOf: (n) => {
+    const q = ctx.typeOf(n);
+    if (n === group || (q?.type === 'group' && q.chain?.includes(group))) return undefined; // only the entry at hand is known there
+    if (q?.answers) return undefined; // of the entry a condition around this one is about
+    if (!q?.inRepeat || q.type === 'group' || !q.chain?.includes(group)) return q;
+    const value = q.quantity ? 'valueQuantity.value' : q.reference ? 'valueReference.reference' : q.uri ? 'valueUri' : ENTRY_VALUE[q.type];
+    const here = Array.isArray(q.chain) && q.chain.length === own.length && q.chain.every((g, i) => g === own[i]);
+    const answers = `repeat(item).where(linkId='${quotedId(n)}').answer`;
+    if (!here || !value || q.ack || q.path || (q.repeats && q.type !== 'choice')) return undefined;
+    return { ...q, inRepeat: false, answers, ...(q.repeats ? {} : { path: `${answers}.first().${value}${AS_DATE[q.type] || ''}` }) };
+  } };
+}
 const quote = (s) => `'${String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
 const BIN = { '=': '=', '!=': '!=', '<': '<', '>': '>', '<=': '<=', '>=': '>=', and: 'and', or: 'or', '+': '+', '-': '-', '*': '*', div: '/', mod: 'mod' };
 const COMPARE = ['=', '!=', '<', '>', '<=', '>='];
@@ -58,8 +85,8 @@ const TEXT_VALUED = new Set([...TEXT_CALLS, 'if', 'coalesce']); // may hold a nu
 const MATH1 = { abs: 'abs()', sqrt: 'sqrt()', ceiling: 'ceiling()', floor: 'floor()', int: 'truncate()', exp: 'exp()', log: 'ln()', log10: 'log(10)' };
 const STR2 = { 'starts-with': 'startsWith', 'ends-with': 'endsWith', contains: 'contains' };
 const AGG = { sum: 'sum()', min: 'min()', max: 'max()' };
-const TEXT_ARGS = { 'string-length': [0], 'normalize-space': [0], regex: [0], substr: [0], 'starts-with': [0, 1], 'ends-with': [0, 1], contains: [0, 1] };
-const BOOL_CALLS = new Set(['not', 'selected', 'contains', 'starts-with', 'ends-with', 'regex', 'true', 'false']);
+const TEXT_ARGS = { 'string-length': [0], 'normalize-space': [0], regex: [0], matches: [0], substr: [0], 'starts-with': [0, 1], 'ends-with': [0, 1], contains: [0, 1] };
+const BOOL_CALLS = new Set(['not', 'selected', 'contains', 'starts-with', 'ends-with', 'regex', 'matches', 'true', 'false']);
 
 /** Does the expression yield true/false (a condition), not a number or text? */
 export function isBoolean(ast) {
@@ -83,7 +110,7 @@ export function dateLiteral(kind, v) {
 const flat = (n, op) => (n.k === 'bin' && n.op === op ? [...flat(n.l, op), ...flat(n.r, op)] : [n]);
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 // functions whose FHIRPath is empty when an argument is (not the ones that read a missing text as '')
-const CARRY_LAST = new Set(['round', 'pow', 'int', 'number', 'format-date', 'decimal-date-time', 'date', 'translate']);
+const CARRY_LAST = new Set(['shift', 'round', 'pow', 'int', 'number', 'format-date', 'decimal-date-time', 'date', 'translate']);
 const CARRY_EMPTY = new Set([...CARRY_LAST, 'abs', 'sqrt', 'floor', 'ceiling', 'exp', 'log', 'log10']);
 // what earlier releases took the guard off too: the FHIRPath they stored is still recognised
 const CARRIED_BEFORE = new Set([...CARRY_LAST, 'string', 'substr', 'string-length']);
@@ -107,28 +134,6 @@ function isGuard(test, body, yesNo, carriers = CARRY_EMPTY, answers = () => fals
   return flat(test, 'or').every((t) => beyond(t) || (t.k === 'bin' && t.op === '=' && ((isEmptyText(t.r) && t.l.k === 'ref' && carries((y) => same(y, t.l), body)) || (t.r.k === 'num' && t.r.v === '0' && carries(divides(t.l), body)))));
 }
 
-// `if(x = '', '', body)`
-const blankTest = (n) => (n.k === 'call' && n.name === 'if' && n.args.length === 3 && isEmptyText(n.args[1]) ? n.args[0] : null);
-
-const dayCount = (n) => (n?.k === 'call' && n.name === 'decimal-date-time' && n.args.length === 1 ? n.args[0] : null);
-const isDayZero = (n) => n?.k === 'call' && n.name === 'date' && n.args[0]?.v === DAY_ZERO;
-// `date(round(decimal-date-time(x) - decimal-date-time(date('1970-01-01'))) ± n)`, blank where the first date is: the export's `x ± n days`.
-// Returns that addition, else null.
-export function shiftOf(n) {
-  if (n.k !== 'call') return null;
-  const test = blankTest(n);
-  if (test?.k === 'bin' && test.op === '=' && isEmptyText(test.r)) {
-    const inner = shiftOf(n.args[2]);
-    let source = inner?.l;
-    while (source && shiftOf(source)) source = shiftOf(source).l;
-    return source && same(source, test.l) ? inner : null;
-  }
-  const sum = n.name === 'date' && n.args.length === 1 && n.args[0].k === 'bin' && (n.args[0].op === '+' || n.args[0].op === '-') ? n.args[0] : null;
-  const count = sum?.l.k === 'call' && sum.l.name === 'round' && sum.l.args.length === 1 ? sum.l.args[0] : null;
-  const date = count?.k === 'bin' && count.op === '-' && isDayZero(dayCount(count.r)) ? dayCount(count.l) : null;
-  return date && { ...sum, l: date };
-}
-
 export function toFhirPath(ast, ctx) {
   const modern = !ctx.legacy;
   const selfName = (n) => (n.k === 'ref' ? n.name : n.k === 'self' ? ctx.self : null);
@@ -140,6 +145,7 @@ export function toFhirPath(ast, ctx) {
     const t = typeOfNode(m);
     if (t === 'date' || t === 'dateTime') return t;
     if (m.k === 'call' && m.name === 'if' && m.args.length === 3) return dayKind(m.args[1]) === 'date' && dayKind(m.args[2]) === 'date' ? 'date' : null;
+    if (m.k === 'call' && m.name === 'shift') return m.kind === 'time' ? null : m.kind;
     if (m.k === 'call') return m.name === 'now' ? 'dateTime' : m.name === 'today' || m.name === 'date' ? 'date' : null;
     return m.k === 'bin' && (m.op === '+' || m.op === '-') && dayKind(m.l) && wholeDays(m.r) !== null ? dayKind(m.l) : null;
   };
@@ -147,10 +153,14 @@ export function toFhirPath(ast, ctx) {
   const unshift = (n) => {
     const shifted = shiftOf(n);
     if (shifted) { const l = unshift(shifted.l); if (dayKind(l) === 'date') return { ...shifted, l }; }
+    const later = monthShiftOf(n);
+    if (later) { const from = unshift(later.date); if (dayKind(from) === 'date') return inMonths(from, later.months, 'date'); }
     if (n.k === 'bin') return { ...n, l: unshift(n.l), r: unshift(n.r) };
     if (n.k === 'neg') return { ...n, e: unshift(n.e) };
     return n.k === 'call' ? { ...n, args: n.args.map(unshift) } : n;
   };
+  const answersOf = (name) => ctx.typeOf(name)?.answers ?? answerPath(name); // those of one entry, inside `${g}[…]`
+  const rows = (name) => ctx.typeOf(name)?.answers ?? `${everyRow(name, ctx)}.answer`;
   const inRepeat = (name) => modern && refusesRepeat(ctx.typeOf(name), ctx);
   const orEmpty = (x) => (modern ? `(${x}).combine('').first()` : x); // XPath reads a missing text as ''
   const numberLiteral = (n) => (n.k === 'num' ? n.v : n.k === 'neg' && n.e.k === 'num' ? `-${n.e.v}` : null);
@@ -188,10 +198,10 @@ export function toFhirPath(ast, ctx) {
       const test = n.op === '=' ? 'empty()' : 'exists()';
       if (name && ctx.typeOf(name)?.test) { const x = go({ k: 'ref', name }); return x && (n.op === '=' ? `iif(${x}, false, true)` : x); } // yes or nothing
       if (name && (ctx.typeOf(name)?.variable || ctx.typeOf(name)?.path)) { const x = go({ k: 'ref', name }); return x && `(${x}).${test}`; }
-      if (name && ctx.typeOf(name)) return inRepeat(name) ? null : `${answerPath(name)}.${test}`;
+      if (name && ctx.typeOf(name)) return inRepeat(name) ? null : `${answersOf(name)}.${test}`;
       const other = isEmptyText(n.l) ? n.r : n.l;
       const entries = entriesOf(other);
-      if (entries) { const q = ctx.typeOf(entries); return q && q.type !== 'group' ? `${answerPath(entries)}.${test}` : null; }
+      if (entries) { const q = ctx.typeOf(entries); return q && q.type !== 'group' ? `${answersOf(entries)}.${test}` : null; }
       if (dayKind(other)) { const x = go(other); return x && `(${x}).${test}`; }
     }
     if (modern) {
@@ -222,15 +232,15 @@ export function toFhirPath(ast, ctx) {
       if (value !== null) return n.op === '=' ? `(${answer} = ${value})` : `iif(${answer} = ${value}, false, true)`;
       if (typeOfNode(word) !== 'boolean') return null; // two yes/no answers are compared below; anything else is never true
     }
-    const dated = [n.l, n.r].some((m) => DATE_TYPES.includes(typeOfNode(m)) || isDateCall(m) || dayKind(m)); // dates are compared as dates
+    const dated = [n.l, n.r].some((m) => DATE_TYPES.includes(typeOfNode(m)) || isDateCall(m) || dayKind(m) || (m.k === 'call' && m.name === 'shift')); // dates are compared as dates
     if (modern && dated && COMPARE.includes(n.op)) {
-      const kinds = [n.l, n.r].map((m) => (DATE_TYPES.includes(typeOfNode(m)) ? typeOfNode(m) : m.k === 'bin' ? dayKind(m) : null));
+      const kinds = [n.l, n.r].map((m) => (DATE_TYPES.includes(typeOfNode(m)) ? typeOfNode(m) : m.k === 'call' && m.name === 'shift' ? m.kind : m.k === 'bin' ? dayKind(m) : null));
       const kind = kinds.find(Boolean) ?? 'date';
       if ([n.l, n.r].some((m) => isNumeric(m) || textish(m)) || (kinds[0] && kinds[1] && kinds[0] !== kinds[1])) return null; // a date is neither a number nor text
       if (kind === 'time' && [n.l, n.r].some(isDateCall)) return null;
       // a date-time question compared with a day is compared by its day
       const dayOnly = (m) => isDateCall(m) && m.name !== 'now' || (m.k === 'str' && dateLiteral('date', m.v));
-      const dayOf = (m, x) => (kind === 'dateTime' && DATE_TYPES.includes(typeOfNode(m)) && [n.l, n.r].some(dayOnly) ? `(${x}).toDate()` : x);
+      const dayOf = (m, x) => (kind === 'dateTime' && (DATE_TYPES.includes(typeOfNode(m)) || m.name === 'shift') && [n.l, n.r].some(dayOnly) ? `(${x}).toDate()` : x);
       [l, r] = [n.l, n.r].map((m, i) => (m.k === 'str' ? dateLiteral(kind, m.v) : dayOf(m, [l, r][i])));
       if (!l || !r) return null;
     }
@@ -253,20 +263,29 @@ export function toFhirPath(ast, ctx) {
       if (inRepeat(arg0.name) || (modern && q0.type !== 'choice' && !TEXT_TYPES.includes(q0.type))) return null;
       const v = modern && numberLiteral(n.args[1]) !== null ? quote(numberLiteral(n.args[1])) : go(n.args[1]);
       if (!v) return null;
-      if (q0.picks) return `(${q0.picks === 'valueInteger' ? v.replace(/^'(-?\d+)'$/, '$1') : v} in ${answerPath(arg0.name)}.${q0.picks})`; // options that are plain values
-      return modern && q0.type !== 'choice' ? `(${v} in ${answerPath(arg0.name)}.first().${q0.uri ? 'valueUri' : 'valueString'}.split(' '))` : `(${v} in ${answerPath(arg0.name)}.valueCoding.code)`;
+      if (q0.picks) return `(${q0.picks === 'valueInteger' ? v.replace(/^'(-?\d+)'$/, '$1') : v} in ${answersOf(arg0.name)}.${q0.picks})`; // options that are plain values
+      return modern && q0.type !== 'choice' ? `(${v} in ${answersOf(arg0.name)}.first().${q0.uri ? 'valueUri' : 'valueString'}.split(' '))` : `(${v} in ${answersOf(arg0.name)}.valueCoding.code)`;
     }
-    if (n.name === 'count-selected' && n.args.length === 1 && q0) return inRepeat(arg0.name) || (modern && q0.type !== 'choice') ? null : `${answerPath(arg0.name)}.valueCoding.count()`;
-    if (n.name === 'count-non-empty' && n.args.length === 1 && q0) return q0.type === 'group' || (q0.repeats && q0.shape !== 'entries') || q0.path || inRepeat(arg0.name) && q0.shape !== 'entries' ? null : `${answerPath(arg0.name)}.count()`;
+    if (n.name === 'count-selected' && n.args.length === 1 && q0) return inRepeat(arg0.name) || (modern && q0.type !== 'choice') ? null : `${answersOf(arg0.name)}.valueCoding.count()`;
+    if (n.name === 'count-non-empty' && n.args.length === 1 && q0) return q0.type === 'group' || (q0.repeats && q0.shape !== 'entries') || (q0.path && !q0.answers) || (inRepeat(arg0.name) && q0.shape !== 'entries' && (ctx.noRepeatRefs || ctx.repeatChain?.length)) ? null : `${rows(arg0.name)}.count()`;
     if (n.name === 'count' && n.args.length === 1 && arg0.k === 'where') {
       const q = ctx.typeOf(arg0.e.name);
-      const test = q?.shape === 'entries' && !refusesRepeat(q.around ? { ...q, chain: q.around, inRepeat: !!q.around.length } : q, ctx) && isBoolean(arg0.test) && !asksBlank(arg0.test) ? toFhirPath(arg0.test, entryContext(arg0.e.name, ctx)) : null;
-      return test && `${answerPath(arg0.e.name)}.where(${test}).count()`;
+      if (q?.type === 'group') {
+        const each = q.repeats && !inRepeat(arg0.e.name) && isBoolean(arg0.test) ? toFhirPath(arg0.test, rowContext(arg0.e.name, ctx)) : null;
+        return each && `${everyRow(arg0.e.name, ctx)}.where(${each}).count()`;
+      }
+      if (q?.inRepeat && !q.repeats && !q.shape && !ctx.repeatChain?.length && !ctx.noRepeatRefs) {
+        const each = isBoolean(arg0.test) && !asksBlank(arg0.test) ? toFhirPath(arg0.test, answerContext(arg0.e.name, ctx)) : null;
+        return each && `${everyRow(arg0.e.name, ctx)}.answer.where(${each}).count()`;
+      }
+      const test = q?.shape === 'entries' && !refusesRepeat(q.around ? { ...q, chain: q.around, inRepeat: !!q.around.length } : q, ctx) && isBoolean(arg0.test) && !asksBlank(arg0.test) ? toFhirPath(arg0.test, answerContext(arg0.e.name, ctx)) : null;
+      return test && `${everyRow(arg0.e.name, ctx)}.answer.where(${test}).count()`;
     }
-    if (n.name === 'count' && n.args.length === 1 && q0) return modern && (q0.repeats || q0.shape === 'entries') ? null : q0.type === 'group' ? `${rowsOf(arg0.name)}.count()` : `${answerPath(arg0.name)}.count()`;
+    if (n.name === 'count' && n.args.length === 1 && q0?.answers) return null; // one, answered or not
+    if (n.name === 'count' && n.args.length === 1 && q0) return q0.type === 'group' ? `${everyRow(arg0.name, ctx)}.count()` : modern && (q0.repeats || q0.shape === 'entries') ? null : `${rows(arg0.name)}.count()`;
     if (Object.hasOwn(AGG, n.name) && n.args.length === 1 && q0) {
       if (!NUMBER_TYPES.has(q0.type)) return null;
-      const all = `${answerPath(arg0.name)}.value${q0.quantity ? 'Quantity.value' : q0.type === 'integer' ? 'Integer' : 'Decimal'}`;
+      const all = `${rows(arg0.name)}.value${q0.quantity ? 'Quantity.value' : q0.type === 'integer' ? 'Integer' : 'Decimal'}`;
       return n.name === 'sum' ? `iif(${all}.exists(), ${all}.sum(), 0)` : `${all}.${AGG[n.name]}`;
     }
     if (n.name === 'true' && !n.args.length) return 'true';
@@ -302,7 +321,15 @@ export function toFhirPath(ast, ctx) {
         return modern ? `iif((${a[0]}).exists() and (${a[1]}).exists(), ${pick}, {})` : pick;
       }
       case 'string-length': return a.length === 1 ? `(${a[0]}).length()` : null;
-      case 'regex': return a.length === 2 ? `(${a[0]}).matches(${a[1]})` : null;
+      case 'shift': return `(${a[0]} ${n.args[1].k === 'neg' ? '-' : '+'} ${n.args[1].k === 'neg' ? n.args[1].e.v : n.args[1].v} ${n.args[2].v})`;
+      case 'matches': return a.length === 2 ? `(${a[0]}).matches(${a[1]})` : null;
+      case 'regex': { // ODK reads the whole text, matches() looks anywhere in it
+        if (a.length !== 2) return null;
+        if (!modern || ctx.before || ctx.earlier) return `(${a[0]}).matches(${a[1]})`;
+        if (n.args[1].k !== 'str') return !textish(n.args[1]) ? null : `(${a[0]}).matches('^(?:' & ${a[1]} & ')$')`;
+        const whole = patternOfWhole(n.args[1].v);
+        return whole === null ? null : `(${a[0]}).matches(${quote(whole)})`;
+      }
       case 'normalize-space': return a.length === 1 ? orEmpty(`(${a[0]}).trim().replaceMatches('\\\\s+', ' ')`) : null;
       case 'concat': return a.length ? `(${a.map((x, i) => (n.args[i].k === 'str' ? x : `(${x}).toString()`)).join(' & ')})` : null;
       case 'coalesce': return a.length === 2 ? `(${a[0]}).combine(${a[1]}).first()` : null;
@@ -315,7 +342,9 @@ export function toFhirPath(ast, ctx) {
       case 'date':
         if (a.length !== 1) return null;
         if (n.args[0].k === 'str') return dateLiteral('date', n.args[0].v) ? `@${n.args[0].v.trim()}` : null;
-        return modern && ['bin', 'ref'].includes(n.args[0].k) && dayKind(n.args[0]) === 'date' ? a[0] : null; // date(${d} + 10)
+        if (!modern) return null;
+        if (dayKind(n.args[0]) === 'dateTime' && !ctx.before) return `(${a[0]}).toDate()`;
+        return ['bin', 'ref'].includes(n.args[0].k) && dayKind(n.args[0]) === 'date' ? a[0] : null; // date(${d} + 10)
       case 'format-date': return modern && a.length === 2 && n.args[1].v === '%Y-%m-%d' && dayKind(n.args[0]) === 'date' ? `(${a[0]}).toString()` : null;
       case 'translate': { // only a change of case is one FHIRPath can say
         if (!modern || a.length !== 3) return null;
@@ -330,7 +359,7 @@ export function toFhirPath(ast, ctx) {
         return ctx.functions && Object.hasOwn(ctx.functions, n.name) ? ctx.functions[n.name](a, n.args) : null;
     }
   };
-  return ast ? go(modern ? unshift(ast) : ast) : null;
+  return ast ? go(modern ? unshift(readClock(ast, (m) => ctx.typeOf(selfName(m)))) : ast) : null;
 }
 
 /** The FHIR type a calculation yields: text, a date, or (otherwise) a number. */
@@ -343,10 +372,11 @@ export function resultType(ast, typeOf) {
         if (TEXT_CALLS.has(n.name)) return 'string';
         if (n.name === 'today' || n.name === 'date') return 'date';
         if (n.name === 'now') return 'dateTime';
+        if (n.name === 'shift') return n.kind;
         if (n.name === 'if') return kind(n.args[n.args[1]?.k === 'str' && n.args[1].v === '' ? 2 : 1]); // '' is "no value", not a text
         if (n.name === 'coalesce' || n.name === 'once') return kind(n.args[0]);
         if (TEXT_RESULT.has(n.name)) return 'string';
-        return NUM_CALLS.has(n.name) || ['true', 'false', 'not', 'selected', 'regex', 'starts-with', 'ends-with', 'contains'].includes(n.name) ? 'decimal' : null; // a function it does not know may return text
+        return NUM_CALLS.has(n.name) || ['true', 'false', 'not', 'selected', 'regex', 'matches', 'starts-with', 'ends-with', 'contains'].includes(n.name) ? 'decimal' : null; // a function it does not know may return text
       case 'bin': { // a date plus or minus days is a date; the difference of two dates is a number of days
         const dated = [kind(n.l), kind(n.r)].filter((t) => t === 'date' || t === 'dateTime');
         return (n.op === '+' || n.op === '-') && dated.length === 1 ? dated[0] : 'decimal';
@@ -355,5 +385,5 @@ export function resultType(ast, typeOf) {
       default: return null;
     }
   };
-  return kind(ast);
+  return ast ? kind(readClock(ast, (m) => (m.k === 'ref' ? typeOf(m.name) : undefined))) : null;
 }

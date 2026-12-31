@@ -104,7 +104,7 @@
         "label": "Repeating Group Demo",
         "file": "repeating-group-demo.fhir.json",
         "type": "questionnaire",
-        "note": "Repeating groups with per-instance validation/enableWhen; nested repeating group (dose schedule)"
+        "note": "Repeating groups with per-instance validation/enableWhen; nested repeating group (dose schedule); counted entries, a date and time moved by hours"
       },
       {
         "label": "Answer Option Types Demo",

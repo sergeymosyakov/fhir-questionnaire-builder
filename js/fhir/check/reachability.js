@@ -51,7 +51,7 @@ function argRanges(masked, open) {
 }
 
 // A condition in the words of the form: the question references become the question titles.
-const REF = /%resource\.(?:repeat\(item\)|item)\.where\(linkId='([^']+)'\)\.answer(?:\.\w+)*/g;
+const REF = /%resource\.(?:repeat\(item\)|descendants\(\)|item)\.where\(linkId='([^']+)'\)\.answer(?:\.\w+)*/g;
 const humanize = (cond, byId) => cond.trim().replace(REF, (_m, id) => byId.get(id)?.title || id).replace(/\s+/g, ' ');
 
 // The texts an expression can output — quoted words that stand as a branch of iif(cond, 'A', 'B') — with the condition each is given under.

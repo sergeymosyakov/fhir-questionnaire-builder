@@ -70,7 +70,7 @@ FHIR:
   in, so a condition may use answers of its own repeat (or of a repeat around it); it is
   not converted when it reads a single answer of a repeat it is not in (a count or sum
   over all entries of another repeat is). A condition that
-  uses a function with no equivalent (for example `decimal-date-time`) is kept as text
+  uses a function with no equivalent (for example `pulldata`) is kept as text
   and reported: the question is always shown.
 - **Conditions on export** — "show when" rules are written as `relevant`. A condition
   written as an expression (an "enable when" expression) is written as `relevant` too when
@@ -159,7 +159,7 @@ form or accept the loss. For example:
 - a question nested under another question is written right after it, because
   XLSForm only nests inside groups;
 - a calculation, condition or FHIRPath rule that ODK cannot compute the same way (for example
-  one that reads patient records, or a count over the entries of a repeating group) is named
+  one that reads patient records, or a count over a repeating group inside another one) is named
   in the report;
 - a name that XLSForm does not allow (for example `1.1`) is changed to one it does (`q_1.1`),
   together with every `${…}` that names it, and the report lists the new name;
@@ -174,6 +174,11 @@ What you build here is written so that ODK behaves the same way where it can:
   FHIRPath become XLSForm formulas. This includes a date plus or minus days or weeks, `upper()`
   and `lower()` (letter for letter, so `ß` stays as it is) and the total of a repeating group:
   `sum()` stays empty until an entry is answered, `aggregate($this + $total, 0)` starts at 0.
+- **Times and dates with a time** can be compared, in conditions as well as in limits, and moved:
+  8 hours after the last dose, 30 minutes before a visit, and for a date with a time also the same
+  time three days or a month later. ODK compares such answers as numbers only, so the file says `10:00` as 36000 seconds.
+- **Counting the entries of a repeating group** (`count()`, "at least one", "none"), all of them or
+  those that meet a condition, works in conditions and calculations of questions that are in no repeating group.
 - **Scores** summed from the values of the chosen answers (`weight()`, `ordinal()` or the
   `ordinalValue` extension) become a sum in ODK, empty while nothing is answered. The weights of
   several single-choice questions can be added one by one (`a.weight() + b.weight()`).
@@ -194,7 +199,7 @@ What you build here is written so that ODK behaves the same way where it can:
 - **Hidden questions** stay hidden; a hidden choice or slider question (other than yes/no) or
   group is shown by ODK and hidden again on import; the report says so.
 - **Limits** (minimum, maximum, length, pattern, decimal places) and an **exclusive option** become
-  a `constraint`.
+  a `constraint`. A pattern without `^` and `$` finds its text anywhere in the answer, in ODK too.
 - **Unanswered questions** count as in the builder: a condition on a missing answer is not met,
   also when it is negated.
 - **Answer options computed by a formula** from fixed texts become a list with a `choice_filter`.

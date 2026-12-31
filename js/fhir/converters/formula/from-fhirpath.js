@@ -2,12 +2,13 @@
 // The function names of the tree are those of XPath; parse-xpath.js reads the same tree back from text.
 // ctx: { typeOf, repeatChain, variables: Map(name → type), questions(), own: the computed question,
 //        definitions?: Map(name → FHIRPath) of variables to be spelled out in place, blankCompares?: a comparison with a missing value may hold (see leaks() in truth.js),
-//        more?(node, read): the tree of what only one format has a function for, or null }
-import { questionOf, refusesRepeat } from './questions.js';
+//        odk?: times are kept as numbers and entries of a repeat can be counted (see clock.js), more?(node, read): the tree of what only one format has a function for, or null }
+import { questionOf, entryQuestionOf, groupOf, refusesRepeat } from './questions.js';
 import { isBoolean } from './to-fhirpath.js';
 import { ref, str, num, bin, call, EMPTY, VALUE, CODED, NUMBER_TYPES, bare, kids, nameOf, functionOf, step, literal, unquote, no } from './ast.js';
-import { FOLDS, YES, answersOf, answersAmong, questionsOf, scoredAnswers, narrow, weights, oneNumberOf } from './collections.js';
+import { FOLDS, YES, answerWhere, answersOf, answersAmong, questionsOf, scoredAnswers, narrow, weights, oneNumberOf } from './collections.js';
 import { shiftMonths, shiftDays, daysBetween } from './calendar.js';
+import { secondsOf } from './clock.js';
 import { TO_UPPER, TO_LOWER } from './case-map.js';
 import { quotedId } from './text.js';
 import { total, needs, isTrue, guarded } from './truth.js';
@@ -71,9 +72,11 @@ function answerOf(node, ctx) {
   let single = false;
   let steps = 0; // of the value: the number of a quantity is two, `.value.value`
   while (n?.type === 'InvocationExpression') {
-    const id = underThis(n, ctx) ?? questionOf(n, ctx);
+    const inEntry = ctx.entry ? entryQuestionOf(n, ctx) : null;
+    const id = inEntry ?? underThis(n, ctx) ?? questionOf(n, ctx);
     if (id !== null) {
-      const q = ctx.typeOf(id);
+      const known = ctx.typeOf(id);
+      const q = inEntry === null ? known : { ...known, inRepeat: false };
       const part = q?.parts?.[last];
       if (!part && (ofUnit || (ofReference && !q?.reference))) return null;
       return part ? { id: part, coded: false, single, steps: 1, q: ctx.typeOf(part), part: true } : { id, coded, single, steps, q, ofReference };
@@ -110,6 +113,9 @@ function read(node, ctx) {
   if (part) return part;
   const more = ctx.more?.(n, (x) => read(x, ctx));
   if (more) return more;
+  const asked = ctx.odk ? step(n) : null;
+  const among = asked?.args?.length === 0 && ['count', 'exists', 'empty'].includes(asked.name) ? ofSome(asked.base, asked.name, ctx) : null;
+  if (among) return among;
   const list = listOf(n, ctx);
   if (list) {
     if (list.length === 1) return list[0].when === YES ? list[0].value : call('if', list[0].when, list[0].value, EMPTY);
@@ -130,9 +136,13 @@ function read(node, ctx) {
     case 'BooleanLiteral': return call(n.text);
     case 'NullLiteral': return EMPTY;
     case 'DateLiteral': return /^@\d{4}-\d{2}-\d{2}$/.test(n.text) ? call('date', str(n.text.slice(1))) : no();
+    case 'TimeLiteral': return ctx.odk && secondsOf(n.text.slice(2)) !== null ? call('time', str(n.text.slice(2))) : no();
+    case 'DateTimeLiteral': return ctx.odk && MOMENT.test(n.text) ? call('date-time', str(n.text.slice(1))) : no();
     case 'PolarityExpression': return n.text === '-' ? { k: 'neg', e: read(kids(n)[0], ctx) } : read(kids(n)[0], ctx);
     case 'AdditiveExpression': {
       const value = (x) => read(x, ctx);
+      const moved = ctx.odk ? shiftClock(n, value, ctx) : null;
+      if (moved) return moved;
       const shifted = shiftMonths(n, value, (x) => hasTime(x, ctx)) ?? shiftDays(n, value, (x) => isDate(x, ctx)) ?? daysBetween(n, value, (x) => isDate(x, ctx), ctx.parse);
       if (shifted) return shifted;
       const [l, r] = two();
@@ -149,6 +159,7 @@ function read(node, ctx) {
       if (!OPS[n.text]) no();
       let [l, r] = two();
       if (n.type === 'InequalityExpression' && !ordered(l, r, ctx)) no();
+      if (ctx.odk) { const days = byDay(n.text, l, r, ctx); if (days) return days; }
       if (n.text === 'and' || n.text === 'or') return bin(OPS[n.text], truth(l, ctx), truth(r, ctx));
       // a yes/no answer beside a test is a test too
       if (isBoolean(l) && l.args?.length !== 0) r = truth(r, ctx); else if (isBoolean(r) && r.args?.length !== 0) l = truth(l, ctx);
@@ -186,6 +197,43 @@ const typeOfRef = (a, ctx) => (a.k === 'ref' ? ctx.variables?.get(a.name) ?? ctx
 // XLSForm keeps a yes/no answer as 'yes' / 'no'
 const yesNo = (a, other, ctx) => (a.k === 'call' && (a.name === 'true' || a.name === 'false') && typeOfRef(other, ctx) === 'boolean' ? str(a.name === 'true' ? 'yes' : 'no') : a);
 const truth = (a, ctx) => (typeOfRef(a, ctx) === 'boolean' ? bin('=', a, str('yes')) : a);
+
+/** 'date', 'dateTime', 'time' or the type of the question, of what a node gives; undefined when that is not known. */
+export function kindOf(x, ctx) {
+  if (isDate(x, ctx)) return 'date';
+  if (x.k === 'ref') return typeOfRef(x, ctx);
+  if (x.k !== 'call') return undefined;
+  if (x.name === 'now' || x.name === 'date-time') return 'dateTime';
+  if (x.name === 'time') return 'time';
+  if (x.name === 'shift') return kindOf(x.args[0], ctx);
+  const kinds = x.name === 'if' ? new Set(branches(x).map((a) => kindOf(a, ctx))) : [];
+  return kinds.size === 1 ? [...kinds][0] : undefined;
+}
+const MOMENT = /^@\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})?$/;
+const SPAN = /^(\d+)\s*(?:'?(year|month|week|day|hour|minute|second)s?'?|'(wk|d|h|min|s)')$/;
+const UNITS = { year: [12, 'months'], month: [1, 'months'], week: [7, 'days'], wk: [7, 'days'], day: [1, 'days'], d: [1, 'days'], hour: [3600, 'seconds'], h: [3600, 'seconds'], minute: [60, 'seconds'], min: [60, 'seconds'], second: [1, 'seconds'], s: [1, 'seconds'] };
+/** A time or date-time ± a quantity of time → call('shift', …), else null. */
+function shiftClock(n, value, ctx) {
+  const span = SPAN.exec(bare(kids(n)[1])?.type === 'QuantityLiteral' ? bare(kids(n)[1]).text : '');
+  if (!span || (n.text !== '+' && n.text !== '-')) return null;
+  const from = value(kids(n)[0]);
+  const kind = kindOf(from, ctx);
+  if (kind !== 'dateTime' && kind !== 'time') return null;
+  const [size, unit] = UNITS[span[2] ?? span[3]];
+  if (kind === 'time' && unit !== 'seconds') no(); // a time has no days
+  if (JSON.stringify(from).includes(unit === 'seconds' ? '"v":"months"' : '"name":"shift","args"')) no(); // what is moved by the calendar is spelled out many times over
+  const count = Number(span[1]) * size;
+  if (!count) return from;
+  return { ...call('shift', from, num(n.text === '-' ? -count : count), str(unit)), strict: true };
+}
+/** A date-time beside a day: FHIRPath tells them apart by the day, and has no answer on that very day; null for other values. */
+function byDay(op, l, r, ctx) {
+  const kinds = [kindOf(l, ctx), kindOf(r, ctx)];
+  if (!kinds.includes('dateTime') || !kinds.includes('date')) return null;
+  const [a, b] = [l, r].map((x, i) => (kinds[i] === 'date' ? x : { ...call('date', x), strict: true }));
+  const present = total([...needs(a), ...needs(b), bin('!=', a, b)].reduce((x, y) => bin('and', x, y)));
+  return bin(op, { ...a, present }, b);
+}
 
 const branches = (x) => x.args.slice(1).filter((a) => a !== EMPTY);
 const isDate = (x, ctx) => typeOfRef(x, ctx) === 'date' || (x.k === 'call' && (x.name === 'today' || x.name === 'date'
@@ -261,6 +309,44 @@ function firstOr(node, ctx) {
   if (!list || typeof other !== 'number') return null;
   return list.reduceRight((rest, e) => call('if', e.when, e.value, rest), num(other));
 }
+
+const counted = (list, name, by = 'count') => total(name === 'count' ? call(by, list) : bin(name === 'exists' ? '>' : '=', call(by, list), num(0)));
+/** The entries of a repeating group, those a `where()` keeps too → `g` or `g[test]`, else null. */
+function entriesOf(node, ctx) {
+  const plain = groupOf(node, ctx);
+  const s = plain === null ? step(node) : null;
+  const id = plain ?? (s?.name === 'where' && s.args?.length === 1 ? groupOf(s.base, ctx) : null);
+  if (id === null || id === undefined) return null;
+  const q = ctx.typeOf(id);
+  // `${g}` inside a repeat names the entries of that repeat alone
+  if (!q.repeats || q.inRepeat || ctx.repeatChain?.length || ctx.noRepeatRefs) no();
+  if (plain !== null) return ref(id);
+  return { k: 'where', e: ref(id), test: isTrue(truth(read(s.args[0], { ...ctx, entry: id, within: [...(ctx.within ?? []), id], self: undefined, thisValue: undefined }), ctx)) };
+}
+/** `answer.where(value > 2)` of one question → { test } or, for the entries of a repeat, { list }; else null. */
+function oneAnswerWhere(node, ctx) {
+  const s = step(node);
+  if (s?.name !== 'where' || s.args?.length !== 1 || step(s.base)?.name !== 'answer') return null;
+  const answer = answerOf(s.base, ctx);
+  const q = answer && ctx.questions().find((x) => x.linkId === answer.id);
+  if (!q || answer.id === ctx.own || answer.q.shape || answer.q.quantity || answer.q.reference) return null;
+  const inRepeat = !!answer.q.inRepeat;
+  if (inRepeat && (q.repeats || ctx.repeatChain?.length || ctx.noRepeatRefs)) no();
+  const test = answerWhere(node, q) || no();
+  return inRepeat ? { list: { k: 'where', e: ref(q.linkId), test: ownEntry(test, q.linkId) } } : { test };
+}
+/** count(), exists() and empty() over the entries of a repeat or over the answers that pass a test; null for another base. */
+function ofSome(base, name, ctx) {
+  const group = entriesOf(base, ctx);
+  if (group) return counted(group, name);
+  const found = oneAnswerWhere(base, ctx);
+  if (found?.list) return counted(found.list, name);
+  if (found) return name === 'count' ? no() : name === 'exists' ? found.test : total(call('not', found.test));
+  const answer = answerOf(base, ctx);
+  const each = answer?.q?.inRepeat && !answer.q.shape && !answer.q.repeats && !answer.single && !answer.coded && answer.steps === 0 && !ctx.repeatChain?.length && !ctx.noRepeatRefs;
+  return each ? counted(ref(answer.id), name, 'count-non-empty') : null;
+}
+const ownEntry = (x, name) => (x.k === 'ref' ? (x.name === name ? { k: 'self' } : x) : x.k === 'bin' ? { ...x, l: ownEntry(x.l, name), r: ownEntry(x.r, name) } : x.k === 'call' ? { ...x, args: x.args.map((a) => ownEntry(a, name)) } : x);
 
 function fn(base, { name, args }, ctx) {
   const rest = () => args.map((a) => read(a, ctx));
