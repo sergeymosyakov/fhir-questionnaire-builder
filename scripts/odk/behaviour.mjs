@@ -195,8 +195,10 @@ function started(form, target) {
   try { return shownAs(fp.evaluate(qr, expressionOf(item, FHIR.initialExpression).expression, { resource: qr, ...env }, fhirModel())[0]); } catch { return ''; }
 }
 
-// now() is a moment here and a day in the value read back
-const same = (builder, odk) => builder === odk || (/^\d{4}-\d{2}-\d{2}T/.test(builder) && builder.startsWith(odk) && odk !== '') || (builder !== '' && odk !== '' && Math.abs(Number(builder) - Number(odk)) < 1e-6);
+// ODK and the builder read the clock at different moments of the run
+const usesNow = ({ item }) => [FHIR.calculatedExpression, FHIR.initialExpression].some((url) => /\bnow\(\)/.test(expressionOf(item, url)?.expression ?? ''));
+const HOUR = 3600000;
+const same = (builder, odk, now = false) => builder === odk || (now && Math.abs(Date.parse(builder) - Date.parse(odk)) < HOUR) || (/^\d{4}-\d{2}-\d{2}T/.test(builder) && builder.startsWith(odk) && odk !== '') || (builder !== '' && odk !== '' && Math.abs(Number(builder) - Number(odk)) < 1e-6);
 
 // functions the samples do not use; fewer cases, since the days between two dates are slow to evaluate
 function functionsForm() {
@@ -269,7 +271,7 @@ if (mode === 'gen') {
         if (mine === '-') return;
         const got = target.kind === 'show' ? relevant : target.kind === 'valid' ? (valid === '1' ? 'ok' : 'refused') : value;
         checked++;
-        if (!same(mine, got)) wrong ??= { builder: mine, odk: got, answers };
+        if (!same(mine, got, usesNow(target))) wrong ??= { builder: mine, odk: got, answers };
       };
       if (target.kind === 'start') compare(started(form, target), start[t], 'on opening');
       else odk.forEach((line, k) => compare(expected(form, states[k], target), line[t], form.cases[k].cells.join(' ; ')));
