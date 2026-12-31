@@ -60,10 +60,10 @@ describe('XLSForm formula and a missing answer', () => {
     expect(made('%resource.repeat(item).answer.value.weight().sum()', { own: 'c' })).not.toContain('${c}');
   });
 
-  it('refuses a fold or a count over the entries of a repeat', () => {
+  it('refuses a fold over the entries of a repeat; asks whether any has an answer', () => {
     const inside = { a: { inRepeat: true, chain: ['g'] } };
     expect(made(count('valueInteger > 1'), {}, inside)).toBeNull();
-    expect(made(`${a}.exists()`, { repeatChain: [] }, inside)).toBeNull();
+    expect(made(`${a}.exists()`, { repeatChain: [] }, inside)).toBe("if(count-non-empty(${a}) > 0, 'yes', 'no')");
     expect(made(`${a}.exists()`, { repeatChain: ['g'] }, inside)).toBe("if(${a} != '', 'yes', 'no')");
   });
 

@@ -427,3 +427,26 @@ describe('values kept in a set', () => {
     expect(written(codes("where('a' in $this)"), 'string').cell).toBe('');
   });
 });
+
+describe('formulas of the Expression Builder about the entries of a group', () => {
+  const EVERY = '%resource.descendants().where(linkId.exists())';
+  it.each([
+    [`${EVERY}.where(linkId = 'g').count()`, 'count(${g})'],
+    ["%resource.descendants().where(linkId='a').answer.valueInteger.count()", 'count-non-empty(${a})'],
+    [`${EVERY}.where(linkId = 's' and answer.exists()).count()`, null],
+  ])('%s is exported as with repeat(item)', (expression, cell) => {
+    const now = written(expression, 'integer');
+    const earlier = written(expression.replace(EVERY, '%resource.repeat(item)').replace('descendants()', 'repeat(item)'), 'integer');
+    expect(now).toEqual(earlier);
+    if (cell) expect(now).toEqual({ cell, reports: [] });
+  });
+
+  const group = q('g2', 'group', { repeats: true, item: [coded('level2', ['1', '2']), q('word', 'text'), q('free', 'open-choice', { answerOption: [{ valueCoding: { code: 'x' } }] }), q('named', 'choice', { answerOption: [{ valueCoding: { display: 'No code' } }] })] });
+  const count = (path) => written(`%resource.descendants().where(linkId='${path.replace('.', "').answer.")}.count()`, 'integer', [...inputs, group]).cell;
+  it.each([['level2.valueCoding.code', 'level2'], ['level2.valueCoding', 'level2'], ['word.valueString', 'word'], ['a.value', 'a']])('counts the answers by their own value: %s', (path, name) => {
+    expect(count(path)).toBe(`count-non-empty(\${${name}})`);
+  });
+  it.each(['a.valueString', 'word.valueInteger', 'level2.valueCoding.display', 'free.valueCoding.code', 'free.valueString', 'named.valueCoding.code', 'level2.valueString.code'])('does not count %s, which not every answer has', (path) => {
+    expect(count(path)).toBe('');
+  });
+});

@@ -66,7 +66,7 @@
         "label": "Procedure Codes Pipeline Demo",
         "file": "pipeline-codes-demo.fhir.json",
         "type": "questionnaire",
-        "note": "calculatedExpression collection pipeline: descendants() + where($this in (code set)) + join \u2014 built via the Expression Builder \"Codes \u2192 text\" mode"
+        "note": "calculatedExpression collection pipeline: descendants() + where($this in (code set)) + join \u2014 built via the Expression Builder \"Answers \u2192 value\" mode"
       },
       {
         "label": "Lifestyle & Social History",

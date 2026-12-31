@@ -19,7 +19,7 @@ export function parseExpression(str, fp) {
   }
 }
 
-// The same, for an expression read in a scope of its own (see `scopes`): the condition inside `repeat(item).where(…)`.
+// The same, for an expression read in a scope of its own (see `scopes`): the condition of `elements where…`.
 export function parseExpressionIn(scope, str, fp) {
   const text = (str || '').trim();
   if (!text) return null;
@@ -68,7 +68,7 @@ function unwrap(node) {
 
 const kids = (n) => n.children || [];
 
-// A block may read part of an expression in its own scope (the condition inside `repeat(item).where(…)` names the
+// A block may read part of an expression in its own scope (the condition of `elements where…` names the
 // element itself: `linkId`, `answer`, `text`); a hook of that scope's blocks only answers while the scope is open.
 const scopes = [];
 

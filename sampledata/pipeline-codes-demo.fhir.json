@@ -7,7 +7,7 @@
   "title": "Procedure Codes Pipeline Demo",
   "status": "active",
   "subjectType": ["Patient"],
-  "description": "Demonstrates a collection pipeline in calculatedExpression: the codes selected in a multi-select question are filtered against a covered set and joined into a comma-separated string. Built visually via the Expression Builder \"Codes \u2192 text\" mode (descendants() + where($this in (set)) + join).",
+  "description": "Demonstrates a collection pipeline in calculatedExpression: the codes selected in a multi-select question are filtered against a covered set and joined into a comma-separated string. Built visually via the Expression Builder \"Answers \u2192 value\" mode (descendants() + where($this in (set)) + join).",
   "item": [
     {
       "linkId": "precert",

@@ -6,7 +6,7 @@
 import { questionOf, entryQuestionOf, groupOf, refusesRepeat } from './questions.js';
 import { isBoolean } from './to-fhirpath.js';
 import { ref, str, num, bin, call, EMPTY, VALUE, CODED, NUMBER_TYPES, bare, kids, nameOf, functionOf, step, literal, unquote, no } from './ast.js';
-import { FOLDS, YES, answerWhere, answersOf, answersAmong, questionsOf, scoredAnswers, narrow, weights, oneNumberOf } from './collections.js';
+import { FOLDS, YES, answerWhere, wholeAnswer, answersOf, answersAmong, questionsOf, scoredAnswers, narrow, weights, oneNumberOf } from './collections.js';
 import { shiftMonths, shiftDays, daysBetween } from './calendar.js';
 import { secondsOf } from './clock.js';
 import { TO_UPPER, TO_LOWER } from './case-map.js';
@@ -351,7 +351,7 @@ function ofSome(base, name, ctx) {
   if (found?.list) return counted(found.list, name);
   if (found) return name === 'count' ? no() : name === 'exists' ? found.test : total(call('not', found.test));
   const answer = answerOf(base, ctx);
-  const each = answer?.q?.inRepeat && !answer.q.shape && !answer.q.repeats && !answer.single && !answer.coded && answer.steps === 0 && !ctx.repeatChain?.length && !ctx.noRepeatRefs;
+  const each = answer?.q?.inRepeat && !answer.q.shape && !answer.q.repeats && !answer.single && wholeAnswer(base, answer.q) && !ctx.repeatChain?.length && !ctx.noRepeatRefs;
   return each ? counted(ref(answer.id), name, 'count-non-empty') : null;
 }
 const ownEntry = (x, name) => (x.k === 'ref' ? (x.name === name ? { k: 'self' } : x) : x.k === 'bin' ? { ...x, l: ownEntry(x.l, name), r: ownEntry(x.r, name) } : x.k === 'call' ? { ...x, args: x.args.map((a) => ownEntry(a, name)) } : x);

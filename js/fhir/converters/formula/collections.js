@@ -1,6 +1,6 @@
 // ── Several answers at once (filters, multi-select codes, scores): a list of values, each present under a condition ──
 // An entry is { when, value } in nodes of the expression tree; count, sum, exists and join fold the list into one formula.
-import { linkIdOf } from './questions.js';
+import { linkIdOf, isEveryNode, isEveryItem } from './questions.js';
 import { ref, str, num, bin, call, EMPTY, VALUE, CODED, bare, kids, nameOf, step, literal, no } from './ast.js';
 import { total } from './truth.js';
 
@@ -46,6 +46,17 @@ const NUMERIC = new Set(['integer', 'decimal', 'quantity']);
 // the value[x] an answer of a question has; a choice may hold any, one with coded options a Coding
 const HELD = { integer: 'Integer', decimal: 'Decimal', string: 'String', text: 'String', boolean: 'Boolean', date: 'Date', dateTime: 'DateTime', time: 'Time', url: 'Uri', quantity: 'Quantity', reference: 'Reference' };
 const named = (q, suffix) => (q.options?.length ? suffix === 'Coding' : CODED.has(q.type) || HELD[q.type] === suffix);
+/** Is a node `answer`, or the value every answer of this question has (`answer.valueInteger`, `answer.valueCoding.code`)? */
+export function wholeAnswer(node, q) {
+  let s = step(node);
+  const code = s?.name === 'code' && !s.args;
+  if (code) s = step(s.base);
+  if (!s || s.args) return false;
+  if (s.name === 'answer') return !code;
+  if (step(s.base)?.name !== 'answer') return false;
+  if (q.type === 'choice') return s.name === 'valueCoding' && q.codes.length > 0 && q.codes.every(Boolean);
+  return !code && (s.name === 'value' || s.name === `value${HELD[q.type]}`);
+}
 // can the answer of a question of this type be equal to such a literal at all?
 const holds = (type, value) => CODED.has(type) || (typeof value === 'boolean' ? type === 'boolean' : typeof value === 'number' ? NUMERIC.has(type) : !NUMERIC.has(type) && type !== 'boolean');
 
@@ -105,14 +116,11 @@ function predicate(node, q) {
 }
 
 // `%resource.repeat(item)`, or `descendants()` where only items can be meant: by their linkId, or by `where(linkId.exists())`
-const isEverything = (s) => s?.name === 'descendants' && s.args?.length === 0;
 const namesItems = (test) => { const t = bare(test); return t?.type === 'MembershipExpression' && nameOf(bare(kids(t)[0])) === 'linkId'; };
 const isRepeatItem = (node, test) => {
   const s = step(node);
   if (s?.name === 'repeat') return s.args?.length === 1 && nameOf(s.args[0]) === 'item';
-  if (isEverything(s)) return !!test && namesItems(test);
-  const has = s?.name === 'where' && s.args?.length === 1 && isEverything(step(s.base)) ? step(s.args[0]) : null;
-  return has?.name === 'exists' && !has.args?.length && nameOf(bare(has.base)) === 'linkId';
+  return isEveryNode(s) ? !!test && namesItems(test) : isEveryItem(s);
 };
 
 /** `%resource.repeat(item).where(…)` → the questions it takes, each with its condition, else null. */
