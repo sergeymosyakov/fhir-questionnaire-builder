@@ -413,3 +413,61 @@ describe('mathematics and days between dates', () => {
     expect(read("if(${s} = '' or string-length(${s}) <= 2, '', concat(${s}, substr(${s}, 2)))")).toContain(', {},');
   });
 });
+
+describe('values kept in a set', () => {
+  const codes = (kept, fold = "join(', ')") => `%resource.descendants().where(linkId='many').answer.valueCoding.code.${kept}.${fold}`;
+  it.each(["join(', ')", 'count()', 'exists()'])('where($this in …) is written as intersect(…) is: %s', (fold) => {
+    const { cell, reports } = written(codes("where($this in ('a' | 'z'))", fold), 'string');
+    expect(cell).toContain("selected(${many}, 'a')");
+    expect(cell).not.toContain("'b'");
+    expect(cell).toBe(written(codes("intersect('a' | 'z')", fold), 'string').cell);
+    expect(reports).toEqual([]);
+  });
+  it('another member test is not taken for it', () => {
+    expect(written(codes("where('a' in $this)"), 'string').cell).toBe('');
+  });
+});
+
+describe('formulas of the Expression Builder about the entries of a group', () => {
+  const EVERY = '%resource.descendants().where(linkId.exists())';
+  it.each([
+    [`${EVERY}.where(linkId = 'g').count()`, 'count(${g})'],
+    ["%resource.descendants().where(linkId='a').answer.valueInteger.count()", 'count-non-empty(${a})'],
+    [`${EVERY}.where(linkId = 's' and answer.exists()).count()`, null],
+  ])('%s is exported as with repeat(item)', (expression, cell) => {
+    const now = written(expression, 'integer');
+    const earlier = written(expression.replace(EVERY, '%resource.repeat(item)').replace('descendants()', 'repeat(item)'), 'integer');
+    expect(now).toEqual(earlier);
+    if (cell) expect(now).toEqual({ cell, reports: [] });
+  });
+
+  const group = q('g2', 'group', { repeats: true, item: [coded('level2', ['1', '2']), q('word', 'text'), q('free', 'open-choice', { answerOption: [{ valueCoding: { code: 'x' } }] }), q('named', 'choice', { answerOption: [{ valueCoding: { display: 'No code' } }] })] });
+  const count = (path) => written(`%resource.descendants().where(linkId='${path.replace('.', "').answer.")}.count()`, 'integer', [...inputs, group]).cell;
+  it.each([['level2.valueCoding.code', 'level2'], ['level2.valueCoding', 'level2'], ['word.valueString', 'word'], ['a.value', 'a']])('counts the answers by their own value: %s', (path, name) => {
+    expect(count(path)).toBe(`count-non-empty(\${${name}})`);
+  });
+  it.each(['a.valueString', 'word.valueInteger', 'level2.valueCoding.display', 'free.valueCoding.code', 'free.valueString', 'named.valueCoding.code', 'level2.valueString.code'])('does not count %s, which not every answer has', (path) => {
+    expect(count(path)).toBe('');
+  });
+});
+
+describe('formulas about other elements than those of the whole form', () => {
+  const sum = (from) => written(`${from}.answer.valueInteger.sum()`, 'integer').cell;
+  it('reads the answers of the form', () => {
+    for (const items of ["descendants().where(linkId in ('n' | 'm'))", "repeat(item).where(linkId in ('n' | 'm'))", "descendants().where(linkId.exists()).where(linkId in ('n' | 'm'))"]) expect(sum(`%resource.${items}`), items).toContain('${n}');
+  });
+  it.each([
+    "%resource.item.where(linkId='g').descendants().where(linkId in ('n' | 'm'))",
+    "%resource.item.where(linkId='g').descendants().where(linkId.exists()).where(linkId in ('n' | 'm'))",
+    "%resource.descendants().where(text in ('n' | 'm'))",
+    "%resource.descendants().where(answer.exists())",
+    "%resource.descendants().where(text.exists()).where(linkId in ('n' | 'm'))",
+    "%resource.descendants().where(linkId.empty()).where(linkId in ('n' | 'm'))",
+    "%resource.descendants().where(linkId.exists(true)).where(linkId in ('n' | 'm'))",
+    "%resource.repeat(answer).where(linkId in ('n' | 'm'))",
+  ])('does not take %s for them', (from) => expect(sum(from)).toBe(''));
+  it('nor for the entries of a group', () => {
+    expect(written("%resource.descendants().where(text.exists()).where(linkId = 'g').count()", 'integer').cell).toBe('');
+    expect(written("%resource.item.descendants().where(linkId = 'g').count()", 'integer').cell).toBe('');
+  });
+});

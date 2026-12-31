@@ -1,4 +1,4 @@
-// The answer of the element a condition inside `repeat(item).where(…)` looks at, as a whole: `answer.exists()` asks whether it has one.
+// The answer of the element a condition of `elements where…` looks at, as a whole: `answer.exists()` asks whether it has one.
 import { registerBlock } from './registry.js';
 import { ELEMENT_SCOPE } from './element-scope.js';
 

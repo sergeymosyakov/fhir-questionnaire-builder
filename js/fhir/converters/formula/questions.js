@@ -140,8 +140,14 @@ export function entryQuestionOf(node, ctx) {
   return path.join('\u0000') === below.join('\u0000') ? id : null;
 }
 
-// `%resource.descendants()`
-const isEverything = (s) => s?.name === 'descendants' && s.args?.length === 0 && isResource(s.base);
+/** `%resource.descendants()` */
+export const isEveryNode = (s) => s?.name === 'descendants' && s.args?.length === 0 && isResource(s.base);
+/** `%resource.descendants().where(linkId.exists())`: only what is an item */
+export function isEveryItem(s) {
+  const has = s?.name === 'where' && s.args?.length === 1 && isEveryNode(step(s.base)) ? step(s.args[0]) : null;
+  return has?.name === 'exists' && !has.args?.length && word(has.base) === 'linkId';
+}
+const isEverything = (s) => isEveryNode(s) || isEveryItem(s);
 const isResource = (node) => { const n = bare(node); return n?.type === 'ExternalConstantTerm' && nameOf(n) === 'resource'; };
 
 /** linkId → what a formula has to know of a question; `more(item)` adds what one format knows. */

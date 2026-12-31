@@ -1,0 +1,15 @@
+{
+  "resourceType": "Questionnaire",
+  "status": "draft",
+  "title": "Equal entries",
+  "item": [
+    {
+      "linkId": "visits",
+      "text": "Visit",
+      "type": "group",
+      "repeats": true,
+      "item": [{ "linkId": "dose", "text": "Dose", "type": "integer" }]
+    },
+    { "linkId": "total", "text": "Doses given", "type": "integer", "readOnly": true }
+  ]
+}

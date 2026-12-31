@@ -1,4 +1,4 @@
-// Conditions over the element itself, inside repeat(item).where(…): read into blocks, written back, described, and evaluating the same.
+// Conditions over the element itself, inside `….where(…)`: read into blocks, written back, described, and evaluating the same.
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import fhirpath from 'fhirpath';
@@ -13,7 +13,7 @@ import { loadFhirpath } from './helpers/fhirpath-node.js';
 
 const fp = loadFhirpath();
 const parse = (s) => parseExpression(s, fp);
-const where = (condition, reduce = 'exists') => `%resource.repeat(item).where(${condition}).${reduce}()`;
+const where = (condition, reduce = 'exists') => `%resource.descendants().where(linkId.exists()).where(${condition}).${reduce}()`;
 const evaluate = (qr, expr) => fhirpath.evaluate(qr, expr, { resource: qr }, fhirpath_r4_model);
 const qr = { resourceType: 'QuestionnaireResponse', status: 'completed', item: [
   { linkId: 'phq-1', text: 'Little interest', answer: [{ valueInteger: 3 }] },

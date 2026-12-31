@@ -5,7 +5,7 @@
 import { createCustomSelect } from '../../custom-select.js';
 import { createQuestionSelect } from '../expr-blocks/question-select.js';
 import { setLiteral, pipeline } from '../../../fhir/expr-builder/model.js';
-import { emit } from '../../../fhir/expr-builder/emit.js';
+import { emitEdited } from '../../../fhir/expr-builder/emit.js';
 import { valueAccessor } from '../../../fhir/expr-builder/value-paths.js';
 import { createRemoveButton } from '../expr-blocks/remove-button.js';
 
@@ -53,6 +53,7 @@ class PipelineEditor {
       accessor: block?.source?.accessor ?? (first ? accessorFor(first) : ''),
     };
     this._seeded = !!block;
+    this._read = block;
     // state: 'read' from an expression (complete as it is), 'new' and not touched yet, or 'edited'
     this._filters = (block?.filters || []).map((f) => {
       if (f.op === 'distinct') return { op: 'distinct', state: 'read' };
@@ -66,7 +67,7 @@ class PipelineEditor {
 
   getExpr() {
     const block = this.getBlock();
-    return block ? emit(block) : '';
+    return block ? emitEdited(this._read, block) : '';
   }
 
   // The pipeline block, or null while no question is chosen or a filter is unfinished (a filter nobody touched yet is left out).

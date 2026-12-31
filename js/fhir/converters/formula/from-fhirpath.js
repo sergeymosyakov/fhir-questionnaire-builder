@@ -6,7 +6,7 @@
 import { questionOf, entryQuestionOf, groupOf, refusesRepeat } from './questions.js';
 import { isBoolean } from './to-fhirpath.js';
 import { ref, str, num, bin, call, EMPTY, VALUE, CODED, NUMBER_TYPES, bare, kids, nameOf, functionOf, step, literal, unquote, no } from './ast.js';
-import { FOLDS, YES, answerWhere, answersOf, answersAmong, questionsOf, scoredAnswers, narrow, weights, oneNumberOf } from './collections.js';
+import { FOLDS, YES, answerWhere, wholeAnswer, answersOf, answersAmong, questionsOf, scoredAnswers, narrow, weights, oneNumberOf } from './collections.js';
 import { shiftMonths, shiftDays, daysBetween } from './calendar.js';
 import { secondsOf } from './clock.js';
 import { TO_UPPER, TO_LOWER } from './case-map.js';
@@ -25,6 +25,12 @@ function underThis(node, ctx) {
   const item = where?.name === 'where' ? step(where.base) : null;
   return item?.name === 'item' && bare(item.base)?.type === 'ThisInvocation' && literal(kids(bare(where.args[0]))[1]) !== undefined
     ? literal(kids(bare(where.args[0]))[1]) : null;
+}
+
+/** The set in `where($this in ('a' | 'b'))`, else null. */
+function membersOf(node) {
+  const test = bare(node);
+  return test?.type === 'MembershipExpression' && test.text === 'in' && bare(kids(test)[0])?.type === 'ThisInvocation' ? kids(test)[1] : null;
 }
 
 /** The list a node stands for (see collections.js), or null when it is one value. */
@@ -48,6 +54,8 @@ function listOf(node, ctx) {
   if (!s.args && s.name === 'code') return list.map((e) => (e.value.k === 'ref' ? { ...e, value: { ...e.value, textual: true } } : e));
   if (!s.args) return s.name === 'extension' || VALUE.test(s.name) ? list : no();
   if (s.name === 'extension') return literal(s.args[0]) === FHIR.ordinalValue ? weights(list) : no();
+  const kept = s.name === 'where' ? membersOf(s.args[0]) : null;
+  if (kept) return narrow(list, { name: 'intersect', args: [kept] });
   if (s.name === 'where') { const test = bare(s.args[0]); return nameOf(kids(test)[0]) === 'url' && literal(kids(test)[1]) === FHIR.ordinalValue ? weights(list) : no(); }
   if (scored && !s.args.length) return weights(list);
   return narrow(list, s); // any other function folds the list: see fn()
@@ -343,7 +351,7 @@ function ofSome(base, name, ctx) {
   if (found?.list) return counted(found.list, name);
   if (found) return name === 'count' ? no() : name === 'exists' ? found.test : total(call('not', found.test));
   const answer = answerOf(base, ctx);
-  const each = answer?.q?.inRepeat && !answer.q.shape && !answer.q.repeats && !answer.single && !answer.coded && answer.steps === 0 && !ctx.repeatChain?.length && !ctx.noRepeatRefs;
+  const each = answer?.q?.inRepeat && !answer.q.shape && !answer.q.repeats && !answer.single && wholeAnswer(base, answer.q) && !ctx.repeatChain?.length && !ctx.noRepeatRefs;
   return each ? counted(ref(answer.id), name, 'count-non-empty') : null;
 }
 const ownEntry = (x, name) => (x.k === 'ref' ? (x.name === name ? { k: 'self' } : x) : x.k === 'bin' ? { ...x, l: ownEntry(x.l, name), r: ownEntry(x.r, name) } : x.k === 'call' ? { ...x, args: x.args.map((a) => ownEntry(a, name)) } : x);

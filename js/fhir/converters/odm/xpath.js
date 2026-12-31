@@ -138,7 +138,8 @@ export const renameLinkIds = (fp, rename) => fp.replace(NAMED, (part) => part.re
 export function linkIdsOf(fp) {
   const ids = [];
   const rest = fp.replace(NAMED, (part) => { ids.push(...part.match(new RegExp(LIT, 'g')).map(unquote)); return ' '; });
-  return /\blinkId\b/.test(codeOf(rest)) ? null : ids;
+  // `linkId.exists()` asks for any item: it names none
+  return /\blinkId\b(?!\.exists\(\))/.test(codeOf(rest)) ? null : ids;
 }
 
 // The same formula in two languages: other programs edit the XPath only, and then the FHIRPath does not count any more

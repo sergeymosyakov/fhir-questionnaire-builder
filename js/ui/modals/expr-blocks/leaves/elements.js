@@ -1,4 +1,4 @@
-// Leaf "any / no / how many elements of the response meet a condition": repeat(item).where(<condition on the element>), built with the and / or tree.
+// Leaf "any / no / how many elements of the response meet a condition", built with the and / or tree.
 import { registerLeafKind } from './registry.js';
 import { LeafKind } from './leaf-kind.js';
 import { createCustomSelect } from '../../../custom-select.js';

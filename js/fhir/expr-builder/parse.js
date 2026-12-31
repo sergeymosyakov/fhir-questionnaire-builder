@@ -1,7 +1,7 @@
 // Maps a fhirpath.js parse CST into the block model (two-way editing). Pure over
 // the CST: the browser calls fhirpath.parse(str), this maps the result. Anything
 // not modeled collapses to a `raw` block so round-trips stay lossless.
-import { itemRef, variable, literal, compare, logic, arith, exists, aggregate, raw, setLiteral, pipeline, mathFn, MATH_FNS, BlockKind } from './model.js';
+import { itemRef, variable, literal, compare, logic, arith, exists, aggregate, raw, setLiteral, pipeline, mathFn, MATH_FNS, BlockKind, EVERYWHERE, DISTINCT_ITEMS } from './model.js';
 import { emit, numberLiteral } from './emit.js';
 import { parseWithRegistry } from './blocks/registry.js';
 import './blocks/index.js';
@@ -19,7 +19,7 @@ export function parseExpression(str, fp) {
   }
 }
 
-// The same, for an expression read in a scope of its own (see `scopes`): the condition inside `repeat(item).where(…)`.
+// The same, for an expression read in a scope of its own (see `scopes`): the condition of `elements where…`.
 export function parseExpressionIn(scope, str, fp) {
   const text = (str || '').trim();
   if (!text) return null;
@@ -68,7 +68,7 @@ function unwrap(node) {
 
 const kids = (n) => n.children || [];
 
-// A block may read part of an expression in its own scope (the condition inside `repeat(item).where(…)` names the
+// A block may read part of an expression in its own scope (the condition of `elements where…` names the
 // element itself: `linkId`, `answer`, `text`); a hook of that scope's blocks only answers while the scope is open.
 const scopes = [];
 
@@ -78,7 +78,7 @@ const PARSE_CTX = {
   scope: () => scopes[scopes.length - 1] ?? null,
   toBlock: (node) => astToBlocks(node), kids, identText: (node) => identText(node),
   unwrap: (node) => unwrap(node), isResourceTerm: (node) => isResourceTerm(node), identOfTerm: (node) => identOfTerm(node),
-  collectStrings: (node) => collectSetStrings(node), stringLitOf: (node) => stringLitOf(node), isBareName: (node, name) => isBareName(node, name),
+  collectStrings: (node) => collectSetStrings(node), stringLitOf: (node) => stringLitOf(node), isBareName: (node, name) => isBareName(node, name), everywhereOf: (step) => everywhereOf(step), saysLinkId: (step) => saysLinkId(step),
 };
 
 function mapLogic(n) {
@@ -274,8 +274,22 @@ function interpretMathWrap(receiverNode, steps) {
   return target ? mathFn(mw.fn, mw.arg, target) : null;
 }
 
-// Reads a collection pipeline anchored at %resource.repeat(item).where(linkId='X'):
-//   .answer<accessor> ( .intersect(set) | .exclude(set) | .distinct() )* [ reduce ]
+// `descendants()` or `repeat(item)`, as it is written, else null
+function everywhereOf(step) {
+  if (step?.kind !== 'func') return null;
+  if (step.name === 'descendants') return step.args.length ? null : EVERYWHERE;
+  return step.name === 'repeat' && step.args.length === 1 && isBareName(step.args[0], 'item') ? DISTINCT_ITEMS : null;
+}
+
+// `where(linkId.exists())`: the elements among all descendants
+function saysLinkId(step) {
+  if (step.kind !== 'func' || step.name !== 'where' || step.args.length !== 1) return false;
+  const { head, steps } = flatten(unwrap(step.args[0]));
+  return identOfTerm(head) === 'linkId' && steps.length === 1 && steps[0].kind === 'func' && steps[0].name === 'exists' && !steps[0].args.length;
+}
+
+// Reads a collection pipeline anchored at %resource.descendants().where(linkId='X') (or repeat(item), as earlier releases wrote it):
+//   .answer<accessor> ( .where($this in (set)) | .intersect(set) | .exclude(set) | .distinct() )* [ reduce ]
 // reduce = .join(sep) | .count()/.exists()/.first()/.last(). Returns a pipeline
 // block or null (caller then tries interpretPath, else raw).
 const PIPE_FILTER_NAMES = new Set(['intersect', 'exclude', 'distinct']);
@@ -286,8 +300,8 @@ function interpretPipeline(head, rawSteps) {
   if (steps.some((s) => s.kind === 'bad')) return null;
   if (!isResourceTerm(head)) return null;
 
-  const s0 = steps[0];
-  if (!(s0 && s0.kind === 'func' && s0.name === 'repeat' && s0.args.length === 1 && isBareName(s0.args[0], 'item'))) return null;
+  const from = everywhereOf(steps[0]);
+  if (!from) return null;
   const linkId = whereLinkId(steps[1]);
   if (linkId == null) return null;
 
@@ -302,13 +316,13 @@ function interpretPipeline(head, rawSteps) {
     const st = steps[i];
     if (st.name === 'distinct') { if (st.args.length) return null; filters.push({ op: 'distinct' }); } else if (st.name === 'where') {
       if (st.args.length !== 1) return null;
-      const cmp = parseCompareWhere(st.args[0]);
+      const cmp = parseCompareWhere(st.args[0]) ?? parseMemberWhere(st.args[0]);
       if (!cmp) return null;
       filters.push(cmp);
     } else {
       const set = collectSetStrings(st.args[0]);
       if (!set) return null;
-      filters.push({ op: st.name, set: setLiteral(set) });
+      filters.push({ op: st.name, set: setLiteral(set), ...(st.name === 'intersect' ? { spelled: 'intersect' } : {}) });
     }
     i++;
   }
@@ -321,7 +335,7 @@ function interpretPipeline(head, rawSteps) {
     i++;
   }
   if (i !== steps.length) return null;
-  return pipeline({ linkId, accessor }, filters, reduce);
+  return pipeline({ linkId, accessor, spelled: from }, filters, reduce);
 }
 
 // The strings of a set argument, in order: ('a'|'b'|'c') → [a,b,c]. Only a string literal or a `|` union of string
@@ -360,6 +374,13 @@ function parseCompareWhere(node) {
   if (!lit || (lit.dataType !== 'number' && lit.dataType !== 'string')) return null;
   if (lit.text !== undefined) return null; // a number with its own spelling (1.0) stays raw: the filter keeps only the value
   return { op: 'compare', cmp: node.text, value: lit.value, dataType: lit.dataType };
+}
+
+// `where($this in ('a'|'b'))` → keeps the values in the set, each as often as it is there
+function parseMemberWhere(node) {
+  if (node?.type !== 'MembershipExpression' || node.text !== 'in' || !isThisTerm(kids(node)[0])) return null;
+  const set = collectSetStrings(kids(node)[1]);
+  return set && { op: 'intersect', set: setLiteral(set) };
 }
 
 function isThisTerm(node) {

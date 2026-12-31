@@ -38,7 +38,7 @@ test('a free condition on the element is built from controls and decides what is
   await expect(block).toBeVisible();
 
   await block.getByTestId('eb-el-value').fill('1.1');
-  await expect(page.getByTestId('eb-preview-str')).toContainText("repeat(item).where(linkId = '1.1').exists()");
+  await expect(page.getByTestId('eb-preview-str')).toContainText("descendants().where(linkId.exists()).where(linkId = '1.1').exists()");
 
   await block.getByTestId('eb-add-condition').click();
   await pickCustomSelect(page, block.getByTestId('eb-el-what').nth(1), 'answer-compare');
@@ -89,7 +89,7 @@ test('how many elements meet the condition is compared with a number', async ({ 
   await pickCustomSelect(page, 'eb-elements-op', '>=');
   await page.getByTestId('eb-elements-count').fill('2');
   await pickCustomSelect(page, 'eb-el-what', 'has-answer');
-  await expect(page.getByTestId('eb-preview-str')).toContainText('repeat(item).where(answer.exists()).count() >= 2');
+  await expect(page.getByTestId('eb-preview-str')).toContainText('descendants().where(linkId.exists()).where(answer.exists()).count() >= 2');
 });
 
 test('a test on the question text works in the live form, not only in the builder', async ({ page }) => {

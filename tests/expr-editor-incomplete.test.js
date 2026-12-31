@@ -178,7 +178,7 @@ describe('builder modal Apply', () => {
       input.value = v;
       input.dispatchEvent(new Event('input'));
     };
-    const REPEAT = "%resource.repeat(item).where(linkId='n').answer.valueInteger";
+    const REPEAT = "%resource.descendants().where(linkId='n').answer.valueInteger";
     const FILTERED = `${REPEAT}.where($this > 5).count()`;
 
     it.each([
@@ -195,7 +195,7 @@ describe('builder modal Apply', () => {
     });
 
     it('nor a filter whose last value was removed', () => {
-      const onInsert = open("%resource.repeat(item).where(linkId='t').answer.valueString.intersect(('a')).count()", 'value');
+      const onInsert = open("%resource.repeat(item).where(linkId='t').answer.valueString.where($this in ('a')).count()", 'value');
       click('eb-pipe-set-chip-rm');
       expectWarned(onInsert);
     });
@@ -484,9 +484,9 @@ describe('a comment in an expression that is opened in the builder', () => {
     const box = inside.querySelector('[data-testid=eb-leaf-text]');
     box.value = "linkId = 'a' // the first";
     box.dispatchEvent(new Event('input'));
-    expect(ed.getExpr()).toBe("%resource.repeat(item).where(linkId = 'a' // the first\n).exists()");
+    expect(ed.getExpr()).toBe("%resource.descendants().where(linkId.exists()).where(linkId = 'a' // the first\n).exists()");
     inside.querySelector('[data-testid=eb-leaf-apply]').click();
-    expect(ed.getExpr()).toBe("%resource.repeat(item).where(linkId = 'a' // the first\n).exists()");
+    expect(ed.getExpr()).toBe("%resource.descendants().where(linkId.exists()).where(linkId = 'a' // the first\n).exists()");
   });
   it('typed in the condition of an "if" stays', () => {
     const ed = createValueEditor({ items, allItems: items, variables: [], fp, initialExpr: `iif(${COND}, 1, 2)`, onChange: () => {}, onEditAsText: () => {} });

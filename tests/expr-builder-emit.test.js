@@ -98,7 +98,7 @@ describe('emit', () => {
     expect(emit(literal('string', "O'Brien"))).toBe("'O\\'Brien'");
     expect(emit(setLiteral(["x'y", 'z']))).toBe("('x\\'y'|'z')");
     expect(emit(pipeline({ linkId: "it's", accessor: 'valueCoding.code' }, [], { fn: 'join', sep: ", " })))
-      .toBe("%resource.repeat(item).where(linkId='it\\'s').answer.valueCoding.code.join(', ')");
+      .toBe("%resource.descendants().where(linkId='it\\'s').answer.valueCoding.code.join(', ')");
   });
 
   it('escapes embedded backslashes (before quotes) in literals', () => {

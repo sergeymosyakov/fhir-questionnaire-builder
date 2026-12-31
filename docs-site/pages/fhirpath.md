@@ -125,10 +125,10 @@ values instead of typing paths and accessors:
   bottom, **Round the result**, applies to the entire expression, not to one branch.
 - **Answers → value** (`calculatedExpression`) — a **collection pipeline** over a
   question's answers: pick a source question, filter the answers — keep or drop
-  values against a set (`intersect` / `exclude`), take unique values, or keep where
+  values against a set, take unique values, or keep where
   the value compares to a number/string (`> ≥ < ≤ = ≠`) — then reduce to a value:
   join into text, count, "any exists", first or last. This builds expressions such
-  as `…answer.valueCoding.code.intersect(('43633'|'43644')).join(', ')` or
+  as `…answer.valueCoding.code.where($this in ('43633'|'43644')).join(', ')` or
   `…answer.valueInteger.where($this > 5).count()` without typing.
 
 On an empty value field the builder first asks what the expression should produce

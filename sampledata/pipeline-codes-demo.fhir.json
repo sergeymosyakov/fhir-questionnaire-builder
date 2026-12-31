@@ -7,7 +7,7 @@
   "title": "Procedure Codes Pipeline Demo",
   "status": "active",
   "subjectType": ["Patient"],
-  "description": "Demonstrates a collection pipeline in calculatedExpression: the codes selected in a multi-select question are filtered against a covered set and joined into a comma-separated string. Built visually via the Expression Builder \"Codes \u2192 text\" mode (repeat(item) + intersect(set) + join).",
+  "description": "Demonstrates a collection pipeline in calculatedExpression: the codes selected in a multi-select question are filtered against a covered set and joined into a comma-separated string. Built visually via the Expression Builder \"Answers \u2192 value\" mode (descendants() + where($this in (set)) + join).",
   "item": [
     {
       "linkId": "precert",
@@ -37,7 +37,7 @@
               "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression",
               "valueExpression": {
                 "language": "text/fhirpath",
-                "expression": "%resource.repeat(item).where(linkId='selected-procedures').answer.valueCoding.code.intersect(('43633'|'43644'|'43770'|'43775')).join(', ')"
+                "expression": "%resource.descendants().where(linkId='selected-procedures').answer.valueCoding.code.where($this in ('43633'|'43644'|'43770'|'43775')).join(', ')"
               }
             }
           ]

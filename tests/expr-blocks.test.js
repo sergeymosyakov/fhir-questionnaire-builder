@@ -163,11 +163,11 @@ describe('string literals and numbers survive a round trip', () => {
 });
 
 describe('the scores of the chosen answers of several questions', () => {
-  const scores = (fn = '') => `%resource.repeat(item).where(linkId in ('q1' | 'q2' | 'q3')).answer.valueCoding.extension('${ORDINAL_VALUE_URL}').valueDecimal${fn}`;
+  const scores = (fn = '', from = 'descendants()') => `%resource.${from}.where(linkId in ('q1' | 'q2' | 'q3')).answer.valueCoding.extension('${ORDINAL_VALUE_URL}').valueDecimal${fn}`;
 
   it('is a registered block, read from and written back to the exact text', () => {
     expect(registeredBlocks().map((d) => d.kind)).toContain(ANSWER_SCORES);
-    for (const text of [scores(), scores('.sum()'), scores('.count()'), scores('.avg()')]) {
+    for (const text of [scores(), scores('.sum()'), scores('.count()'), scores('.avg()'), scores('.sum()', 'repeat(item)')]) {
       expect(emit(parse(text)), text).toBe(text);
     }
     expect(parse(scores())).toEqual(answerScores(['q1', 'q2', 'q3']));
@@ -175,7 +175,7 @@ describe('the scores of the chosen answers of several questions', () => {
   });
 
   it('keeps another ordinal-score URL and the order of the questions', () => {
-    const text = "%resource.repeat(item).where(linkId in ('z' | 'a')).answer.valueCoding.extension('http://example.org/score').valueDecimal.sum()";
+    const text = "%resource.descendants().where(linkId in ('z' | 'a')).answer.valueCoding.extension('http://example.org/score').valueDecimal.sum()";
     expect(parse(text)).toEqual(aggregate('sum', answerScores(['z', 'a'], 'http://example.org/score')));
     expect(emit(parse(text))).toBe(text);
   });
@@ -214,7 +214,7 @@ describe('the scores of the chosen answers of several questions', () => {
   });
 
   it('reads brackets and unions of strings in any shape, and keeps the meaning', () => {
-    const text = `%resource.repeat(item).where(linkId in (('a' | 'b') | 'c'))${`.answer.valueCoding.extension('${ORDINAL_VALUE_URL}').valueDecimal`}.sum()`;
+    const text = `%resource.descendants().where(linkId in (('a' | 'b') | 'c'))${`.answer.valueCoding.extension('${ORDINAL_VALUE_URL}').valueDecimal`}.sum()`;
     expect(parse(text)).toEqual(aggregate('sum', answerScores(['a', 'b', 'c'])));
   });
 

@@ -104,15 +104,15 @@ test.describe('Expression Builder — pipeline (Answers → value)', () => {
     await expect(page.getByTestId('eb-pipe-set-chip')).toHaveCount(2);
 
     await expect(page.getByTestId('eb-preview-str')).toContainText(
-      "repeat(item).where(linkId='1.2').answer.valueCoding.code",
+      "descendants().where(linkId='1.2').answer.valueCoding.code",
     );
-    await expect(page.getByTestId('eb-preview-str')).toContainText("intersect(('43633'|'43644'))");
+    await expect(page.getByTestId('eb-preview-str')).toContainText("where($this in ('43633'|'43644'))");
     await expect(page.getByTestId('eb-preview-str')).toContainText("join(', ')");
 
     await insert(page);
     await expect(page.getByTestId('expressionBuilderModal')).toBeHidden();
     await expect(page.getByTestId('expr-calc-ta')).toHaveValue(
-      "%resource.repeat(item).where(linkId='1.2').answer.valueCoding.code.intersect(('43633'|'43644')).join(', ')",
+      "%resource.descendants().where(linkId='1.2').answer.valueCoding.code.where($this in ('43633'|'43644')).join(', ')",
     );
   });
 
@@ -151,7 +151,7 @@ test.describe('Expression Builder — pipeline (Answers → value)', () => {
     await pick(page, 'eb-pipe-reduce', 'exists');
 
     await expect(page.getByTestId('eb-preview-str')).toContainText(
-      "%resource.repeat(item).where(linkId='1.2').answer.valueCoding.code.exists()",
+      "%resource.descendants().where(linkId='1.2').answer.valueCoding.code.exists()",
     );
     await insert(page);
     await expect(page.getByTestId('expr-calc-ta')).toHaveValue(/\.exists\(\)$/); // NOSONAR — literal pattern over controlled builder output
@@ -209,7 +209,7 @@ test.describe('Expression Builder — pipeline filters & reduce', () => {
     await pickScoped(page.getByTestId('eb-pipe-filter').nth(1), page, 'eb-pipe-filter-op', 'distinct');
 
     await expect(page.getByTestId('eb-pipe-filter')).toHaveCount(2);
-    await expect(page.getByTestId('eb-preview-str')).toContainText("intersect(('43633')).distinct()");
+    await expect(page.getByTestId('eb-preview-str')).toContainText("where($this in ('43633')).distinct()");
   });
 
   test('removing a filter drops it', async ({ page }) => {
@@ -239,7 +239,7 @@ test.describe('Expression Builder — pipeline filters & reduce', () => {
     await expect(page.getByTestId('eb-pipe-set-chip')).toHaveCount(2);
     await page.getByTestId('eb-pipe-set-chip-rm').first().click();
     await expect(page.getByTestId('eb-pipe-set-chip')).toHaveCount(1);
-    await expect(page.getByTestId('eb-preview-str')).toContainText("intersect(('43644'))");
+    await expect(page.getByTestId('eb-preview-str')).toContainText("where($this in ('43644'))");
   });
 
   test('reduce = count produces a numeric .count()', async ({ page }) => {
@@ -279,7 +279,7 @@ test.describe('Expression Builder — pipeline filters & reduce', () => {
     await pick(page, 'eb-pipe-reduce', '');
     await insert(page);
     await expect(page.getByTestId('expr-calc-ta')).toHaveValue(
-      "%resource.repeat(item).where(linkId='1.2').answer.valueCoding.code",
+      "%resource.descendants().where(linkId='1.2').answer.valueCoding.code",
     );
   });
 

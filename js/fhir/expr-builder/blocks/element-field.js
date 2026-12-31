@@ -1,4 +1,4 @@
-// A text field of the element a condition inside `repeat(item).where(…)` looks at: its linkId or its text.
+// A text field of the element a condition of `elements where…` looks at: its linkId or its text.
 import { registerBlock } from './registry.js';
 import { ELEMENT_SCOPE } from './element-scope.js';
 

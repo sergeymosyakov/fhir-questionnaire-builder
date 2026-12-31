@@ -4,7 +4,7 @@
 // Extracted from the modal so each result type is its own strategy (condition =
 // expr-tree, value = here, pipeline = expr-pipeline).
 import { mathFn, MATH_WRAP_FNS, BlockKind } from '../../../fhir/expr-builder/model.js';
-import { emit } from '../../../fhir/expr-builder/emit.js';
+import { emitEdited } from '../../../fhir/expr-builder/emit.js';
 import { parseForEditing } from '../../../fhir/expr-builder/parse.js';
 import { keepIf, KEEP_IF, KEEP_IF_WORDS, isTodayBased } from '../../../fhir/expr-builder/blocks/index.js';
 import { createCustomSelect } from '../../custom-select.js';
@@ -33,6 +33,7 @@ class ValueEditor {
   _seed(text) {
     const t = (text || '').trim();
     const block = t && this._fp ? parseForEditing(t, this._fp) : null;
+    this._read = block;
     let target = block;
     if (target?.kind === KEEP_IF) {
       this._keepOp = target.op;
@@ -55,7 +56,7 @@ class ValueEditor {
 
   getExpr() {
     const root = this._valueRoot();
-    return root ? emit(root) : '';
+    return root ? emitEdited(this._read, root) : '';
   }
 
   /** Whether something begun yields nothing now, so leaving the editor would lose it. */

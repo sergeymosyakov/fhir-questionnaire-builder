@@ -1,4 +1,4 @@
-// Base of the rows of a condition about one element of the response (inside repeat(item).where(…)), and the registry they add themselves to.
+// Base of the rows of a condition about one element of the response (`elements where…`), and the registry they add themselves to.
 // A row is one friendly test (a field, "has an answer", a value of the answer): a subclass says which block it reads and writes and draws itself.
 import { Registry } from '../../../registry.js';
 import { createCustomSelect } from '../../custom-select.js';

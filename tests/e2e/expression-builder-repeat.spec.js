@@ -15,6 +15,7 @@
 //   action-vis / showWhenModal / enablewhen-build-btn   Show When host
 //   eb-leaf-kind-repeat                       "repeat over answers" kind link of an empty condition row
 //   eb-preview-str                            live expression text
+//   rg-add-btn                                one more entry of a repeating group
 // ─────────────────────────────────────────────────────────────────────────────
 
 import path from 'node:path';
@@ -22,6 +23,7 @@ import { test, expect } from '@playwright/test';
 import { loadFixtureFile } from './helpers/load-fixture.js';
 import { modal, makeForm, openBuilder, topChain, operandOf, pickKind } from './helpers/expr-builder.js';
 import { pickCustomSelect } from './helpers/dropdown.js';
+import { commitInputAndRender } from './helpers/preview.js';
 
 const ASQ = path.resolve('templates/asq.template.json');
 const RESULT = 'asq-result'; // the calculated outcome
@@ -108,5 +110,31 @@ test('Repeat over answers is an operand of a value chain', async ({ page }) => {
   await expect(modal(page).getByTestId('eb-pipe-source')).toBeVisible();
   await pickCustomSelect(page, 'eb-pipe-reduce', 'count');
   await expect(page.getByTestId('eb-preview-str')).toContainText('.count()');
-  await expect(page.getByTestId('eb-preview-str')).toContainText('repeat(item).where(linkId=');
+  await expect(page.getByTestId('eb-preview-str')).toContainText('descendants().where(linkId=');
+});
+
+test('a count built over a repeating group takes entries with the same answer', async ({ page }) => {
+  await page.addInitScript(() => localStorage.clear());
+  await page.goto('/');
+  await page.waitForSelector('[data-testid="add-menu-btn"]', { timeout: 10_000 });
+  await loadFixtureFile(page, path.resolve('tests/fixtures/equal-entries.fhir.json'));
+  await expect(page.locator('[data-node-id="total"]')).toBeVisible({ timeout: 10_000 });
+  await openBuilder(page, 'total');
+  await pickKind(page, operandOf(topChain(page), 0), 'repeat');
+  await pickCustomSelect(page, 'eb-pipe-source', 'dose');
+  await pickCustomSelect(page, 'eb-pipe-reduce', 'count');
+  await expect(page.getByTestId('eb-preview-str')).toHaveText("%resource.descendants().where(linkId='dose').answer.valueInteger.count()");
+  await page.getByTestId('expressionBuilderModalApply').click();
+  await expect(modal(page)).toBeHidden();
+  await page.getByTestId('expressionModalApply').click();
+  await expect(page.getByTestId('expressionModal')).toBeHidden();
+
+  const entries = page.locator('[data-rg-group="visits"] > .rg-inst');
+  await page.locator('[data-rg-group="visits"] > [data-testid="rg-add-btn"]').click();
+  await expect(entries).toHaveCount(2);
+  for (const n of [0, 1]) {
+    await entries.nth(n).locator('input').first().fill('5');
+    await commitInputAndRender(page);
+  }
+  await expect(page.locator('[data-preview-id="total"]').getByRole('button', { name: '2', exact: true })).toBeVisible();
 });

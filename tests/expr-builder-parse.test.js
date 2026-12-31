@@ -202,9 +202,9 @@ describe('expandAggregateOverSet', () => {
 
 describe('parseExpression — raw fallback', () => {
   it('falls back to raw for unmodeled functions', () => {
-    const b = parse("%resource.descendants().where(linkId='x').answer.count()");
+    const b = parse("%resource.children().where(linkId='x').answer.count()");
     expect(b.kind).toBe('raw');
-    expect(b.text).toBe("%resource.descendants().where(linkId='x').answer.count()");
+    expect(b.text).toBe("%resource.children().where(linkId='x').answer.count()");
   });
 
   it('falls back to raw for an unmodeled term', () => {

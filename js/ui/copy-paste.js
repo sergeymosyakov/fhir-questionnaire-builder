@@ -9,8 +9,8 @@ import { carriedBy, restoreContained, restoreTranslations } from './copy-extras.
 import { MODAL_REGISTRY } from './modals/modal-registry.js';
 import { AppEvents, EventState } from '../events.js';
 
-// FHIRPath structural-query patterns that may be affected when items are added.
-const STRUCTURAL_RE = /\.descendants\(\)|\.item\.where\s*\(\s*type\s*=|\.count\(\)/;
+// FHIRPath structural-query patterns that may be affected when items are added; `descendants()` asked for by linkId is not.
+const STRUCTURAL_RE = /\.descendants\(\)(?!\.where\(linkId(?:\.exists\(\)|\s*=|\s+in\b))|\.item\.where\s*\(\s*type\s*=|\.count\(\)/;
 
 export class CopyPaste {
   constructor() {
