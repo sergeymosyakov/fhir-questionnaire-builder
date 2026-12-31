@@ -237,6 +237,92 @@ describe('what was done last while the value was gone wins', () => {
   });
 });
 
+describe('a sub-answer typed later', () => {
+  it('is not replaced by an older one that waited for a shorter value', () => {
+    const f = open([text('dose')]);
+    f.src();
+    f.type('dose', '10 mg');
+    f.src('aspirin');
+    f.src('aspirin', 'aspirin 500');
+    f.type('dose', '500 mg', 1);
+    f.src('aspirin');
+    f.src('aspirin 500');
+    expect(f.rows('dose')).toEqual([['aspirin 500', '500 mg']]);
+    f.src('aspirin', 'aspirin 500');
+    expect(f.rows('dose')).toEqual([['aspirin', '10 mg'], ['aspirin 500', '500 mg']]);
+  });
+  it('is not mixed with one that belongs to a value which stayed while others changed', () => {
+    const f = open([text('dose')]);
+    f.src('aspirin 500');
+    f.type('dose', '500 mg');
+    f.src();
+    f.type('dose', '10 mg');
+    f.src('aspirin');
+    f.src('aspirin', 'warfarin');
+    f.src('aspirin 500', 'warfarin');
+    expect(f.rows('dose')).toEqual([['aspirin 500', '500 mg'], ['warfarin', undefined]]);
+    f.src('aspirin', 'warfarin');
+    expect(f.rows('dose')).toEqual([['aspirin', '10 mg'], ['warfarin', undefined]]);
+  });
+  it('for a value that is part of a longer one does not replace that of the longer one', () => {
+    const f = open([text('dose')]);
+    f.src('B12');
+    f.type('dose', 'x');
+    f.src();
+    f.src('B1');
+    f.type('dose', 'y');
+    f.src('B12');
+    expect(f.rows('dose')).toEqual([['B12', 'x']]);
+    f.src('B1', 'B12');
+    expect(f.rows('dose')).toEqual([['B1', 'y'], ['B12', 'x']]);
+  });
+  it('in the empty row belongs to the value that comes next, not to the one before', () => {
+    const f = open([text('dose')]);
+    f.src('alpha');
+    f.type('dose', 'd1');
+    f.src('beta');
+    f.src();
+    f.type('dose', 'd2');
+    f.src('beta');
+    expect(f.rows('dose')).toEqual([['beta', 'd2']]);
+    f.src();
+    f.src('alpha', 'beta');
+    expect(f.rows('dose')).toEqual([['alpha', 'd1'], ['beta', 'd2']]);
+  });
+});
+
+describe('two values that were shown with the same sub-answers', () => {
+  const GROUP = [{ id: 'g', idx: 0 }];
+  const both = () => {
+    const f = open([text('dose'), text('note'), { linkId: 'g', type: 'group', repeats: true, item: [text('x')] }]);
+    f.src('alpha');
+    f.type('dose', 'd1');
+    f.type('note', 'n1');
+    f.type('x', 'x1', 0, GROUP);
+    f.src('beta');
+    f.src();
+    f.type('dose', 'd2');
+    f.src('beta');
+    return f;
+  };
+  it.each([['alpha', 0], ['beta', 1]])('are edited apart: %s', (_name, row) => {
+    const f = both();
+    f.src('alpha', 'beta');
+    f.type('note', '', row);
+    f.type('x', 'changed', row, GROUP);
+    const [mine, other] = [f.maps()[row], f.maps()[1 - row]];
+    expect([mine.note, mine.g[0].x]).toEqual([[''], ['changed']]);
+    expect([other.note, other.g[0].x]).toEqual([['n1'], ['x1']]);
+  });
+  it('also while the first one is only remembered', () => {
+    const f = both();
+    f.type('note', 'n2');
+    f.src();
+    f.src('alpha');
+    expect([f.rows('dose'), f.rows('note')]).toEqual([[['alpha', 'd1']], [['alpha', 'n1']]]);
+  });
+});
+
 describe('repeats typed while the value was gone', () => {
   it('are added to the remembered answers', () => {
     const f = open([text('n', { repeats: true })]);
@@ -289,6 +375,26 @@ describe('a pre-fill with an answer that cannot be read', () => {
     expect(fill({ q: ['a'] }, unread(dose))).toMatchObject({ q: ['a'], loaded: 0, replaced: [], leftOut: ['Drug'] });
     expect(fill({ q: ['a', 'b'] }, unread(dose), { valueCoding: { code: 'b' } })).toMatchObject({ q: ['a', 'b'], doses: [undefined, undefined], leftOut: ['Drug'] });
     expect(fill({ q: ['a'] }, unread())).toMatchObject({ q: ['a'], loaded: 0, leftOut: [] });
+  });
+  it('leaves a sub-answer typed before its value with the row it stands in', () => {
+    const value = (code, ...item) => ({ valueCoding: { code }, item });
+    const typed = () => ({ [KEY]: [{ dose: ['10 mg'] }] });
+    const sent = strings('dose', 'sent');
+    expect(fill(typed(), value('a'), unread())).toMatchObject({ q: ['a'], doses: ['10 mg'], leftOut: [] });
+    expect(fill(typed(), value('a'), unread(), value('b'))).toMatchObject({ q: ['a', 'b'], doses: ['10 mg', undefined] });
+    expect(fill(typed(), value('a'), unread(sent))).toMatchObject({ q: ['a'], doses: ['10 mg'], replaced: [], leftOut: ['Drug'] });
+    expect(fill(typed(), value('a'), { item: [sent] })).toMatchObject({ q: ['a', undefined], doses: ['10 mg', 'sent'], replaced: [], leftOut: [] });
+  });
+  it('leaves the sub-answer of an equal value in its own row, or names the question', () => {
+    const only = { item: [strings('dose', 'sent')] };
+    expect(fill({ q: ['a', 'a'], [KEY]: [{ dose: ['X'] }, {}] }, { valueCoding: { code: 'b' } }, only, unread())).toMatchObject({ q: ['b', 'a'], doses: [undefined, 'sent'], replaced: ['Drug'] });
+    expect(fill({ q: ['a', 'a', 'b'], [KEY]: [{}, { dose: ['X'] }, {}] }, only, { valueCoding: { code: 'C' } })).toMatchObject({ q: ['a', 'C'], doses: ['sent', undefined], replaced: ['Drug'] });
+  });
+  it('leaves equal rows the response says nothing about as they are', () => {
+    expect(fill({ q: ['b', 'a', 'a'], [KEY]: [{}, { dose: ['X'] }, { dose: ['Y'] }] }, { item: [strings('dose', 'sent')] })).toMatchObject({ q: ['b', 'a', 'a'], doses: ['sent', 'X', 'Y'], replaced: [] });
+  });
+  it('names the question when one typed before its value finds no row', () => {
+    expect(fill({ q: ['a'], [KEY]: [{}, { dose: ['10 mg'] }] }, unread(), { valueCoding: { code: 'a' } })).toMatchObject({ q: ['a'], replaced: ['Drug'] });
   });
   it('puts its sub-answers into an empty row', () => {
     expect(fill({}, unread(dose))).toMatchObject({ doses: ['81 mg'], loaded: 1, leftOut: [] });

@@ -91,21 +91,22 @@ function keepEntries(n, brought, stored, report) {
 const nameOf = (n) => n.title || n.id;
 
 // The rows for the answers of a response, each beside the stored row it stands for. One whose value could not be read leaves the stored value as it is;
-// its sub-answers were given for another value, so they go only into a row that has neither a value nor sub-answers somebody typed.
+// its sub-answers were given for another value, so they go only into a row without a value, and only while nobody typed sub-answers that wait for theirs.
 function fitRows(n, answers, before, storedMaps, leftOut) {
   const taken = matchAnswers(before, answers.map((a) => a.value));
+  const waiting = before.some((v, i) => isBlank(v) && holdsTyped(n.children, storedMaps[i] || {}));
   const rows = answers.map(({ value, map }, i) => {
     if (value !== undefined) return { value, map };
     const kept = !isBlank(before[i]) && !taken.includes(i);
     const holds = isAnswered(n.children, map);
-    if (!unreadValue.has(map)) return { value: kept ? before[i] : undefined, map };
+    if (!unreadValue.has(map)) return { value: kept ? before[i] : undefined, map, kept };
     const row = storedMaps[i] || {};
-    const taking = holds && !kept && !(isBlank(before[i]) && holdsTyped(n.children, row));
+    const taking = holds && !kept && !waiting;
     if (holds && !taking) leftOut.add(nameOf(n));
-    if (kept) return { value: before[i], map: {} };
+    if (kept) return { value: before[i], map: {}, kept };
     return { value: undefined, map: taking ? map : {}, unread: taking, drop: !taking && !(isBlank(before[i]) && isAnswered(n.children, row)) };
   });
-  if (answers.every((a) => a.value === undefined)) for (let i = rows.length; i < before.length; i++) rows.push({ value: before[i], map: {} }); // nothing said about the other values
+  if (answers.every((a) => a.value === undefined)) for (let i = rows.length; i < before.length; i++) rows.push({ value: before[i], map: {}, kept: true }); // nothing said about the other values
   return rows;
 }
 
@@ -118,7 +119,7 @@ function keepRows(n, brought, stored, report) {
   const nothingRead = answers.every((a) => a.value === undefined && unreadValue.has(a.map));
   if (nothingRead && !rows.some((r) => isAnswered(n.children, r.map))) { delete brought[n.id]; delete brought[key]; return; }
   const after = rows.map((r) => r.value);
-  const kept = realignRows(n, before, storedMaps, after, { remember: !!(n._calculatedExpr || n._initialExpr) });
+  const kept = realignRows(n, before, storedMaps, after, { remember: !!(n._calculatedExpr || n._initialExpr), inPlace: (i) => rows[i].kept });
   if (kept.dropped && !n._calculatedExpr) report.replaced.add(nameOf(n));
   brought[n.id] = after;
   brought[key] = rows.map((r, i) => merged(r.map, kept.maps[i], n.children, report));

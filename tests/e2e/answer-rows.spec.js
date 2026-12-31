@@ -106,7 +106,7 @@ test.describe('pre-fill of repeating entries from the server', () => {
     { linkId: 'q', type: 'string', text: 'Drug', repeats: true, item: [{ linkId: 's', type: 'string', text: 'Dose' }] },
   ];
   // Types one visit (and one drug), then pre-fills with `answered`; returns the text of the message.
-  async function prefill(page, answered, dose) {
+  async function prefill(page, answered, dose, drug = 'aspirin') {
     await page.route((url) => decodeURIComponent(url.href).includes('/Questionnaire/$populate'), (route) => route.fulfill({
       status: 200, contentType: 'application/fhir+json', body: JSON.stringify({ resourceType: 'QuestionnaireResponse', status: 'in-progress', item: answered }),
     }));
@@ -114,7 +114,7 @@ test.describe('pre-fill of repeating entries from the server', () => {
     const panel = page.getByTestId('preview-panel');
     await type(page, panel.getByRole('textbox', { name: 'Reason' }), 'check-up');
     await type(page, panel.getByRole('textbox', { name: 'Remark' }), 'mine');
-    await type(page, panel.getByRole('textbox', { name: 'Drug' }), 'aspirin');
+    await type(page, panel.getByRole('textbox', { name: 'Drug' }), drug);
     if (dose) await type(page, panel.getByRole('textbox', { name: 'Dose' }), dose);
     await openDropdownItem(page, 'answers-btn', 'sdc-populate-btn');
     await page.getByTestId('sdc-populate-patient-ref-input').fill('Patient/1');
@@ -154,6 +154,14 @@ test.describe('pre-fill of repeating entries from the server', () => {
     expect(kept).not.toContain('replaced');
     expect(kept).toMatch(/left out.*Drug/);
     expect((await answers(page)).drugs).toMatchObject([{ valueString: 'aspirin', item: [{ linkId: 's', answer: [{ valueString: '5 mg' }] }] }]);
+  });
+
+  test('a sub-answer typed before its value stays, beside an answer that cannot be read', async ({ page }) => {
+    const message = await prefill(page, [{ linkId: 'q', answer: [{ valueString: 'warfarin' }, { valueCoding: { display: 'Aspirin' }, item: [strings('s', '10 mg')] }] }], '5 mg', '');
+    expect(message).toMatch(/left out.*Drug/);
+    const { drugs } = await answers(page);
+    expect(drugs).toHaveLength(1);
+    expect(drugs).toMatchObject([{ valueString: 'warfarin', item: [{ linkId: 's', answer: [{ valueString: '5 mg' }] }] }]);
   });
 
   test('the message names a question whose typed sub-answer found no value', async ({ page }) => {
@@ -251,6 +259,28 @@ test('sub-answers of a calculated question go to no other value by way of an emp
   await source('aspirin');
   await expect(box('Dose')).toHaveValue('81 mg');
   await expect(box('Remark')).toHaveValue('no');
+});
+
+test('an older sub-answer does not replace one typed later for a longer value', async ({ page }) => {
+  await load(page, [
+    { linkId: 'src', type: 'string', text: 'Source', repeats: true },
+    { linkId: 'q', type: 'string', text: 'Drug', repeats: true, extension: [{ url: 'http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression', valueExpression: { language: 'text/fhirpath', expression: "%resource.item.where(linkId='src').answer.value" } }], item: [{ linkId: 'dose', type: 'string', text: 'Dose' }] },
+  ]);
+  const panel = page.getByTestId('preview-panel');
+  const sources = panel.getByRole('textbox', { name: 'Source' });
+  const doses = panel.getByRole('textbox', { name: 'Dose' });
+  const fill = async (row, value, boxes = sources) => { await boxes.nth(row).fill(value); await commitInputAndRender(page); };
+  await fill(0, '10 mg', doses);
+  await fill(0, 'aspirin');
+  await clickAndRender(page, preview(page, 'src').first().getByTestId('repeat-add-btn'));
+  await fill(1, 'aspirin 500');
+  await fill(1, '500 mg', doses);
+  await fill(1, '');
+  await expect(doses).toHaveCount(1);
+  await fill(0, 'aspirin 500');
+  await expect(doses).toHaveValue('500 mg');
+  await fill(1, 'aspirin');
+  await expect(doses.nth(1)).toHaveValue('10 mg');
 });
 
 test('removing the first row of a calculated question keeps the sub-answers of a value that comes back', async ({ page }) => {

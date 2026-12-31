@@ -170,6 +170,15 @@ and constraints from a profile (<a href="resolve-profile.html">Resolve from prof
 check reference target types, but it does not validate a filled response against
 a profile the way a server validator would (that&#39;s what external
 <a href="validation.html">validators</a> are for).</li>
+<li><strong>Answers under a calculated repeating question</strong> — when its value is cleared and
+entered again, the answers typed under it come back to the value they were typed
+for. They may stay out, and the field empty, for a value they were only shown with
+while the text was being shortened (<code>Aspirin EC</code> to <code>Aspirin</code>), and for a value
+that replaces the one they came back to. They return when their own value does,
+and never go to another value by way of an empty field. An answer typed while the
+value was only half entered belongs to that half. In a repeating group under
+such a question, a default set again while the value was gone does not replace the
+earlier answer.</li>
 </ul>
 <h2 id="scope-honestly">Scope, honestly</h2>
 <p>This is a prototype-grade tool. It aims to make authoring, testing and
