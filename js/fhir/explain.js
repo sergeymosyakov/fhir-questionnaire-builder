@@ -65,16 +65,40 @@ function unwrapOuterParens(expr) {
   return expr;
 }
 
-// What a negation of a whole condition negates, else null: "(...).not()", also twice, and the "not(...)" earlier versions wrote.
+// "not(a)", which earlier versions wrote and FHIRPath does not know, as "(a).not()", wherever it stands.
+function corrected(expr) {
+  const code = maskExpr(expr);
+  const call = /(?<![\w%$@])(?<!\.\s*)not\s*\(/gi;
+  let out = '';
+  let from = 0;
+  for (let m = call.exec(code); m; m = call.exec(code)) {
+    const open = call.lastIndex - 1;
+    let end = open;
+    for (let depth = 0; end < code.length; end++) {
+      if (code[end] === '(') depth++;
+      else if (code[end] === ')' && --depth === 0) break;
+    }
+    if (end === code.length || !code.slice(open + 1, end).trim()) continue;
+    const between = expr.slice(m.index + 3, open); // a comment, if anything
+    out += `${expr.slice(from, m.index)}(${closed((between.trim() && between.trimStart()) + corrected(expr.slice(open + 1, end)))}).not()`;
+    from = end + 1;
+    call.lastIndex = from;
+  }
+  return out + expr.slice(from);
+}
+
+// What a negation of a whole condition negates, else null: "(...).not()", also twice, and the older "not(...)".
 // A single path with .not() is a condition of its own.
 function negated(expr) {
   const head = /^not\s*(?=\()/i.exec(expr);
+  const called = head && expr.slice(head[0].length);
+  if (head && unwrapOuterParens(called) !== called) return parseExprTree(unwrapOuterParens(called)); // "not(a) and not(b)" is an AND, not one NOT
   const tail = /\.\s*not\s*\(\s*\)$/.exec(maskExpr(expr));
-  const of = head ? expr.slice(head[0].length) : tail && !hasComment(expr.slice(tail.index)) ? expr.slice(0, tail.index).trim() : null;
-  if (of === null) return null;
-  const inner = unwrapOuterParens(of); // "not(a) and not(b)" is an AND, not one NOT
+  if (!tail || hasComment(expr.slice(tail.index))) return null;
+  const of = expr.slice(0, tail.index).trim();
+  const inner = unwrapOuterParens(of);
   if (inner !== of) return parseExprTree(inner);
-  const node = tail && !head ? negated(of) : null;
+  const node = negated(of);
   return node && { type: 'NOT', child: node };
 }
 
@@ -114,13 +138,17 @@ export function parseExprTree(rawExpr) {
 /**
  * Walk `node` and add `result: boolean | null` to every node.
  * `env` must match the format used by calc.js: `{ resource: qr, ...envVars }`.
+ * `operand`: the node is joined to others or negated, where FHIRPath takes any single value for true and refuses several.
  */
-export function evaluateExprTree(node, fp, resource, env) {
+export function evaluateExprTree(node, fp, resource, env, operand = false) {
+  const joined = operand || (node.children?.filter(withoutEmpty).length ?? 0) > 1;
   switch (node.type) {
     case 'LEAF': {
       try {
         const raw    = fp.evaluate(resource || {}, node.asWritten ? node.expr : corrected(node.expr), env || {}, fhirModel());
         const first  = Array.isArray(raw) ? raw[0] : raw;
+        if (operand && raw.length > 1) throw new Error(`Expected one value, found ${raw.length}`);
+        if (operand && raw.length === 1) { node.result = typeof first !== 'boolean' || first; break; }
         node.result  = first === true || first === 'true' ||
                        (typeof first === 'number' && first !== 0) ? true
                      : first === false || first === 'false' || first === 0 ? false
@@ -132,18 +160,18 @@ export function evaluateExprTree(node, fp, resource, env) {
       break;
     }
     case 'NOT': {
-      evaluateExprTree(node.child, fp, resource, env);
+      evaluateExprTree(node.child, fp, resource, env, true);
       if (node.child.result === null) { node.result = null; break; }
       node.result = evaluateExprTree({ type: 'LEAF', expr: emitExprTree(withoutEmpty(node) ?? node) }, fp, resource, env).result; // not() of nothing is nothing, not true
       break;
     }
     case 'AND': {
-      for (const c of node.children) evaluateExprTree(c, fp, resource, env);
+      for (const c of node.children) evaluateExprTree(c, fp, resource, env, joined);
       node.result = node.children.every(c => c.result === true);
       break;
     }
     case 'OR': {
-      for (const c of node.children) evaluateExprTree(c, fp, resource, env);
+      for (const c of node.children) evaluateExprTree(c, fp, resource, env, joined);
       node.result = node.children.some(c => c.result === true);
       break;
     }
@@ -161,17 +189,13 @@ export function withoutEmpty(node) {
 
 // ── Public: serialize (inverse of parseExprTree) ──────────────────────────────
 
-const hasNot = (node) => node.type === 'NOT' || !!node.children?.some(hasNot);
-// "not(a)" typed into a row, which FHIRPath does not know, as "(a).not()"
-const corrected = (expr) => {
-  const tree = /(?<![\w.%])not\s*\(/i.test(maskExpr(expr)) ? parseExprTree(expr) : null;
-  return tree && hasNot(tree) ? emitExprTree(tree) : expr;
-};
-
 /** Serialize an AND/OR/NOT/LEAF tree back to a FHIRPath string. */
 export function emitExprTree(node) {
   switch (node.type) {
-    case 'LEAF': return corrected(node.expr || '');
+    case 'LEAF': {
+      const text = corrected(node.expr || '');
+      return text === node.expr ? text : unwrapOuterParens(text);
+    }
     case 'NOT':  return `(${closed(emitExprTree(node.child))}).not()`;
     case 'AND':  return node.children.map(c => _wrapChild(c, node)).join(' and ');
     case 'OR':   return node.children.map(c => _wrapChild(c, node)).join(' or ');

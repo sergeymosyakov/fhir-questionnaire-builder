@@ -341,7 +341,7 @@ export class ItemNode extends BaseNode {
         rm.onclick = () => {
           scoped(() => {
             if (isSubEntries(this)) rc.removeInstance(entriesKey(this), _i, path); // its sub-answers go with it
-            for (let j = _i; j < n; j++) rc.set(rowKey(j), rc.getValue(rowKey(j + 1)));
+            for (let j = _i; j < n; j++) rc.set(rowKey(j), rc.getValue(rowKey(j + 1)), { moved: true });
             rc.remove(rowKey(n));
             rc.set(id + '$$n', n - 1);
           });

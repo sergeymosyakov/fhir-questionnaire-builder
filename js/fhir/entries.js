@@ -51,21 +51,70 @@ const answered = (rows) => [rows].flat().filter((v) => !isBlank(v));
 export function setBaseline(map, id, rows) { map[BASELINE] = { ...map[BASELINE], [id]: answered(rows) }; }
 /** Called before an answer is set: an earlier baseline stays. */
 export function keepBaseline(map, id) { if (!map[BASELINE]?.[id]) setBaseline(map, id, map[id]); }
-/** For a copy made key by key, which leaves the symbol behind. */
-export function copyBaseline(from, to) { if (from[BASELINE]) to[BASELINE] = from[BASELINE]; return to; }
 
-// Sub-answers whose value an expression no longer gives, kept with the first entry map in case it comes back; never exported.
-// gone: [{ value, map, at }]; paused: { rows, maps } as they were when the expression came out empty.
+// The answers somebody set in an entry, emptied ones and defaults chosen again included.
+const TOUCHED = Symbol('touched');
+export function touch(map, id) { map[TOUCHED] = { ...map[TOUCHED], [id]: true }; }
+
+// Which values the sub-answers of one row belong to: { typed, seen, shrunk, back }.
+// typed: the value they were typed for (null: there was none); seen: values the row had with them afterwards;
+// shrunk: the value it has now is only what is left of one being erased; back: how they returned from memory, 'typed' or 'seen'.
+const OWNER = Symbol('owner');
+/** Called when a sub-answer is typed into the row of `value`. */
+export function ownBy(map, value) { map[OWNER] = { typed: isBlank(value) ? null : value }; }
+/** The user gave the row another value: its sub-answers go with it. */
+export function disown(map) { if (map) delete map[OWNER]; }
+/** The sub-answers were sent for a value nobody could read: they are not laid over those that come back for another one. */
+export function ownByUnread(map) { map[OWNER] = { unread: true }; }
+
+const PICKED = new Set(['select', 'radio']);
+const plain = (v) => String(v !== null && typeof v === 'object' ? v.value ?? v.code ?? v.reference ?? v.name ?? '' : v ?? '');
+const isCode = (v) => v !== null && typeof v === 'object' && v.code !== undefined && v.value === undefined;
+const grew = (from, to) => !isCode(from) && !isCode(to) && plain(to).length > plain(from).length && plain(to).includes(plain(from));
+const same = (a, b) => matchAnswers([a], [b])[0] === 0;
+
+// The sub-answers of a row whose value changed in place from `from` to `to`.
+function followed(map, from, to, spelled) {
+  if (isBlank(from) || isBlank(to) || same(from, to)) return map;
+  const { typed, seen = [], shrunk } = map[OWNER] ?? {};
+  if (typed === null && spelled(from, to)) return map; // still being typed: the value they were waiting for
+  const settled = isBlank(typed) ? { typed: from, seen } : { typed, seen: shrunk || spelled(from, to) || same(typed, from) ? seen : [...seen, from].slice(-20) };
+  return { ...map, [OWNER]: { ...settled, shrunk: spelled(to, from) } };
+}
+// Sub-answers back from memory do not go on to a value being typed over the one they came back for.
+const stays = (map, from, to, spelled) => { const back = map[OWNER]?.back; return back === 'seen' || (back === 'typed' && spelled(from, to)); };
+
+// Sub-answers whose value an expression no longer gives, kept with the first entry map in case it comes back; never exported: [{ value, map, at }].
 const MEMORY = Symbol('memory');
 const withoutMemory = (map) => { if (!map?.[MEMORY]) return map; const { [MEMORY]: _, ...rest } = map; return rest; };
-const memoryMaps = (memory) => (memory ? [...memory.gone.map((g) => g.map), ...(memory.paused?.maps ?? [])] : []);
+const memoryOf = (maps) => (maps ?? []).flatMap((m) => m?.[MEMORY] ?? []);
+/** Takes entry `idx` out; what it remembered for other values stays with the first one left. */
+export function takeOutEntry(maps, idx) {
+  const [out] = maps.splice(idx, 1);
+  if (out?.[MEMORY]) maps[0] = { ...maps[0], [MEMORY]: [...out[MEMORY], ...memoryOf([maps[0]])] };
+}
+const owned = (g) => { const typed = g.map[OWNER]?.typed; return isBlank(typed) ? g.value : typed; };
+const ownedLater = (g) => { const { typed, seen = [], shrunk } = g.map[OWNER] ?? {}; return isBlank(typed) ? [] : [...seen, ...(shrunk ? [] : [g.value])]; };
+
+// The remembered sub-answers for the rows `open` of `after`: Map(row -> remembered), first those typed for the value, then those it only had.
+function recalled(gone, after, open) {
+  const back = new Map();
+  const left = () => gone.filter((g) => !isBlank(g.value) && ![...back.values()].includes(g));
+  const free = () => open.filter((i) => !back.has(i));
+  for (const i of open) { const g = left().find((x) => x.at === i && same(owned(x), after[i])); if (g) back.set(i, g); } // equal values keep their order
+  const [rest, rows] = [left(), free()];
+  matchAnswers(rest.map(owned), rows.map((i) => after[i])).forEach((at, k) => { if (at >= 0) back.set(rows[k], rest[at]); });
+  for (const i of free()) { const g = left().find((x) => ownedLater(x).some((v) => same(v, after[i]))); if (g) back.set(i, g); }
+  return back;
+}
+const returned = (g, value) => ({ ...g.map, [OWNER]: { ...g.map[OWNER], typed: owned(g), shrunk: false, back: same(owned(g), value) ? 'typed' : 'seen' } });
+
 /** The entry maps of a repeating item and the ones remembered with them. */
-export const allEntries = (maps) => [maps || []].flat().flatMap((m) => (m && typeof m === 'object' ? [m, ...allEntries(memoryMaps(m[MEMORY]))] : []));
-/** For a copy made key by key; `each` copies a remembered map. */
-export function copyMemory(from, to, each) {
-  const memory = from[MEMORY];
-  const paused = memory?.paused && { ...memory.paused, maps: memory.paused.maps.map((m) => m && each(m)) };
-  if (memory) to[MEMORY] = { gone: memory.gone.map((g) => ({ ...g, map: each(g.map) })), paused };
+export const allEntries = (maps) => [maps || []].flat().flatMap((m) => (m && typeof m === 'object' ? [m, ...allEntries(memoryOf([m]).map((g) => g.map))] : []));
+/** For a copy made key by key, which leaves the symbols behind; `each` copies a remembered map. */
+export function copyMarks(from, to, each) {
+  for (const mark of [BASELINE, TOUCHED, OWNER]) if (from[mark]) to[mark] = from[mark];
+  if (from[MEMORY]) to[MEMORY] = from[MEMORY].map((g) => ({ ...g, map: each(g.map) }));
   return to;
 }
 /** Answers a response brought were not typed: they are the new baseline where there was one. */
@@ -98,49 +147,77 @@ const someAnswer = (nodes, map, test) => (nodes || []).some((n) => test(n, map)
   || (hasEntries(n) ? allEntries(map[entriesKey(n)]).some((m) => someAnswer(n.children, m, test)) : someAnswer(n.children, map, test)));
 /** The same as `answeredByHand`, with the answers remembered in nested repeats. */
 export const holdsTyped = (nodes, map) => someAnswer(nodes, map, (n, m) => givenByHand(n, m, true));
+/** ... and with what somebody emptied or set to its default. */
+const edited = (nodes, map) => someAnswer(nodes, map, (n, m) => givenByHand(n, m, true) || !!m[TOUCHED]?.[n.id]);
 const holdsAnswer = (nodes, map) => someAnswer(nodes, map, (n, m) => n.type !== 'group' && !n._calculatedExpr && ![m[n.id]].flat().every(isEmpty));
-
-const pausedRows = (memory) => (memory?.paused ? memory.paused.rows.map((value, at) => ({ value, map: memory.paused.maps[at] || {}, at })) : []);
 
 // Rows typed into a nested repeating question, with those of `map` after them: only the same value joins two rows, so no sub-answer changes its owner.
 function joinRows(n, map, typed) {
   const key = subKey(n.id);
   const given = !!n._calculatedExpr || givenByHand(n, typed, true);
   const read = (from) => Array.from({ length: Math.max(from[n.id]?.length || 0, from[key]?.length || 0) }, (_, i) => ({ value: from[n.id]?.[i], map: withoutMemory(from[key]?.[i]) || {} }));
-  const memoryOf = (from) => from[key]?.find((m) => m?.[MEMORY])?.[MEMORY];
   const was = read(map);
-  const now = read(typed).map((r) => (given || holdsTyped(n.children, r.map) ? r : { value: undefined, map: {} })); // a default nobody used is no row
+  const now = read(typed).map((r) => (given || edited(n.children, r.map) ? r : { value: undefined, map: {} })); // a default nobody used is no row
   // what was remembered beside the typed rows belongs to the earlier row of the same value, if there is one
-  const kept = memoryOf(map);
-  const earlier = [...was, ...(kept?.gone ?? []).map((g) => ({ ...g })), ...pausedRows(kept)];
-  const late = memoryOf(typed);
-  const lateRows = [...pausedRows(late), ...(late?.gone ?? [])].filter((r) => !isBlank(r.value) || holdsAnswer(n.children, r.map));
-  const owners = matchAnswers(earlier.map((r) => r.value), lateRows.map((r) => r.value)).map((at, i) => (isBlank(lateRows[i].value) ? -1 : at));
-  lateRows.forEach((r, i) => { if (owners[i] >= 0) earlier[owners[i]].map = withTyped(n.children, earlier[owners[i]].map, r.map); });
+  const earlier = [...was, ...memoryOf(map[key]).map((g) => ({ ...g }))];
+  const late = memoryOf(typed[key]).filter((r) => !isBlank(r.value) || holdsAnswer(n.children, r.map));
+  const owners = matchAnswers(earlier.map((r) => ('at' in r ? owned(r) : r.value)), late.map(owned)).map((at, i) => (isBlank(late[i].value) ? -1 : at));
+  late.forEach((r, i) => { if (owners[i] >= 0) earlier[owners[i]].map = withTyped(n.children, earlier[owners[i]].map, r.map); });
   const pairs = matchAnswers(was.map((r) => r.value), now.map((r) => r.value)).map((at, i) => (isBlank(now[i].value) ? -1 : at));
   now.forEach((r, i) => { if (pairs[i] < 0 && was[i] && !pairs.includes(i) && (isBlank(r.value) || isBlank(was[i].value))) pairs[i] = i; });
   const others = was.filter((_, i) => !pairs.includes(i));
-  const gone = [...lateRows.filter((_, i) => owners[i] < 0), ...(n._calculatedExpr ? others : []), ...earlier.slice(was.length)]; // a calculation says itself which rows there are
+  const gone = [...late.filter((_, i) => owners[i] < 0), ...(n._calculatedExpr ? others : []), ...earlier.slice(was.length)]; // a calculation says itself which rows there are
   const rows = [
     ...now.map((r, i) => (pairs[i] < 0 ? r : { value: isBlank(r.value) ? was[pairs[i]].value : r.value, map: withTyped(n.children, was[pairs[i]].map, r.map) })),
     ...(n._calculatedExpr ? [] : others),
   ].filter((r, i) => i === 0 || !isBlank(r.value) || holdsAnswer(n.children, r.map));
-  if (gone.length && rows.length) rows[0].map = { ...rows[0].map, [MEMORY]: { gone, paused: null } };
+  if (gone.length && rows.length) rows[0].map = { ...rows[0].map, [MEMORY]: gone };
   return { [n.id]: rows.map((r) => r.value), [key]: rows.map((r) => r.map) };
 }
 
-// `map` with the answers somebody typed into `typed` in place of its own; entries of a nested repeat are added, not mixed.
+// Whether everything answered by hand in `a` is answered in `b` too.
+const within = (nodes, a, b) => (nodes || []).every((n) => {
+  const own = !givenByHand(n, a, true) || !matchAnswers(answered(b[n.id]), answered(a[n.id])).includes(-1);
+  if (!hasEntries(n)) return own && within(n.children, a, b);
+  return own && (a[entriesKey(n)] || []).every((m) => !m || !holdsTyped(n.children, m) || (b[entriesKey(n)] || []).some((x) => x && within(n.children, m, x)));
+});
+
+// Entries typed into a nested repeating group, then those of `map`: two are one when either says all the other says.
+function joinEntries(nodes, stored, typed) {
+  const left = new Set(stored);
+  const holds = (m) => !!m && holdsTyped(nodes, m);
+  const now = typed.filter(holds);
+  const pairs = new Map();
+  for (const fits of [(a, b) => within(nodes, a, b) && within(nodes, b, a), (a, b) => within(nodes, a, b), (a, b) => within(nodes, b, a)]) {
+    for (const m of now) {
+      const mate = pairs.has(m) ? null : [...left].find((x) => holds(x) && fits(m, x));
+      if (mate) { pairs.set(m, mate); left.delete(mate); }
+    }
+  }
+  return [...now.map((m) => (pairs.has(m) ? withTyped(nodes, pairs.get(m), m) : m)), ...[...left].filter((m) => !now.length || (m && holdsAnswer(nodes, m)))];
+}
+
+// Rows typed into a repeating question, then those of `map` that are not among them.
+function joinAnswers(typed, stored) {
+  const now = answered(typed);
+  const again = matchAnswers(answered(stored), now);
+  return [...now, ...answered(stored).filter((_, i) => !again.includes(i))];
+}
+
+// `map` with the answers somebody typed into `typed` in place of its own; those of a repeat are added.
 function withTyped(nodes, map, typed) {
   const out = { ...map };
   const lay = (list) => {
     for (const n of list || []) {
-      if (!isSubEntries(n) && givenByHand(n, typed, true)) {
-        out[n.id] = typed[n.id];
+      if (!isSubEntries(n) && (givenByHand(n, typed, true) || typed[TOUCHED]?.[n.id])) {
+        const many = n.repeats && n.supportsRepeat?.() && !n._calculatedExpr;
+        out[n.id] = many ? joinAnswers(typed[n.id], map[n.id]) : typed[n.id];
+        touch(out, n.id);
         if (typed[BASELINE]?.[n.id]) out[BASELINE] = { ...out[BASELINE], [n.id]: typed[BASELINE][n.id] };
       }
       if (!hasEntries(n)) lay(n.children);
-      else if (!holdsTyped([n], typed) && !(n._calculatedExpr && isSubEntries(n) && !(typed[n.id] || []).every(isBlank))) continue;
-      else if (isGroupEntries(n)) out[n.id] = [...typed[n.id].filter((m) => m && holdsTyped(n.children, m)), ...(map[n.id] || [])];
+      else if (!edited([n], typed) && !(n._calculatedExpr && isSubEntries(n) && !(typed[n.id] || []).every(isBlank))) continue;
+      else if (isGroupEntries(n)) out[n.id] = joinEntries(n.children, map[n.id] || [], typed[n.id] || []);
       else {
         Object.assign(out, joinRows(n, map, typed));
         if (typed[BASELINE]?.[n.id]) out[BASELINE] = { ...out[BASELINE], [n.id]: typed[BASELINE][n.id] };
@@ -159,50 +236,43 @@ function withTyped(nodes, map, typed) {
 export function realignRows(node, before, maps, after, { computed = false, remember = false } = {}) {
   const rows = Array.from({ length: Math.max(before.length, maps.length) }, (_, i) => before[i]);
   if (JSON.stringify(rows) === JSON.stringify(after)) return { maps: after.map((_, i) => maps[i] || {}), dropped: false };
-  const now = { rows, maps: rows.map((_, i) => withoutMemory(maps[i]) || {}) };
-  const memories = remember ? maps.map((m) => m?.[MEMORY]).filter(Boolean) : [];
-  let gone = memories.flatMap((m) => m.gone);
-  let paused = memories.find((m) => m.paused)?.paused ?? null;
-  let lost = [];
-  const lose = (from, kept) => from.rows.forEach((value, at) => {
-    if (!kept(at) && holdsAnswer(node.children, from.maps[at] || {})) lost.push({ value, map: from.maps[at], at });
+  const now = rows.map((_, i) => withoutMemory(maps[i]) || {});
+  const spelled = (a, b) => !PICKED.has(node.itemType) && grew(a, b); // a code picked from a list is never half typed
+  const gone = remember ? memoryOf(maps) : [];
+  const from = after.every(isBlank) ? after.map((_, i) => (isBlank(rows[i]) ? i : -1)) : matchAnswers(rows, after); // nothing left: every value takes its sub-answers along
+  // of rows with equal values each keeps its place while their number is the same; when there are fewer, the one that holds something stays
+  if (after.length === rows.length) after.forEach((v, i) => {
+    if (isBlank(v) || from[i] === i || JSON.stringify(rows[i]) !== JSON.stringify(v)) return;
+    const holder = from.indexOf(i);
+    if (holder >= 0) from[holder] = from[i];
+    from[i] = i;
   });
-  const wasBlank = rows.every(isBlank);
-  if (paused && !wasBlank) { lose(paused, () => false); gone = [...lost, ...gone]; lost = []; paused = null; }
-
-  let out;
-  if (after.every(isBlank)) {
-    out = after.map((_, i) => (isBlank(rows[i]) && now.maps[i]) || {});
-    if (wasBlank) lose(now, (at) => at < after.length);
-    else if (remember) paused = now;
-    else lose(now, (at) => isBlank(rows[at]) && at < after.length);
-  } else {
-    const former = paused ?? now;
-    const from = matchAnswers(former.rows, after);
-    const open = after.flatMap((v, i) => (from[i] < 0 && !isBlank(v) ? [i] : []));
-    const back = new Map();
-    matchAnswers(gone.map((g) => g.value), open.map((i) => after[i])).forEach((at, k) => { if (at >= 0) back.set(open[k], gone[at]); });
-    const taken = new Set(from);
-    const sameRow = computed && (former.rows.length === after.length || (after.length > former.rows.length && !back.size && from.every((at) => at < 0)));
-    after.forEach((v, i) => {
-      if (from[i] >= 0 || back.has(i)) return;
-      if (!taken.has(i) && i < former.rows.length && (isBlank(former.rows[i]) || (sameRow && !isBlank(v)))) { from[i] = i; return; }
-      const waiting = gone.find((g) => isBlank(g.value) && g.at === i); // typed in a row that had no value yet
-      if (waiting) back.set(i, waiting);
-    });
-    const used = new Set(from);
-    const laidOver = (i) => isBlank(rows[i]) && (paused || back.has(i)); // typed while the row had no value: it goes to the value that came back
-    out = after.map((_, i) => {
-      const map = former.maps[from[i]] ?? back.get(i)?.map ?? {};
-      return laidOver(i) ? withTyped(node.children, map, now.maps[i] || {}) : map;
-    });
-    lose(former, (at) => used.has(at) || (former === now && back.has(at) && laidOver(at)));
-    if (paused) lose(now, (at) => at < after.length);
-    const restored = new Set(back.values());
-    gone = gone.filter((g) => !restored.has(g));
-    paused = null;
-  }
-  gone = [...lost, ...gone];
-  if (remember && (gone.length || paused)) out[0] = { ...out[0], [MEMORY]: { gone, paused } };
+  const spare = after.length >= rows.length ? [] : rows.flatMap((_, at) => (!from.includes(at) && holdsAnswer(node.children, now[at]) ? [at] : []));
+  from.forEach((at, i) => {
+    const other = at < 0 || isBlank(after[i]) || !spare.length || holdsAnswer(node.children, now[at]) ? -1 : spare.findIndex((k) => same(rows[k], after[i]));
+    if (other >= 0) from[i] = spare.splice(other, 1)[0];
+  });
+  const back = recalled(gone, after, after.flatMap((v, i) => (from[i] < 0 && !isBlank(v) ? [i] : [])));
+  const taken = new Set(from);
+  const sameRow = computed && (rows.length === after.length || (after.length > rows.length && !back.size && from.every((at) => at < 0)));
+  after.forEach((v, i) => {
+    if (from[i] >= 0 || back.has(i)) return;
+    if (!taken.has(i) && i < rows.length && (isBlank(rows[i]) || (sameRow && !isBlank(v) && !stays(now[i], rows[i], v, spelled)))) { from[i] = i; return; }
+    const waiting = gone.find((g) => isBlank(g.value) && g.at === i && (isBlank(v) || !g.map[OWNER]?.unread)); // typed in a row that had no value yet
+    if (waiting) back.set(i, waiting);
+  });
+  const used = new Set(from);
+  // typed while the row had no value, or while its value was still being typed: it goes to the value that came back
+  const laidOver = (i) => back.has(i) && !used.has(i) && i < rows.length && !now[i][OWNER]?.unread && (isBlank(rows[i]) || (now[i][OWNER]?.typed === null && spelled(rows[i], after[i])));
+  const out = after.map((v, i) => {
+    if (from[i] >= 0) return followed(now[from[i]] ?? {}, rows[from[i]], v, spelled);
+    if (!back.has(i)) return {};
+    const map = isBlank(back.get(i).value) ? back.get(i).map : returned(back.get(i), v);
+    return laidOver(i) ? withTyped(node.children, map, now[i]) : map;
+  });
+  const lost = rows.flatMap((value, at) => (used.has(at) || laidOver(at) || !holdsAnswer(node.children, now[at]) ? [] : [{ value, map: now[at], at }]));
+  const restored = new Set(back.values());
+  const kept = [...lost, ...gone.filter((g) => !restored.has(g))];
+  if (remember && kept.length) out[0] = { ...out[0], [MEMORY]: kept };
   return { maps: out, dropped: lost.some((l) => holdsTyped(node.children, l.map)) };
 }

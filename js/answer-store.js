@@ -20,7 +20,7 @@
 import { AppEvents } from './events.js';
 import { defaultBus } from './core/events/bus.js';
 import { makeCodingResolver } from './fhir/coding-resolver.js';
-import { allEntries, keepBaseline, subKey } from './fhir/entries.js';
+import { allEntries, disown, keepBaseline, ownBy, subKey, subOwner, takeOutEntry, touch } from './fhir/entries.js';
 
 // linkIds are untrusted object keys: read own props only, never assign '__proto__'.
 const own = (obj, k) => (Object.hasOwn(obj, k) ? obj[k] : undefined);
@@ -93,12 +93,16 @@ export class AnswerStore {
     return Array.isArray(arr) ? arr.filter(v => v !== undefined) : [];
   }
 
-  /** Set a row value by row-address ('id', 'id$$i') or resize by count ('id$$n'). */
-  set(key, v, path) {
+  /** Set a row value by row-address ('id', 'id$$i') or resize by count ('id$$n'); `byForm`: a default, not somebody's answer;
+   *  `moved`: the answer of another row, which brings its sub-answers. */
+  set(key, v, path, { byForm = false, moved = false } = {}) {
     const scope = this._scopeOrCreate(path);
     const p = AnswerStore._parse(key);
     if (!scope || p.base === '__proto__') return;
-    if (path?.length && p.kind === 'row') keepBaseline(scope, p.base);
+    if (path?.length && p.kind === 'row') {
+      keepBaseline(scope, p.base);
+      if (!byForm) { touch(scope, p.base); this._typedFor(path); }
+    }
     const arr = own(scope, p.base) || (scope[p.base] = []);
     if (p.kind === 'count') {
       const len = v + 1;
@@ -108,6 +112,18 @@ export class AnswerStore {
       return;
     }
     arr[p.index] = v;
+    if (!moved) disown(own(scope, subKey(p.base))?.[p.index]);
+  }
+
+  // Sub-answers are typed for the value their row has now, in every question above.
+  _typedFor(path) {
+    let scope = this.data;
+    for (const { id, idx } of path) {
+      const inst = own(scope, id)[idx];
+      const owner = subOwner(id);
+      if (owner !== null) ownBy(inst, [own(scope, owner)].flat()[idx]);
+      scope = inst;
+    }
   }
 
   /** Removes a question's answers from every entry of the repeats above it (`keys` = their entry keys, outermost first). */
@@ -161,7 +177,7 @@ export class AnswerStore {
   removeInstance(groupId, idx, path) {
     const scope = this._scope(path);
     const arr = scope && own(scope, groupId);
-    if (Array.isArray(arr)) arr.splice(idx, 1);
+    if (Array.isArray(arr)) takeOutEntry(arr, idx);
   }
 
   /** Remove all answers. */
@@ -189,7 +205,7 @@ export class AnswerStore {
   codingResolver(tree) { return makeCodingResolver(tree, this.codings); }
 
   constructor(bus = defaultBus) {
-    bus.on(AppEvents.ANSWER_SET,    e => this.set(e.detail.id, e.detail.value, e.detail.path));
+    bus.on(AppEvents.ANSWER_SET,    e => this.set(e.detail.id, e.detail.value, e.detail.path, e.detail));
     bus.on(AppEvents.ANSWER_DELETE, e => (e.detail.within ? this.removeInEntries(e.detail.id, e.detail.within) : this.remove(e.detail.id, e.detail.path)));
     bus.on(AppEvents.ANSWERS_CLEAR, () => this.clear());
   }

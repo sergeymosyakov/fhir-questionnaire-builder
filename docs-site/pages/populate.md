@@ -28,7 +28,9 @@ Open **Answers ▾ → ↧ Fill from FHIR Server…**:
 Questions the server says nothing about keep the answers they had. In a
 repeating question, the answers to its sub-questions stay with the value they
 were given for and go when that value is no longer in the response. An answer that
-cannot be read, such as an option without a code, leaves yours as it is. In a
+cannot be read, such as an option without a code, leaves yours as it is: the
+answers sent under it are used only when your row is still empty, and otherwise
+the message names the question. In a
 repeating group, an entry from the server is joined with yours when both have
 the same answer to at least one question and differ in none; your other answers
 in it stay. When the entries cannot be matched, the server's replace yours, and
