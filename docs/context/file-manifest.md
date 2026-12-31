@@ -334,6 +334,7 @@ Split out of `docs/CONTEXT.md` (see that file for the rest of the architecture d
 | `js/fhir/converters/redcap/unsaid.js` | `unsaidOf(item, field)` — what a field does not say of its question, in words for the export report |
 | `js/fhir/converters/redcap/refs.js` | Renames questions wherever FHIR content names them; `allItems` |
 | `js/fhir/converters/redcap/companions.js` | Fields beside a question (`@FHIR-OTHER` free answer, `@FHIR-UNIT` unit, `@FHIR-CHECK` warning of a rule): written by the export, joined again by the import |
+| `js/fhir/converters/units.js` | The units of a quantity item, shared by the converters |
 | `js/fhir/converters/redcap/units.js` | Units of a quantity as a field note or a dropdown |
 | `js/core/fhirpath.js` | The only module that reads the fhirpath.js globals: `getFhirpath()` (undefined until the script loads), `fhirModel()` (R4 model) |
 | `js/core/html-sanitizer.js` | The only module that knows the HTML sanitiser (DOMPurify): `canSanitize()`, `sanitizeHtml(html)` → string, or null when it is not loaded; drops forms, form controls, `<style>`, `<dialog>`, ids and classes, disables task-list boxes, keeps only text-formatting inline styles with no negative lengths |
@@ -349,6 +350,7 @@ Split out of `docs/CONTEXT.md` (see that file for the rest of the architecture d
 | `js/fhir/converters/formula/truth.js`, `collections.js`, `calendar.js`, `case-map.js`, `questions.js`, `inputs.js`, `text.js` | Its parts: FHIRPath's empty (unanswered) in XPath, lists of answers, shifted dates, upper / lower case, which question a path names, variables that are inputs, shared words |
 | `js/fhir/converters/xlsform/formula.js` | `formulaFromFhirPath` — a FHIRPath expression as the text of an XLSForm cell |
 | `js/fhir/converters/xlsform/variables.js`, `inputs.js` | Questionnaire variables as `calculate` rows; fixed and undeclared ones as questions |
+| `js/fhir/converters/xlsform/answers.js` | Answers one row cannot hold: quantity + unit rows, a repeating question as a repeat; `foldRows` makes one question of them again |
 | `js/fhir/converters/xlsform/behaviour.js` | Constraints, limits and initial expressions of a row, and their return |
 | `js/fhir/converters/xlsform/options.js` | Option prefixes, pictures, exclusivity and computed lists |
 | `js/fhir/converters/xlsform/presentation.js` | Item controls, units, entry formats as `appearance` and `hint` |
@@ -811,6 +813,7 @@ Split out of `docs/CONTEXT.md` (see that file for the rest of the architecture d
 | `tests/odm-original.test.js` | Unit tests — the original stored in an ODM file: restored whole from an untouched file, not used by the plain conversion |
 | `tests/odm-merge-original.test.js` | Unit tests — an edited ODM file: what comes back from the original, the tree, and what stays edited |
 | `tests/xlsform-original.test.js` | Unit tests — the original stored in a workbook: restored whole from an untouched one, not used after an edit |
+| `tests/xlsform-answers.test.js` | Unit tests — quantities, repeating questions, code systems, references, locked groups: written, read back, edited in the file |
 | `tests/xlsform-merge-original.test.js` | Unit tests — an edited workbook: what comes back from the original and what stays edited |
 | `tests/xlsform-cql.test.js`, `tests/xlsform-score.test.js` | Unit tests — CQL and answer scores as XLSForm formulas |
 | `tests/xlsform-behaviour.test.js`, `tests/xlsform-options.test.js`, `tests/xlsform-variable-inputs.test.js` | Unit tests — constraints, initial values and hidden questions; options and appearance; variables as questions |

@@ -78,6 +78,38 @@ function repeating() {
   return { q, columns, paths: [0, 1].flatMap((i) => entry.slice(keys.length).map((t) => `g[${i}]/${t.linkId}`)), cases };
 }
 
+// answers one row cannot hold: a quantity beside its unit, a question asked twice, a reference and an address
+function answers() {
+  const units = ['kg', 'g'].map((code) => ({ url: FHIR.unitOption, valueCoding: { code, display: code } }));
+  const list = [
+    ['w', '=', { answerQuantity: { value: 5, code: 'kg' } }], ['w', '!=', { answerQuantity: { value: 5, code: 'kg' } }], ['w', '>', { answerQuantity: { value: 5 } }], ['w', 'exists', { answerBoolean: false }],
+    ['t', '=', { answerString: 'x' }], ['t', '!=', { answerString: 'x' }], ['t', 'exists', { answerBoolean: true }],
+    ['tw', '=', { answerQuantity: { value: 5, code: 'kg' } }], ['tw', '!=', { answerQuantity: { value: 5, code: 'kg' } }], ['tw', '<=', { answerQuantity: { value: 5 } }],
+    ['ref', '=', { answerReference: { reference: 'Patient/1' } }], ['ref', '!=', { answerReference: { reference: 'Patient/1' } }], ['u', '=', { answerString: 'http://x' }], ['u', '!=', { answerString: 'http://x' }],
+  ].map(([q, operator, value]) => ({ question: q, operator, ...value }));
+  const expressions = [
+    `${A('w')}.first().valueQuantity.value * 2 > 10`, `${A('w')}.first().valueQuantity.code = 'kg'`, `${A('t')}.exists()`, `${A('t')}.empty()`,
+    `${A('ref')}.first().valueReference.reference = 'Patient/1'`, `${A('u')}.first().valueUri != 'http://x'`,
+  ];
+  const q = { resourceType: 'Questionnaire', status: 'draft', title: 'answers', item: [
+    question('w', 'quantity', { extension: units }), question('t', 'string', { repeats: true }), question('tw', 'quantity', { repeats: true, extension: units }), question('ref', 'reference'), question('u', 'url'),
+    ...targets('', expressions, list),
+  ] };
+  const quantities = [null, [5, 'kg'], [5, 'g'], [7, 'kg']];
+  const values = { w: quantities, t0: [null, 'x', 'y'], t1: [null, 'x'], tw0: quantities, tw1: [null, [5, 'kg'], [3, 'g']], ref: [null, 'Patient/1', 'Patient/2'], u: [null, 'http://x', 'y'] };
+  const quantity = (v) => ({ value: v[0], unit: v[1], code: v[1] });
+  const some = (list) => list.filter((v) => v !== null);
+  const cases = combos(values).map((x) => {
+    const given = { w: some([x.w]).map(quantity), t: some([x.t0, x.t1]), tw: some([x.tw0, x.tw1]).map(quantity), ref: some([x.ref]).map((reference) => ({ reference })), u: some([x.u]) };
+    return {
+      answers: Object.fromEntries(Object.entries(given).filter(([, v]) => v.length)),
+      cells: Object.values(x).flatMap((v, i) => (values[Object.keys(values)[i]].some(Array.isArray) ? [cell(v?.[0]), cell(v?.[1])] : [cell(v)])),
+    };
+  });
+  const twice = (id, type) => [0, 1].flatMap((i) => (type === 'quantity' ? [`${id}_entries[${i}]/${id}:decimal`, `${id}_entries[${i}]/${id}_unit:choice`] : [`${id}_entries[${i}]/${id}:${type}`]));
+  return { q, columns: ['w:decimal', 'w_unit:choice', ...twice('t', 'string'), ...twice('tw', 'quantity'), 'ref:string', 'u:string'], paths: q.item.slice(5).map((t) => t.linkId), cases };
+}
+
 const nodeOf = (item) => ({
   id: item.linkId, type: 'item', children: [], enableWhen: item.enableWhen,
   enableWhenExpression: item.extension?.find((e) => e.url === FHIR.enableWhenExpression)?.valueExpression?.expression,
@@ -110,7 +142,7 @@ const edge = { resourceType: 'Questionnaire', status: 'draft', title: 'edge', it
   question('apostrophe', 'string', { enableWhen: [{ question: 'a_1', operator: '=', answerString: "it's" }] }),
 ] };
 
-const FORMS = { flat, repeating };
+const FORMS = { flat, repeating, answers };
 
 if (mode === 'gen') {
   for (const [name, make] of Object.entries(FORMS)) {
@@ -129,11 +161,16 @@ if (mode === 'gen') {
   }
 } else if (mode === 'entries') {
   // pyxform writes one entry of a repeat into the form's data; the second one the cases answer is a copy of it
-  const file = `${dir}/repeating.xml`;
-  const xml = readFileSync(file, 'utf8');
-  const two = xml.replace(/<g>[\s\S]*?<\/g>/, (entry) => entry + entry);
-  if (two === xml) throw new Error('The repeat was not found in the form.');
-  writeFileSync(file, two);
+  for (const [form, ...repeats] of [['repeating', 'g'], ['answers', 't_entries', 'tw_entries']]) {
+    const file = `${dir}/${form}.xml`;
+    let xml = readFileSync(file, 'utf8');
+    for (const name of repeats) {
+      const two = xml.replace(new RegExp(`<${name}>[\\s\\S]*?</${name}>`), (entry) => entry + entry);
+      if (two === xml) throw new Error(`The repeat ${name} was not found in the form.`);
+      xml = two;
+    }
+    writeFileSync(file, xml);
+  }
 } else if (mode === 'diff') {
   let bad = 0;
   for (const [name, make] of Object.entries(FORMS)) {

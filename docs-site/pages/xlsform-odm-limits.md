@@ -57,10 +57,9 @@ above 100, a calculation that cannot be converted or that reads a question insid
 repeat itself, text that is not a number, or any `repeat_count` on a repeat whose
 `required` cell is a condition, is **kept** and the repeat has no fixed size.
 
-**Read-only.** A `read_only` condition on a group or on a note has no effect and is
-**kept** (FHIR does not allow a read-only note), as is a plain `read_only: yes` on a
-group. A condition that is not a true/false test is **kept** and the question stays
-editable.
+**Read-only.** A `read_only` condition on a note has no effect and is **kept** (FHIR does
+not allow a read-only note). A condition that is not a true/false test is **kept** and the
+question stays editable.
 
 **Appearance, parameters, media, messages.**
 - Of the appearances only `multiline` (on a `text` question) and `minimal` (on a
@@ -81,15 +80,19 @@ from the workbook wherever it was not edited (see [XLSForm](xlsform.md)).
 
 The export compatibility report lists these; you can still export.
 
-- Question types XLSForm does not have are written as text: `reference`, `quantity`,
-  `url`. An answer list that comes from a value set kept on a server (not inside the
+- XLSForm has no type for a web address (`url`) or a link to a record (`reference`): other
+  software asks for them as text. This builder gets the type back.
+- An answer list that comes from a value set kept on a server (not inside the
   questionnaire) is written as a text question, because the list is not copied; an
   option with neither a code nor a text is **dropped**, and a choice question with no
   usable options becomes a text question.
 - A yes/no question becomes a choice question with a `yes_no` list (XLSForm's standard
   yes/no answer list).
 - A question inside another question is written right after it (XLSForm only nests
-  inside groups). A repeating question that is not a group is written as a single one.
+  inside groups).
+- A repeating question that is hidden or calculated is written as a single one. Any other
+  becomes a repeating group with that one question (see [XLSForm](xlsform.md)). A smallest and
+  largest number of answers that differ are **kept** for this builder: ODK does not check them.
 - **Not computed by ODK:** CQL that reads patient records (observations, conditions and the
   like) or a library kept outside the form, expressions that read other resources, a count over
   the entries of a repeating group, and FHIRPath with no XLSForm equivalent. The report
@@ -108,7 +111,11 @@ The export compatibility report lists these; you can still export.
   extension with no XLSForm form, an edited answer filter, media stored inside the
   questionnaire. (The questionnaire's own details — publisher, description and the others —
   are kept, in the workbook's custom document properties.)
-- A group cannot be hidden or read-only in XLSForm: that is **dropped**. A hidden choice or
+- The code system of an answer option and of a unit stands in a column of its own
+  (`fhir_system`), which other software does not read.
+- A read-only condition ODK cannot check is **kept** for this builder: in ODK the question can
+  always be edited.
+- A group cannot be hidden in XLSForm: that is **dropped**. A hidden choice or
   slider question (other than yes/no) is exported as a visible one.
 - A name XLSForm does not allow (for example `1.1`) is **changed** (`q_1.1`), and text longer
   than a spreadsheet cell allows is cut.

@@ -249,7 +249,7 @@ export function toFhirPath(ast, ctx) {
     if (n.name === 'count' && n.args.length === 1 && q0) return modern && q0.repeats ? null :  q0.type === 'group' ? `${rowsOf(arg0.name)}.count()` : `${answerPath(arg0.name)}.count()`;
     if (Object.hasOwn(AGG, n.name) && n.args.length === 1 && q0) {
       if (!NUMBER_TYPES.has(q0.type)) return null;
-      const all = `${answerPath(arg0.name)}.value${q0.type === 'integer' ? 'Integer' : 'Decimal'}`;
+      const all = `${answerPath(arg0.name)}.value${q0.quantity ? 'Quantity.value' : q0.type === 'integer' ? 'Integer' : 'Decimal'}`;
       return n.name === 'sum' ? `iif(${all}.exists(), ${all}.sum(), 0)` : `${all}.${AGG[n.name]}`;
     }
     if (n.name === 'true' && !n.args.length) return 'true';

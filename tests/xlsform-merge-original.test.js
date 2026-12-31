@@ -41,11 +41,12 @@ function load(edit, source = original) {
   edit({ cell, drop, table });
   const parsed = parseXlsform(writeWorkbook(sheets, readProperties(bytes)));
   const issues = [];
-  const q = withOriginal(parsed, toFHIR(parsed, {}), { fhirpath, issues });
+  const read = []; // what the conversion itself says
+  const q = withOriginal(parsed, toFHIR(parsed, { issues: read }), { fhirpath, issues });
   const items = new Map();
   const walk = (list) => (list || []).forEach((i) => { items.set(i.linkId, i); walk(i.item); });
   walk(q.item);
-  return { q, items, issues };
+  return { q, items, issues, read };
 }
 
 const without = (item) => ({ ...item, extension: item.extension?.filter((e) => !e.url.includes('xlsform')) });
@@ -142,9 +143,9 @@ describe('XLSForm: what an edit of the file takes along', () => {
     expect(items.get('site').initial).toEqual([{ valueUri: 'x.org' }]);
   });
 
-  it('makes a url a string when the new default is no url', () => {
+  it('keeps a url when the new default is no url, which is not applied', () => {
     const { items } = loadSecond(({ cell }) => cell('survey', 'site', 'default', 'see the intranet'));
-    expect([items.get('site').type, items.get('site').initial]).toEqual(['string', [{ valueString: 'see the intranet' }]]);
+    expect([items.get('site').type, items.get('site').initial]).toEqual(['url', undefined]);
   });
 
   it('keeps the type of a url, reference or quantity that became read-only, and its default', () => {
@@ -154,13 +155,11 @@ describe('XLSForm: what an edit of the file takes along', () => {
     expect(items.get('weight').initial).toEqual(typed().item[2].initial);
   });
 
-  it('does not restore a type the new default is not of, nor what belongs to that type, and says so', () => {
-    const { items, issues } = loadSecond(({ cell }) => { cell('survey', 'who', 'default', 'Bob'); cell('survey', 'weight', 'default', 'heavy'); }, typed);
-    expect(items.get('who').type).toBe('string');
-    expect(items.get('who').initial).toEqual([{ valueString: 'Bob' }]);
-    expect(items.get('who').extension?.some((e) => e.url === FHIR.referenceResource)).toBeFalsy();
-    expect(items.get('weight').type).toBe('string');
-    expect(issues.find((i) => i.nodeId === 'who').message).toContain('type');
+  it('keeps the type of the row when the new default is not of it, and says that the default is not applied', () => {
+    const { items, read } = loadSecond(({ cell }) => { cell('survey', 'who', 'default', 'Bob'); cell('survey', 'weight', 'default', 'heavy'); }, typed);
+    expect(['who', 'weight'].map((id) => [items.get(id).type, items.get(id).initial])).toEqual([['reference', undefined], ['quantity', undefined]]);
+    expect(items.get('who').extension.some((e) => e.url === FHIR.referenceResource)).toBe(true);
+    for (const id of ['who', 'weight']) expect(read.filter((i) => i.nodeId === id && /is kept but not applied/.test(i.message))).toHaveLength(1);
   });
 
   it('keeps a urn: extension of the form an extension, and the variables in their order', () => {

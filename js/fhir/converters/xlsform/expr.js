@@ -28,7 +28,7 @@ function condition(node, ctx, negate = false) {
   if (negate) op = INVERT[op];
 
   const q = ctx.typeOf(ref.name);
-  if (!q || q.variable) return null; // a rule names a question
+  if (!q || q.variable || (q.path && !q.reference)) return null; // a rule names a question
   if (negate && q.repeats) return null; // not(selected()) of several answers: a rule on "any other answer" reads differently
   const textual = ['string', 'text', 'url'].includes(q.type);
   if (textual && op !== '=' && op !== '!=') return null; // an unanswered text would read as 0
@@ -49,7 +49,8 @@ function condition(node, ctx, negate = false) {
     if (op !== '=' && op !== '!=') return null;
     // on a select_multiple `=` means "the whole answer is exactly this"; only selected() means "this is among them"
     if (q.repeats && node.k !== 'call') return null;
-    return { ...base, answerCoding: { code: String(lit.v) } };
+    const system = q.systems?.get(String(lit.v));
+    return { ...base, answerCoding: { ...(system ? { system } : {}), code: String(lit.v) } };
   }
   if (q.type === 'boolean') {
     if (q.ack) return lit.v === 'OK' && op === '=' ? { ...base, answerBoolean: true } : null; // an acknowledge holds "OK"
@@ -61,8 +62,9 @@ function condition(node, ctx, negate = false) {
   if (['integer', 'decimal'].includes(q.type)) {
     const n = Number(lit.v);
     if (!Number.isFinite(n) || (q.type === 'integer' && !Number.isInteger(n))) return null;
-    return { ...base, ['answer' + key.slice(5)]: n };
+    return q.quantity ? { ...base, answerQuantity: { value: n } } : { ...base, ['answer' + key.slice(5)]: n };
   }
+  if (q.reference) return { ...base, answerReference: { reference: String(lit.v) } };
   return { ...base, ['answer' + key.slice(5)]: dated ? dated.replace(/^@T?/, '') : String(lit.v) };
 }
 

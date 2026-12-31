@@ -190,7 +190,8 @@ holds (also: not locked while the answers it reads are still empty), and editabl
 otherwise. Exporting turns it back into the <code>read_only</code> cell. This is reported on
 import. Software that does not know the extension keeps the question editable. A
 condition that cannot be written as FHIRPath is kept as text, reported, and the
-question stays editable.</li>
+question stays editable. On a group, <code>read_only</code> (a plain <code>yes</code> or a condition) locks
+everything inside it.</li>
 <li><strong>Default values</strong> — a default answer is kept. A default that is a calculation, such
 as <code>today()</code>, <code>now()</code> or <code>${weight} + 1</code>, is worked out once, when the form opens,
 from the answers present at that moment (so <code>${weight} + 1</code> stays empty while
@@ -298,7 +299,8 @@ KoboToolbox (.xlsx)</strong>, and download. Before the file is produced, a <stro
 and lists what XLSForm cannot hold exactly, so you can decide whether to adjust the
 form or accept the loss. For example:</p>
 <ul>
-<li>reference, quantity and URL questions are written as plain text questions;</li>
+<li>a web address or a reference is asked as plain text, because XLSForm has no such type (the
+file remembers the type for this builder);</li>
 <li>a yes/no question is written as a choice with a <code>yes_no</code> list;</li>
 <li>an answer list that comes from a value set on a server cannot be written, so the
 question is exported as a text question;</li>
@@ -328,6 +330,13 @@ arithmetic and if/else become formulas. ODK has no patient record, so the form <
 the birth date (and gender) it needs.</li>
 <li><strong>Variables</strong>: a computed one is a <code>calculate</code> row; one that holds a fixed value, or that a
 formula reads but the form does not declare, becomes a question, so it can be filled in.</li>
+<li><strong>A quantity</strong> (a number with a unit) becomes a number and, right after it, a question for the
+unit: a list when the question offers units, a text when it does not. With one fixed unit there
+is only the number, and the unit stands in the hint. Conditions and calculations read both.</li>
+<li><strong>A question that can be answered several times</strong> becomes a repeating group with that one
+question in it; a fixed number of answers becomes its <code>repeat_count</code>. Conditions hold when any of
+the answers meets them, as in the builder.</li>
+<li><strong>Read-only groups</strong> and <strong>read-only conditions</strong> go to the <code>read_only</code> column.</li>
 <li><strong>Hidden questions</strong> stay hidden; a hidden choice or slider question (other than yes/no) or
 group is shown, and the report says so.</li>
 <li><strong>Limits</strong> (minimum, maximum, length, pattern, decimal places) and an <strong>exclusive option</strong> become
@@ -344,7 +353,12 @@ text from an import is used only while it still means the same as the rules in t
 or when it could not be converted in the first place.</p>
 <h2 id="round-tripping">Round-tripping</h2>
 <p>An XLSForm imported and exported again keeps its question types, lists, conditions,
-calculations, constraints, defaults and extra columns. Treat the round trip as
+calculations, constraints, defaults and extra columns. The same holds for a form made in the
+builder: a quantity, a question answered several times, a reference or a web address comes back
+as the one question it was, also after the file was edited. The columns <code>fhir_type</code>,
+<code>fhir_system</code> and others that start with <code>fhir_</code> make that possible; other software ignores them,
+and they are best left alone. If you take one of the rows apart (for example, add a second question to the
+repeating group), it stays what you made of it, and the import report says so. Treat the round trip as
 <strong>high-fidelity but not byte-identical</strong>: lists you did not name are named after
 their first question, and a yes/no question becomes a <code>yes_no</code> list.</p>
 <h2 id="keeping-the-original-in-the-workbook">Keeping the original in the workbook</h2>
@@ -392,8 +406,8 @@ the cells differently — it is imported as it is, and the report says so.</li>
 <td>while the type is the same</td>
 </tr>
 <tr>
-<td>the type <code>reference</code>, <code>quantity</code> or <code>url</code> (text in the file)</td>
-<td>while the answer list is not edited and no new default is typed; a URL takes a new default too</td>
+<td>the type <code>reference</code>, <code>quantity</code> or <code>url</code></td>
+<td>while the row keeps its type; a new default that does not fit the type is kept but not used, and the report says so</td>
 </tr>
 <tr>
 <td>anything else</td>
