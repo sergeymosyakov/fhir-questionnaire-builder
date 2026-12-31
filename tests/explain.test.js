@@ -384,6 +384,31 @@ describe('"not(...)" and empty rows', () => {
   it.each([['not(%b) and %a', '(%b).not() and %a'], ['%a and not(%b)', '%a and (%b).not()'], ['(not(%b))', '(%b).not()'], ["%s = 'not(a)'", "%s = 'not(a)'"], ['x.not() and %a', 'x.not() and %a']])('also as a part of the row: %s', (expr, text) => {
     expect(emitExprTree({ type: 'LEAF', expr })).toBe(text);
   });
+  it.each([
+    ['not(1 = 1) = false', true],
+    ['not(true).not()', true],
+    ['true implies not(false)', true],
+    ['not(true) or not(false) // c', true],
+    ['iif(not(not(false)), 1, 2) = 2', true],
+    ['iif(not(1 = 1 and not(false)), 1, 2) = 2', true],
+    ['not/* why */(false) = true', true],
+    ["not('not(' = ')') and (%x in (1 | 2))", true],
+  ])('is corrected wherever it stands: %s', (expr, result) => {
+    const written = emitExprTree(parseExprTree(expr));
+    expect(loadFhirpath().evaluate({}, written, { x: 1 })).toEqual([result]);
+    expect(evaluateExprTree(parseExprTree(expr), loadFhirpath(), {}, { x: 1 }).result).toBe(result);
+  });
+  it.each(['%not(a)', 'x. not()', "'not(a)' = %b", 'cannot(a)', 'not(a', 'true // not(a)'])('leaves other text as it is: %s', (expr) => {
+    expect(emitExprTree(parseExprTree(expr))).toBe(expr);
+  });
+  it('keeps a comment before its bracket', () => {
+    expect(emitExprTree({ type: 'LEAF', expr: 'not/* why */(%a) = %b' })).toBe('(/* why */%a\n).not() = %b');
+    const written = emitExprTree(parseExprTree('not /* why */ (%a)'));
+    expect(emitExprTree(parseExprTree(written))).toBe(written);
+  });
+  it('is shown as it was written', () => {
+    expect(parseExprTree('not(%a) = %b')).toEqual({ type: 'LEAF', expr: 'not(%a) = %b' });
+  });
   it('has the result of what is written for it', () => {
     expect(evaluateExprTree({ type: 'LEAF', expr: 'not(%b)' }, loadFhirpath(), {}, { b: false }).result).toBe(true);
   });
@@ -393,5 +418,25 @@ describe('"not(...)" and empty rows', () => {
   });
   it('an operator may follow a long integer at once', () => {
     expect(parseExprTree('1L = 1Lor %a and %b').type).toBe('OR');
+  });
+});
+
+describe('a single value among joined conditions', () => {
+  const run = (expr) => evaluateExprTree(parseExprTree(expr), loadFhirpath(), {}, {});
+  it.each(['(0) and (1 = 1)', "'false' and true", 'false or 0', "true and (5 'mg')", '(0 and true).not()', '((0) or false) and true'])('has the result of the engine: %s', (expr) => {
+    expect(run(expr).result).toBe(loadFhirpath().evaluate({}, expr)[0]);
+  });
+  it('is shown as true there, and as before when it stands alone', () => {
+    expect(run('(0) and (1 = 1)').children[0].result).toBe(true);
+    expect(run('0').result).toBe(false);
+    expect(evaluateExprTree({ type: 'AND', children: [{ type: 'LEAF', expr: '0' }, { type: 'LEAF', expr: '' }] }, loadFhirpath(), {}, {}).children[0].result).toBe(false);
+  });
+  it('is shown as true inside NOT and in a group of one', () => {
+    expect(run('(0).not()').child.result).toBe(true);
+    const leaf = (expr) => ({ type: 'LEAF', expr });
+    expect(evaluateExprTree({ type: 'AND', children: [{ type: 'OR', children: [leaf('0')] }, leaf('true')] }, loadFhirpath(), {}, {}).result).toBe(true);
+  });
+  it('is an error when there are several, as in the engine', () => {
+    expect(run('(1 | 2) and true').children[0]).toMatchObject({ result: null, error: expect.stringContaining('2') });
   });
 });

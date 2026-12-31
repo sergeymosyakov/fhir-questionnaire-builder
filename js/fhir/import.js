@@ -36,7 +36,7 @@ export {
 
 // Walk the tree and pre-populate answers from node._initialValue / _initialValues
 function applyInitialValues(nodes, bus, path) {
-  const set = (id, value) => bus.dispatch(AppEvents.ANSWER_SET, { id, value, path });
+  const set = (id, value) => bus.dispatch(AppEvents.ANSWER_SET, { id, value, path, byForm: true });
   for (const node of nodes) {
     const rows = initialRows(node);
     rows.forEach((v, i) => set(i ? node.id + '$$' + i : node.id, v));

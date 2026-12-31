@@ -3,7 +3,7 @@
 //
 // data-testid used:
 //   fhir-file-input / preview-search-input / preview-panel    load a form, commit a value, the preview
-//   repeat-add-btn                                            "Add another" of a repeating question
+//   repeat-add-btn / repeat-remove-btn                        "Add another" of a repeating question, and the button that removes a row
 //   export-btn / export-qr-item / qrExportModal(+Apply)       Export → QuestionnaireResponse
 //   answers-btn / sdc-populate-btn / sdc-populate-patient-ref-input / sdcPopulateApply   pre-fill from the server
 //   notif-body-info / notif-ok                                the message after a pre-fill, and its button
@@ -152,6 +152,7 @@ test.describe('pre-fill of repeating entries from the server', () => {
   test('an answer that cannot be read leaves the typed one, and a lost sub-answer is named', async ({ page }) => {
     const kept = await prefill(page, [{ linkId: 'q', answer: [{ valueCoding: { display: 'Aspirin' }, item: [strings('s', '10 mg')] }] }], '5 mg');
     expect(kept).not.toContain('replaced');
+    expect(kept).toMatch(/left out.*Drug/);
     expect((await answers(page)).drugs).toMatchObject([{ valueString: 'aspirin', item: [{ linkId: 's', answer: [{ valueString: '5 mg' }] }] }]);
   });
 
@@ -227,6 +228,52 @@ test('a sub-answer of a calculated question stays with its value', async ({ page
   await type(page, sources.first(), 'ibuprofen');
   await type(page, sources.nth(1), 'aspirin');
   expect(await drugs()).toEqual([['ibuprofen', 'of ibuprofen'], ['aspirin', 'of aspirin']]);
+});
+
+test('sub-answers of a calculated question go to no other value by way of an empty source, and what was done last wins', async ({ page }) => {
+  await load(page, [
+    { linkId: 'src', type: 'string', text: 'Source' },
+    { linkId: 'q', type: 'string', text: 'Drug', repeats: true, extension: [{ url: 'http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression', valueExpression: { language: 'text/fhirpath', expression: "%resource.item.where(linkId='src').answer.value" } }],
+      item: [{ linkId: 'dose', type: 'string', text: 'Dose' }, { linkId: 'note', type: 'string', text: 'Remark', initial: [{ valueString: 'no' }] }] },
+  ]);
+  const panel = page.getByTestId('preview-panel');
+  const box = (name) => panel.getByRole('textbox', { name, exact: true });
+  const fill = async (name, value) => { await box(name).fill(value); await commitInputAndRender(page); };
+  const source = (value) => fill('Source', value);
+  await source('aspirin');
+  await fill('Dose', '81 mg');
+  await fill('Remark', 'yes');
+  await source('');
+  await source('warfarin');
+  await expect(box('Dose')).toHaveValue('');
+  await source('');
+  await fill('Remark', 'no');
+  await source('aspirin');
+  await expect(box('Dose')).toHaveValue('81 mg');
+  await expect(box('Remark')).toHaveValue('no');
+});
+
+test('removing the first row of a calculated question keeps the sub-answers of a value that comes back', async ({ page }) => {
+  await load(page, [
+    { linkId: 'src', type: 'string', text: 'Source', repeats: true },
+    { linkId: 'q', type: 'string', text: 'Drug', repeats: true, extension: [{ url: 'http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-questionnaire-calculatedExpression', valueExpression: { language: 'text/fhirpath', expression: "%resource.item.where(linkId='src').answer.value" } }], item: [{ linkId: 'dose', type: 'string', text: 'Dose' }] },
+  ]);
+  const panel = page.getByTestId('preview-panel');
+  const sources = panel.getByRole('textbox', { name: 'Source' });
+  const doses = panel.getByRole('textbox', { name: 'Dose' });
+  const fill = async (row, value, boxes = sources) => { await boxes.nth(row).fill(value); await commitInputAndRender(page); };
+  await fill(0, 'aspirin');
+  await clickAndRender(page, preview(page, 'src').first().getByTestId('repeat-add-btn'));
+  await clickAndRender(page, preview(page, 'src').first().getByTestId('repeat-add-btn'));
+  await fill(1, 'ibuprofen');
+  await fill(2, 'warfarin');
+  await fill(1, '400 mg', doses);
+  await fill(2, '5 mg', doses);
+  await fill(1, '');
+  await expect(doses).toHaveCount(2);
+  await clickAndRender(page, preview(page, 'q').first().getByTestId('repeat-remove-btn').first());
+  await fill(1, 'ibuprofen');
+  await expect(doses.nth(1)).toHaveValue('400 mg');
 });
 
 test('sub-answers of a calculated question come back when its source is switched off and on', async ({ page }) => {

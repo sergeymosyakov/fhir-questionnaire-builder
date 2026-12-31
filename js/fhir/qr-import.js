@@ -143,8 +143,9 @@ function dropUnknown(map, byId, unmatched) {
  * @param {object} qrJson - Parsed QuestionnaireResponse JSON
  * @param {object} values - Plain values store (modified in-place)
  * @param {Array}  tree   - Current builder tree array
- * @returns {{ ok: boolean, error?: string, loaded: number, unmatched: string[], replaced: string[], questionnaire: string }}
+ * @returns {{ ok: boolean, error?: string, loaded: number, unmatched: string[], replaced: string[], leftOut: string[], questionnaire: string }}
  *   replaced: titles of the repeating groups and questions whose typed entries or sub-answers gave way to those of the response
+ *   leftOut: titles of the questions with sub-answers that were not taken, because the value they belong to could not be read
  */
 export function importQRAnswers(qrJson, values, tree) {
   if (!qrJson || qrJson.resourceType !== 'QuestionnaireResponse') {
@@ -156,7 +157,7 @@ export function importQRAnswers(qrJson, values, tree) {
   const skipped   = [];
   const extracted = _flattenQR(qrJson.item || [], undefined, _collectRepeatGroupIds(tree), _collectOpenChoiceIds(tree), skipped, _collectParentIds(tree));
   const unmatched = new Set();
-  const replaced  = new Set();
+  const report    = { replaced: new Set(), leftOut: new Set() };
   let loaded = 0;
 
   dropUnknown(extracted, byId, unmatched);
@@ -179,7 +180,7 @@ export function importQRAnswers(qrJson, values, tree) {
   };
   mergeChecklists(tree, extracted); // only what the response brought: stored checklists are encoded already
 
-  keepUnmentioned(extracted, values, tree, replaced);
+  keepUnmentioned(extracted, values, tree, report);
   dropEmptyUnread(extracted, tree);
 
   for (const [linkId, arr] of Object.entries(extracted)) {
@@ -188,7 +189,7 @@ export function importQRAnswers(qrJson, values, tree) {
     if (node && (!isGroupEntries(node) || arr.some((entry) => isAnswered(node.children, entry)))) loaded++;
   }
 
-  return { ok: true, loaded, unmatched: [...unmatched], replaced: [...replaced], skipped: [...new Set(skipped)], questionnaire: qrJson.questionnaire || '', codings: collectResponseCodings(qrJson.item),
+  return { ok: true, loaded, unmatched: [...unmatched], replaced: [...report.replaced], leftOut: [...report.leftOut], skipped: [...new Set(skipped)], questionnaire: qrJson.questionnaire || '', codings: collectResponseCodings(qrJson.item),
     meta: {
       status:           qrJson.status  || 'in-progress',
       subject:          qrJson.subject?.reference || '',

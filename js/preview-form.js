@@ -135,7 +135,7 @@ export class PreviewForm {
       _rc.getValue        = id => answerStore.get(id, _rc.instancePath);
       // what a condition here reads, for the explanation of a hidden question
       _rc.getAll          = id => (_rc.ctx ? answersRead(id, _rc.instancePath, _rc.ctx) : answerStore.getAll(id, _rc.instancePath));
-      _rc.set             = (id, v) => answerStore.set(id, v, _rc.instancePath);
+      _rc.set             = (id, v, how) => answerStore.set(id, v, _rc.instancePath, how);
       _rc.remove          = id => answerStore.remove(id, _rc.instancePath);
       _rc.instanceCount   = (id, p) => answerStore.instanceCount(id, p);
       _rc.entryCount      = (node, p) => entryCount(node, answerStore, p);
@@ -794,12 +794,12 @@ export class PreviewForm {
       const authHeader = await this._resolveAuthHeader();
       const qr = await populateFromServer(fhirBase, questJson, patientRef, { authHeader });
       const values = this._answerStore.toValueMap();
-      const { loaded, codings, replaced } = importQRAnswers(qr, values, this._tree);
+      const { loaded, codings, replaced, leftOut } = importQRAnswers(qr, values, this._tree);
       if (loaded) {
         this._answerStore.replaceAll(values, mergeCodings(this._answerStore.codings, codings));
         this._bus.dispatch(AppEvents.REINIT_FORM);
       }
-      this._notify.info(populateSummary(loaded, 'from the server', replaced));
+      this._notify.info(populateSummary(loaded, 'from the server', replaced, leftOut));
     } catch (err) {
       this._notify.error(err.message);
     } finally {
@@ -839,12 +839,12 @@ export class PreviewForm {
       const { qr, warnings } = structureMapPopulate(questJson, sourceResource);
       if (!qr) { this._notify.error(warnings.join(' ') || 'StructureMap produced no output.'); return; }
       const values = this._answerStore.toValueMap();
-      const { loaded, codings, replaced } = importQRAnswers(qr, values, this._tree);
+      const { loaded, codings, replaced, leftOut } = importQRAnswers(qr, values, this._tree);
       if (loaded) {
         this._answerStore.replaceAll(values, mergeCodings(this._answerStore.codings, codings));
         this._bus.dispatch(AppEvents.REINIT_FORM);
       }
-      this._notify.info(populateSummary(loaded, 'via StructureMap', replaced));
+      this._notify.info(populateSummary(loaded, 'via StructureMap', replaced, leftOut));
     } catch (err) {
       this._notify.error(err.message);
     } finally {

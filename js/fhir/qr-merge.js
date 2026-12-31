@@ -1,5 +1,5 @@
 // Fits the answers of a response to the ones already in the form: what the response does not mention stays.
-import { entriesKey, hasEntries, holdsTyped, isBlank, isGroupEntries, isSubEntries, realignEntries, realignRows, rebase, rowsKey, subKey } from './entries.js';
+import { disown, entriesKey, hasEntries, holdsTyped, isBlank, isGroupEntries, isSubEntries, ownByUnread, realignEntries, realignRows, rebase, rowsKey, subKey, takeOutEntry } from './entries.js';
 import { initialRows } from './open-choice-value.js';
 import { matchAnswers } from './same-answer.js';
 import { splitCodes } from './checklist-codec.js';
@@ -78,47 +78,59 @@ function pairEntries(before, after, nodes) {
   return found;
 }
 
-function keepEntries(n, brought, stored, replaced) {
+function keepEntries(n, brought, stored, report) {
   const entries = brought[n.id];
   if (!entries.some((map) => isAnswered(n.children, map))) { delete brought[n.id]; return; } // an outline says nothing about the entries there
   const before = answeredEntries(n, stored);
   const pairs = pairEntries(before, entries, n.children);
-  brought[n.id] = entries.map((map, i) => (pairs[i] < 0 ? map : merged(map, before[pairs[i]], n.children, replaced)));
+  brought[n.id] = entries.map((map, i) => (pairs[i] < 0 ? map : merged(map, before[pairs[i]], n.children, report)));
   const continued = new Set(pairs.map((at) => before[at]));
-  if (rowsOf(stored, n.id).some((map) => map && !continued.has(map) && holdsTyped(n.children, map))) replaced.add(n.title || n.id);
+  if (rowsOf(stored, n.id).some((map) => map && !continued.has(map) && holdsTyped(n.children, map))) report.replaced.add(nameOf(n));
 }
 
-// An answer whose value could not be read leaves its row as it is; the others stay in step with their maps.
-function dropUnread(before, after, maps, typedAt) {
-  const unread = (i) => after[i] === undefined && unreadValue.has(maps[i]);
-  const taken = matchAnswers(before, after);
-  const rows = after.flatMap((value, i) => {
-    if (!unread(i)) return [{ value, map: maps[i] }];
-    return isBlank(before[i]) ? (typedAt(i) ? [{ value: undefined, map: {} }] : []) : taken.includes(i) ? [] : [{ value: before[i], map: {} }];
+const nameOf = (n) => n.title || n.id;
+
+// The rows for the answers of a response, each beside the stored row it stands for. One whose value could not be read leaves the stored value as it is;
+// its sub-answers were given for another value, so they go only into a row that has neither a value nor sub-answers somebody typed.
+function fitRows(n, answers, before, storedMaps, leftOut) {
+  const taken = matchAnswers(before, answers.map((a) => a.value));
+  const rows = answers.map(({ value, map }, i) => {
+    if (value !== undefined) return { value, map };
+    const kept = !isBlank(before[i]) && !taken.includes(i);
+    const holds = isAnswered(n.children, map);
+    if (!unreadValue.has(map)) return { value: kept ? before[i] : undefined, map };
+    const row = storedMaps[i] || {};
+    const taking = holds && !kept && !(isBlank(before[i]) && holdsTyped(n.children, row));
+    if (holds && !taking) leftOut.add(nameOf(n));
+    if (kept) return { value: before[i], map: {} };
+    return { value: undefined, map: taking ? map : {}, unread: taking, drop: !taking && !(isBlank(before[i]) && isAnswered(n.children, row)) };
   });
-  return { after: rows.map((r) => r.value), maps: rows.map((r) => r.map) };
+  if (answers.every((a) => a.value === undefined)) for (let i = rows.length; i < before.length; i++) rows.push({ value: before[i], map: {} }); // nothing said about the other values
+  return rows;
 }
 
-function keepRows(n, brought, stored, replaced) {
+function keepRows(n, brought, stored, report) {
   const key = subKey(n.id);
   const storedMaps = rowsOf(stored, key);
   const before = Array.from({ length: Math.max(rowsOf(stored, n.id).length, storedMaps.length) }, (_, i) => rowsOf(stored, n.id)[i]);
-  if (brought[n.id].every((v, i) => v === undefined && unreadValue.has(brought[key][i]))) { delete brought[n.id]; delete brought[key]; return; }
-  const { after, maps } = dropUnread(before, brought[n.id], brought[key], (i) => isAnswered(n.children, storedMaps[i] || {}));
-  const subItemsOnly = after.every((v) => v === undefined);
-  // an answer with sub-items only says nothing about the value of its row
-  const taken = matchAnswers(before, after);
-  after.forEach((v, i) => { if (v === undefined && !isBlank(before[i]) && !taken.includes(i)) after[i] = before[i]; });
-  if (subItemsOnly) for (let i = after.length; i < before.length; i++) { after.push(before[i]); maps.push({}); }
+  const answers = brought[n.id].map((value, i) => ({ value, map: brought[key][i] }));
+  const rows = fitRows(n, answers, before, storedMaps, report.leftOut);
+  const nothingRead = answers.every((a) => a.value === undefined && unreadValue.has(a.map));
+  if (nothingRead && !rows.some((r) => isAnswered(n.children, r.map))) { delete brought[n.id]; delete brought[key]; return; }
+  const after = rows.map((r) => r.value);
   const kept = realignRows(n, before, storedMaps, after, { remember: !!(n._calculatedExpr || n._initialExpr) });
-  if (kept.dropped && !n._calculatedExpr) replaced.add(n.title || n.id);
+  if (kept.dropped && !n._calculatedExpr) report.replaced.add(nameOf(n));
   brought[n.id] = after;
-  brought[key] = maps.map((map, i) => merged(map, kept.maps[i], n.children, replaced));
+  brought[key] = rows.map((r, i) => merged(r.map, kept.maps[i], n.children, report));
+  rows.forEach((r, i) => { if (r.unread) ownByUnread(brought[key][i]); });
+  for (let i = rows.length - 1; i >= 0; i--) if (rows[i].drop) { after.splice(i, 1); takeOutEntry(brought[key], i); }
 }
 
-function merged(brought, stored, nodes, replaced) {
-  keepUnmentioned(brought, stored, nodes, replaced);
-  return rebase({ ...stored, ...brought }, brought);
+function merged(brought, stored, nodes, report) {
+  keepUnmentioned(brought, stored, nodes, report);
+  const map = rebase({ ...stored, ...brought }, brought);
+  if (isAnswered(nodes, brought)) disown(map); // sent for the value the row has now
+  return map;
 }
 
 /** Takes out the answers that could not be read and hold nothing else, wherever nothing typed was in their place. */
@@ -140,11 +152,12 @@ export function dropEmptyUnread(map, nodes) {
   }
 }
 
-/** Adds to the maps read from a response what it does not mention; `replaced` collects the repeating groups and questions whose typed entries or sub-answers go. */
-export function keepUnmentioned(brought, stored, nodes, replaced) {
+/** Adds to the maps read from a response what it does not mention; `report` collects the repeating groups and questions
+ *  whose typed entries or sub-answers go (`replaced`), and those with sent sub-answers that were not taken (`leftOut`). */
+export function keepUnmentioned(brought, stored, nodes, report) {
   for (const n of inScope(nodes)) {
     if (!hasEntries(n) || !own(brought, n.id) || !(own(stored, n.id) || own(stored, entriesKey(n)))) continue;
-    if (isGroupEntries(n)) keepEntries(n, brought, stored, replaced);
-    else keepRows(n, brought, stored, replaced);
+    if (isGroupEntries(n)) keepEntries(n, brought, stored, report);
+    else keepRows(n, brought, stored, report);
   }
 }

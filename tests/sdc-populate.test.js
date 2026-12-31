@@ -150,4 +150,8 @@ describe('populateSummary', () => {
     expect(populateSummary(0, 'from the server')).not.toMatch(/^Pre-filled/);
     expect(populateSummary(0, 'from the server')).toMatch(/Nothing was pre-filled/);
   });
+  it('names the questions with sub-answers that were left out', () => {
+    expect(populateSummary(0, 'from the server', [], ['Drug'])).toMatch(/^Nothing was pre-filled from the server\. Sub-answers were left out.* in: Drug\.$/);
+    expect(populateSummary(2, 'from the server', ['Visits'], ['Drug'])).toMatch(/^Pre-filled 2 .* in: Visits\. Sub-answers were left out.* in: Drug\.$/);
+  });
 });

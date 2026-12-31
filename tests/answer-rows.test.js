@@ -257,9 +257,9 @@ describe('a pre-fill of a repeating question with sub-questions', () => {
   it('an answer whose value cannot be read leaves the typed row as it is', () => {
     const { values, result } = fill({ valueSignature: {}, ...only('t', 'new') });
     expect(values).toEqual(typed());
-    expect(result).toMatchObject({ loaded: 0, replaced: [] });
+    expect(result).toMatchObject({ loaded: 0, replaced: [], leftOut: ['q'] });
     expect(fill({ valueSignature: {}, ...only('t', 'new') }, { valueString: 'c' }).values).toEqual({ q: ['a', 'c'], [subKey('q')]: [{ s: ['of row 1'] }, {}] });
-    expect(fill({ valueSignature: {}, ...only('t', 'new') }, { valueString: 'a' }).values).toEqual({ q: ['a'], [subKey('q')]: [{ s: ['of row 1'] }] });
+    expect(fill({ valueSignature: {}, ...only('t', 'new') }, { valueString: 'a' }).values).toMatchObject({ q: [undefined, 'a'], [subKey('q')]: [{ t: ['new'] }, { s: ['of row 1'] }] });
   });
 
   it('leaves out an unknown sub-item, and an answer that holds nothing else', () => {
@@ -597,12 +597,14 @@ describe('sub-answers of a calculated question over several edits', () => {
       f.set({ off: [false] });
       expect(f.doses()).toEqual(['100', '400']);
     });
-    it('stay with a value that is corrected by way of an empty field', () => {
+    it('are not given to another value by way of an empty field', () => {
       const f = open(inGroup);
       f.set({ src: ['70'] });
       f.type('note');
       f.set({ src: [''] });
       f.set({ src: ['71'] });
+      expect(f.doses()).toEqual([undefined]);
+      f.set({ src: ['70'] });
       expect(f.doses()).toEqual(['note']);
     });
     it('are remembered for a value that goes while the others change, and given to no other', () => {
