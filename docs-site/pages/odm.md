@@ -219,16 +219,21 @@ When such a file is loaded here:
   group stand where they stood; questions that were added, moved or deleted are where the file has them.
   Indentation and the order of attributes do not count as edits.
 
-The report after loading names what could not be brought together:
+What to know about such a merge (the report after loading names what could not be brought together):
 
 - a question whose **data type** was changed loses the settings of its former type;
 - a group that was **moved out of the group it was in**, or whose outer group now repeats,
   is hidden or has a condition that the file does not give the inner one, stands beside it;
 - a question whose identifier (OID) was changed is still known by its `Name`; when both were changed it
-  is a new question;
+  is a new question. When the identifiers were numbered anew, the names decide;
 - when an answer option that was a plain text gets another label, all options of that question
-  become options with a code, and the conditions that read them follow;
+  become options with a code. Conditions, calculations and checks that are in the file follow; a formula ODM
+  cannot hold (a variable, a rule that switches options) stays as it was, and the report asks you to check it;
+- a new text of a label drops the formatting the old one had;
+- notes go with the group they were in when that group was deleted;
 - the name or description of a calculation or condition you did not otherwise edit is not kept;
+- when every mark the builder left in the file (its aliases) is gone, another program dropped them, and
+  they come from the original;
 - a file exported by another version of the builder cannot be compared: it is converted as an
   ordinary ODM file.
 

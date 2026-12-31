@@ -367,16 +367,21 @@ item control, validation and the rest. Notes, questions inside a question and gr
 group stand where they stood; questions that were added, moved or deleted are where the file has them.
 Indentation and the order of attributes do not count as edits.</li>
 </ul>
-<p>The report after loading names what could not be brought together:</p>
+<p>What to know about such a merge (the report after loading names what could not be brought together):</p>
 <ul>
 <li>a question whose <strong>data type</strong> was changed loses the settings of its former type;</li>
 <li>a group that was <strong>moved out of the group it was in</strong>, or whose outer group now repeats,
 is hidden or has a condition that the file does not give the inner one, stands beside it;</li>
 <li>a question whose identifier (OID) was changed is still known by its <code>Name</code>; when both were changed it
-is a new question;</li>
+is a new question. When the identifiers were numbered anew, the names decide;</li>
 <li>when an answer option that was a plain text gets another label, all options of that question
-become options with a code, and the conditions that read them follow;</li>
+become options with a code. Conditions, calculations and checks that are in the file follow; a formula ODM
+cannot hold (a variable, a rule that switches options) stays as it was, and the report asks you to check it;</li>
+<li>a new text of a label drops the formatting the old one had;</li>
+<li>notes go with the group they were in when that group was deleted;</li>
 <li>the name or description of a calculation or condition you did not otherwise edit is not kept;</li>
+<li>when every mark the builder left in the file (its aliases) is gone, another program dropped them, and
+they come from the original;</li>
 <li>a file exported by another version of the builder cannot be compared: it is converted as an
 ordinary ODM file.</li>
 </ul>

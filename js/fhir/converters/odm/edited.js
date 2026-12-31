@@ -8,14 +8,13 @@ import { isHelp } from '../help-item.js';
 import { toOdm } from './from-fhir.js';
 import { parseOdm } from './parse.js';
 import { toFHIR } from './to-fhir.js';
-import { definitionIn, originalIds, withOriginalIds } from './names.js';
+import { definitionIn, exportedIds, originalIds, withOriginalIds } from './names.js';
 import { nested, treeOf } from './nesting.js';
 import { mergerOf, namedIn } from './merge-question.js';
 import { HIDDEN_URLS, isHidden } from './hidden.js';
 import { optionCode } from './answers.js';
 
 const NS = APP_URL.odmNs;
-const isOurs = ([name]) => name.startsWith('fhir.');
 const warning = (nodeId, message) => ({ severity: 'warning', nodeId, message });
 const noteIn = (node, name) => { const e = node?.extension?.find((x) => x.url === NS + name); return e && JSON.parse(e.valueString); };
 const setNote = (node, name, value) => {
@@ -35,7 +34,7 @@ export function withOriginal(odm, { title, fhirpath, issues = [] } = {}) {
     const exported = parseOdm(xml);
     // the comparison holds only against the file as it was exported: an exporter of another version wrote another one
     if (exported.original.fingerprint !== odm.original.fingerprint) {
-      issues.push(warning('', 'The file was exported by another version of the builder, so the original questionnaire stored in it cannot be compared with it: the file is converted as it is, and what this format cannot hold is not there.'));
+      issues.push(warning('', 'The file was exported by another version of the builder, or the original questionnaire stored in it was changed, so the two cannot be compared: the file is converted as it is, and what this format cannot hold is not there.'));
       return converted();
     }
     const ids = allItems(original.item).map((i) => i.linkId);
@@ -53,13 +52,13 @@ export function withOriginal(odm, { title, fhirpath, issues = [] } = {}) {
 function merged({ original, exported, names, odm, issues }) {
   const tell = (nodeId, message) => { if (!issues.some((i) => i.message === message)) issues.push(warning(nodeId, message)); };
   const read = (model) => { const said = []; return { said, q: toFHIR(model, { asForms: true, issues: said }) }; };
-  // aliases of the protocol that are all gone were lost by a program, not edited
-  const file = odm.properties.some(isOurs) ? odm : { ...odm, properties: exported.properties };
+  const file = withAliases(odm, exported, tell);
   const [then, now] = [read(exported), read(file)];
   const tree = treeOf(original);
   for (const linkId of [...names.keys()]) if (!tree.nodes.has(linkId)) names.delete(linkId); // parts of answers, groups the export made
-  const baseline = withOriginalIds(then.q, originalIds(then.q, names), original);
-  const current = withOriginalIds(now.q, originalIds(now.q, names, then.q), original);
+  const baseline = withOriginalIds(then.q, exportedIds(names), original);
+  const { ids, oids } = originalIds(now.q, then.q, baseline.ids);
+  const current = withOriginalIds(now.q, ids, original, baseline.rename);
   const known = new Set(then.said.map((i) => i.nodeId + i.message));
   const shown = (text) => text.replace(/"([^"]+)"/g, (all, id) => { const to = current.rename(id); return to === undefined ? all : `"${to}"`; });
   for (const i of now.said) if (!known.has(i.nodeId + i.message)) issues.push({ ...i, nodeId: current.rename(i.nodeId) ?? i.nodeId, message: shown(i.message) });
@@ -72,18 +71,34 @@ function merged({ original, exported, names, odm, issues }) {
     const made = baseline.questionnaire.item.length > 1 && !tree.nodes.has(form.linkId) && baseline.questionnaire.item.find((f) => f.linkId === form.linkId);
     if (made && !same(noteIn(made, 'formdef'), noteIn(form, 'formdef'))) tell('', `The form "${form.linkId}" only holds what stands outside the forms of the original, so what was changed of the form itself is not kept.`);
   }
-  const source = withOwnFlags(original, was, here, after.parentOf, tree);
+  const source = withOwnFlags(original, was, here, after.parentOf, tree, [baseline, current].map((x) => x.questionnaire));
 
-  const merge = (changed) => { const said = []; const q = mergeOriginal(source, was, here, said, { isBookkeeping: () => false, merge: mergerOf({ changed, tell: (nodeId, message) => said.push(warning(nodeId, message)) }) }); return { q, said }; };
+  const merge = (changed) => { const said = []; const q = mergeOriginal(source, was, here, said, { isBookkeeping: () => false, merge: mergerOf({ changed, oids, tell: (nodeId, message) => { if (!said.some((i) => i.message === message)) said.push(warning(nodeId, message)); } }) }); return { q, said }; };
   let result = merge(new Set());
   const changed = answersChanged(source, result.q);
   if (changed.size) result = merge(changed);
+  if ([...namedIn({ ...source, item: [] })].some((id) => changed.has(id))) tell('', 'A formula of the form itself reads a question whose answers are of another type now, and the file does not say it: check it.');
   issues.push(...result.said);
   const { q } = result;
   settleStudy(q, was, here);
   keepNames(q, current.questionnaire);
-  tellMissing(q, original, tell);
+  tellMissing(q, original, new Set(allItems(baseline.questionnaire.item).map((i) => i.linkId)), tell);
   return q;
+}
+
+/** Aliases that are all gone were lost by a program, not edited: they are as exported. */
+function withAliases(odm, exported, tell) {
+  const isOurs = (a) => a.context.startsWith('fhir.');
+  const all = (model) => [...model.items.values(), ...model.itemGroups.values(), ...[...model.codeLists.values()].flatMap((l) => l.items)].flatMap((d) => d.aliases);
+  const left = all(odm);
+  if (odm.properties.length || (!left.length && !all(exported).length && !exported.properties.length)) return odm;
+  tell('', `The file has none of the details any more that the export wrote as aliases (${[...new Set([...exported.properties.map(([context]) => context), ...all(exported).map((a) => a.context)])].join(', ')}), so they come from the original.`);
+  const file = { ...odm, properties: exported.properties };
+  if (left.some(isOurs)) return file;
+  const back = left.length ? isOurs : () => true;
+  const filled = (d, was) => (was ? { ...d, aliases: [...d.aliases, ...was.aliases.filter(back)] } : d);
+  const each = (name, fill = filled) => new Map([...odm[name]].map(([oid, d]) => [oid, fill(d, exported[name].get(oid))]));
+  return { ...file, items: each('items'), itemGroups: each('itemGroups'), codeLists: each('codeLists', (list, was) => ({ ...list, items: list.items.map((x) => filled(x, was?.items.find((y) => y.coded === x.coded))) })) };
 }
 
 /** The only form of a file is the questionnaire itself, unless the original has a group for it. */
@@ -104,7 +119,7 @@ function answersChanged(original, q) {
 }
 
 /** The original with what a group said for the ones in it said by themselves, where it does not say it any more. */
-function withOwnFlags(original, was, here, parentOf, tree) {
+function withOwnFlags(original, was, here, parentOf, tree, flat) {
   const [then, now] = [was, here].map((q) => new Map(allItems(q.item).map((i) => [i.linkId, i])));
   const isGroup = (id) => tree.nodes.get(id)?.type === 'group' && then.has(id) && now.has(id);
   const chain = (id) => { const out = []; for (let up = tree.parentOf.get(id); up?.linkId; up = tree.parentOf.get(up.linkId)) out.push(up); return out; };
@@ -116,10 +131,17 @@ function withOwnFlags(original, was, here, parentOf, tree) {
   const out = structuredClone(original);
   const nodes = new Map(allItems(out.item).map((i) => [i.linkId, i]));
   const groups = [...tree.nodes.keys()].filter(isGroup);
+  const [flatThen, flatNow] = flat.map((q) => new Map(allItems(q.item).map((i) => [i.linkId, i])));
   const isForm = (id) => !!noteIn(tree.nodes.get(id), 'formdef') && !!noteIn(then.get(id), 'formdef');
   for (const { has, off, on } of Object.values(FLAGS)) {
     // the file says it of the groups of a form, never of the form
-    for (const form of groups.filter((id) => isForm(id) && has(tree.nodes.get(id)))) if (groups.some((id) => chain(id).some((p) => p.linkId === form) && has(then.get(id)) && !has(now.get(id)))) off(nodes.get(form));
+    for (const form of groups.filter((id) => isForm(id) && has(tree.nodes.get(id)))) {
+      const made = (flatThen.get(form)?.item ?? []).filter((g) => !tree.nodes.has(g.linkId) && has(g) && flatNow.has(g.linkId)); // for the questions outside a group
+      const says = (g) => has(flatNow.get(g.linkId));
+      if (made.every(says) && !groups.some((id) => chain(id).some((p) => p.linkId === form) && has(then.get(id)) && !has(now.get(id)))) continue;
+      off(nodes.get(form));
+      for (const g of made.filter(says)) for (const { linkId } of g.item) if (nodes.has(linkId) && !has(nodes.get(linkId))) on(nodes.get(linkId), g);
+    }
     for (const id of groups) {
       if (isForm(id) || !has(then.get(id)) || has(tree.nodes.get(id)) || !chain(id).some(has)) continue;
       let above = false;
@@ -144,23 +166,23 @@ function keepNames(q, flat) {
   const said = new Map(allItems(flat.item).map((i) => [i.linkId, i]));
   for (const item of allItems(q.item)) {
     const [oid, file] = [definitionIn(said.get(item.linkId) ?? {})?.oid, said.get(item.linkId)];
-    if (oid === undefined || next.get(item.linkId) === oid || definitionIn(item)) continue;
+    if (oid === undefined || next.get(item.linkId)?.oid === oid || definitionIn(item)) continue;
     for (const name of ['item', 'itemgroup', 'codelist']) { const n = noteIn(file, name); if (n) setNote(item, name, n); }
   }
 }
 
 /** What reads a question that is not there any more, and what went with it. */
-function tellMissing(q, original, tell) {
+function tellMissing(q, original, exported, tell) {
   const present = new Set(allItems(q.item).map((i) => i.linkId));
   const gone = new Set(allItems(original.item).map((i) => i.linkId).filter((id) => !present.has(id)));
   if (!gone.size) return;
-  for (const item of allItems(q.item)) {
-    const { item: _, ...own } = item;
+  for (const { item: _, ...own } of [q, ...allItems(q.item)]) {
     const missing = [...namedIn(own)].filter((id) => gone.has(id));
-    if (missing.length) tell(item.linkId, `"${item.linkId}" reads ${missing.map((id) => `"${id}"`).join(', ')}, which ${missing.length > 1 ? 'are' : 'is'} not in the file any more.`);
+    if (missing.length) tell(own.linkId ?? '', `${own.linkId === undefined ? 'The form itself' : `"${own.linkId}"`} reads ${missing.map((id) => `"${id}"`).join(', ')}, which ${missing.length > 1 ? 'are' : 'is'} not in the file any more.`);
   }
   for (const item of allItems(original.item)) {
-    const under = item.type === 'group' || !gone.has(item.linkId) ? [] : (item.item ?? []).filter((c) => !isHelp(c));
-    if (under.length) tell('', `"${item.linkId}" is not in the file any more, so what stood under it is gone too: ${under.map((c) => `"${c.linkId}"`).join(', ')}.`);
+    if (item.type === 'group' && gone.has(item.linkId)) for (const c of (item.item ?? []).filter((x) => x.type === 'group' && present.has(x.linkId))) tell(c.linkId, `"${c.linkId}" stood in "${item.linkId}", which is not in the file any more.`);
+    const under = !gone.has(item.linkId) ? [] : (item.item ?? []).filter((c) => !isHelp(c) && gone.has(c.linkId) && (item.type !== 'group' || !exported.has(c.linkId)));
+    if (under.length) tell('', `"${item.linkId}" is not in the file any more, so what stood in it and ODM cannot hold is gone too: ${under.map((c) => `"${c.linkId}"`).join(', ')}.`);
   }
 }

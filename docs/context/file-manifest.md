@@ -390,7 +390,7 @@ Split out of `docs/CONTEXT.md` (see that file for the rest of the architecture d
 | `js/fhir/converters/odm/expression.js` | `methodPath` / `conditionPath` / `checkPath` — an ODM `FormalExpression` in XPath (items named by OID) as FHIRPath, through the XLSForm translator |
 | `js/fhir/converters/odm/xpath.js` | `xpathFromFhirPath(expression, fp, ctx, oidOf)` — a builder formula as XPath with items named by OID; `tiedTo` / `untied` — the mark that ties the FHIRPath beside it to that XPath; `formulaContext(q)`, `spelledOut` — variables; `renameLinkIds`, `linkIdsOf` — the questions a FHIRPath names |
 | `js/ui/modals/odm-version-modal.js` | `odmVersionModal.open(versions) → Promise<oid\|null>` — which MetaDataVersion of an ODM file to import |
-| `js/fhir/converters/odm/from-fhir.js` | `toOdm(q, { issues?, now?, created?, names? }) → ODM 1.3.2 XML` (exported as `fromFHIR`) — one study/event/form, item groups (nested groups flattened), items, code lists; stored originals written back while they still hold |
+| `js/fhir/converters/odm/from-fhir.js` | `toOdm(q, { issues?, now?, names? }) → ODM 1.3.2 XML` (exported as `fromFHIR`) — one study/event/form, item groups (nested groups flattened), items, code lists; stored originals written back while they still hold |
 | `js/fhir/converters/odm/index.js` | Re-exports the converter and registers `OdmCompatValidator` |
 | `js/fhir/validators/odm-compat.js` | `OdmCompatValidator` — what an ODM export cannot hold (the issues `toOdm` reports) |
 | `js/fhir/formats/odm.js` | Registers the `odm` export format (`.xml`) |

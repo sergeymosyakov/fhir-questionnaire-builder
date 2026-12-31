@@ -5,11 +5,13 @@ import { FHIR } from '../../urls/fhir.js';
 import { isHelp } from '../help-item.js';
 import { allItems } from '../redcap/refs.js';
 import { stayed } from '../order.js';
-import { isHidden } from './hidden.js';
+import { same } from '../merge-original.js';
+import { APP_URL } from '../../urls/app.js';
+import { HIDDEN_URLS, isHidden } from './hidden.js';
 
+const [NOTE, CONDITION] = ['itemgroup', 'condition'].map((name) => APP_URL.odmNs + name);
 const ROOT = { linkId: null, type: 'group' };
 const isConditional = (n) => !!n.enableWhen?.length || !!n.extension?.some((e) => e.url === FHIR.enableWhenExpression);
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 /** What is where in the original. */
 export function treeOf(original) {
@@ -29,10 +31,10 @@ const indexOf = (q) => new Map(allItems(q.item).map((i) => [i.linkId, i]));
 export function nested(file, baseline, tree, tell = () => {}) {
   const [now, then] = [indexOf(file), indexOf(baseline)];
   const inFile = (id) => then.has(id);
-  const isOurs = (node) => !tree.nodes.has(node.linkId) && then.has(node.linkId); // a form or group the export made: the original has none
+  const isMade = (node) => !tree.nodes.has(node.linkId) && then.has(node.linkId); // a form or group the export made: the original has none
   const formsThen = baseline.item;
   const added = file.item.some((f) => !then.has(f.linkId));
-  const wrapped = added && formsThen.length === 1 && isOurs(formsThen[0]) && file.item.some((f) => isOurs(f)) ? file.item.find((f) => isOurs(f)) : null; // a second form: the first one is a group as well
+  const wrapped = added && formsThen.length === 1 && isMade(formsThen[0]) && file.item.some((f) => isMade(f)) ? file.item.find((f) => isMade(f)) : null; // a second form: the first one is a group as well
 
   /** Can what lies in `outer` hold this group, as the file has it? */
   const refuses = (all, outer, inner) => {
@@ -52,7 +54,7 @@ export function nested(file, baseline, tree, tell = () => {}) {
   listOf(null, true);
 
   for (const form of file.item) {
-    const home = isOurs(form) ? null : form.linkId;
+    const home = isMade(form) ? null : form.linkId;
     listOf(home, true);
     if (home !== null) put(home, null, 'groups');
     let path = [home];
@@ -71,7 +73,7 @@ export function nested(file, baseline, tree, tell = () => {}) {
       return home;
     };
     groups.forEach((group, n) => {
-      if (isOurs(group) && sameGroup(group, then.get(group.linkId), tell)) { // questions outside a group
+      if (isMade(group) && sameGroup(group, then.get(group.linkId), tell)) { // questions outside a group
         path = [home];
         for (const q of group.item) if (!isHelp(q)) put(q.linkId, home, 'questions');
         return;
@@ -127,10 +129,12 @@ export function nested(file, baseline, tree, tell = () => {}) {
   return { items: [{ ...wrapped, item: items.filter((n) => !isNew(n)) }, ...items.filter(isNew)], parentOf };
 }
 
-/** Is a group the export made as it was? Whether it has to be answered comes from its questions. */
+/** Is a group the export made as it was? Whether it has to be answered comes from its questions; what it says no more was said of the form (withOwnFlags). */
 function sameGroup(group, was, tell) {
-  const own = ({ item: _, required: __, ...rest }) => rest;  
-  if (!same(own(group), own(was))) return false;
+  const said = ({ item: _, required: __, extension = [], readOnly, _readOnly, ...rest }) => [rest, extension.filter((e) => e.url !== NOTE && !([...HIDDEN_URLS, CONDITION].includes(e.url) && !group.extension.some((x) => x.url === e.url))), !!group.readOnly && readOnly, group._readOnly && _readOnly];
+  if (!same(said(group), said(was))) return false;
+  const about = (g) => { const { oid: _, ...rest } = JSON.parse(g.extension.find((e) => e.url === NOTE).valueString); return rest; };
+  if (!same(about(group), about(was))) tell('', `The group "${group.linkId}" only holds questions that stand outside a group, so what was changed of the group itself is not kept.`);
   if (!!group.required !== !!was.required) tell('', `The group "${group.linkId}" only holds questions that stand outside a group, so its Mandatory is not kept.`);
   return true;
 }
