@@ -64,8 +64,8 @@ const OWNER = Symbol('owner');
 export function ownBy(map, value) { map[OWNER] = { typed: isBlank(value) ? null : value }; }
 /** The user gave the row another value: its sub-answers go with it. */
 export function disown(map) { if (map) delete map[OWNER]; }
-/** The sub-answers were sent for a value nobody could read: they are not laid over those that come back for another one. */
-export function ownByUnread(map) { map[OWNER] = { unread: true }; }
+/** The sub-answers were sent without a value, or with one nobody could read: they are not laid over those that come back for a value. */
+export function ownByNone(map) { map[OWNER] = { ownerless: true }; }
 
 const PICKED = new Set(['select', 'radio']);
 const plain = (v) => String(v !== null && typeof v === 'object' ? v.value ?? v.code ?? v.reference ?? v.name ?? '' : v ?? '');
@@ -155,6 +155,12 @@ const someAnswer = (nodes, map, test) => (nodes || []).some((n) => test(n, map)
 export const holdsTyped = (nodes, map) => someAnswer(nodes, map, (n, m) => givenByHand(n, m, true));
 /** ... and with what somebody emptied or set to its default. */
 const edited = (nodes, map) => someAnswer(nodes, map, (n, m) => givenByHand(n, m, true) || !!m[TOUCHED]?.[n.id]);
+/** Whether somebody typed the sub-answers of a row without a value: those a response sent for none, before or now (`sent`), do not count. */
+export const typedForNone = (node, map, sent = {}) => !!map && !map[OWNER]?.ownerless
+  && someAnswer(node.children, map, (n, m) => !(m === map && Object.hasOwn(sent, n.id) && ![sent[n.id]].flat().some(isEmpty)) && givenByHand(n, m, true));
+/** Whether typed sub-answers of `node` wait for a value, in a row or remembered. */
+export const awaitsValue = (node, rows, maps) => [...maps.map((map, i) => ({ value: rows[i], map })), ...memoryOf(maps)]
+  .some(({ value, map }) => isBlank(value) && typedForNone(node, map));
 const holdsAnswer = (nodes, map) => someAnswer(nodes, map, (n, m) => n.type !== 'group' && !n._calculatedExpr && ![m[n.id]].flat().every(isEmpty));
 
 // Rows typed into a nested repeating question, with those of `map` after them: only the same value joins two rows, so no sub-answer changes its owner.
@@ -265,12 +271,12 @@ export function realignRows(node, before, maps, after, { computed = false, remem
   after.forEach((v, i) => {
     if (from[i] >= 0 || back.has(i)) return;
     if (!taken.has(i) && i < rows.length && (isBlank(rows[i]) || (sameRow && !isBlank(v) && !stays(now[i], rows[i], v, spelled)))) { from[i] = i; return; }
-    const waiting = gone.find((g) => isBlank(g.value) && g.at === i && (isBlank(v) || !g.map[OWNER]?.unread)); // typed in a row that had no value yet
+    const waiting = gone.find((g) => isBlank(g.value) && g.at === i && (isBlank(v) || !g.map[OWNER]?.ownerless)); // typed in a row that had no value yet
     if (waiting) back.set(i, waiting);
   });
   const used = new Set(from);
   // typed while the row had no value, or while its value was still being typed: it goes to the value that came back
-  const laidOver = (i) => back.has(i) && !used.has(i) && i < rows.length && !now[i][OWNER]?.unread && (isBlank(rows[i]) || (now[i][OWNER]?.typed === null && spelled(rows[i], after[i])));
+  const laidOver = (i) => back.has(i) && !used.has(i) && i < rows.length && !now[i][OWNER]?.ownerless && (isBlank(rows[i]) || (now[i][OWNER]?.typed === null && spelled(rows[i], after[i])));
   const out = after.map((v, i) => {
     if (from[i] >= 0) return followed(now[from[i]] ?? {}, rows[from[i]], v, spelled);
     if (!back.has(i)) return {};

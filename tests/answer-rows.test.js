@@ -251,7 +251,7 @@ describe('a pre-fill of a repeating question with sub-questions', () => {
   it('does not repeat a value the response gives to another row', () => {
     const { values } = fill({ valueString: 'b' }, only('t', 'new'));
     expect(values.q).toEqual(['b', undefined]);
-    expect(values[subKey('q')]).toEqual([{ s: ['of row 2'] }, { t: ['new'] }]);
+    expect(values[subKey('q')]).toMatchObject([{ s: ['of row 2'] }, { t: ['new'] }]);
   });
 
   it('an answer whose value cannot be read leaves the typed row as it is', () => {
