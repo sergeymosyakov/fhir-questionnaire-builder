@@ -103,7 +103,7 @@ export function limitsOf(item) {
   return { limits, lost };
 }
 
-/** The checks of a question for its ItemDef: [{ comparator?, softHard, values, formal, messages }].
+/** The checks of a question for its ItemDef: [{ comparator?, softHard, values, formal, messages, rule? (the extension it was written for) }].
  *  kept: the checks it was imported with; formalOf(expression): a rule as formal expressions, or null. */
 export function writeChecks({ item, oid, kept, outdated, isStale, formalOf, reported, defLang, warn }) {
   const rules = (item.extension || []).filter((e) => e.url === FHIR.constraint
@@ -145,14 +145,14 @@ export function writeChecks({ item, oid, kept, outdated, isStale, formalOf, repo
       if (why) { was.set(rule, c); reported.otherLanguages(c, why); continue; }
       reported.missing(c.fp);
       done.add(rule);
-      out.push({ ...forThis(c), softHard: hardness(rule), messages: messagesOf(rule, c) });
+      out.push({ ...forThis(c), softHard: hardness(rule), messages: messagesOf(rule, c), rule });
     } else out.push(forThis(c)); // never a rule: written as it was
   }
   for (const rule of rules) {
     if (done.has(rule)) continue;
     const formal = formalOf(partOf(rule, 'expression')?.valueString);
     if (!formal) { warn(item.linkId, `A FHIRPath constraint on "${item.linkId}" has no ODM form and is not exported.`); continue; }
-    out.push({ softHard: hardness(rule), values: [], formal, messages: messagesOf(rule, was.get(rule)) });
+    out.push({ softHard: hardness(rule), values: [], formal, messages: messagesOf(rule, was.get(rule)), rule });
   }
   if (rules.some((r) => partOf(r, 'human')?._valueString?.extension?.some((e) => e.url !== FHIR.translation))) warn(item.linkId, `The formatting of a rule's message on "${item.linkId}" has no ODM form and is not exported.`);
   if (rules.some((r) => partOf(r, 'requirements') || partOf(r, 'location'))) warn(item.linkId, `The requirements and the location noted on a rule of "${item.linkId}" have no ODM form and are not exported.`);

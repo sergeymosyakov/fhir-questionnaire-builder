@@ -196,10 +196,12 @@ lists what ODM cannot hold; you can export anyway.
 
 ## Keeping the original in the file
 
-The export dialog has a **Keep the original questionnaire in the file** box, off by
+The export dialog has a **Keep the original questionnaire in the file** box, on by
 default. With it ticked, the whole FHIR questionnaire is stored inside the ODM file (in
 an element of this builder's own, `OriginalQuestionnaire`). Other ODM software has no use
 for it; **anyone who receives the file can read all of it**, design notes included.
+Untick it when the reader should not see it, or when the receiving system takes strictly
+standard files only.
 
 The export without the box ticked follows the CDISC ODM 1.3.2 schema. With it ticked,
 the file has a vendor extension, described by two schema files:
@@ -211,9 +213,29 @@ When such a file is loaded here:
 
 - **The file was not edited** since it was exported — you get the original questionnaire
   back exactly, with everything ODM cannot hold.
-- **Anything in the file was edited** — the original is not used at all: the file is
-  converted as an ordinary ODM file, and a warning says so. Indentation and the order of
-  attributes do not count as edits.
+- **The file was edited in another program** — what was edited is taken from the file, and
+  everything else from the original. A question with a new text keeps its link id, prefix,
+  item control, validation and the rest. Notes, questions inside a question and groups inside a
+  group stand where they stood; questions that were added, moved or deleted are where the file has them.
+  Indentation and the order of attributes do not count as edits.
+
+What to know about such a merge (the report after loading names what could not be brought together):
+
+- a question whose **data type** was changed loses the settings of its former type;
+- a group that was **moved out of the group it was in**, or whose outer group now repeats,
+  is hidden or has a condition that the file does not give the inner one, stands beside it;
+- a question whose identifier (OID) was changed is still known by its `Name`; when both were changed it
+  is a new question. When the identifiers were numbered anew, the names decide;
+- when an answer option that was a plain text gets another label, all options of that question
+  become options with a code. Conditions, calculations and checks that are in the file follow; a formula ODM
+  cannot hold (a variable, a rule that switches options) stays as it was, and the report asks you to check it;
+- a new text of a label drops the formatting the old one had;
+- notes go with the group they were in when that group was deleted;
+- the name or description of a calculation or condition you did not otherwise edit is not kept;
+- when every mark the builder left in the file (its aliases) is gone, another program dropped them, and
+  they come from the original;
+- a file exported by another version of the builder cannot be compared: it is converted as an
+  ordinary ODM file.
 
 Treat the round trip as lossless for what the converter reads. The exceptions: a
 formula in a language other than XPath comes back as it was but does nothing in the

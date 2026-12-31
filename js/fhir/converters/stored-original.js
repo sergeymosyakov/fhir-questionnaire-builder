@@ -1,11 +1,10 @@
 // ── The original Questionnaire a converted file may carry: what ODM and XLSForm share ──
-// Whole while the file says what it said at export; an edited XLSForm is compared with it field by field (merge-original.js).
+// Whole while the file says what it said at export; an edited file is compared with it field by field (merge-original.js).
 
 /** The checkbox of the export dialog (see format-registry.js). */
 export const ORIGINAL_OPTION = {
   id:    'embedOriginal',
   label: 'Keep the original questionnaire in the file',
-  tip:   'The whole FHIR questionnaire is stored inside the file, so that loading the file here gives it back whole, as long as the file was not edited. Whoever receives the file can read all of it, design notes included.',
 };
 
 // JSON leaves these as they are: XML cannot hold U+FFFE/F, a workbook writer drops U+007F–U+009F, Excel reads `_x0041_` as an escape

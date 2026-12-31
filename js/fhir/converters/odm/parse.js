@@ -48,7 +48,7 @@ const definitionOf = (el) => ({
 const externalOf = (el) => (el ? { dictionary: attr(el, 'Dictionary'), version: attr(el, 'Version'), ref: attr(el, 'ref'), href: attr(el, 'href') } : null);
 
 // the questionnaire a file carries, and whether the file still says what it said when it was stored
-const originalIn = (root, el) => (el ? { json: el.textContent, untouched: el.getAttribute('fingerprint') === fingerprintOf(root) } : undefined);
+const originalIn = (root, el) => (el ? { json: el.textContent, untouched: el.getAttribute('fingerprint') === fingerprintOf(root), fingerprint: el.getAttribute('fingerprint'), created: attr(el, 'created') ?? attr(root, 'CreationDateTime') } : undefined);
 
 export function parseOdm(text, opts = {}) {
   const root = parseXml(text);

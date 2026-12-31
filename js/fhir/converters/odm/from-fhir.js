@@ -1,5 +1,5 @@
 // ── FHIR R4 Questionnaire → CDISC ODM 1.3.2 (XML) ──
-// toOdm(questionnaire, { issues?, now?, embedOriginal? }) → XML text. Stored originals (see to-fhir.js) are written back while the questionnaire still says what they said.
+// toOdm(questionnaire, { issues?, now?, embedOriginal?, names? (a Map to fill: linkId → { kind, oid }), written? (a Map to fill: linkId → its rules that became checks) }) → XML text. Stored originals (see to-fhir.js) are written back while the questionnaire still says what they said.
 // ODM has forms, item groups (not nested), items and code lists; whatever it cannot hold is reported in opts.issues.
 import { FHIR } from '../../urls/fhir.js';
 import { toFHIR, typesOf, VARIABLE_ALIAS } from './to-fhir.js';
@@ -51,7 +51,7 @@ const fhirExt = (node, url) => (node?.extension || []).filter((e) => e.url === u
 const DATA_TYPE = { string: 'text', text: 'text', integer: 'integer', decimal: 'float', date: 'date', time: 'time', dateTime: 'datetime', boolean: 'boolean', url: 'URI', quantity: 'float', reference: 'text' };
 const FHIR_OF = { text: 'string', string: 'string', integer: 'integer', float: 'decimal', double: 'decimal', date: 'date', time: 'time', datetime: 'dateTime', boolean: 'boolean', uri: 'url' };
 
-const translationsOf = (node, target = '_text') => translationsIn(target === '_text' ? node?._text : node?._valueCoding?._display);
+const translationsOf = (node, target = '_text') => translationsIn(target === '_text' ? node?._text : node?._valueCoding?._display ?? node?._valueString ?? node?._valueInteger);
 
 // extensions the exporter turns into ODM, or reports with a message of their own
 const HANDLED = new Set([FHIR.constraint, FHIR.calculatedExpression, FHIR.enableWhenExpression, FHIR.maxDecimalPlaces, FHIR.minValue, FHIR.maxValue, FHIR.minLength, FHIR.regex, FHIR.minOccurs, FHIR.maxOccurs, FHIR.initialExpression, FHIR.unitOption, FHIR.unit, FHIR.referenceResource, FHIR.openLabel, ...HIDDEN_URLS]); // settingsOf() tells of the last ones
@@ -132,6 +132,7 @@ export function toOdm(q, opts = {}) {
 
 function write(q, opts, file) {
   const issues = opts.issues || [];
+  const now = opts.now ?? new Date().toISOString();
   const warn = (nodeId, message) => issues.push({ severity: 'warning', nodeId: nodeId || '', message });
   const meta = stored(q, 'study', {});
   const units = Array.isArray(meta.units) ? [...meta.units] : [];
@@ -343,12 +344,14 @@ function write(q, opts, file) {
     if (!runs && reads('check', item, xpath)) spelled(expression, ctx, (names) => unspoken.push([item.linkId, names]));
     return [{ context: xpathLanguage(xpath), text: xpath }, ...(runs ? [{ context: 'FHIRPath', text: tiedTo(xpath, inFile(expression, ctx, item.linkId)) }] : [])];
   };
+  const noteRules = (item, checks) => { opts.written?.set(item.linkId, checks.flatMap((c) => (c.rule ? [c.rule] : []))); return checks; };
   const rangeXml = (c) => `      <RangeCheck${c.comparator ? ` Comparator="${esc(c.comparator)}"` : ''} SoftHard="${esc(c.softHard)}">\n${[
     ...c.values.map((v) => `        <CheckValue>${esc(v)}</CheckValue>`),
     ...(c.values.length ? [] : c.formal ?? []).map((f) => `        <FormalExpression Context="${esc(f.context || 'XPath')}">${inline(f.text)}</FormalExpression>`),
     ...(c.messages.length ? [wrap('ErrorMessage', c.messages, '        ')] : []),
   ].join('\n')}\n      </RangeCheck>`;
   const groupOids = new Map(); // linkId → the OID of its item group
+  const formNodes = new Set(); // the ones that are a form
   const unwritten = new Set(); // conditions that turned out to have no formula: neither written nor referred to
   const itemGroups = []; // { oid, xml }
 
@@ -450,10 +453,10 @@ function write(q, opts, file) {
     for (const c of sameKind ? [] : origChecks) if ((c.key || c.limit) && c.formal) staleFormula(item.linkId, c, `The type of "${item.linkId}" was changed`);
     // a rule may read a question that is exported later
     let written;
-    const checks = () => written ??= writeChecks({ item, oid, kept: sameKind ? origChecks : [], outdated, isStale: (c, fp) => isStale(c, fp, item), formalOf: (fp) => ruleFormal(item, fp), defLang, warn, reported: {
+    const checks = () => written ??= noteRules(item, writeChecks({ item, oid, kept: sameKind ? origChecks : [], outdated, isStale: (c, fp) => isStale(c, fp, item), formalOf: (fp) => ruleFormal(item, fp), defLang, warn, reported: {
       otherLanguages: (c, why) => staleFormula(item.linkId, c, `A check of "${item.linkId}" ${why}`),
       missing: (fp) => oidsIn(fp, item.linkId),
-    } }).map(rangeXml);
+    } })).map(rangeXml);
 
     const external = !choice && sameKind && !!stored(item, 'codelist')?.external; // a question whose list is in a dictionary
     const label = fhirExt(item, FHIR.openLabel)[0];
@@ -613,7 +616,7 @@ function write(q, opts, file) {
     if (node?.required) lost.push('the required flag'); // a FormRef's Mandatory comes from the study events
     if (lost.length) warn(node.linkId, nowhere(`the form "${node.linkId}"`, lost));
     const oid = unique('form', meta1?.oid ?? 'F.1', !!meta1?.oid);
-    if (node) groupOids.set(node.linkId, oid);
+    if (node) { groupOids.set(node.linkId, oid); formNodes.add(node.linkId); }
     const first = pushed.length;
     // questions outside a group go into one of their own where they stand, so the order stays
     const runs = [];
@@ -671,7 +674,7 @@ function write(q, opts, file) {
   const mdvName = meta.mdv?.name || studyName;
   const lines = [
     '<?xml version="1.0" encoding="UTF-8"?>',
-    `<ODM xmlns="${ODM_NS}"${declarations} ODMVersion="1.3.2" FileType="Snapshot" FileOID="${esc(meta.fileOid || `ODM.${id(studyOid)}`)}" CreationDateTime="${esc(opts.now ?? new Date().toISOString())}" Originator="FHIR Questionnaire Builder">`,
+    `<ODM xmlns="${ODM_NS}"${declarations} ODMVersion="1.3.2" FileType="Snapshot" FileOID="${esc(meta.fileOid || `ODM.${id(studyOid)}`)}" CreationDateTime="${esc(now)}" Originator="FHIR Questionnaire Builder">`,
     `  <Study OID="${esc(studyOid)}">`,
     '    <GlobalVariables>',
     `      <StudyName>${esc(studyName)}</StudyName>`,
@@ -711,9 +714,11 @@ function write(q, opts, file) {
   if (metadata.length) warn('', `Questionnaire ${metadata.join(', ')} ${metadata.length > 1 ? 'have' : 'has'} no ODM form and ${metadata.length > 1 ? 'are' : 'is'} not exported.`);
   const xml = [...unwritten].reduce((text, oid) => text.split(` CollectionExceptionConditionOID="${esc(oid)}"`).join(''), lines.join('\n'));
   if (onlyHere.length) issues.push({ severity: 'info', nodeId: '', message: `ODM has no place for some settings (a starting value that can be changed, read-only without a value, a hidden calculation and the like): for ${[...new Set(onlyHere)].join(', ')} they are written as aliases, which this builder reads back and other programs do not.` });
+  for (const [linkId, oid] of groupOids) opts.names?.set(linkId, { kind: formNodes.has(linkId) ? 'formdef' : 'itemgroup', oid });
+  for (const [linkId, oid] of oidOf) opts.names?.set(linkId, { kind: 'item', oid });
   if (!opts.embedOriginal) return xml;
   // a vendor extension comes last in its MetaDataVersion
-  const vendor = `      <fqb:${ORIGINAL_ELEMENT} xmlns:fqb="${esc(NS)}" fingerprint="${fingerprintOf(parseXml(xml))}">${esc(storable(q))}</fqb:${ORIGINAL_ELEMENT}>\n`;
+  const vendor = `      <fqb:${ORIGINAL_ELEMENT} xmlns:fqb="${esc(NS)}" fingerprint="${fingerprintOf(parseXml(xml))}" created="${esc(now)}">${esc(storable(q))}</fqb:${ORIGINAL_ELEMENT}>\n`;
   const end = xml.lastIndexOf('    </MetaDataVersion>');
   return xml.slice(0, end) + vendor + xml.slice(end);
 }

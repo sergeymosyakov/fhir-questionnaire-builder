@@ -24,15 +24,15 @@ const SURVIVE_A_NEW_TYPE = new Set(['text', 'condition']);
 const SOURCE_NOTES = [APP_URL.redcapNs, APP_URL.odmNs];
 
 const stable = (v) => JSON.stringify(v, (_, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
-const same = (a, b) => stable(a) === stable(b);
+export const same = (a, b) => stable(a) === stable(b);
 const isHelp = (i) => i.type === 'display' && !!i.extension?.some((e) => e.url === FHIR.itemControl && e.valueCodeableConcept?.coding?.some((k) => k.code === 'help'));
-const isBookkeeping = (url) => url.startsWith(APP_URL.xlsformNs); // the importer's own notes are always the file's
+const XLSFORM_NOTES = (url) => url.startsWith(APP_URL.xlsformNs); // the importer's own notes are always the file's
 
-const EXTENSION = 'ext:'; // marks a unit made of extensions: a url need not look different from a field name
+export const EXTENSION = 'ext:'; // marks a unit made of extensions: a url need not look different from a field name
 const plain = (unit) => (unit.startsWith(EXTENSION) ? unit.slice(EXTENSION.length) : unit);
 
 /** A node as [unit, value] pairs in its own order; an extension url (a variable: its name) is one unit. */
-function unitsOf(node, skip) {
+export function unitsOf(node, skip, isBookkeeping = XLSFORM_NOTES) {
   const out = new Map();
   for (const [key, value] of Object.entries(node)) {
     if (skip.has(key)) continue;
@@ -59,9 +59,9 @@ function inOrder(from, now) {
 }
 
 /** The node with every unit taken from `original` where `restores(unit)`, else from `current`. */
-function assemble(original, current, restores, skip) {
-  const from = unitsOf(original, skip);
-  const now = unitsOf(current, skip);
+export function assemble(original, current, restores, skip, isBookkeeping = XLSFORM_NOTES) {
+  const from = unitsOf(original, skip, isBookkeeping);
+  const now = unitsOf(current, skip, isBookkeeping);
   const node = {};
   const extension = [];
   for (const unit of inOrder(from, now)) {
@@ -79,9 +79,9 @@ const unapplied = (node) => node.extension?.find((e) => e.url === APP_URL.xlsfor
 // a url is written as text, and reads back as a string
 const asUrl = (initial) => initial.map((v) => (v.valueString === undefined ? v : { valueUri: v.valueString }));
 
-const ITEM_SKIP = new Set(['item', 'linkId']);
-const own = (item) => ({ ...item, item: (item.item || []).filter(isHelp) }); // a question without its questions; the help is the hint of its row
-const nameOfUnit = (unit) => plain(unit).split(/[/#]/).filter(Boolean).at(-1);
+export const ITEM_SKIP = new Set(['item', 'linkId']);
+export const own = (item) => ({ ...item, item: (item.item || []).filter(isHelp) }); // a question without its questions; the help is the hint of its row
+export const nameOfUnit = (unit) => plain(unit).split(/[/#]/).filter(Boolean).at(-1);
 
 function mergeItem(original, baseline, current, lost) {
   const help = (item) => (item.item || []).filter(isHelp);
@@ -131,8 +131,9 @@ function byLinkId(items, parent = null, out = new Map(), twice = new Set()) {
   return out;
 }
 
-/** → the questionnaire; `issues` gets a note for each question whose hidden data did not come back. */
-export function mergeOriginal(original, baseline, current, issues = []) {
+/** → the questionnaire; `issues` gets a note for each question whose hidden data did not come back.
+ *  `merge`: how the format merges one question; `isBookkeeping`: the extensions that are always the file's. */
+export function mergeOriginal(original, baseline, current, issues = [], { merge = mergeItem, isBookkeeping = XLSFORM_NOTES } = {}) {
   const originals = byLinkId(original.item);
   const baselines = byLinkId(baseline.item);
   const lost = [];
@@ -144,7 +145,7 @@ export function mergeOriginal(original, baseline, current, issues = []) {
     for (const item of (items || []).filter((i) => !isRowHelp(i, parent))) {
       const { item: o, parent: from } = originals.get(item.linkId) || {};
       const b = baselines.get(item.linkId)?.item;
-      const { node, help } = o && b ? mergeItem(o, b, item, lost) : { node: item, help: (item.item || []).filter(isHelp) };
+      const { node, help } = o && b ? merge(o, b, item, lost) : { node: item, help: (item.item || []).filter(isHelp) };
       const merged = { ...node, linkId: item.linkId };
       delete merged.item;
       const children = walk(item.item, item);
@@ -160,10 +161,10 @@ export function mergeOriginal(original, baseline, current, issues = []) {
   };
 
   const skip = new Set(['item']);
-  const was = unitsOf(baseline, skip);
-  const now = unitsOf(current, skip);
+  const was = unitsOf(baseline, skip, isBookkeeping);
+  const now = unitsOf(current, skip, isBookkeeping);
   const unchanged = (unit) => same(was.get(unit), now.get(unit));
-  const q = same({ ...baseline, item: null }, { ...current, item: null }) ? { ...original } : assemble(original, current, unchanged, skip);
+  const q = same({ ...baseline, item: null }, { ...current, item: null }) ? { ...original } : assemble(original, current, unchanged, skip, isBookkeeping);
   q.item = walk(current.item, null);
   // a help text goes back to its place among the questions under its item
   for (const { node, help, o } of helps) {
@@ -182,8 +183,8 @@ export function mergeOriginal(original, baseline, current, issues = []) {
     issues.push({ severity: 'warning', nodeId: '', message: `Not found in the file by name (renamed or removed), so nothing of the original was restored for: ${gone.join(', ')}.` });
   }
   // of the form itself: what the file could not hold, and the translations an edited text drops
-  const from = unitsOf(original, skip);
-  const result = unitsOf(q, skip);
+  const from = unitsOf(original, skip, isBookkeeping);
+  const result = unitsOf(q, skip, isBookkeeping);
   const dropped = [...from.keys()].filter((u) => !result.has(u) && (u.startsWith('_') || !same(from.get(u), was.get(u))));
   if (dropped.length) issues.push({ severity: 'warning', nodeId: '', message: `The form was edited, so this was not restored from the original: ${dropped.map(nameOfUnit).join(', ')}.` });
   return q;
