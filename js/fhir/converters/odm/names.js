@@ -12,7 +12,7 @@ export const definitionIn = (item) => { const e = item.extension?.find((x) => DE
 
 // a form, a group and a question of one file may have the same OID
 const keyOf = ({ kind, oid }) => `${kind} ${oid}`;
-const definitionsIn = (q) => new Map(allItems(q.item).flatMap((item) => { const d = definitionIn(item); return d ? [[keyOf(d), d]] : []; }));
+const definitionsIn = (q) => new Map(allItems(q.item).flatMap((item) => { const d = definitionIn(item); return d ? [[keyOf(d), { ...d, text: item.text }]] : []; }));
 
 /** Definition → linkId of the original, for the file as it was exported. */
 export const exportedIds = (names) => new Map([...names].map(([linkId, d]) => [keyOf(d), linkId]));
@@ -21,17 +21,20 @@ export const exportedIds = (names) => new Map([...names].map(([linkId, d]) => [k
 export function originalIds(q, baseline, ids) {
   const [out, oids] = [new Map(), new Map()];
   const [now, then] = [q, baseline].map(definitionsIn);
+  const oneForm = [now, then].every((map) => [...map.values()].filter((d) => d.kind === 'formdef').length === 1);
   const pair = (key, was) => { out.set(key, ids.get(was)); const [d, old] = [now.get(key), then.get(was)]; if (d.kind === 'item' && d.oid !== old.oid) oids.set(d.oid, old.oid); now.delete(key); then.delete(was); };
   const byOid = (alike) => { for (const [key, d] of [...now]) if (then.has(key) && alike(d, then.get(key))) pair(key, key); };
+  // its own name was given to another: the text tells which of the two it is
+  const isStill = (key, was) => then.has(key) && now.get(key).text === then.get(key).text && now.get(key).text !== then.get(was).text;
   const byWhat = (what, most = 1) => {
     const groups = [now, then].map((map) => { const all = new Map(); for (const [key, d] of map) { const k = what(d); if (k !== null) all.set(k, [...(all.get(k) ?? []), key]); } return all; });
-    for (const [k, keys] of groups[0]) { const were = groups[1].get(k); if (keys.length <= most && were?.length === keys.length) keys.forEach((key, n) => pair(key, were[n])); }
+    for (const [k, keys] of groups[0]) { const were = groups[1].get(k); if (keys.length <= most && were?.length === keys.length) keys.forEach((key, n) => { if (!isStill(key, were[n])) pair(key, were[n]); }); }
   };
   byOid((d, was) => d.name === was.name);
   byWhat((d) => JSON.stringify([d.kind, d.name]));
   byWhat((d) => (d.kind === 'itemgroup' ? d.name : null), Infinity); // the groups the export made have one name
   byOid(() => true);
-  byWhat((d) => (d.kind === 'formdef' ? 'the only form' : null));
+  if (oneForm) byWhat((d) => (d.kind === 'formdef' ? 'the only form' : null));
   return { ids: out, oids };
 }
 

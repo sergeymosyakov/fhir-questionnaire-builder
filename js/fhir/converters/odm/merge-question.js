@@ -4,8 +4,9 @@ import { FHIR } from '../../urls/fhir.js';
 import { APP_URL } from '../../urls/app.js';
 import { assemble, EXTENSION, ITEM_SKIP, nameOfUnit, own, same, unitsOf } from '../merge-original.js';
 import { isHelp } from '../help-item.js';
+import { translationsIn } from './translations.js';
 import { isChoice, optionCode } from './answers.js';
-import { linkIdsOf, refText } from './xpath.js';
+import { linkIdsOf, refText, renameLinkIds } from './xpath.js';
 
 const ext = (url) => EXTENSION + url;
 const note = (name) => ext(APP_URL.odmNs + name);
@@ -32,7 +33,7 @@ const TEXT = ['string', 'text'];
 const noteOf = (units, unit) => { try { return JSON.parse(units.get(unit)?.[0]?.valueString); } catch { return undefined; } };
 const formulaOf = (units, unit) => { const n = noteOf(units, unit); return n && [n.def?.formal, n.whole?.formal, n.start]; };
 /** The questions a formula names, under the OIDs they were exported with. */
-const withOids = (text, oids) => text.replace(/('[^']*'|"[^"]*")|\$\{([^}]*)\}|[A-Za-z_][\w.]*/g, (all, literal, braced) => (literal === undefined && oids.has(braced ?? all) ? refText(oids.get(braced ?? all)) ?? all : all));
+const withOids = (text, oids) => renameLinkIds(text, (id) => oids.get(id) ?? null).replace(/('[^']*'|"[^"]*")|\$\{([^}]*)\}|[A-Za-z_][\w.]*/g, (all, literal, braced) => (literal === undefined && oids.has(braced ?? all) ? refText(oids.get(braced ?? all)) ?? all : all));
 
 /** Every linkId that FHIR content names. */
 export function namedIn(value) {
@@ -57,6 +58,14 @@ function eachBack(o, b, c) {
 const chosen = (options) => options.filter((a) => a.initialSelected).map(optionCode);
 const rankOf = (option) => (option.valueCoding?.extension ?? option.extension)?.find((e) => e.url === FHIR.ordinalValue)?.valueDecimal;
 const withRank = (extension, rank) => [...(extension ?? []).filter((e) => e.url !== FHIR.ordinalValue), ...(rank === undefined ? [] : [{ url: FHIR.ordinalValue, valueDecimal: rank }])];
+/** The element beside a text of the original with the translations of the file. */
+function retranslated(own, file) {
+  const isTranslation = (e) => e.url === FHIR.translation;
+  const extension = [...(own?.extension ?? []).filter((e) => !isTranslation(e)), ...(file?.extension ?? []).filter(isTranslation).map((e) => own?.extension?.find((x) => isTranslation(x) && same(translationsIn({ extension: [x] }), translationsIn({ extension: [e] }))) ?? e)];
+  const { extension: _, ...rest } = own ?? {};
+  return extension.length || Object.keys(rest).length ? { ...rest, ...(extension.length ? { extension } : {}) } : undefined;
+}
+const isFormatted = (element) => !!element?.extension?.some((e) => e.url !== FHIR.translation);
 const plainKey = (o) => (o.valueInteger === undefined ? 'valueString' : 'valueInteger');
 /** A plain option as a coded one. */
 function coded({ valueString, valueInteger, _valueString, _valueInteger, ...rest }) {
@@ -73,7 +82,7 @@ function addedOption(x, others) {
   return { ...rest, [key]: key === 'valueInteger' ? Number(code) : code, ...(texts?._display ? { [`_${key}`]: texts._display } : {}), ...(extension ? { extension } : {}) };
 }
 /** An option of the original with what the file changed of it. */
-function optionNow(o, b, c) {
+function optionNow(o, b, c, lose) {
   const { initialSelected: _, ...rest } = c;
   const { initialSelected: __, ...was } = b;
   if (same(rest, was)) return o;
@@ -81,7 +90,7 @@ function optionNow(o, b, c) {
   const sameTexts = same(b._valueCoding, c._valueCoding);
   if (!o.valueCoding && then.display === now.display && then.code === now.code && then.system === now.system) { // still as plain as it was
     const { _valueString, _valueInteger, extension, ...plain } = o;
-    const [texts, ranked] = [sameTexts ? _valueString ?? _valueInteger : c._valueCoding?._display, rankOf(b) === rankOf(c) ? extension : withRank(extension, rankOf(c))];
+    const [texts, ranked] = [sameTexts ? _valueString ?? _valueInteger : retranslated(_valueString ?? _valueInteger, c._valueCoding?._display), rankOf(b) === rankOf(c) ? extension : withRank(extension, rankOf(c))];
     return { ...plain, ...(texts ? { [`_${plainKey(o)}`]: texts } : {}), ...(ranked?.length ? { extension: ranked } : {}) };
   }
   const { _valueCoding, valueCoding = { code: optionCode(o) }, ...out } = o.valueCoding ? o : coded(o);
@@ -94,23 +103,28 @@ function optionNow(o, b, c) {
     coding.extension = withRank(coding.extension, rankOf(c));
     if (!coding.extension.length) delete coding.extension;
   }
-  const texts = sameTexts && (then.display === now.display || (!o.valueCoding && !b._valueCoding)) ? _valueCoding : c._valueCoding;
+  const display = then.display !== now.display ? c._valueCoding?._display : sameTexts ? _valueCoding?._display : retranslated(_valueCoding?._display, c._valueCoding?._display);
+  if (then.display !== now.display && isFormatted(_valueCoding?._display)) lose('formatting of an option');
+  const { _display, ...others } = _valueCoding ?? {};
+  const texts = display || Object.keys(others).length ? { ...others, ...(display ? { _display: display } : {}) } : undefined;
   return { ...out, valueCoding: coding, ...(texts ? { _valueCoding: texts } : {}) };
 }
-function optionsNow(o, b, c) {
+function optionsNow(o, b, c, lose) {
   const written = (o ?? []).filter((x) => optionCode(x) !== '');
   if (!c || !b || written.length !== b.length) return c;
   const left = b.map((x, i) => [x, written[i]]);
   const back = new Map(); // the options of the original → where they are now
   const startsEdited = !same(chosen(b).sort(), chosen(c).sort());
-  const pairs = c.map((x) => { const at = left.findIndex(([was]) => was.valueCoding.code === x.valueCoding.code); return at < 0 ? undefined : left.splice(at, 1)[0]; });
+  const taken = (x, alike) => { const at = left.findIndex(([{ valueCoding }]) => valueCoding.code === x.valueCoding.code && alike(valueCoding)); return at < 0 ? undefined : left.splice(at, 1)[0]; };
+  const exact = c.map((x) => taken(x, (was) => was.system === x.valueCoding.system)); // two systems may have the same code
+  const pairs = c.map((x, i) => exact[i] ?? taken(x, () => true));
   const labelled = (list, x) => list.filter((y) => y.valueCoding.display === x.valueCoding.display).length === 1;
   const now = c.map((x, i) => {
     // another code under the same label is the same option
     const [was, option] = pairs[i] ?? (labelled(b, x) && labelled(c, x) ? left.find(([y]) => y.valueCoding.display === x.valueCoding.display) : undefined) ?? [];
     if (!was) return addedOption(x, written);
     back.set(option, i);
-    const { initialSelected, ...out } = optionNow(option, was, x);
+    const { initialSelected, ...out } = optionNow(option, was, x, lose);
     return startsEdited ? { ...out, ...(x.initialSelected ? { initialSelected: true } : {}) } : initialSelected ? { ...out, initialSelected } : out;
   });
   // one plain option that has a code now: all have, so that one formula can read them
@@ -126,8 +140,8 @@ function typedStart(v, type) {
   return type === 'choice' ? { valueCoding: { code: v.valueString } } : v;
 }
 
-/** The rule for mergeOriginal(). `changed`: questions whose answers are of another type now, so a formula that reads them is the file's; `oids`: new OID → the exported one; `tell(linkId, message)`. */
-export const mergerOf = ({ changed = new Set(), oids = new Map(), tell }) => (original, baseline, given, lost) => {
+/** The rule for mergeOriginal(). `changed`: questions whose answers are of another type now, so a formula that reads them is the file's; `oids`: new OID → the exported one; `written`: linkId → the places of the rules the export wrote; `tell(linkId, message)`. */
+export const mergerOf = ({ changed = new Set(), oids = new Map(), written = new Map(), tell }) => (original, baseline, given, lost) => {
   const current = TEXT.includes(baseline.type) && TEXT.includes(given.type) ? { ...given, type: baseline.type } : given; // a short and a long text: the length says which
   const help = (item) => (item.item || []).filter(isHelp);
   const readsChanged = changed.size && [...namedIn(own(original))].some((id) => changed.has(id));
@@ -176,11 +190,13 @@ export const mergerOf = ({ changed = new Set(), oids = new Map(), tell }) => (or
   const restores = (unit) => (unit === 'type' ? sameType : unit === 'initial' ? sameType && !fromFile.has('initial') : !fromFile.has(unit) && survives(unit));
   const node = assemble(original, current, restores, ITEM_SKIP, () => false);
 
+  if (rewritten.size && node.extension) node.extension = node.extension.map((e) => { // the same formula for other answers keeps its name and description
+    const { name, description } = (rewritten.has(ext(e.url)) && e.valueExpression && from.get(ext(e.url))?.[0]?.valueExpression) || {};
+    return name === undefined && description === undefined ? e : { ...e, valueExpression: { ...e.valueExpression, ...(name === undefined ? {} : { name }), ...(description === undefined ? {} : { description }) } };
+  });
   if (fromFile.has('_text') && node.text === original.text && !same(node._text, original._text)) { // only a translation was edited
-    const isTranslation = (e) => e.url === FHIR.translation;
-    const extension = [...(original._text?.extension ?? []).filter((e) => !isTranslation(e)), ...(current._text?.extension ?? []).filter(isTranslation)];
-    const { extension: _, ...rest } = original._text ?? {};
-    if (extension.length || Object.keys(rest).length) node._text = { ...rest, ...(extension.length ? { extension } : {}) }; else delete node._text;
+    const element = retranslated(original._text, current._text);
+    if (element) node._text = element; else delete node._text;
   }
   // lists: each element that was not edited is the original's
   const put = (unit, value) => {
@@ -196,8 +212,8 @@ export const mergerOf = ({ changed = new Set(), oids = new Map(), tell }) => (or
     put('code', [...back, ...unwritten]);
   }
   if (alike) {
-    if (fromFile.has('answerOption') && current.answerOption) put('answerOption', optionsNow(original.answerOption, baseline.answerOption, current.answerOption));
-    if (fromFile.has(RULE) || fromFile.has(CHECKS)) rulesNow({ from, was, now, put, isStale: (rule) => [...namedIn(rule)].some((id) => changed.has(id)), tell: () => tell(original.linkId, staleText), lose: (what) => lost.push({ linkId: original.linkId, fields: [what] }) });
+    if (fromFile.has('answerOption') && current.answerOption) put('answerOption', optionsNow(original.answerOption, baseline.answerOption, current.answerOption, (what) => lost.push({ linkId: original.linkId, fields: [what] })));
+    if (fromFile.has(RULE) || fromFile.has(CHECKS)) rulesNow({ from, was, now, put, oids, places: written.get(original.linkId) ?? [], isStale: (rule) => [...namedIn(rule)].some((id) => changed.has(id)), tell: () => tell(original.linkId, staleText), lose: (what) => lost.push({ linkId: original.linkId, fields: [what] }) });
     if (fromFile.has(ext(FHIR.unitOption)) && now.has(ext(FHIR.unitOption))) put(ext(FHIR.unitOption), eachBack(from.get(ext(FHIR.unitOption)), was.get(ext(FHIR.unitOption)), now.get(ext(FHIR.unitOption))));
     startsNow(node, original, baseline, current, fromFile, lost);
   }
@@ -222,9 +238,9 @@ export const mergerOf = ({ changed = new Set(), oids = new Map(), tell }) => (or
 const LIMITS = [[FHIR.maxValue, 'LE'], [FHIR.minValue, 'GE']]; // the last checks of an item, the last one first
 const keyOf = (rule) => rule.extension?.find((x) => x.url === 'key')?.valueId;
 /** The rules of a question whose checks were edited: a check of the file is the smallest or largest value, or the rule, it was written for. */
-function rulesNow({ from, was, now, put, isStale, tell, lose }) {
+function rulesNow({ from, was, now, put, oids, places, isStale, tell, lose }) {
   const [then, here] = [was, now].map((x) => [...(noteOf(x, CHECKS) ?? [])]);
-  const says = (c) => [c.comparator, c.softHard, c.values, c.formal, c.messages];
+  const saysCheck = (c) => [c.comparator, c.softHard, c.values, c.formal, c.messages];
   const limits = []; // the keys of the rules that are a smallest or largest value
   const thenLimits = [];
   let end = then.length;
@@ -235,7 +251,7 @@ function rulesNow({ from, was, now, put, isStale, tell, lose }) {
     const written = then[--end];
     thenLimits.push(written.key);
     const isLimit = (c) => c.comparator === comparator && c.softHard.toLowerCase() === 'hard' && c.values.length === 1 && !c.messages.length && c.fp;
-    const hit = here.findLast((c) => same(says(c), says(written))) ?? here.findLast((c) => isLimit(c) && !then.some((x) => same(says(x), says(c))));
+    const hit = here.findLast((c) => same(saysCheck(c), saysCheck(written))) ?? here.findLast((c) => isLimit(c) && !then.some((x) => same(saysCheck(x), saysCheck(c))));
     if (!hit) { put(ext(url), []); continue; }
     limits.push(hit.key);
     const [value] = hit.values;
@@ -244,13 +260,28 @@ function rulesNow({ from, was, now, put, isStale, tell, lose }) {
   const rulesOf = (x, keys) => (x.get(RULE) ?? []).filter((r) => !keys.includes(keyOf(r)));
   const [o, b, c] = [from.get(RULE) ?? [], rulesOf(was, thenLimits), rulesOf(now, limits)];
   const imported = from.has(CHECKS); // told apart by their keys, with what the file says of them
-  const { written, unwritten, unknown } = writtenRules(o, b);
-  if (unknown) lose('constraint');
+  const known = places.length === b.length;
+  if (!known) lose('constraint');
+  const written = known ? places.map((n) => o[n]) : [];
+  const unwritten = known ? o.filter((x) => !written.includes(x)) : [];
+  // a check that only names its questions by their new OIDs says what it said
+  const expressionOf = (x) => x.extension.find((e) => e.url === 'expression');
+  const asExported = (x) => {
+    const check = oids.size && here.find((k) => k.key === keyOf(x));
+    const twin = check?.formal && then.find((k) => k.key && k.formal && !same(k.formal, check.formal) && same(k.formal, check.formal.map((f) => ({ ...f, text: withOids(f.text, oids) }))));
+    const rule = twin && b.find((y) => keyOf(y) === twin.key);
+    return rule ? { ...x, extension: x.extension.map((e) => (e.url === 'expression' ? expressionOf(rule) : e)) } : x;
+  };
+  const read = c.map(asExported);
   const back = new Map(); // the rules of the original → where they are now
   const left = new Set(b.keys());
-  const exact = c.map((x) => { const at = [...left].find((i) => same(keyless(b[i]), keyless(x))); left.delete(at); return at; });
-  const list = c.map((x, i) => {
-    const at = exact[i] ?? (b.length === c.length && left.has(i) ? i : undefined);
+  const exact = read.map((x) => { const at = [...left].find((i) => same(keyless(b[i]), keyless(x))); left.delete(at); return at; });
+  const says = (x, url) => x.extension.find((e) => e.url === url)?.valueString;
+  // an edited one has its expression or its message still
+  const alikeOf = (x) => ['expression', 'human'].map((url) => [...left].find((i) => says(x, url) !== undefined && says(b[i], url) === says(x, url))).find((at) => at !== undefined);
+  const list = read.map((x, i) => {
+    const at = exact[i] ?? alikeOf(x);
+    left.delete(at);
     const rule = written[at];
     if (!rule) return x;
     back.set(rule, i);
@@ -264,21 +295,6 @@ function rulesNow({ from, was, now, put, isStale, tell, lose }) {
   put(CHECKS, own.length ? [{ url: APP_URL.odmNs + 'rangechecks', valueString: JSON.stringify(own) }] : []);
 }
 
-/** Which rules of the original the export wrote as `b`, and which it could not. */
-function writtenRules(o, b) {
-  const says = (r, url) => r.extension?.find((x) => x.url === url)?.valueString;
-  const left = [...o];
-  const written = b.map(() => undefined);
-  // the export may have put the expression in other words, not the message
-  for (const url of ['expression', 'human']) b.forEach((x, i) => {
-    const at = written[i] ? -1 : left.findIndex((y) => says(y, url) !== undefined && says(y, url) === says(x, url));
-    if (at >= 0) [written[i]] = left.splice(at, 1);
-  });
-  const open = [...written.keys()].filter((i) => !written[i]);
-  if (open.length && open.length === left.length) for (const i of open) written[i] = left.shift();
-  const unknown = left.length > 0 && written.includes(undefined);
-  return { written, unwritten: unknown ? [] : left, unknown };
-}
 /** What the file never had stays after what it followed. `back`: element of the original → its place in `list`. */
 function putBack(all, back, unwritten, list) {
   const out = list.map((x) => [x]);

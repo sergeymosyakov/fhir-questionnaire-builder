@@ -1,5 +1,5 @@
 // ── FHIR R4 Questionnaire → CDISC ODM 1.3.2 (XML) ──
-// toOdm(questionnaire, { issues?, now?, embedOriginal?, names? (a Map to fill: linkId → { kind, oid }) }) → XML text. Stored originals (see to-fhir.js) are written back while the questionnaire still says what they said.
+// toOdm(questionnaire, { issues?, now?, embedOriginal?, names? (a Map to fill: linkId → { kind, oid }), written? (a Map to fill: linkId → its rules that became checks) }) → XML text. Stored originals (see to-fhir.js) are written back while the questionnaire still says what they said.
 // ODM has forms, item groups (not nested), items and code lists; whatever it cannot hold is reported in opts.issues.
 import { FHIR } from '../../urls/fhir.js';
 import { toFHIR, typesOf, VARIABLE_ALIAS } from './to-fhir.js';
@@ -344,6 +344,7 @@ function write(q, opts, file) {
     if (!runs && reads('check', item, xpath)) spelled(expression, ctx, (names) => unspoken.push([item.linkId, names]));
     return [{ context: xpathLanguage(xpath), text: xpath }, ...(runs ? [{ context: 'FHIRPath', text: tiedTo(xpath, inFile(expression, ctx, item.linkId)) }] : [])];
   };
+  const noteRules = (item, checks) => { opts.written?.set(item.linkId, checks.flatMap((c) => (c.rule ? [c.rule] : []))); return checks; };
   const rangeXml = (c) => `      <RangeCheck${c.comparator ? ` Comparator="${esc(c.comparator)}"` : ''} SoftHard="${esc(c.softHard)}">\n${[
     ...c.values.map((v) => `        <CheckValue>${esc(v)}</CheckValue>`),
     ...(c.values.length ? [] : c.formal ?? []).map((f) => `        <FormalExpression Context="${esc(f.context || 'XPath')}">${inline(f.text)}</FormalExpression>`),
@@ -452,10 +453,10 @@ function write(q, opts, file) {
     for (const c of sameKind ? [] : origChecks) if ((c.key || c.limit) && c.formal) staleFormula(item.linkId, c, `The type of "${item.linkId}" was changed`);
     // a rule may read a question that is exported later
     let written;
-    const checks = () => written ??= writeChecks({ item, oid, kept: sameKind ? origChecks : [], outdated, isStale: (c, fp) => isStale(c, fp, item), formalOf: (fp) => ruleFormal(item, fp), defLang, warn, reported: {
+    const checks = () => written ??= noteRules(item, writeChecks({ item, oid, kept: sameKind ? origChecks : [], outdated, isStale: (c, fp) => isStale(c, fp, item), formalOf: (fp) => ruleFormal(item, fp), defLang, warn, reported: {
       otherLanguages: (c, why) => staleFormula(item.linkId, c, `A check of "${item.linkId}" ${why}`),
       missing: (fp) => oidsIn(fp, item.linkId),
-    } }).map(rangeXml);
+    } })).map(rangeXml);
 
     const external = !choice && sameKind && !!stored(item, 'codelist')?.external; // a question whose list is in a dictionary
     const label = fhirExt(item, FHIR.openLabel)[0];

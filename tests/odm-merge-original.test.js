@@ -246,6 +246,34 @@ describe('the tree of the original', () => {
   });
 });
 
+describe('a group whose outer group says more now', () => {
+  const nest = (more = {}) => quest(string('first'), group('out', [string('x'), group('in', [string('y')])], more));
+  it.each([
+    ['repeats', [/(<ItemGroupDef OID="IG\.out"[^>]*Repeating=)"No"/, '$1"Yes"'], (g) => g.repeats],
+    ['is read-only', [/(<ItemGroupDef OID="IG\.out"[^]*?)( *<\/ItemGroupDef>)/, '$1<Alias Context="fhir.readOnly" Name="true"/>\n$2'], (g) => g.readOnly],
+  ])('stands beside it when that %s', (_, edit, says) => {
+    const { q, notes } = edited(nest(), edit);
+    expect(!!says(find(q.item, 'out'))).toBe(true);
+    expect(shape(q.item)).toEqual(['first', { out: ['x'] }, { in: ['y'] }]);
+    expect(notes).toMatch(/"out" says other things in the file than "in"|"in" does not follow "out"/);
+  });
+
+  it('stands beside it when that has a condition now, and stays when it had one', () => {
+    const conditional = (xml) => xml.replace(/(<ItemGroupRef ItemGroupOID="IG\.out"[^/>]*)\/>/, '$1 CollectionExceptionConditionOID="C1"/>').replace(/( *)<fqb:/, '<ConditionDef OID="C1" Name="c"><Description><TranslatedText>c</TranslatedText></Description><FormalExpression Context="XPath">I.first = \'a\'</FormalExpression></ConditionDef>\n$&');
+    expect(shape(load(conditional(save(nest()))).q.item)).toEqual(['first', { out: ['x'] }, { in: ['y'] }]);
+    const had = nest({ enableWhen: answered('first') });
+    expect(shape(edited(had, ['>Y<', '>Why<']).q.item)).toEqual(shape(had.item));
+    const repeating = nest({ repeats: true });
+    expect(shape(edited(repeating, ['>Y<', '>Why<']).q.item)).toEqual(shape(repeating.item));
+  });
+
+  it('tells of an edit of the form that only holds what stands outside the forms', () => {
+    const own = { url: `${APP_URL.odmNs}formdef`, valueString: JSON.stringify({ oid: 'F', name: 'F', repeating: false, attrs: {} }) };
+    const { notes } = edited(quest(string('lone'), group('F', [group('k', [string('y')])], { extension: [own] })), [/(<FormDef OID="(?!F")[^"]*" Name=")[^"]*"/, '$1Mine"']);
+    expect(notes).toMatch(/only holds what stands outside the forms of the original, so what was changed of the form itself is not kept/);
+  });
+});
+
 describe('the form itself', () => {
   it('takes a new title and keeps what ODM has no place for', () => {
     const { q } = edited(form(), ['<StudyName>Intake<', '<StudyName>Visit<']);
@@ -267,7 +295,7 @@ describe('the form itself', () => {
   it('takes the metadata from the original when a program dropped all of it', () => {
     const { q, notes } = edited(form(), [/ *<Alias Context="fhir\.(url|status)"[^>]*>\n/, ''], [/ *<Alias Context="fhir\.(url|status)"[^>]*>\n/, '']);
     expect(q).toMatchObject({ status: 'active', url: 'http://example.org/q' });
-    expect(notes).toMatch(/none of the details any more that the export wrote as aliases \(fhir\.\w+/);
+    expect(notes).toMatch(/none of these details any more, .*come from the original: fhir\.url, fhir\.status\./);
   });
 });
 
@@ -345,6 +373,37 @@ describe('OIDs numbered anew', () => {
     expect(load(xml).q.item[0].item).toEqual(original().item[0].item.slice(1).map((i) => expect.objectContaining({ linkId: i.linkId, prefix: i.prefix, text: i.text })));
   });
 
+  it('keep a rule that names them, with its key', () => {
+    const rule = { url: FHIR.constraint, extension: [{ url: 'key', valueId: 'mine' }, { url: 'severity', valueCode: 'error' }, { url: 'expression', valueString: "%resource.item.where(linkId='n').answer.value > 1" }, { url: 'human', valueString: 'More' }] };
+    const q0 = quest({ linkId: 'n', type: 'integer', text: 'N', extension: [rule] });
+    for (const literals of [false, true]) {
+      const xml = save(q0); const at = xml.indexOf('<fqb:');
+      const out = xml.slice(0, at).replaceAll('"I.n"', '"N.2"').replace(/(?<!')I\.n\b/g, 'N.2').replace(/'I\.n'/g, literals ? "'N.2'" : '$&') + xml.slice(at);
+      expect(load(out).q.item[0].extension).toContainEqual(rule);
+    }
+  });
+
+  it('do not beat an OID that stayed when its question got the name of a deleted one', () => {
+    const q0 = quest(string('weight', { definition: 'http://e.org/old' }), string('weight2', { definition: 'http://e.org/new' }));
+    const { q } = load(save(q0).replace(ref('ItemRef', 'ItemOID', 'I.weight'), '').replace(/ *<ItemDef OID="I\.weight"[^]*?<\/ItemDef>\n/, '').replace('Name="weight2"', 'Name="weight"'));
+    expect(q.item.map((i) => [i.linkId, i.definition])).toEqual([['weight2', 'http://e.org/new']]);
+  });
+
+  it('do not make a new form of a deleted one', () => {
+    const formOf = (oid) => ({ url: `${APP_URL.odmNs}formdef`, valueString: JSON.stringify({ oid, name: oid, repeating: false, attrs: {} }) });
+    const q0 = quest(group('F1', [group('k', [string('y')])], { extension: [formOf('F1')] }), group('F2', [{ linkId: 'n', type: 'display', text: 'Note' }, group('g', [string('x')])], { extension: [formOf('F2'), hidden] }));
+    const { q } = load(save(q0).replace(ref('FormRef', 'FormOID', 'F2'), '<FormRef FormOID="F9" Mandatory="No"/>\n').replace('<FormDef OID="F2" Name="F2"', '<FormDef OID="F9" Name="Adverse events"').replace(/IG\.g"/g, 'IG.n"').replace('Name="g"', 'Name="fresh"'));
+    const fresh = q.item.at(-1);
+    expect(fresh.linkId).not.toBe('F2');
+    expect(fresh.extension?.some((e) => e.url === FHIR.hidden)).toBe(false);
+  });
+
+  it('do not mix up aliases a program dropped as well', () => {
+    const q0 = quest(string('a', { code: [{ system: 'http://loinc.org', code: '1-1' }] }), string('b'), string('c', { readOnly: true }));
+    const xml = save(q0).replace(/ *<Alias [^>]*\/>\n/g, '').replace(ref('ItemRef', 'ItemOID', 'I.a'), '').replace(/ *<ItemDef OID="I\.a"[^]*?<\/ItemDef>\n/, '').replaceAll('"I.b"', '"I.a"').replaceAll('"I.c"', '"I.b"');
+    expect(load(xml).q.item.map((i) => [i.linkId, i.code, i.readOnly])).toEqual([['b', undefined, undefined], ['c', undefined, true]]);
+  });
+
   it('in a whole file leave everything as it was', () => {
     const renumbered = [...new Set([...save(form()).matchAll(/<(?:ItemDef|ItemGroupDef) OID="([^"]*)"/g)].map((m) => m[1]))]
       .reduce((xml, oid, n) => { const at = xml.indexOf('<fqb:'); return xml.slice(0, at).split(`"${oid}"`).join(`"N.${n}"`).split(new RegExp(`(?<![\\w."])${oid.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w.])`)).join(`N.${n}`) + xml.slice(at); }, save(form()));
@@ -400,6 +459,44 @@ describe('options', () => {
     expect(edited(choice([{ valueCoding: { code: 'a', display: 'A' } }, none('n')]), ['CodedValue="n"', 'CodedValue="none"']).q.item[0].answerOption[1]).toEqual(none('none'));
   });
 
+  it('keep their formatting when only a translation was edited, and tell of it with a new label', () => {
+    const bold = { url: 'http://hl7.org/fhir/StructureDefinition/rendering-xhtml', valueString: '<b>Red</b>' };
+    const formatted = (text) => ({ extension: [bold, ...texts(text).extension] });
+    for (const option of [(t) => ({ valueString: 'Red', _valueString: formatted(t) }), (t) => ({ valueCoding: { code: 'r', display: 'Red' }, _valueCoding: { _display: formatted(t) } })]) {
+      expect(edited(choice([option('Rouge')]), ['>Rouge<', '>Rouge vif<']).q.item[0].answerOption).toEqual([option('Rouge vif')]);
+      expect(edited(choice([option('Rouge')]), ['>Red<', '>Dark red<']).notes).toContain('formatting of an option');
+    }
+  });
+
+  it('that are gone are told of where something reads them', () => {
+    const reads = { url: FHIR.variable, valueExpression: { name: 'v', language: 'text/fhirpath', expression: "%resource.item.where(linkId='x').answer.value.code = 'n'" } };
+    const original = { ...choice([{ valueCoding: { code: 'n', display: 'None' } }, { valueCoding: { code: 'a', display: 'A' } }]), extension: [reads] };
+    expect(edited(original, ['CodedValue="n"', 'CodedValue="none"']).notes).toContain('The form itself reads the option "n" of "x", which the question does not have any more.');
+    expect(edited(original, ['CodedValue="a"', 'CodedValue="b"']).notes).not.toMatch(/reads the option/);
+  });
+
+  it('with one code in two systems keep to their system', () => {
+    const [a, b] = [{ valueCoding: { system: 'http://a', code: '1', display: 'None of these' }, extension: [{ url: FHIR.optionExclusive, valueBoolean: true }] }, { valueCoding: { system: 'http://b', code: '1', display: 'B1' } }];
+    const xml = save(choice([a, b]));
+    const [first] = /( *)<CodeListItem [^]*?<\/CodeListItem>\n/.exec(xml);
+    expect(load(xml.replace(first, '')).q.item[0].answerOption).toEqual([b]);
+  });
+
+  it('take a new score and a new system, and lose a system that was removed', () => {
+    const of = (system, rank) => ({ valueCoding: { ...(system ? { system } : {}), code: 'a', display: 'A', ...(rank === undefined ? {} : { extension: [{ url: FHIR.ordinalValue, valueDecimal: rank }] }) }, extension: [{ url: FHIR.optionExclusive, valueBoolean: true }] });
+    expect(edited(choice([of('http://s', 1)]), ['Rank="1"', 'Rank="2"']).q.item[0].answerOption).toEqual([of('http://s', 2)]);
+    expect(edited(choice([of('http://s', 1)]), ['Rank="1"', '']).q.item[0].answerOption).toEqual([of('http://s')]);
+    expect(edited(choice([of('http://s')]), ['Context="http://s"', 'Context="http://t"']).q.item[0].answerOption).toEqual([of('http://t')]);
+    expect(edited(choice([of('http://s')]), [/ *<Alias Context="http:\/\/s"[^>]*>\n/, '']).q.item[0].answerOption).toEqual([of()]);
+  });
+
+  it('that are gone take the start with them, and say so', () => {
+    const { q, notes } = edited(choice([{ valueCoding: { code: 'a', display: 'A' } }, { valueCoding: { code: 'b', display: 'B' } }], { initial: [{ valueCoding: { code: 'a' } }] }), [/ *<CodeListItem CodedValue="a"[^]*?<\/CodeListItem>\n/, '']);
+    expect(q.item[0].answerOption).toHaveLength(1);
+    expect(q.item[0].initial ?? []).toEqual([]);
+    expect(notes).not.toBe('');
+  });
+
   it('that got codes are told of where a formula outside the file reads them', () => {
     const reads = { url: FHIR.variable, valueExpression: { name: 'v', language: 'text/fhirpath', expression: "%resource.item.where(linkId='x').answer.value = 'Red'" } };
     expect(edited({ ...choice(plain()), extension: [reads] }, [/>Red</, '>Dark red<']).notes).toMatch(/A formula of the form itself reads a question whose answers are of another type now/);
@@ -427,6 +524,31 @@ describe('what goes and stays with an edit', () => {
     const two = edited(original, ['>Red<', '>Dark red<']);
     expect(rulesOf(two.q)).toEqual(rulesOf(original));
     expect(two.issues.map((i) => i.message).filter((m) => /A formula of "b" reads a question whose answers are of another type now/.test(m))).toHaveLength(1);
+  });
+
+  it.each([
+    ['its message', ['>Invalid<', '>Too long<'], (two) => two.extension.find((e) => e.url === 'human').valueString === 'Too long'],
+    ['its hardness', ['SoftHard="Hard"', 'SoftHard="Soft"'], (two) => two.extension.find((e) => e.url === 'severity').valueCode === 'warning'],
+    ['the check itself', [/ *<RangeCheck[^]*?<\/RangeCheck>\n/, ''], (two) => two === undefined],
+  ])('takes an edit of %s for the rule that is in the file, not for one with the same message', (_, edit, holds) => {
+    const unwritten = ruleOf('one', "%resource.item.where(linkId='color').answer.value = 'Red' implies %context.answer.exists()", 'Invalid');
+    const { q } = edited(quest({ linkId: 'color', type: 'choice', text: 'Color', answerOption: [{ valueString: 'Red' }] }, string('b', { extension: [unwritten, ruleOf('two', "%resource.item.where(linkId='b').answer.value.length() < 9", 'Invalid')] })), edit);
+    const [one, two] = find(q.item, 'b').extension.filter((e) => e.url === FHIR.constraint);
+    expect(one).toEqual(unwritten);
+    expect(holds(two)).toBe(true);
+  });
+
+  it('gives a new rule in the place of another nothing of that one', () => {
+    const rule = ruleOf('k', "%resource.item.where(linkId='b').answer.value.length() < 9", 'Short');
+    rule.extension.push({ url: 'requirements', valueString: 'why' });
+    const { q } = edited(quest(string('b', { extension: [rule] })), [/<FormalExpression[^]*?<\/FormalExpression>(\s*<FormalExpression[^]*?<\/FormalExpression>)?/, "<FormalExpression Context=\"XPath\">string-length(I.b) &gt; 2</FormalExpression>"], ['>Short<', '>Long<']);
+    expect(JSON.stringify(q.item[0].extension)).not.toContain('requirements');
+  });
+
+  it('keeps the name of a formula that is rewritten for coded options', () => {
+    const named = { url: FHIR.calculatedExpression, valueExpression: { name: 'isRed', description: 'Is it red', language: 'text/fhirpath', expression: "%resource.item.where(linkId='color').answer.value = 'Red'" } };
+    const { q } = edited(quest({ linkId: 'color', type: 'choice', text: 'Color', answerOption: [{ valueString: 'Red' }] }, { linkId: 'c', type: 'boolean', text: 'C', readOnly: true, extension: [named] }), [/>Red</, '>Dark red<']);
+    expect(find(q.item, 'c').extension.find((e) => e.url === FHIR.calculatedExpression).valueExpression).toMatchObject({ name: 'isRed', description: 'Is it red' });
   });
 
   it('takes a formula of the file as it is when only the options it reads got codes, without calling it edited', () => {
@@ -473,6 +595,26 @@ describe('what goes and stays with an edit', () => {
     const { q } = load(out);
     expect(shape(q.item)).toEqual(shape(twoForms(more).item));
     expect(['F', 'loose', 'g'].filter((id) => says[what](find(q.item, id)))).toEqual(still);
+  });
+
+  it('takes the setting of a form for what lies in its groups now', () => {
+    const xml = LOST.hidden(save(twoForms({ extension: [hidden] })), 'IG\\.g');
+    const isHidden = (text, id) => says.hidden(find(load(text).q.item, id));
+    expect(isHidden(moved(xml, 'ItemRef', 'ItemOID', 'I.loose', 'I.x'), 'loose')).toBe(false);
+    expect(isHidden(moved(xml, 'ItemRef', 'ItemOID', 'I.x', 'I.loose'), 'x')).toBe(true);
+    const fresh = load(xml.replace(ref('ItemRef', 'ItemOID', 'I.loose'), (at) => `${at}<ItemRef ItemOID="NEW" Mandatory="No"/>\n`).replace(/ OrderNumber="\d+"/g, '').replace(/ *<ItemDef /, (at) => itemDef('NEW', '<Question><TranslatedText>New</TranslatedText></Question>') + at)).q;
+    expect(says.hidden(find(fresh.item, 'NEW'))).toBe(true);
+  });
+
+  it('gets the codes of units back when all aliases are gone', () => {
+    const original = quest({ linkId: 'w', type: 'quantity', text: 'W', extension: ['kg', '[lb_av]'].map((code) => ({ url: FHIR.unitOption, valueCoding: { system: 'http://unitsofmeasure.org', code, display: code === 'kg' ? 'kilogram' : 'pound' } })) }, { linkId: 't', type: 'decimal', text: 'T', extension: [{ url: FHIR.unit, valueCoding: { system: 'http://unitsofmeasure.org', code: 'Cel', display: 'deg C' } }] });
+    expect(load(save(original).replace(/ *<Alias [^>]*\/>\n/g, '')).q).toEqual(original);
+  });
+
+  it('says nothing of aliases that are there', () => {
+    const { status: _, url: __, ...bare } = quest(string('a', { code: [{ system: 'http://loinc.org', code: '1-1' }] }));
+    expect(edited(bare, ['>A<', '>Aa<']).issues).toEqual([]);
+    expect(edited(quest(string('a', { readOnly: true })), [/ *<Alias Context="fhir\.url"[^>]*>\n/, ''], [/ *<Alias Context="fhir\.status"[^>]*>\n/, '']).notes).not.toContain('fhir.readOnly');
   });
 
   it('says that a setting of the group for loose questions is not kept', () => {

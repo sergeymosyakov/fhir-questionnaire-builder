@@ -29,8 +29,8 @@ export function withOriginal(odm, { title, fhirpath, issues = [] } = {}) {
   const original = odm.original && questionnaireOf(odm.original.json);
   if (!original) return converted();
   try {
-    const names = new Map();
-    const xml = toOdm(original, { fhirpath, now: odm.original.created, embedOriginal: true, names });
+    const [names, written] = [new Map(), new Map()];
+    const xml = toOdm(original, { fhirpath, now: odm.original.created, embedOriginal: true, names, written });
     const exported = parseOdm(xml);
     // the comparison holds only against the file as it was exported: an exporter of another version wrote another one
     if (exported.original.fingerprint !== odm.original.fingerprint) {
@@ -39,8 +39,9 @@ export function withOriginal(odm, { title, fhirpath, issues = [] } = {}) {
     }
     const ids = allItems(original.item).map((i) => i.linkId);
     if (new Set(ids).size !== ids.length) throw new Error('A linkId is there twice.');
+    const rules = new Map(allItems(original.item).map((i) => [i.linkId, (written.get(i.linkId) ?? []).map((e) => i.extension.filter((x) => x.url === FHIR.constraint).indexOf(e))]));
     const told = [];
-    const q = merged({ original, exported, names, odm, issues: told });
+    const q = merged({ original, exported, names, written: rules, odm, issues: told });
     issues.push(...told);
     return q;
   } catch {
@@ -49,7 +50,7 @@ export function withOriginal(odm, { title, fhirpath, issues = [] } = {}) {
   }
 }
 
-function merged({ original, exported, names, odm, issues }) {
+function merged({ original, exported, names, written, odm, issues }) {
   const tell = (nodeId, message) => { if (!issues.some((i) => i.message === message)) issues.push(warning(nodeId, message)); };
   const read = (model) => { const said = []; return { said, q: toFHIR(model, { asForms: true, issues: said }) }; };
   const file = withAliases(odm, exported, tell);
@@ -73,7 +74,7 @@ function merged({ original, exported, names, odm, issues }) {
   }
   const source = withOwnFlags(original, was, here, after.parentOf, tree, [baseline, current].map((x) => x.questionnaire));
 
-  const merge = (changed) => { const said = []; const q = mergeOriginal(source, was, here, said, { isBookkeeping: () => false, merge: mergerOf({ changed, oids, tell: (nodeId, message) => { if (!said.some((i) => i.message === message)) said.push(warning(nodeId, message)); } }) }); return { q, said }; };
+  const merge = (changed) => { const said = []; const q = mergeOriginal(source, was, here, said, { isBookkeeping: () => false, merge: mergerOf({ changed, oids, written, tell: (nodeId, message) => { if (!said.some((i) => i.message === message)) said.push(warning(nodeId, message)); } }) }); return { q, said }; };
   let result = merge(new Set());
   const changed = answersChanged(source, result.q);
   if (changed.size) result = merge(changed);
@@ -88,17 +89,29 @@ function merged({ original, exported, names, odm, issues }) {
 
 /** Aliases that are all gone were lost by a program, not edited: they are as exported. */
 function withAliases(odm, exported, tell) {
-  const isOurs = (a) => a.context.startsWith('fhir.');
-  const all = (model) => [...model.items.values(), ...model.itemGroups.values(), ...[...model.codeLists.values()].flatMap((l) => l.items)].flatMap((d) => d.aliases);
-  const left = all(odm);
-  if (odm.properties.length || (!left.length && !all(exported).length && !exported.properties.length)) return odm;
-  tell('', `The file has none of the details any more that the export wrote as aliases (${[...new Set([...exported.properties.map(([context]) => context), ...all(exported).map((a) => a.context)])].join(', ')}), so they come from the original.`);
-  const file = { ...odm, properties: exported.properties };
-  if (left.some(isOurs)) return file;
-  const back = left.length ? isOurs : () => true;
-  const filled = (d, was) => (was ? { ...d, aliases: [...d.aliases, ...was.aliases.filter(back)] } : d);
-  const each = (name, fill = filled) => new Map([...odm[name]].map(([oid, d]) => [oid, fill(d, exported[name].get(oid))]));
-  return { ...file, items: each('items'), itemGroups: each('itemGroups'), codeLists: each('codeLists', (list, was) => ({ ...list, items: list.items.map((x) => filled(x, was?.items.find((y) => y.coded === x.coded))) })) };
+  const NAMES = ['items', 'itemGroups', 'codeLists'];
+  const isMark = (a) => a.context.startsWith('fhir.');
+  const all = (model) => [...NAMES.slice(0, 2).flatMap((name) => [...model[name].values()]), ...[...model.codeLists.values()].flatMap((l) => l.items), ...model.units].flatMap((d) => d.aliases);
+  const [left, were] = [odm, exported].map(all);
+  const noProtocol = exported.properties.length > 0 && !odm.properties.length;
+  const lost = exported.properties.length && !noProtocol ? [] : !left.length && were.length > 1 ? were : noProtocol && !left.some(isMark) ? were.filter(isMark) : [];
+  if (!noProtocol && !lost.length) return odm;
+  tell('', `The file has none of these details any more, which the export wrote as aliases, so they come from the original: ${[...new Set([...(noProtocol ? exported.properties.map(([context]) => context) : []), ...lost.map((a) => a.context)])].join(', ')}.`);
+  const file = noProtocol ? { ...odm, properties: exported.properties } : odm;
+  if (!lost.length) return file;
+  // a program may number the OIDs anew as well: the name tells
+  const twin = (d, now, then) => {
+    const named = (list) => list.filter((x) => x.name === d.name);
+    const was = then.find((x) => x.oid === d.oid);
+    if (was?.name === d.name) return was;
+    const [one, ...more] = named(then);
+    if (one && was && same(d.question, was.question) && !same(d.question, one.question)) return was;
+    return one ? (more.length || named(now).length > 1 ? undefined : one) : was && !now.some((x) => x.name === was.name) ? was : undefined;
+  };
+  const filled = (d, was) => (was ? { ...d, aliases: [...d.aliases, ...was.aliases.filter((a) => lost.includes(a))] } : d);
+  const each = (name, fill = filled) => { const [now, then] = [odm, exported].map((m) => [...m[name].values()]); return new Map([...odm[name]].map(([oid, d]) => [oid, fill(d, twin(d, now, then))])); };
+  return { ...file, items: each('items'), itemGroups: each('itemGroups'), units: odm.units.map((u) => filled(u, twin(u, odm.units, exported.units))),
+    codeLists: each('codeLists', (list, was) => ({ ...list, items: list.items.map((x) => filled(x, was?.items.find((y) => y.coded === x.coded))) })) };
 }
 
 /** The only form of a file is the questionnaire itself, unless the original has a group for it. */
@@ -114,7 +127,7 @@ function answersChanged(original, q) {
     const o = then.get(i.linkId);
     if (!o || i.type === 'group' || i.type === 'display') return false;
     const coded = new Set((i.answerOption ?? []).filter((x) => x.valueCoding).map(optionCode));
-    return o.type !== i.type || plain(o).some((code) => coded.has(code));
+    return o.type !== i.type || (plain(o).length > 0 && coded.size > 0 && !(o.answerOption ?? []).some((x) => x.valueCoding));
   }).map((i) => i.linkId));
 }
 
@@ -140,7 +153,10 @@ function withOwnFlags(original, was, here, parentOf, tree, flat) {
       const says = (g) => has(flatNow.get(g.linkId));
       if (made.every(says) && !groups.some((id) => chain(id).some((p) => p.linkId === form) && has(then.get(id)) && !has(now.get(id)))) continue;
       off(nodes.get(form));
-      for (const g of made.filter(says)) for (const { linkId } of g.item) if (nodes.has(linkId) && !has(nodes.get(linkId))) on(nodes.get(linkId), g);
+      for (const g of made.filter(says)) for (const q of flatNow.get(g.linkId).item) { // what lies in it now
+        const node = nodes.get(q.linkId) ?? now.get(q.linkId);
+        if (node && !isHelp(q) && !has(node)) on(node, flatNow.get(g.linkId));
+      }
     }
     for (const id of groups) {
       if (isForm(id) || !has(then.get(id)) || has(tree.nodes.get(id)) || !chain(id).some(has)) continue;
@@ -165,15 +181,32 @@ function keepNames(q, flat) {
   try { toOdm(q, { names: next }); } catch { return; }
   const said = new Map(allItems(flat.item).map((i) => [i.linkId, i]));
   for (const item of allItems(q.item)) {
-    const [oid, file] = [definitionIn(said.get(item.linkId) ?? {})?.oid, said.get(item.linkId)];
+    const file = said.get(item.linkId);
+    const oid = file && definitionIn(file)?.oid;
     if (oid === undefined || next.get(item.linkId)?.oid === oid || definitionIn(item)) continue;
     for (const name of ['item', 'itemgroup', 'codelist']) { const n = noteIn(file, name); if (n) setNote(item, name, n); }
+  }
+}
+
+/** What reads an option by a code it does not have any more. */
+function tellOptions(q, original, tell) {
+  const then = new Map(allItems(original.item).map((i) => [i.linkId, i]));
+  const codes = (i) => (i?.answerOption ?? []).map(optionCode);
+  const lost = allItems(q.item).flatMap((i) => { const now = new Set(codes(i)); return now.size ? codes(then.get(i.linkId)).filter((c) => c !== '' && !now.has(c)).map((code) => [i.linkId, code]) : []; });
+  if (!lost.length) return;
+  for (const { item: _, answerOption: __, ...own } of [q, ...allItems(q.item)]) {
+    const parts = [...(own.enableWhen ?? []), ...(own.extension ?? []), ...(own._readOnly?.extension ?? []), ...(own._text?.extension ?? [])];
+    for (const [id, code] of lost) {
+      const says = (part) => namedIn({ part, ...(part.question === undefined ? {} : { question: part.question }) }).has(id) && (part.question === undefined ? JSON.stringify(part).includes(`'${code}'`) : optionCode({ valueCoding: part.answerCoding, valueString: part.answerString, valueInteger: part.answerInteger }) === code);
+      if (parts.some(says)) tell(own.linkId ?? '', `${own.linkId === undefined ? 'The form itself' : `"${own.linkId}"`} reads the option "${code}" of "${id}", which the question does not have any more.`);
+    }
   }
 }
 
 /** What reads a question that is not there any more, and what went with it. */
 function tellMissing(q, original, exported, tell) {
   const present = new Set(allItems(q.item).map((i) => i.linkId));
+  tellOptions(q, original, tell);
   const gone = new Set(allItems(original.item).map((i) => i.linkId).filter((id) => !present.has(id)));
   if (!gone.size) return;
   for (const { item: _, ...own } of [q, ...allItems(q.item)]) {
