@@ -75,8 +75,9 @@ const same = (a, b) => matchAnswers([a], [b])[0] === 0;
 
 // The sub-answers of a row whose value changed in place from `from` to `to`.
 function followed(map, from, to, spelled) {
-  if (isBlank(from) || isBlank(to) || same(from, to)) return map;
+  if (isBlank(from) || isBlank(to)) return map;
   const { typed, seen = [], shrunk } = map[OWNER] ?? {};
+  if (same(from, to)) return typed === null ? { ...map, [OWNER]: { typed: from } } : map; // it stayed while others changed: the value is complete
   if (typed === null && spelled(from, to)) return map; // still being typed: the value they were waiting for
   const settled = isBlank(typed) ? { typed: from, seen } : { typed, seen: shrunk || spelled(from, to) || same(typed, from) ? seen : [...seen, from].slice(-20) };
   return { ...map, [OWNER]: { ...settled, shrunk: spelled(to, from) } };
@@ -117,6 +118,11 @@ export function copyMarks(from, to, each) {
   if (from[MEMORY]) to[MEMORY] = from[MEMORY].map((g) => ({ ...g, map: each(g.map) }));
   return to;
 }
+// A copy of an entry map that later edits of either do not reach.
+const separate = (v) => {
+  if (Array.isArray(v)) return v.map(separate);
+  return v !== null && typeof v === 'object' ? copyMarks(v, Object.fromEntries(Object.entries(v).map(([k, x]) => [k, separate(x)])), separate) : v;
+};
 /** Answers a response brought were not typed: they are the new baseline where there was one. */
 export function rebase(map, brought) {
   for (const id of Object.keys(brought)) if (map[BASELINE]?.[id]) setBaseline(map, id, brought[id]);
@@ -232,24 +238,25 @@ function withTyped(nodes, map, typed) {
  *  `computed`: rows of a calculation, where a new value in the place of one that is gone is that row recalculated -
  *  with as many rows as before, or with more when none kept its value.
  *  `remember`: an expression gives the rows, so what finds no row now is kept until its value returns.
+ *  `inPlace(i)`: row i is known to be the same one as before.
  *  `dropped`: whether typed sub-answers found no row. */
-export function realignRows(node, before, maps, after, { computed = false, remember = false } = {}) {
+export function realignRows(node, before, maps, after, { computed = false, remember = false, inPlace = () => false } = {}) {
   const rows = Array.from({ length: Math.max(before.length, maps.length) }, (_, i) => before[i]);
   if (JSON.stringify(rows) === JSON.stringify(after)) return { maps: after.map((_, i) => maps[i] || {}), dropped: false };
   const now = rows.map((_, i) => withoutMemory(maps[i]) || {});
   const spelled = (a, b) => !PICKED.has(node.itemType) && grew(a, b); // a code picked from a list is never half typed
   const gone = remember ? memoryOf(maps) : [];
-  const from = after.every(isBlank) ? after.map((_, i) => (isBlank(rows[i]) ? i : -1)) : matchAnswers(rows, after); // nothing left: every value takes its sub-answers along
+  const from = matchAnswers(rows, after).map((at, i) => (!isBlank(after[i]) ? at : i < rows.length && isBlank(rows[i]) ? i : -1)); // rows without a value are the same row only in the same place
   // of rows with equal values each keeps its place while their number is the same; when there are fewer, the one that holds something stays
-  if (after.length === rows.length) after.forEach((v, i) => {
-    if (isBlank(v) || from[i] === i || JSON.stringify(rows[i]) !== JSON.stringify(v)) return;
+  after.forEach((v, i) => {
+    if ((after.length !== rows.length && !inPlace(i)) || isBlank(v) || from[i] === i || JSON.stringify(rows[i]) !== JSON.stringify(v)) return;
     const holder = from.indexOf(i);
     if (holder >= 0) from[holder] = from[i];
     from[i] = i;
   });
   const spare = after.length >= rows.length ? [] : rows.flatMap((_, at) => (!from.includes(at) && holdsAnswer(node.children, now[at]) ? [at] : []));
   from.forEach((at, i) => {
-    const other = at < 0 || isBlank(after[i]) || !spare.length || holdsAnswer(node.children, now[at]) ? -1 : spare.findIndex((k) => same(rows[k], after[i]));
+    const other = at < 0 || inPlace(i) || isBlank(after[i]) || !spare.length || holdsAnswer(node.children, now[at]) ? -1 : spare.findIndex((k) => same(rows[k], after[i]));
     if (other >= 0) from[i] = spare.splice(other, 1)[0];
   });
   const back = recalled(gone, after, after.flatMap((v, i) => (from[i] < 0 && !isBlank(v) ? [i] : [])));
@@ -268,11 +275,16 @@ export function realignRows(node, before, maps, after, { computed = false, remem
     if (from[i] >= 0) return followed(now[from[i]] ?? {}, rows[from[i]], v, spelled);
     if (!back.has(i)) return {};
     const map = isBlank(back.get(i).value) ? back.get(i).map : returned(back.get(i), v);
-    return laidOver(i) ? withTyped(node.children, map, now[i]) : map;
+    if (!laidOver(i)) return map;
+    const joined = withTyped(node.children, map, now[i]);
+    return now[i][OWNER]?.typed === null ? { ...joined, [OWNER]: { typed: v, back: 'typed' } } : joined; // what was typed belongs to this value alone
   });
   const lost = rows.flatMap((value, at) => (used.has(at) || laidOver(at) || !holdsAnswer(node.children, now[at]) ? [] : [{ value, map: now[at], at }]));
   const restored = new Set(back.values());
-  const kept = [...lost, ...gone.filter((g) => !restored.has(g))];
+  // shown again for another value than they were typed for, and changed there: the first value keeps its own
+  const first = [...back].filter(([i, g]) => laidOver(i) && now[i][OWNER]?.typed === null && !isBlank(g.value) && !same(owned(g), after[i]))
+    .map(([, g]) => ({ ...g, value: owned(g), map: { ...separate(g.map), [OWNER]: { typed: owned(g) } } }));
+  const kept = [...lost, ...first, ...gone.filter((g) => !restored.has(g))];
   if (remember && kept.length) out[0] = { ...out[0], [MEMORY]: kept };
   return { maps: out, dropped: lost.some((l) => holdsTyped(node.children, l.map)) };
 }

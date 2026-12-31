@@ -18,6 +18,15 @@ a zero-backend browser app.
   check reference target types, but it does not validate a filled response against
   a profile the way a server validator would (that's what external
   [validators](validation.md) are for).
+- **Answers under a calculated repeating question** — when its value is cleared and
+  entered again, the answers typed under it come back to the value they were typed
+  for. They may stay out, and the field empty, for a value they were only shown with
+  while the text was being shortened (`Aspirin EC` to `Aspirin`), and for a value
+  that replaces the one they came back to. They return when their own value does,
+  and never go to another value by way of an empty field. An answer typed while the
+  value was only half entered belongs to that half. In a repeating group under
+  such a question, a default set again while the value was gone does not replace the
+  earlier answer.
 
 ## Scope, honestly
 
